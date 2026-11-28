@@ -76,6 +76,7 @@ public sealed class PostgresLocatorTests
     public async Task CheckNamed_fails_fast_when_the_token_is_cancelled()
     {
         using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
         var opens = 0;
         var locator = new PostgresLocator(
             () => "Host=127.0.0.1;Port=5432;Username=someone;Password=marker-password-42",
@@ -83,15 +84,14 @@ public sealed class PostgresLocatorTests
             openConnection: (_, _) =>
             {
                 opens++;
-                cancellation.Cancel();
-                throw new OperationCanceledException(cancellation.Token);
+                return Task.CompletedTask;
             });
 
         var failure = await FluentActions.Awaiting(() => locator.Find(cancellation.Token))
             .Should().ThrowAsync<TestEnvironmentException>();
 
         failure.Which.Message.Should().NotContain("marker-password-42");
-        opens.Should().Be(1);
+        opens.Should().Be(0);
     }
 
     [Fact]

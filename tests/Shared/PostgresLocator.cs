@@ -107,13 +107,14 @@ public sealed class PostgresLocator(
                 await OpenConnection(parsed.ConnectionString, cancellationToken);
                 return;
             }
-            catch (Exception failed) when (attemptNumber < MaxAttempts && IsTransient(failed, cancellationToken))
-            {
-                await Task.Delay(retryDelay);
-            }
             catch (Exception failed)
             {
-                throw NamedFailure(parsed, attemptNumber, failed);
+                if (attemptNumber == MaxAttempts || !IsTransient(failed, cancellationToken))
+                {
+                    throw NamedFailure(parsed, attemptNumber, failed);
+                }
+
+                await Task.Delay(retryDelay, CancellationToken.None);
             }
         }
     }
