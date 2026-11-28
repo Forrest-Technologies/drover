@@ -126,11 +126,18 @@ internal sealed class LedgerRow : StackPanel
 
     /// <summary>
     /// Shows the step. A row is closed until the person opens it: opening and closing rows by themselves as the work
-    /// moves makes the page jump under a reader, and a running row already shows its state without being open.
+    /// moves makes the page jump under a reader, and a running row already shows its state without being open. The one
+    /// exception is a call that waits for the person's answer: its question is in the row, so the row opens, and it
+    /// stays as it is once answered, so the page does not shrink under what they are reading.
     /// </summary>
     public void Show(LedgerStep shown)
     {
         step = shown;
+        if (chosen is null && shown.Calls.Any(call => call.Phase is ToolPhase.WaitingForYou))
+        {
+            chosen = true;
+        }
+
         var wanted = chosen ?? false;
         if (wanted != open)
         {
