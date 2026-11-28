@@ -130,6 +130,56 @@ public sealed class AgentCardsTests
     }
 
     [Fact]
+    public async Task A_form_marks_missing_values_and_checks_number_bounds_and_dates()
+    {
+        var form = FormModel(
+            [
+                new("name", "Name", "text", true, null, null, null),
+                new("people", "People", "number", true, 2, 8, null),
+                new("date", "Date", "date", true, null, null, null),
+            ],
+            _ => throw new InvalidOperationException("The invalid form must not send."));
+
+        form.SetValue("people", "9");
+        form.FieldProblems["people"].Should().Be("People is between 2 and 8.");
+        form.SetValue("date", "2026-02-31");
+        form.FieldProblems["date"].Should().Be("Date is a date such as 2026-12-31.");
+        await form.Send();
+        form.FieldProblems["name"].Should().Be("Name is needed.");
+        form.SetValue("people", "8");
+        form.FieldProblems.Should().NotContainKey("people");
+    }
+
+    [Fact]
+    public async Task A_form_sends_twenty_fields_and_a_typed_alternative()
+    {
+        CardAnswer? sent = null;
+        IReadOnlyList<CardField> fields =
+        [
+            .. Enumerable.Range(1, 19).Select(index => new CardField($"field{index}", $"Field {index}", "text", true, null, null, null)),
+            new("room", "Room", "choice", true, null, null, ["Small room", "Large room"]),
+        ];
+        var form = FormModel(fields, answer =>
+        {
+            sent = answer;
+            return Task.FromResult<string?>(null);
+        });
+
+        foreach (var field in fields.Take(19))
+        {
+            form.SetValue(field.Name, field.Label);
+        }
+
+        form.SetValue("room", "Outside", somethingElse: true);
+        await form.Send();
+        sent!.Values.Should().HaveCount(20);
+        sent.Values!["room"].Should().Be("Outside");
+        sent.OtherFields.Should().Equal("room");
+        form.Answer.Should().Be(sent);
+        form.AnsweredWords.Should().Be("You sent this form.");
+    }
+
+    [Fact]
     public void Sorting_a_large_table_uses_numbers_and_can_restore_the_original_order()
     {
         var rows = Enumerable.Range(1, 1000).Reverse().Select(index => new[] { index.ToString(CultureInfo.InvariantCulture) }).ToArray();
@@ -149,6 +199,14 @@ public sealed class AgentCardsTests
         var stored = Read<MessageResponse[]>("agent-cards.messages.json").Take(2).Select(MessageView.From);
         var picker = stored.ToChatMessages(cardReader: new(person, false, false)).AllTools().Single(tool => tool.Card is ChoicesSpec);
         return new CardViewModel(picker, send);
+    }
+
+    private static CardViewModel FormModel(IReadOnlyList<CardField> fields, Func<CardAnswer, Task<string?>> send)
+    {
+        var stored = Read<MessageResponse[]>("agent-cards.messages.json").Take(2).Select(MessageView.From);
+        var original = stored.ToChatMessages(cardReader: new(person, false, false)).AllTools().Single(tool => tool.Card is FormSpec);
+        var form = (FormSpec)original.Card!;
+        return new CardViewModel(original with { Card = form with { Fields = fields } }, send);
     }
 
     private static T Read<T>(string fixture) =>

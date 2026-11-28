@@ -274,6 +274,15 @@ const editorTools = [
 const cardFixture = JSON.parse(await fs.readFile(path.join(repository, 'tests/Drover.Presentation.Tests/Fixtures/agent-cards.messages.json'), 'utf8'));
 const pickerCall = cardFixture[0].parts[2].toolCallId;
 const quickReplyCall = cardFixture[0].parts[1].toolCallId;
+const formCall = cardFixture[0].parts[3].toolCallId;
+const formResult = cardFixture[1].parts.find(part => part.toolCallId === formCall);
+const formCard = JSON.parse(formResult.result);
+formCard.fields.push(
+    { name: 'people', label: 'People', type: 'number', required: true, min: 2, max: 8 },
+    { name: 'room', label: 'Room', type: 'choice', required: true, options: ['Small room', 'Large room'] },
+    { name: 'remarks', label: 'Remarks', type: 'text', required: false },
+);
+formResult.result = JSON.stringify(formCard);
 const pickerResult = cardFixture[1].parts.find(part => part.toolCallId === pickerCall);
 const pickerCard = JSON.parse(pickerResult.result);
 const firstPickerChoice = 'Sales';
@@ -302,6 +311,7 @@ const screens = [
     ['sandbox-terminal', `/bots/${botId}/sandbox?tab=terminal`, "Sample bot's sandbox"],
     ['conversation', `/talk/${botId}`, 'Sample bot'],
     ['conversation-picker', `/talk/${botId}`, 'Sample bot'],
+    ['conversation-form', `/talk/${botId}`, 'Sample bot'],
     ['conversation-quick-replies', `/talk/${botId}`, 'Sample bot'],
     ['conversation-load-failed', `/talk/${botId}`, 'Sample bot'],
     ['share-empty', '/share', 'Share to Drover'],
@@ -691,7 +701,8 @@ try {
                 else if (address.endsWith(`/threads/${thread.id}/messages`) && route.request().method() === 'POST') {
                     const sent = JSON.parse(route.request().postData() ?? '{}');
                     const parts = sent.answer ? [
-                        { kind: 'text', text: current === 'conversation-picker' ? lastPickerChoice : 'Continue' },
+                        { kind: 'text', text: current === 'conversation-picker' ? lastPickerChoice
+                            : current === 'conversation-form' ? 'Submitted the sample form' : 'Continue' },
                         { kind: 'answer', answer: sent.answer },
                     ] : [{ kind: 'text', text: sent.text ?? '' }];
                     body = {
@@ -728,6 +739,7 @@ try {
 
                     const sideChat = address.endsWith(`/threads/${sideLinkThread.id}/messages`);
                     body = current === 'conversation-picker' ? cardConversation(pickerCall)
+                        : current === 'conversation-form' ? cardConversation(formCall)
                         : current === 'conversation-quick-replies' ? cardConversation(quickReplyCall)
                         : current === 'conversation-status'
                         ? [{ ...messages[0], parts: [messages[0].parts[0]], runId: heldRun.id,
@@ -825,7 +837,7 @@ try {
                     : null;
                 const target = address;
                 if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'conversation-load-failed'
-                    || name === 'conversation-picker' || name === 'conversation-quick-replies') {
+                    || name === 'conversation-picker' || name === 'conversation-quick-replies' || name === 'conversation-form') {
                     // A fresh runtime, so the conversation reads from the start and meets the failed answer.
                     await page.goto(`${origin}${target}`);
                     await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
@@ -1037,6 +1049,9 @@ try {
                 }
                 if (name === 'conversation-picker' || name === 'conversation-quick-replies') {
                     await checkCardResponse(page, width, theme, name === 'conversation-picker');
+                }
+                if (name === 'conversation-form') {
+                    await checkCardForm(page, width, theme);
                 }
                 if (name === 'conversation') {
                     await checkComposerBounds(page);
@@ -2126,6 +2141,50 @@ async function checkCardResponse(page, width, theme, picker) {
         assert.deepEqual(body.answer.choices, [0]);
         await quick.waitFor({ state: 'hidden' });
     }
+}
+
+async function checkCardForm(page, width, theme) {
+    const field = name => page.getByRole('textbox', { name, exact: true });
+    const send = page.getByRole('button', { name: 'Send answer', exact: true });
+    const day = field('Day');
+    await send.press('Enter');
+    await waitForShown(page, 'Day is needed.');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Day');
+
+    async function enter(field, text) {
+        await field.focus();
+        await page.keyboard.type(text);
+    }
+
+    await enter(day, '2026-12-12');
+    const people = field('People');
+    await enter(people, '9');
+    await waitForShown(page, 'People is between 2 and 8.');
+    await people.press('Backspace');
+    await enter(people, '6');
+
+    const other = field('Your answer');
+    await other.waitFor({ state: 'hidden' });
+    const room = page.getByRole('combobox', { name: 'Room', exact: true });
+    await room.press('Enter');
+    const chooseOther = page.getByRole('option', { name: 'Something else', exact: true });
+    await chooseOther.waitFor({ state: 'attached' });
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await other.waitFor({ state: 'visible' });
+    await enter(other, 'Outside');
+    await page.screenshot({ path: path.join(pictures, `card-form-alternative-${width}-${theme}.png`) });
+
+    const posted = page.waitForRequest(request => request.method() === 'POST'
+        && new URL(request.url()).pathname === `/api/spaces/${spaceId}/threads/${thread.id}/messages`);
+    await field('Remarks (optional)').press('Enter');
+    const answer = (await posted).postDataJSON().answer;
+    assert.equal(answer.toolCallId, formCall);
+    assert.deepEqual(answer.values, { day: '2026-12-12', people: '6', room: 'Outside' });
+    assert.deepEqual(answer.otherFields, ['room']);
+    await waitForShown(page, 'You sent this form.');
+    await waitForShown(page, 'Room: Outside');
+    await page.screenshot({ path: path.join(pictures, `card-form-answered-${width}-${theme}.png`) });
 }
 
 async function checkConversationStatus(page, width, theme) {

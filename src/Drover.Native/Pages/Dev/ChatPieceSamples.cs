@@ -55,7 +55,7 @@ public static class ChatPieceSamples
             "A bot asks for a person at its screen",
             "Three moments, one card: the ask, the person holding the screen, and the answer given. Nothing moves while it waits.",
             Takeovers),
-        new("Cards from a bot", "Sample quick replies and pickers in the conversation.", AgentCards),
+        new("Cards from a bot", "Sample quick replies, pickers and forms in the conversation.", AgentCards),
         new("File", "A picture keeps its shape while it loads, a text file shows its first lines, and every file has the same way to get it.", Files),
         new("Files panel", "The files a person and a bot exchanged, newest first. The filter appears only when files came from both sides.", FilesPanels),
         new("Memory panel", "What a bot remembers about the person reading. Each note says where it came from and is changed in place.", MemoryPanels),
@@ -85,6 +85,27 @@ public static class ChatPieceSamples
         var answer = new CardAnswer(callId, Choices: [1]);
         var chosen = CardStates.ChosenWords(picker, answer);
         var failed = new CardStatus(CardState.Failed, CardStates.Failed("The connection was interrupted."));
+        var form = new FormSpec(
+            [
+                new("day", "Day", "date", true, null, null, null),
+                new("people", "People", "number", true, 2, 8, null),
+                new("room", "Room", "choice", false, null, null, ["Small room", "Large room"]),
+            ])
+        {
+            Title = "Book the sample meeting room",
+            Fallback = "Day, People and Room",
+        };
+        var longForm = form with
+        {
+            Title = "A sample form with 20 fields",
+            Fields = [.. Enumerable.Range(1, 20).Select(index => new CardField($"field{index}", $"Field {index}", "text", false, null, null, null))],
+        };
+        var formAnswer = new CardAnswer(callId, Values: new Dictionary<string, string>
+        {
+            ["day"] = "2026-12-12",
+            ["people"] = "6",
+            ["room"] = "Large room",
+        });
         return
         [
             Wide(SampleCard(replies, new(CardState.Waiting, CardStates.Waiting), callId)),
@@ -98,6 +119,15 @@ public static class ChatPieceSamples
             Wide(SampleCard(picker, new(CardState.Closed, CardStates.Closed), callId)),
             Wide(SampleCard(picker, failed, callId)),
             Wide(SampleCard(picker, new(CardState.ReadOnly, "Only Sam can answer this."), callId)),
+            Wide(SampleCard(form, new(CardState.Waiting, CardStates.Waiting), callId)),
+            Wide(SampleCard(form, new(CardState.Sending, CardStates.Sending), callId)),
+            Wide(SampleCard(form, new(CardState.Answered, CardStates.ChosenWords(form, formAnswer), formAnswer), callId)),
+            Wide(SampleCard(form, new(CardState.AnsweredElsewhere, CardStates.ChosenWords(form, formAnswer), formAnswer), callId)),
+            Wide(SampleCard(form, new(CardState.AnsweredBySomeoneElse, CardStates.ChosenWords(form, formAnswer, "Sam"), formAnswer), callId)),
+            Wide(SampleCard(form, new(CardState.Closed, CardStates.Closed), callId)),
+            Wide(SampleCard(form, failed, callId)),
+            Wide(SampleCard(form, new(CardState.ReadOnly, "Only Sam can answer this."), callId)),
+            Wide(SampleCard(longForm, new(CardState.Waiting, CardStates.Waiting), callId)),
         ];
     }
 

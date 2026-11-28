@@ -25,6 +25,12 @@ internal sealed class CardCall : Grid
 
     private readonly FocusLine answer = new();
 
+    private readonly CardForm? form;
+
+    private readonly StackPanel formAnswer = new() { Spacing = Tokens.Number("DvSpace1") };
+
+    private readonly StackPanel facts = new() { Spacing = Tokens.Number("DvSpace1") };
+
     private readonly StackPanel picker = new() { Spacing = Tokens.Number("DvSpace3") };
 
     private readonly TextBlock fallback = Styles.Text(null, "DvTextSecondary");
@@ -63,10 +69,13 @@ internal sealed class CardCall : Grid
                 picker.Children.Add(choices);
                 picker.Children.Add(other);
                 frame.Body.Content = picker;
-                send.Click += async (_, _) => await Post();
-                retry.Click += async (_, _) => await Post();
-                frame.Actions.Children.Add(send);
-                frame.Actions.Children.Add(retry);
+                AddSendActions();
+                break;
+            case FormSpec spec:
+                form = new CardForm(spec, model, Post);
+                formAnswer.Children.Add(answer);
+                formAnswer.Children.Add(facts);
+                AddSendActions();
                 break;
             default:
                 fallback.Text = model.Card.Fallback;
@@ -97,6 +106,14 @@ internal sealed class CardCall : Grid
     #endregion
 
     #region Private Methods
+
+    private void AddSendActions()
+    {
+        send.Click += async (_, _) => await Post();
+        retry.Click += async (_, _) => await Post();
+        frame.Actions.Children.Add(send);
+        frame.Actions.Children.Add(retry);
+    }
 
     private void BuildQuickReplies(RepliesSpec replies)
     {
@@ -191,7 +208,12 @@ internal sealed class CardCall : Grid
         inputProblem = null;
         focusAnswer = true;
         await model.Send();
-        if (model.State is CardState.Failed)
+        if (model.FieldProblems.Count > 0 && form is not null)
+        {
+            focusAnswer = false;
+            form.FocusFirstProblem();
+        }
+        else if (model.State is CardState.Failed)
         {
             focusAnswer = false;
             Pieces.FocusWhenShown(send, send.TakeFocus);
@@ -203,7 +225,7 @@ internal sealed class CardCall : Grid
         var isPicker = model.Card is ChoicesSpec;
         var isQuick = model.Card is RepliesSpec;
         var answered = model.State is CardState.Answered or CardState.AnsweredElsewhere or CardState.AnsweredBySomeoneElse;
-        var sends = model.CanAnswer && (isPicker || isQuick);
+        var sends = model.CanAnswer && (isPicker || isQuick || form is not null);
         var note = answered && model.State is not CardState.AnsweredElsewhere
             ? null
             : model.State == CardState.Waiting ? inputProblem : model.Note;
@@ -211,16 +233,17 @@ internal sealed class CardCall : Grid
         {
             RepliesSpec => $"Quick replies from {botName}",
             ChoicesSpec => $"Question from {botName}",
+            FormSpec => $"Form from {botName}",
             _ => $"Card from {botName}",
         };
 
-        frame.Show(name, model.Card.Title, model.Card.Text, isPicker && model.State == CardState.Waiting,
+        frame.Show(name, model.Card.Title, model.Card.Text, (isPicker || form is not null) && model.State == CardState.Waiting,
             note, model.State is CardState.Failed ? NoteKind.Danger : NoteKind.Info);
         frame.Actions.Visibility = sends || model.Sending ? Visibility.Visible : Visibility.Collapsed;
 
-        if (isPicker)
+        if (isPicker || form is not null)
         {
-            DrawPicker(answered, sends);
+            DrawAnswerable(answered, sends);
         }
         else if (isQuick)
         {
@@ -231,12 +254,13 @@ internal sealed class CardCall : Grid
         }
     }
 
-    private void DrawPicker(bool answered, bool sends)
+    private void DrawAnswerable(bool answered, bool sends)
     {
         if (answered)
         {
             answer.Say(model.AnsweredWords ?? string.Empty);
-            frame.Body.Content = answer;
+            form?.ShowAnswer(facts);
+            frame.Body.Content = form is not null ? formAnswer : answer;
             if (focusAnswer)
             {
                 focusAnswer = false;
@@ -246,12 +270,18 @@ internal sealed class CardCall : Grid
             return;
         }
 
-        frame.Body.Content = picker;
-        choices.Selected(model.Selected, model.OtherOpen, !sends);
+        frame.Body.Content = form is not null ? form : picker;
         send.IsEnabled = sends;
         send.Kind = sends ? ButtonKind.Primary : ButtonKind.Quiet;
         retry.Visibility = model.State is CardState.Failed ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetFullDescription(send, model.Card.Title);
+        if (form is not null)
+        {
+            form.Show(sends);
+            return;
+        }
+
+        choices.Selected(model.Selected, model.OtherOpen, !sends);
         other.Visibility = model.OtherOpen ? Visibility.Visible : Visibility.Collapsed;
         other.Disabled = !sends;
         if (model.OtherOpen && !wasOtherOpen)

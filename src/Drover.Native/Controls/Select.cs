@@ -21,6 +21,8 @@ public sealed class Select : StackPanel
 
     private readonly TextBlock label = Styles.Text(null, "DvTextLabel");
 
+    private readonly TextBlock error = Styles.Text(null, "DvTextCaption");
+
     private readonly Facet frame = new();
 
     private readonly ComboBox list = new() { HorizontalAlignment = HorizontalAlignment.Stretch, UseSystemFocusVisuals = false };
@@ -39,6 +41,10 @@ public sealed class Select : StackPanel
         frame.Children.Add(list);
         Children.Add(label);
         Children.Add(frame);
+        Children.Add(error);
+        error.TextWrapping = TextWrapping.Wrap;
+        AutomationProperties.SetLiveSetting(error, AutomationLiveSetting.Assertive);
+        error.Visibility = Visibility.Collapsed;
 
         list.MinHeight = Targets.Minimum;
         list.FontFamily = Tokens.FontUi;
@@ -65,6 +71,8 @@ public sealed class Select : StackPanel
 
     public static readonly DependencyProperty DisabledProperty = Dp.Register<Select, bool>(nameof(Disabled), false, select => select.Describe());
 
+    public static readonly DependencyProperty ErrorProperty = Dp.Register<Select, string?>(nameof(Error), null, select => select.Describe());
+
     public string Label
     {
         get => (string)GetValue(LabelProperty);
@@ -90,6 +98,18 @@ public sealed class Select : StackPanel
         get => (bool)GetValue(DisabledProperty);
         set => SetValue(DisabledProperty, value);
     }
+
+    public string? Error
+    {
+        get => (string?)GetValue(ErrorProperty);
+        set => SetValue(ErrorProperty, value);
+    }
+
+    #endregion
+
+    #region Public Methods
+
+    public void TakeFocus() => list.Focus(FocusState.Keyboard);
 
     #endregion
 
@@ -122,6 +142,8 @@ public sealed class Select : StackPanel
         label.Text = Label;
         list.IsEnabled = !Disabled;
         AutomationProperties.SetName(list, Label);
+        error.Text = Error ?? string.Empty;
+        error.Visibility = string.IsNullOrEmpty(Error) ? Visibility.Collapsed : Visibility.Visible;
         Paint();
     }
 
@@ -139,6 +161,7 @@ public sealed class Select : StackPanel
         list.Resources["ComboBoxDropDownGlyphForeground"] = Tokens.Brush(this, "DvText2");
         list.Resources["ComboBoxDropDownBackground"] = Tokens.Brush(this, "DvBg2");
         list.Resources["ComboBoxDropDownBorderBrush"] = Tokens.Brush(this, "DvLine");
+        error.Foreground = Tokens.Brush(this, "DvDanger");
         list.Foreground = Tokens.Brush(this, Disabled ? "DvText3" : "DvText");
         frame.Fill = Tokens.Brush(this, "DvBg0");
         frame.Edge = Tokens.Brush(this, focused ? "DvEmber" : "DvText3");

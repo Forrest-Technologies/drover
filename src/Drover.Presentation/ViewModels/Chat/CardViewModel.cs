@@ -42,6 +42,8 @@ public sealed class CardViewModel(ToolCard tool, Func<CardAnswer, Task<string?>>
         _ => shown.CardStatus?.Note,
     };
 
+    public CardAnswer? Answer => shown.CardStatus?.Answer ?? sent;
+
     public string? AnsweredWords => shown.CardStatus?.Answer is { } answer
         ? shown.CardStatus.Note ?? CardStates.ChosenWords(Card, answer)
         : sent is { } local ? CardStates.ChosenWords(Card, local) : null;
@@ -134,13 +136,13 @@ public sealed class CardViewModel(ToolCard tool, Func<CardAnswer, Task<string?>>
 
     public void SetValue(string field, string value, bool somethingElse = false)
     {
-        if (!CanAnswer || Card is not FormSpec form || !form.Fields.Any(candidate => candidate.Name == field))
+        if (!CanAnswer || Card is not FormSpec form || form.Fields.FirstOrDefault(candidate => candidate.Name == field) is not { } spec)
         {
             return;
         }
 
         values[field] = value;
-        fieldProblems.Remove(field);
+        var showRequired = fieldProblems.Remove(field);
         if (somethingElse)
         {
             otherFields.Add(field);
@@ -148,6 +150,11 @@ public sealed class CardViewModel(ToolCard tool, Func<CardAnswer, Task<string?>>
         else
         {
             otherFields.Remove(field);
+        }
+
+        if (FieldProblem(spec, value, showRequired) is { } issue)
+        {
+            fieldProblems[field] = issue;
         }
 
         Changed();
@@ -181,19 +188,9 @@ public sealed class CardViewModel(ToolCard tool, Func<CardAnswer, Task<string?>>
         fieldProblems.Clear();
         foreach (var field in form.Fields)
         {
-            if (!values.TryGetValue(field.Name, out var value) || string.IsNullOrWhiteSpace(value))
+            if (FieldProblem(field, values.GetValueOrDefault(field.Name), showRequired: true) is { } issue)
             {
-                if (field.Required)
-                {
-                    fieldProblems[field.Name] = $"Fill in {field.Label}.";
-                }
-
-                continue;
-            }
-
-            if (!Valid(field, value))
-            {
-                fieldProblems[field.Name] = $"Check the answer for {field.Label}.";
+                fieldProblems[field.Name] = issue;
             }
         }
 
@@ -209,15 +206,45 @@ public sealed class CardViewModel(ToolCard tool, Func<CardAnswer, Task<string?>>
             OtherFields: otherFields.Count > 0 ? [.. otherFields.Where(field => !string.IsNullOrWhiteSpace(values[field]))] : null));
     }
 
-    private bool Valid(CardField field, string value) => !value.Any(char.IsControl) && field.Type switch
+    private string? FieldProblem(CardField field, string? value, bool showRequired)
     {
-        "text" => true,
-        "number" => double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
-            && double.IsFinite(number) && (field.Min is null || number >= field.Min) && (field.Max is null || number <= field.Max),
-        "date" => DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _),
-        "choice" => otherFields.Contains(field.Name) || field.Options?.Contains(value, StringComparer.Ordinal) is true,
-        _ => false,
-    };
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return showRequired && field.Required ? $"{field.Label} is needed." : null;
+        }
+
+        if (value.Any(char.IsControl))
+        {
+            return $"{field.Label} needs one line of text.";
+        }
+
+        return field.Type switch
+        {
+            "number" => NumberProblem(field, value),
+            "date" when !DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _) =>
+                $"{field.Label} is a date such as 2026-12-31.",
+            "choice" when !otherFields.Contains(field.Name) && field.Options?.Contains(value, StringComparer.Ordinal) is not true =>
+                $"Choose an option for {field.Label}.",
+            _ => null,
+        };
+    }
+
+    private static string? NumberProblem(CardField field, string value)
+    {
+        if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) || !double.IsFinite(number))
+        {
+            return $"{field.Label} needs a number.";
+        }
+
+        return (field.Min, field.Max) switch
+        {
+            ({ } min, { } max) when number < min || number > max =>
+                FormattableString.Invariant($"{field.Label} is between {min} and {max}."),
+            ({ } min, _) when number < min => FormattableString.Invariant($"{field.Label} is at least {min}."),
+            (_, { } max) when number > max => FormattableString.Invariant($"{field.Label} is at most {max}."),
+            _ => null,
+        };
+    }
 
     private async Task Post(CardAnswer answer)
     {
