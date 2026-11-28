@@ -123,6 +123,8 @@ public sealed class CommandTranscript(string token, int keepPerStream, Func<Tool
 
         private string Keep(string text)
         {
+            // PostgreSQL JSONB cannot store U+0000. Replace it in both the live output and the saved result.
+            text = text.Replace('\0', '\uFFFD');
             var room = keep - kept.Length;
 
             if (text.Length > room)
