@@ -157,7 +157,7 @@ public static class CardStates
             ? tool with { CardStatus = new(CardState.Waiting, Waiting) }
             : tool with
             {
-                CardStatus = new(CardState.ReadOnly, reader?.ReadOnly is true ? null : $"Only {name ?? "the person who received this card"} can answer this."),
+                CardStatus = new(CardState.ReadOnly, reader is null or { ReadOnly: true } ? null : $"Only {name ?? "the person who received this card"} can answer this."),
             };
     }
 

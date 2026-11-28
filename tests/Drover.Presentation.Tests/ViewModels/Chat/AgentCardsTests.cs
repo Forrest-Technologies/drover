@@ -140,6 +140,36 @@ public sealed class AgentCardsTests
         CardTables.Sorted(table, 0, CardSort.Original).Should().BeSameAs(rows);
     }
 
+    [Fact]
+    public async Task A_refused_answer_shows_the_answer_that_the_server_already_has()
+    {
+        var messages = Read<MessageResponse[]>("agent-cards.messages.json");
+        var reader = new CardReader(person, ReadOnly: false, IsShared: false);
+        var stored = messages.Select(MessageView.From).ToChatMessages(cardReader: reader).AllTools()
+            .Single(tool => tool.Card is ChoicesSpec);
+        var result = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var model = Model(_ => result.Task);
+        model.Choose(0);
+        var sending = model.Send();
+        model.Show(stored);
+        result.SetResult("This card was already answered or the conversation went on.");
+        await sending;
+
+        model.State.Should().Be(CardState.AnsweredElsewhere);
+        model.Note.Should().Be("Answered on another device.");
+        model.AnsweredWords.Should().Be("You chose Returns.");
+    }
+
+    [Fact]
+    public void A_card_in_read_only_work_uses_the_conversations_notice()
+    {
+        var messages = Read<MessageResponse[]>("agent-cards.messages.json").Take(2).Select(MessageView.From);
+        var card = messages.ToChatMessages().AllTools().Single(tool => tool.Card is ChoicesSpec);
+
+        card.CardStatus!.State.Should().Be(CardState.ReadOnly);
+        card.CardStatus.Note.Should().BeNull();
+    }
+
     #endregion
 
     #region Private Methods
