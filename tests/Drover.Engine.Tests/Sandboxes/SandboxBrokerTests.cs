@@ -47,6 +47,37 @@ public sealed class SandboxBrokerTests(PostgresServer postgres)
     }
 
     [Fact]
+    public async Task Nul_bytes_in_command_output_do_not_stop_the_run()
+    {
+        var provider = new FakeSandboxProvider { Behaviour = (_, _, _) => PrintNulBytes() };
+        var script = new ScriptedModel(
+            [new ToolCallOutput("c1", "sandbox_run", """{"command":"printf sample"}""")],
+            [new TextOutput("Done.")]);
+        await using var world = await SandboxWorld(provider, script);
+        await GiveSandbox(world, world.BotId, SandboxPolicy.Private);
+        await world.Grant("sandbox.run", GrantEffect.Allow);
+        world.StartHost();
+
+        var runId = await world.Post(await world.NewThread(), "Print a sample");
+        (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
+
+        var call = (await world.ReadToolCalls(runId)).Should().ContainSingle().Subject;
+        call.IsError.Should().BeFalse();
+        var result = call.Result!.Value;
+        result.GetProperty("exit_code").GetInt32().Should().Be(0);
+        result.GetProperty("stdout").GetString().Should().Be("out\b\uFFFDé\n");
+        result.GetProperty("stderr").GetString().Should().Be("err\uFFFD\n");
+
+        var events = await world.ReadEvents(runId);
+        var outputs = events.Where(stored => stored.Type == RunEventTypes.ToolOutput)
+            .Select(RunWorld.Data<ToolOutput>).ToList();
+        string.Concat(outputs.Where(output => output.Stream == "stdout").Select(output => output.Text))
+            .Should().Be("out\b\uFFFDé\n");
+        string.Concat(outputs.Where(output => output.Stream == "stderr").Select(output => output.Text))
+            .Should().Be("err\uFFFD\n");
+    }
+
+    [Fact]
     public async Task Two_first_uses_at_once_make_one_row_and_one_sandbox()
     {
         var provider = new FakeSandboxProvider();
@@ -244,7 +275,7 @@ public sealed class SandboxBrokerTests(PostgresServer postgres)
         var automationTools = AutomationTools.AllowedByDefault.Concat(AutomationTools.AskedByDefault)
             .Select(BuiltinTool.ModelName);
         world.Model.ToolsOffered[0].Should().BeEquivalentTo(
-            ["sandbox_list_files", "time_now", "crew_list", "crew_add", "crew_change", "crew_remove", .. automationTools],
+            ["sandbox_list_files", "time_now", "conversation_show", "crew_list", "crew_add", "crew_change", "crew_remove", .. automationTools],
             "a new bot is granted no sandbox tool by default");
     }
 
@@ -828,6 +859,15 @@ public sealed class SandboxBrokerTests(PostgresServer postgres)
             _ => Task.CompletedTask,
             () => Task.CompletedTask,
             _ => { });
+
+    private static async IAsyncEnumerable<CommandOutput> PrintNulBytes()
+    {
+        await Task.Yield();
+        yield return new CommandStarted(1);
+        yield return new CommandStdout(Encoding.UTF8.GetBytes("out\b\0é\n"));
+        yield return new CommandStderr(Encoding.UTF8.GetBytes("err\0\n"));
+        yield return new CommandExited(0, null);
+    }
 
     private static async IAsyncEnumerable<CommandOutput> PrintSplit(string text, int at)
     {
