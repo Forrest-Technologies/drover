@@ -271,6 +271,15 @@ const editorTools = [
     editorTool('03', 'sample_lookup', 'Sample lookup', 'write', 'ask', true),
     editorTool('04', 'sample_update', 'Sample update', 'write', 'off', true),
 ];
+const cardFixture = JSON.parse(await fs.readFile(path.join(repository, 'tests/Drover.Presentation.Tests/Fixtures/agent-cards.messages.json'), 'utf8'));
+const pickerCall = cardFixture[0].parts[2].toolCallId;
+const quickReplyCall = cardFixture[0].parts[1].toolCallId;
+const cardConversation = id => cardFixture.slice(0, 2).map(message => ({
+    ...message,
+    threadId: thread.id,
+    runPrincipalUserId: person.userId,
+    parts: message.parts.filter(part => part.kind === 'text' || part.toolCallId === id),
+}));
 const screens = [
     ['sign-in', '/sign-in', 'Sign in to Drover', 'Sign in'],
     ['account', '/setup', 'Set up Drover', 'Create your account'],
@@ -286,6 +295,8 @@ const screens = [
     ['bot-new', '/bots/new', 'New bot'],
     ['sandbox-terminal', `/bots/${botId}/sandbox?tab=terminal`, "Sample bot's sandbox"],
     ['conversation', `/talk/${botId}`, 'Sample bot'],
+    ['conversation-picker', `/talk/${botId}`, 'Sample bot'],
+    ['conversation-quick-replies', `/talk/${botId}`, 'Sample bot'],
     ['conversation-load-failed', `/talk/${botId}`, 'Sample bot'],
     ['share-empty', '/share', 'Share to Drover'],
     ['models', '/models', 'Model connections'],
@@ -673,10 +684,14 @@ try {
                 }
                 else if (address.endsWith(`/threads/${thread.id}/messages`) && route.request().method() === 'POST') {
                     const sent = JSON.parse(route.request().postData() ?? '{}');
+                    const parts = sent.answer ? [
+                        { kind: 'text', text: current === 'conversation-picker' ? 'Returns' : 'Continue' },
+                        { kind: 'answer', answer: sent.answer },
+                    ] : [{ kind: 'text', text: sent.text ?? '' }];
                     body = {
                         message: {
                             id: '0196f1a0-0000-7000-8000-00000000000a', threadId: thread.id, position: 2, role: 'user',
-                            parts: [{ kind: 'text', text: sent.text ?? '' }], createdAt: '2026-11-18T00:00:01Z',
+                            parts, createdAt: '2026-11-18T00:00:01Z',
                         },
                         run: heldRun,
                     };
@@ -706,7 +721,9 @@ try {
                     }
 
                     const sideChat = address.endsWith(`/threads/${sideLinkThread.id}/messages`);
-                    body = current === 'conversation-status'
+                    body = current === 'conversation-picker' ? cardConversation(pickerCall)
+                        : current === 'conversation-quick-replies' ? cardConversation(quickReplyCall)
+                        : current === 'conversation-status'
                         ? [{ ...messages[0], parts: [messages[0].parts[0]], runId: heldRun.id,
                             runPrincipalUserId: person.userId, model: bot.model }]
                         : current === 'conversation-links'
@@ -801,7 +818,8 @@ try {
                         && new URL(response.url()).pathname === `/api/spaces/${spaceId}/bots/${botId}/sandbox`)
                     : null;
                 const target = address;
-                if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'conversation-load-failed') {
+                if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'conversation-load-failed'
+                    || name === 'conversation-picker' || name === 'conversation-quick-replies') {
                     // A fresh runtime, so the conversation reads from the start and meets the failed answer.
                     await page.goto(`${origin}${target}`);
                     await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
@@ -1010,6 +1028,9 @@ try {
                         'a member is not offered the edit action');
                     assert.equal(await page.getByRole('button', { name: 'More', exact: true }).count(), 0,
                         'a member is not offered the more menu');
+                }
+                if (name === 'conversation-picker' || name === 'conversation-quick-replies') {
+                    await checkCardResponse(page, width, theme, name === 'conversation-picker');
                 }
                 if (name === 'conversation') {
                     await checkComposerBounds(page);
@@ -2059,6 +2080,43 @@ async function typeSearch(page, box, words) {
 
 // Exercises conversation search (empty state, clear, hit list, ArrowDown/ArrowUp) and verifies opening an older hit
 // scrolls its message into the viewport rather than remaining stuck at the conversation foot.
+async function checkCardResponse(page, width, theme, picker) {
+    const posted = () => page.waitForRequest(request => request.method() === 'POST'
+        && new URL(request.url()).pathname === `/api/spaces/${spaceId}/threads/${thread.id}/messages`);
+    if (picker) {
+        await page.getByRole('heading', { name: '[Sample report](https://example.test)', exact: true }).waitFor({ state: 'attached' });
+        const input = page.getByRole('textbox', { name: 'Your answer', exact: true });
+        await input.waitFor({ state: 'hidden' });
+        await page.getByRole('radio', { name: 'Sales', exact: true }).press('End');
+        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Something else');
+        await page.keyboard.press('Space');
+        await input.waitFor({ state: 'visible' });
+        await page.screenshot({ path: path.join(pictures, `card-picker-other-${width}-${theme}.png`) });
+        await input.press('Escape');
+        await input.waitFor({ state: 'hidden' });
+        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Something else');
+        await page.keyboard.press('ArrowUp');
+        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Returns');
+        const request = posted();
+        await page.getByRole('button', { name: 'Send answer', exact: true }).press('Enter');
+        const body = (await request).postDataJSON();
+        assert.equal(body.text ?? null, null);
+        assert.deepEqual(body.answer.choices, [1]);
+        assert.equal(body.answer.toolCallId, pickerCall);
+        await waitForShown(page, 'You chose Returns.');
+        await page.screenshot({ path: path.join(pictures, `card-picker-answered-${width}-${theme}.png`) });
+    } else {
+        const quick = page.getByRole('button', { name: 'Continue', exact: true });
+        const request = posted();
+        await quick.press('Enter');
+        const body = (await request).postDataJSON();
+        assert.equal(body.text ?? null, null);
+        assert.equal(body.answer.toolCallId, quickReplyCall);
+        assert.deepEqual(body.answer.choices, [0]);
+        await quick.waitFor({ state: 'hidden' });
+    }
+}
+
 async function checkConversationStatus(page, width, theme) {
     const button = name => page.getByRole('button', { name, exact: typeof name === 'string' });
     const model = name => button(`Model for this conversation, ${name}`);

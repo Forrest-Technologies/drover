@@ -55,6 +55,7 @@ public static class ChatPieceSamples
             "A bot asks for a person at its screen",
             "Three moments, one card: the ask, the person holding the screen, and the answer given. Nothing moves while it waits.",
             Takeovers),
+        new("Cards from a bot", "Sample quick replies and pickers in the conversation.", AgentCards),
         new("File", "A picture keeps its shape while it loads, a text file shows its first lines, and every file has the same way to get it.", Files),
         new("Files panel", "The files a person and a bot exchanged, newest first. The filter appears only when files came from both sides.", FilesPanels),
         new("Memory panel", "What a bot remembers about the person reading. Each note says where it came from and is changed in place.", MemoryPanels),
@@ -63,6 +64,47 @@ public static class ChatPieceSamples
         new("Screen panel", "The panel around a bot's screen: every state with no screen to show, and the sandbox's state above one that is. Here a labeled box stands where the screen is drawn.", () => PanelSamples.Screens()),
         new("Activity panel", "A run as a timeline, read from its stream. This sample run waits for a person, so nothing in it moves.", () => PanelSamples.Activities()),
     ];
+
+    #endregion
+
+    #region Agent Cards
+
+    private static IEnumerable<UIElement> AgentCards()
+    {
+        var picker = new ChoicesSpec(["Sales", "Returns", "Stock"], false)
+        {
+            Title = "Which sample report should I start with?",
+            Fallback = "Sample report options",
+        };
+        var replies = new RepliesSpec(["Continue", "Pause"])
+        {
+            Title = "Sample quick replies",
+            Fallback = "Continue or Pause",
+        };
+        var callId = Guid.Parse("00000000-0000-7000-8000-000000000315");
+        var answer = new CardAnswer(callId, Choices: [1]);
+        return
+        [
+            Wide(SampleCard(replies, new(CardState.Waiting, CardStates.Waiting), callId)),
+            Wide(SampleCard(picker, new(CardState.Waiting, CardStates.Waiting), callId)),
+            Wide(SampleCard(picker, new(CardState.Sending, CardStates.Sending), callId)),
+            Wide(SampleCard(picker, new(CardState.Answered, CardStates.ChosenWords(picker, answer), answer), callId)),
+            Wide(SampleCard(picker, new(CardState.Closed, CardStates.Closed), callId)),
+            Wide(SampleCard(picker, new(CardState.ReadOnly, "Only the sample person can answer this."), callId)),
+        ];
+    }
+
+    private static CardCall SampleCard(CardSpec spec, CardStatus status, Guid callId)
+    {
+        var tool = new ToolCallView(callId, "conversation_show", "Show a card", "{}", "allow", "completed").ToCard() with
+        {
+            Card = spec,
+            CardStatus = status,
+        };
+        var card = new CardCall(tool) { Send = _ => Task.FromResult<string?>("This sample does not send a message.") };
+        card.Show(tool, SampleBot);
+        return card;
+    }
 
     #endregion
 

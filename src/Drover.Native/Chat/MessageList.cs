@@ -366,6 +366,7 @@ public sealed class MessageList : Grid
             Asker = list.Asker,
             RunAddress = list.RunAddress,
             Decide = list.Decide,
+            SendCard = list.SendCard,
             Forget = list.Forget,
             ForgottenNotes = forgotten,
             MemoryHref = list.MemoryHref,

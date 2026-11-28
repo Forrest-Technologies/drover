@@ -19,6 +19,8 @@ public sealed record ChatEntryParameters(string BotName, int BotHue)
     /// <summary>Sends a person's answer to a tool call that waits for one. Returns why it failed, or nothing.</summary>
     public Func<Guid, bool, Task<string?>>? Decide { get; init; }
 
+    public Func<CardAnswer, Task<string?>>? SendCard { get; init; }
+
     /// <summary>Removes a note the bot saved, from its card, while it still says the given text.</summary>
     public Func<Guid, string, Task<ForgetOutcome>>? Forget { get; init; }
 
@@ -692,6 +694,7 @@ public sealed class ChatEntry : ContentControl
     {
         ToolCardShape.Delegation => new DelegationCard(),
         ToolCardShape.Takeover => new TakeoverCall(),
+        ToolCardShape.Card => new CardCall(tool),
         _ => new ToolCallCard(),
     };
 
@@ -707,6 +710,10 @@ public sealed class ChatEntry : ContentControl
                 call.Takeover = takeover;
                 call.BotName = parameters.BotName;
                 call.Takeovers = takeovers;
+                break;
+            case CardCall cardCall:
+                cardCall.Send = parameters.SendCard;
+                cardCall.Show(tool, parameters.BotName);
                 break;
             case ToolCallCard plain:
                 plain.Card = tool;

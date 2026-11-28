@@ -17,6 +17,10 @@ public static class IconShapes
             """<path d="M11 5 4 12l7 7"/><path d="M5 12h15"/>""",
         [IconName.Attach] =
             """<path d="M17 8v8l-5 5-5-5V6l3-3h2l2 2v10l-2 2-2-2V8"/>""",
+        [IconName.Box] =
+            """<path d="M5 3h16v16l-2 2H3V5z"/>""",
+        [IconName.BoxOn] =
+            """<path d="M5 3h16v16l-2 2H3V5z"/><path d="m7 12 3 3 7-7"/>""",
         [IconName.Check] =
             """<path d="m4 12 5 5L20 6"/>""",
         [IconName.ChevronDown] =
@@ -63,6 +67,10 @@ public static class IconShapes
             """<path d="M9 7h8v10H7V9z"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/>""",
         [IconName.More] =
             """<path d="M4.5 11.5h1v1h-1z"/><path d="M11.5 11.5h1v1h-1z"/><path d="M18.5 11.5h1v1h-1z"/>""",
+        [IconName.Radio] =
+            """<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/>""",
+        [IconName.RadioOn] =
+            """<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M10 8h4l2 2v4l-2 2h-4l-2-2v-4z"/>""",
         [IconName.Pause] =
             """<path d="M7 4h3v16H7z"/><path d="M14 4h3v16h-3z"/>""",
         // A handset, held up to call.
