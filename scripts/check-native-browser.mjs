@@ -2411,9 +2411,10 @@ async function checkCardResponse(page, width, theme, picker) {
         await firstChoice.waitFor({ state: 'attached' });
         assert.ok(await page.getByRole('radio').count() <= 30, 'Only the first window of choices is drawn.');
         await firstChoice.press('End');
+        const otherChoice = page.getByRole('radio', { name: 'Something else', exact: true });
         await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Something else');
-        // Give Uno a layout pass to scroll the newly focused option into view.
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        assert.equal(await otherChoice.evaluate(option => option === document.activeElement), true, 'Focus stays on the newly drawn option.');
         assert.ok(await page.getByRole('radio').count() <= 30, 'The final window of choices is also bounded.');
         await page.keyboard.press('Space');
         await input.waitFor({ state: 'visible' });

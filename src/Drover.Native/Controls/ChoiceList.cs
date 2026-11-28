@@ -132,7 +132,19 @@ internal sealed class ChoiceList : Grid
 
         key.Handled = true;
         keyboardIndex = next;
-        window.Reach(items[next].Key);
+        if (window.Reach(items[next].Key) && !window.Shown.Any(option => option.Index == index))
+        {
+            // Move focus off the old row before the change removes it from the focus tree.
+            for (var parent = VisualTreeHelper.GetParent(this); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+            {
+                if (parent is ScrollViewer scroller)
+                {
+                    scroller.Focus(FocusState.Programmatic);
+                    break;
+                }
+            }
+        }
+
         Draw();
         FocusRow(items[next]);
         if (!multiple && next < items.Count - 1)
@@ -145,7 +157,13 @@ internal sealed class ChoiceList : Grid
     {
         if (rows.Children.OfType<ChoiceRow>().FirstOrDefault(row => Equals(row.Tag, option.Key)) is { } row)
         {
-            Pieces.FocusWhenShown(row, row.TakeFocus);
+            Pieces.FocusWhenShown(row, () => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (row.IsLoaded && row.IsEnabled && keyboardIndex == option.Index)
+                {
+                    row.TakeFocus();
+                }
+            }));
         }
     }
 
