@@ -274,6 +274,12 @@ const editorTools = [
 const cardFixture = JSON.parse(await fs.readFile(path.join(repository, 'tests/Drover.Presentation.Tests/Fixtures/agent-cards.messages.json'), 'utf8'));
 const pickerCall = cardFixture[0].parts[2].toolCallId;
 const quickReplyCall = cardFixture[0].parts[1].toolCallId;
+const pickerResult = cardFixture[1].parts.find(part => part.toolCallId === pickerCall);
+const pickerCard = JSON.parse(pickerResult.result);
+const firstPickerChoice = 'Sales';
+const lastPickerChoice = 'Sample choice 100';
+pickerCard.choices = [firstPickerChoice, ...Array.from({ length: 99 }, (_, index) => `Sample choice ${index + 2}`)];
+pickerResult.result = JSON.stringify(pickerCard);
 const cardConversation = id => cardFixture.slice(0, 2).map(message => ({
     ...message,
     threadId: thread.id,
@@ -685,7 +691,7 @@ try {
                 else if (address.endsWith(`/threads/${thread.id}/messages`) && route.request().method() === 'POST') {
                     const sent = JSON.parse(route.request().postData() ?? '{}');
                     const parts = sent.answer ? [
-                        { kind: 'text', text: current === 'conversation-picker' ? 'Returns' : 'Continue' },
+                        { kind: 'text', text: current === 'conversation-picker' ? lastPickerChoice : 'Continue' },
                         { kind: 'answer', answer: sent.answer },
                     ] : [{ kind: 'text', text: sent.text ?? '' }];
                     body = {
@@ -2078,8 +2084,7 @@ async function typeSearch(page, box, words) {
     return await response;
 }
 
-// Exercises conversation search (empty state, clear, hit list, ArrowDown/ArrowUp) and verifies opening an older hit
-// scrolls its message into the viewport rather than remaining stuck at the conversation foot.
+// Exercises keyboard navigation across the picker's rendered windows and the actual answer request.
 async function checkCardResponse(page, width, theme, picker) {
     const posted = () => page.waitForRequest(request => request.method() === 'POST'
         && new URL(request.url()).pathname === `/api/spaces/${spaceId}/threads/${thread.id}/messages`);
@@ -2087,8 +2092,14 @@ async function checkCardResponse(page, width, theme, picker) {
         await page.getByRole('heading', { name: '[Sample report](https://example.test)', exact: true }).waitFor({ state: 'attached' });
         const input = page.getByRole('textbox', { name: 'Your answer', exact: true });
         await input.waitFor({ state: 'hidden' });
-        await page.getByRole('radio', { name: 'Sales', exact: true }).press('End');
+        const firstChoice = page.getByRole('radio', { name: firstPickerChoice, exact: true });
+        await firstChoice.waitFor({ state: 'attached' });
+        assert.ok(await page.getByRole('radio').count() <= 30, 'Only the first window of choices is drawn.');
+        await firstChoice.press('End');
         await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Something else');
+        // Give Uno a layout pass to scroll the newly focused option into view.
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        assert.ok(await page.getByRole('radio').count() <= 30, 'The final window of choices is also bounded.');
         await page.keyboard.press('Space');
         await input.waitFor({ state: 'visible' });
         await page.screenshot({ path: path.join(pictures, `card-picker-other-${width}-${theme}.png`) });
@@ -2096,14 +2107,14 @@ async function checkCardResponse(page, width, theme, picker) {
         await input.waitFor({ state: 'hidden' });
         await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Something else');
         await page.keyboard.press('ArrowUp');
-        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Returns');
+        await page.waitForFunction(label => document.activeElement?.getAttribute('aria-label') === label, lastPickerChoice);
         const request = posted();
         await page.getByRole('button', { name: 'Send answer', exact: true }).press('Enter');
         const body = (await request).postDataJSON();
         assert.equal(body.text ?? null, null);
-        assert.deepEqual(body.answer.choices, [1]);
+        assert.deepEqual(body.answer.choices, [pickerCard.choices.length - 1]);
         assert.equal(body.answer.toolCallId, pickerCall);
-        await waitForShown(page, 'You chose Returns.');
+        await waitForShown(page, `You chose ${lastPickerChoice}.`);
         await page.screenshot({ path: path.join(pictures, `card-picker-answered-${width}-${theme}.png`) });
     } else {
         const quick = page.getByRole('button', { name: 'Continue', exact: true });
