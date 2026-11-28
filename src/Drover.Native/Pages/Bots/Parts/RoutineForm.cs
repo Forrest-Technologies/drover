@@ -16,7 +16,11 @@ public sealed class RoutineForm : NamedGroup
 
     private readonly RoutineWhenView when;
 
-    private readonly SegmentedControl where;
+    private readonly Select where;
+
+    private readonly TextBlock quietHint = BotParts.Hint(RoutinesSectionViewModel.QuietHint);
+
+    private readonly TextBlock reviewHint = BotParts.Hint(RoutinesSectionViewModel.ReviewHint);
 
     private readonly TextBlock savedOff = BotParts.Hint(RoutinesSectionViewModel.SavedOff);
 
@@ -39,7 +43,11 @@ public sealed class RoutineForm : NamedGroup
         EditedId = part.EditedId;
         prompt = new TextArea { Rows = 3, Value = part.Prompt }.OnChanged(() => showing, value => part.Prompt = value);
         when = new RoutineWhenView(part);
-        where = new SegmentedControl { Label = RoutinesSectionViewModel.WhereLabel }.OnChanged(() => showing, value => part.ThreadMode = value);
+        where = new Select { Label = RoutinesSectionViewModel.WhereLabel }.OnChanged(() => showing, value =>
+        {
+            part.ThreadMode = value;
+            quietHint.Shown(part.QuietHintShown);
+        });
         cancel = BotParts.Action(RoutinesSectionViewModel.Cancel, part.CancelForm);
         save = BotParts.Action(string.Empty, () => _ = part.Save(), ButtonKind.Primary);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.Number("DvSpace2"), HorizontalAlignment = HorizontalAlignment.Right };
@@ -48,7 +56,7 @@ public sealed class RoutineForm : NamedGroup
 
         foreach (var child in new UIElement[]
         {
-            legend, prompt, when, BotParts.Column("DvSpace1", BotParts.ChoiceLabel(RoutinesSectionViewModel.WhereLabel), where), savedOff, problem, actions,
+            legend, reviewHint, prompt, when, BotParts.Column("DvSpace1", where, quietHint), savedOff, problem, actions,
         })
         {
             Children.Add(child);
@@ -73,7 +81,10 @@ public sealed class RoutineForm : NamedGroup
         Describe(part.FormLegend);
         prompt.Label = part.PromptLabel;
         when.Show();
+        where.Shown(!part.IsDailyReview);
         where.Show(RoutinesSectionViewModel.ThreadModes, part.ThreadMode);
+        reviewHint.Shown(part.IsDailyReview);
+        quietHint.Shown(part.QuietHintShown);
         savedOff.Shown(part.SavedOffShown);
         problem.Show(part.FormProblem);
         cancel.IsEnabled = save.IsEnabled = !part.Busy;
@@ -82,7 +93,15 @@ public sealed class RoutineForm : NamedGroup
     }
 
     /// <summary>Takes the focus when the form opens in place of the button that opened it, so it is read out with its name.</summary>
-    public void TakeFocus() => prompt.TakeFocus();
+    public void TakeFocus()
+    {
+        if (part.IsDailyReview)
+        {
+            StartBringIntoView(new() { AnimationDesired = false, VerticalAlignmentRatio = 0 });
+        }
+
+        prompt.TakeFocus();
+    }
 
     #endregion
 }

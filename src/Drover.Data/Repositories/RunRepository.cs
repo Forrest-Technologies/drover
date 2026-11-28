@@ -15,7 +15,7 @@ public sealed record RunFence(string Worker, int Attempt);
 public sealed class LeaseLostException(Guid runId) : Exception($"The lease on run {runId} belongs to another claim now.");
 
 /// <summary>How a run stands, for a person who can see its conversation: its status, the conversation, and why it failed.</summary>
-public sealed record RunGlance(RunStatus Status, Guid ThreadId, string? Reason);
+public sealed record RunGlance(RunStatus Status, Guid? ThreadId, string? Reason, bool Silent);
 
 /// <summary>What a worker learns when it looks at its lease: whether it still holds it, and whether someone asked to stop.</summary>
 public sealed record LeaseState(bool Held, bool CancelRequested);
@@ -95,9 +95,23 @@ public sealed class RunRepository(DroverDbContext db)
     {
         var found = await db.Runs.AsNoTracking()
             .Where(run => runIds.Contains(run.Id))
-            .Join(db.Threads, run => run.ThreadId, thread => thread.Id, (run, thread) => new { run.Id, run.Status, run.ThreadId, run.Error })
+            .Join(db.Threads, run => run.ThreadId, thread => thread.Id, (run, thread) => new
+            {
+                run.Id,
+                run.Status,
+                run.ThreadId,
+                run.Error,
+                Hidden = thread.ArchivedAt != null
+                    && (thread.Origin == ThreadOrigin.RoutineCheck || thread.Origin == ThreadOrigin.DailyReview),
+            })
             .ToListAsync(cancellationToken);
-        return found.ToDictionary(run => run.Id, run => new RunGlance(run.Status, run.ThreadId, run.Error?.Message));
+        return found.ToDictionary(
+            run => run.Id,
+            run => new RunGlance(
+                run.Status,
+                run.Hidden ? null : run.ThreadId,
+                run.Error?.Message,
+                run.Hidden && run.Status is RunStatus.Completed));
     }
 
     /// <summary>For each of the threads that has one, the id of its active root run.</summary>

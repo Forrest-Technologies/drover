@@ -22,6 +22,8 @@ public sealed class RoutinesSectionView : EditorPart
 
     private readonly Button add;
 
+    private readonly Button addReview;
+
     private readonly Dialog runDialog = new() { Title = RoutinesSectionViewModel.RunTitle };
 
     private readonly TextBlock runWords = Styles.Text(null, "DvTextParagraph");
@@ -52,7 +54,10 @@ public sealed class RoutinesSectionView : EditorPart
         var part = editor.RoutinesPart;
         AutomationProperties.SetLiveSetting(loading, AutomationLiveSetting.Polite);
         add = BotParts.IconAction(IconName.Plus, RoutinesSectionViewModel.AddRoutine, part.Add);
+        addReview = BotParts.Action(RoutinesSectionViewModel.AddReviewLabel, part.AddReview);
+        addArea.Spacing = Tokens.Number("DvSpace2");
         addArea.Children.Add(add);
+        addArea.Children.Add(addReview);
         runConfirm = BotParts.Action(RoutinesSectionViewModel.RunConfirm, () => _ = part.RunConfirmed(), ButtonKind.Primary);
         removeConfirm = BotParts.Action(RoutinesSectionViewModel.RemoveRoutine, () => _ = part.Remove(), ButtonKind.Danger);
         var promptBox = new Border { Child = runPrompt, Padding = new(Tokens.Number("DvSpace3")), BorderThickness = new(Tokens.Number("DvBorder")) };
@@ -152,6 +157,10 @@ public sealed class RoutinesSectionView : EditorPart
                 if (target is RoutineFocus.Form)
                 {
                     shownForm?.TakeFocus();
+                }
+                else if (target is RoutineFocus.AddReview)
+                {
+                    addReview.TakeFocus();
                 }
                 else
                 {

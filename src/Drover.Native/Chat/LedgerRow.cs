@@ -122,6 +122,8 @@ internal sealed class LedgerRow : StackPanel
 
     #region Public Methods
 
+    public void TakeFocus() => toggle.TakeFocus();
+
     /// <summary>
     /// Shows the step. A call opens by itself while it runs, so its output can be watched as it arrives, and closes
     /// when it ends, unless the person opened or closed the row themselves.
