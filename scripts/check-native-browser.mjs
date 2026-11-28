@@ -2149,11 +2149,16 @@ async function checkConversationStatus(page, width, theme) {
 }
 
 async function checkConversationSearch(page, width) {
-    const target = width === 360 ? '/' : `/talk/${botId}`;
-    await page.evaluate(url => { history.pushState(null, '', url); dispatchEvent(new PopStateEvent('popstate')); }, target);
+    if (width === 360) {
+        // A phone shows the crew before the conversation. Open that screen as a person would on a fresh tab.
+        await page.goto(`${origin}/`);
+        await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+    } else {
+        await page.evaluate(url => { history.pushState(null, '', url); dispatchEvent(new PopStateEvent('popstate')); }, `/talk/${botId}`);
+    }
 
     const searchBox = page.getByRole('textbox', { name: 'Search conversations', exact: true });
-    await searchBox.waitFor({ state: 'attached', timeout: 15000 });
+    await searchBox.waitFor({ state: 'visible', timeout: 15000 });
 
     const topMessage = page.getByText('The lighthouse keeper visits on Tuesdays.', { exact: true }).first();
     if (width === 1280) {

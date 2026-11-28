@@ -24,6 +24,28 @@ public sealed class ToolCatalogTests(PostgresServer postgres)
         (await EffectiveGrant(world, toolId)).Should().Be(GrantEffect.Deny);
     }
 
+    [Fact]
+    public async Task A_fourth_card_called_by_the_same_model_reply_is_refused()
+    {
+        const string Card = """{"kind":"choices","title":"Sample question","choices":["One","Two"]}""";
+        var script = new ScriptedModel(
+            [
+                new ToolCallOutput("first", "conversation_show", Card),
+                new ToolCallOutput("second", "conversation_show", Card),
+                new ToolCallOutput("third", "conversation_show", Card),
+                new ToolCallOutput("fourth", "conversation_show", Card),
+            ],
+            [new TextOutput("Choose an option.")]);
+        await using var world = await RunWorld.Create(postgres, script);
+        world.StartHost();
+        var run = await world.Post(await world.NewThread(), "Show four cards.");
+        await world.WaitForStatus(run, RunStatus.Completed);
+        var results = await world.ReadToolCalls(run);
+
+        results.Should().HaveCount(4).And.ContainSingle(call => call.IsError);
+        results.Single(call => call.IsError).Result!.Value.GetRawText().Should().Contain("A reply can show at most 3 cards.");
+    }
+
     #endregion
 
     #region Private Methods
