@@ -36,12 +36,15 @@ internal sealed class ChoiceRow : PlainButton
         AutomationProperties.SetAccessibilityView(words, AccessibilityView.Raw);
         ArrowKeyZone.SetIsItem(this, true);
         Loaded += (_, _) => MinHeight = Targets.Minimum;
+        Click += (_, _) => Chosen?.Invoke();
         SetMark();
     }
 
     #endregion
 
     #region Properties
+
+    public event Action? Chosen;
 
     public bool Selected
     {
@@ -68,6 +71,21 @@ internal sealed class ChoiceRow : PlainButton
     #region Private Methods
 
     protected override AutomationPeer OnCreateAutomationPeer() => new RowPeer(this);
+
+    protected override void OnKeyDown(KeyRoutedEventArgs args)
+    {
+        if (args.Key is not VirtualKey.Space)
+        {
+            base.OnKeyDown(args);
+            return;
+        }
+
+        args.Handled = true;
+        if (IsEnabled && !args.KeyStatus.WasKeyDown)
+        {
+            Chosen?.Invoke();
+        }
+    }
 
     private void SetMark()
     {

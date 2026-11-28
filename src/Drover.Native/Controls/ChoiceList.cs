@@ -106,7 +106,7 @@ internal sealed class ChoiceList : Grid
     private ChoiceRow Create(Option option)
     {
         var row = new ChoiceRow(option.Label, multiple);
-        row.Click += (_, _) =>
+        row.Chosen += () =>
         {
             keyboardIndex = option.Index;
             Chosen?.Invoke(option.Index);
