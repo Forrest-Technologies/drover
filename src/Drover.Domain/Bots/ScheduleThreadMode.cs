@@ -5,4 +5,5 @@ public enum ScheduleThreadMode
     NewThread,
     SameThread,
     OnlyWhenNeeded,
+    DailyReview,
 }

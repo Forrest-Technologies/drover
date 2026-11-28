@@ -130,7 +130,8 @@ public sealed class RunSession(
 
     public ChatThread Thread => thread;
 
-    public bool IsQuietRoutine => run.Trigger is RunTrigger.Schedule && thread.Origin is ThreadOrigin.RoutineCheck;
+    public bool IsQuietRoutine => run.Trigger is RunTrigger.Schedule
+        && thread.Origin is ThreadOrigin.RoutineCheck or ThreadOrigin.DailyReview;
 
     public RunTenant Tenant => tenant;
 

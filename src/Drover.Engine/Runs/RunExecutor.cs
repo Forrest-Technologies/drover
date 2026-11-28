@@ -192,7 +192,7 @@ public sealed partial class RunExecutor(
 
         if (await services.GetRequiredService<ThreadRepository>().GetThreadForUpdate(run.ThreadId, CancellationToken.None) is { } thread)
         {
-            if (run.Trigger is RunTrigger.Schedule && thread.Origin is ThreadOrigin.RoutineCheck)
+            if (run.Trigger is RunTrigger.Schedule && thread.Origin is ThreadOrigin.RoutineCheck or ThreadOrigin.DailyReview)
             {
                 await FinishQuietRoutine(services.GetRequiredService<MessageRepository>(), run, thread);
             }
@@ -237,7 +237,10 @@ public sealed partial class RunExecutor(
         var policies = services.GetRequiredService<PolicyService>();
         var policy = await policies.GetEffective(run.SpaceId, cancellationToken);
         var limits = (await policies.GetRuns(run.SpaceId, cancellationToken)).NarrowedBy(bot?.RunLimits ?? new RunLimits());
-        var granted = bot is null ? [] : await services.GetRequiredService<ToolRepository>().ListGrantedTools(bot.Id, cancellationToken);
+        var reviewsConversation = run.Trigger is RunTrigger.Schedule && thread?.Origin is ThreadOrigin.DailyReview;
+        var granted = bot is null || reviewsConversation
+            ? []
+            : await services.GetRequiredService<ToolRepository>().ListGrantedTools(bot.Id, cancellationToken);
 
         if (run.IsBotRequest)
         {
@@ -307,7 +310,7 @@ public sealed partial class RunExecutor(
 
         // The notes the bot keeps about the run's person, read in this transaction, as that person. Whether the run is
         // given them is decided once its tools are known: only a run offered a memory tool is.
-        var memory = bot is null || thread is null || run.IsBotRequest
+        var memory = bot is null || thread is null || run.IsBotRequest || reviewsConversation
             ? null
             : await services.GetRequiredService<MemoryService>().Recall(bot, thread, run.PrincipalUserId, cancellationToken);
 
@@ -342,7 +345,8 @@ public sealed partial class RunExecutor(
             memory,
             children,
             recipients,
-            project);
+            project,
+            reviewsConversation ? await DailyReview.ReadContext(services, run, time.GetUtcNow(), cancellationToken) : null);
     }
 
     private static bool HasHandoffGrant(IReadOnlyList<GrantedTool> grants, string name) =>
@@ -830,9 +834,11 @@ public sealed partial class RunExecutor(
         {
             BotId = loaded.Bot!.Id,
             Name = loaded.Bot.Name,
-            Instructions = session.IsQuietRoutine
-                ? $"{loaded.Bot.Instructions}\n\n{QuietRoutine.Instructions}"
-                : loaded.Bot.Instructions,
+            Instructions = loaded.ReviewContext is { } context
+                ? DailyReview.Instructions(context, session.Thread.ArchivedAt is not null)
+                : session.IsQuietRoutine
+                    ? $"{loaded.Bot.Instructions}\n\n{QuietRoutine.Instructions}"
+                    : loaded.Bot.Instructions,
             ModelConnectionId = loaded.Bot.ModelConnectionId,
             Model = loaded.Bot.Model,
             Compaction = loaded.Bot.MemorySettings.Compaction,
@@ -1159,7 +1165,7 @@ public sealed partial class RunExecutor(
         signal.Wake();
 
         // A child's thread is not one its person watches: what they need to know surfaces on the root.
-        if (session.Parent is not null || ended is { Thread: { Origin: ThreadOrigin.RoutineCheck, ArchivedAt: not null } })
+        if (session.Parent is not null || session.IsQuietRoutine && ended is { Thread.ArchivedAt: not null })
         {
             return;
         }
@@ -1389,7 +1395,8 @@ public sealed partial class RunExecutor(
         RecalledMemory? Memory,
         IReadOnlyList<Bot> Children,
         IReadOnlyList<Bot> Recipients,
-        Project? Project);
+        Project? Project,
+        string? ReviewContext);
 
     #endregion
 }

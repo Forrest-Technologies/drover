@@ -47,6 +47,30 @@ public sealed class MessageRepository(DroverDbContext db)
         return latest;
     }
 
+    /// <summary>Recent private conversation text for a scheduled review, excluding routine messages and replies.</summary>
+    public async Task<IReadOnlyList<Message>> ListLatestReviewMessages(
+        Guid threadId,
+        Guid userId,
+        DateTimeOffset since,
+        int count,
+        CancellationToken cancellationToken)
+    {
+        var messages = await db.Messages
+            .AsNoTracking()
+            .Where(message => message.ThreadId == threadId && message.AudienceUserId == userId
+                && message.CreatedAt >= since && message.Position != null && message.ShelvedAt == null
+                && !message.Withheld && message.ScheduleId == null
+                && (message.Role == MessageRole.Assistant
+                    || (message.Role == MessageRole.User && message.AuthorUserId == userId))
+                && !db.Runs.Any(run => run.Id == message.RunId && run.Trigger == RunTrigger.Schedule))
+            .OrderByDescending(message => message.Position)
+            .Take(count)
+            .ToListAsync(cancellationToken);
+
+        messages.Reverse();
+        return messages;
+    }
+
     /// <summary>The latest bot reply in the conversation version the person sees.</summary>
     public Task<Message?> FindLatestReply(Guid threadId, CancellationToken cancellationToken) =>
         db.Messages

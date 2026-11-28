@@ -745,6 +745,10 @@ try {
                     const sent = route.request().postDataJSON();
                     body = { ...sent, id: '0196f1a0-0000-7000-8000-000000000007', botId, ownerUserId: person.userId };
                 }
+                else if (address.endsWith('/schedules') && current === 'quiet-routine' && method === 'POST') {
+                    const sent = route.request().postDataJSON();
+                    body = { ...sent, id: '0196f1a0-0000-7000-8000-000000000008', botId, ownerUserId: person.userId };
+                }
                 else if (address.endsWith('/schedules') && current === 'quiet-routine') {
                     body = [{
                         id: '0196f1a0-0000-7000-8000-000000000007', botId, ownerUserId: person.userId,
@@ -804,6 +808,7 @@ try {
             });
             current = 'quiet-routine';
             await checkQuietRoutine(page, width, theme);
+            await checkDailyReview(page, width, theme);
             progress(`quiet routine ${width} ${theme}`);
             const activeScreens = [...screens, ...nativeProjectScreens];
             for (const [name, address, title, heading = title] of activeScreens) {
@@ -1761,7 +1766,35 @@ async function checkQuietRoutine(page, width, theme) {
     assert.equal(timeZone, 'Africa/Abidjan');
 }
 
+async function checkDailyReview(page, width, theme) {
+    const add = page.getByRole('button', { name: 'Add a daily review', exact: true });
+    await clickOnCanvas(page, add);
+    const form = page.getByRole('group', { name: 'New daily review', exact: true });
+    await form.waitFor({ state: 'attached' });
+    const description = form.getByText('Reviews your recent private conversation.', { exact: false });
+    await showOnCanvas(page, description);
+    assert.equal(await form.getByRole('combobox', { name: 'Where it answers', exact: true }).count(), 0);
+    await page.screenshot({ path: path.join(pictures, `daily-review-editor-${width}-${theme}.png`) });
+
+    const [reply] = await Promise.all([
+        page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/schedules')),
+        form.getByRole('button', { name: 'Add daily review', exact: true }).dispatchEvent('click'),
+    ]);
+    assert(reply.ok());
+    const { threadMode, enabled, cron, prompt } = reply.request().postDataJSON();
+    assert.equal(threadMode, 'daily_review');
+    assert.equal(enabled, false);
+    assert.equal(cron, '0 9 * * *');
+    assert.match(prompt, /recent conversation/);
+}
+
 async function clickOnCanvas(page, element) {
+    const box = await showOnCanvas(page, element);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    return box;
+}
+
+async function showOnCanvas(page, element) {
     await element.waitFor({ state: 'attached', timeout: 12000 });
     const viewport = page.viewportSize();
     for (let index = 0; index < 12; index++) {
@@ -1769,7 +1802,6 @@ async function clickOnCanvas(page, element) {
         const x = box.x + box.width / 2;
         const y = box.y + box.height / 2;
         if (x >= 0 && x <= viewport.width && y >= 48 && y <= viewport.height - 40) {
-            await page.mouse.click(x, y);
             return box;
         }
         await page.mouse.move(Math.max(5, Math.min(viewport.width - 5, x)), viewport.height / 2);

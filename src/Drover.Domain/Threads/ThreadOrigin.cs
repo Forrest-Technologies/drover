@@ -6,4 +6,5 @@ public enum ThreadOrigin
     Schedule,
     Delegation,
     RoutineCheck,
+    DailyReview,
 }

@@ -20,6 +20,8 @@ public sealed class RoutineForm : NamedGroup
 
     private readonly TextBlock quietHint = BotParts.Hint(RoutinesSectionViewModel.QuietHint);
 
+    private readonly TextBlock reviewHint = BotParts.Hint(RoutinesSectionViewModel.ReviewHint);
+
     private readonly TextBlock savedOff = BotParts.Hint(RoutinesSectionViewModel.SavedOff);
 
     private readonly StatusNote problem = new() { Kind = NoteKind.Danger };
@@ -54,7 +56,7 @@ public sealed class RoutineForm : NamedGroup
 
         foreach (var child in new UIElement[]
         {
-            legend, prompt, when, BotParts.Column("DvSpace1", where, quietHint), savedOff, problem, actions,
+            legend, reviewHint, prompt, when, BotParts.Column("DvSpace1", where, quietHint), savedOff, problem, actions,
         })
         {
             Children.Add(child);
@@ -79,7 +81,9 @@ public sealed class RoutineForm : NamedGroup
         Describe(part.FormLegend);
         prompt.Label = part.PromptLabel;
         when.Show();
+        where.Shown(!part.IsDailyReview);
         where.Show(RoutinesSectionViewModel.ThreadModes, part.ThreadMode);
+        reviewHint.Shown(part.IsDailyReview);
         quietHint.Shown(part.QuietHintShown);
         savedOff.Shown(part.SavedOffShown);
         problem.Show(part.FormProblem);
@@ -89,7 +93,15 @@ public sealed class RoutineForm : NamedGroup
     }
 
     /// <summary>Takes the focus when the form opens in place of the button that opened it, so it is read out with its name.</summary>
-    public void TakeFocus() => prompt.TakeFocus();
+    public void TakeFocus()
+    {
+        if (part.IsDailyReview)
+        {
+            StartBringIntoView(new() { AnimationDesired = false, VerticalAlignmentRatio = 0 });
+        }
+
+        prompt.TakeFocus();
+    }
 
     #endregion
 }

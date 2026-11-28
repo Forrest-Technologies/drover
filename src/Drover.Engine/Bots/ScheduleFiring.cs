@@ -75,7 +75,7 @@ public sealed class ScheduleFiring(
             await work.Commit(cancellationToken);
         }
 
-        Publish(schedule.SpaceId, schedule.OwnerUserId, fire, schedule.ThreadMode is ScheduleThreadMode.OnlyWhenNeeded);
+        Publish(schedule.SpaceId, schedule.OwnerUserId, fire, schedule.ThreadMode is ScheduleThreadMode.OnlyWhenNeeded or ScheduleThreadMode.DailyReview);
         logger.LogInformation(
             "Schedule {ScheduleId} of bot {BotId} was due: {Outcome}; run {RunId}",
             schedule.Id,
@@ -186,15 +186,23 @@ public sealed class ScheduleFiring(
     {
         if (schedule.ThreadMode is not ScheduleThreadMode.SameThread)
         {
-            var quiet = automatic && schedule.ThreadMode is ScheduleThreadMode.OnlyWhenNeeded;
+            var quiet = automatic && schedule.ThreadMode is ScheduleThreadMode.OnlyWhenNeeded or ScheduleThreadMode.DailyReview;
+            var origin = schedule.ThreadMode switch
+            {
+                ScheduleThreadMode.DailyReview => ThreadOrigin.DailyReview,
+                _ when quiet => ThreadOrigin.RoutineCheck,
+                _ => ThreadOrigin.Schedule,
+            };
             var thread = new ChatThread
             {
                 BotId = schedule.BotId,
                 OwnerUserId = principalUserId,
                 AudienceUserId = principalUserId,
-                Origin = quiet ? ThreadOrigin.RoutineCheck : ThreadOrigin.Schedule,
+                Origin = origin,
                 ArchivedAt = quiet ? now : null,
-                Title = ThreadService.Shorten(schedule.Prompt.Trim()[..Math.Min(schedule.Prompt.Trim().Length, TitleLength)]),
+                Title = origin is ThreadOrigin.DailyReview
+                    ? "Daily review"
+                    : ThreadService.Shorten(schedule.Prompt.Trim()[..Math.Min(schedule.Prompt.Trim().Length, TitleLength)]),
                 LastActivityAt = now,
             };
             threads.Add(thread);
