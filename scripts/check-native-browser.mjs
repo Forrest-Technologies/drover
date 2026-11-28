@@ -302,6 +302,7 @@ const screens = [
     ['sandbox-terminal', `/bots/${botId}/sandbox?tab=terminal`, "Sample bot's sandbox"],
     ['conversation', `/talk/${botId}`, 'Sample bot'],
     ['conversation-picker', `/talk/${botId}`, 'Sample bot'],
+    ['conversation-picker-answered-elsewhere', `/talk/${botId}`, 'Sample bot'],
     ['conversation-quick-replies', `/talk/${botId}`, 'Sample bot'],
     ['conversation-load-failed', `/talk/${botId}`, 'Sample bot'],
     ['share-empty', '/share', 'Share to Drover'],
@@ -437,11 +438,16 @@ try {
                     && message.text().includes('500 (Internal Server Error)')) {
                     // The first read of this scene fails on purpose, so the retry state can be checked.
                     return;
+                } else if (current === 'conversation-picker-answered-elsewhere'
+                    && message.location().url === `${origin}/api/spaces/${spaceId}/threads/${thread.id}/messages`
+                    && message.text().includes('409 (Conflict)')) {
+                    return;
                 } else { errors.push(`${message.location().url}: ${message.text()}`); }
             });
             // The account already keeps the look this device runs, as a second device would find it.
             let accountAppearance = { themeId: 'front-office', mode: theme, accent: 'theme' };
             let current;
+            let cardAnsweredElsewhere = false;
             let heldRoute;
             let botCreates = 0;
             let acceptsBotRequests;
@@ -565,6 +571,10 @@ try {
                 }
                 else if (current === 'conversation-status' && address.endsWith(`/runs/${heldRun.id}/usage`)) {
                     body = { runId: heldRun.id, currency: 'USD', own: { inputTokens: 148180, outputTokens: 33921, cost: 0.03 } };
+                }
+                else if (current === 'conversation-picker-answered-elsewhere'
+                    && address.endsWith(`/runs/${cardFixture[0].runId}/usage`)) {
+                    body = { runId: cardFixture[0].runId, currency: 'USD', own: { inputTokens: 0, outputTokens: 0 } };
                 }
                 else if (address === `/api/spaces/${spaceId}/threads/search` && route.request().method() === 'POST') {
                     const { query } = route.request().postDataJSON() ?? {};
@@ -690,6 +700,15 @@ try {
                 }
                 else if (address.endsWith(`/threads/${thread.id}/messages`) && route.request().method() === 'POST') {
                     const sent = JSON.parse(route.request().postData() ?? '{}');
+                    if (current === 'conversation-picker-answered-elsewhere' && sent.answer) {
+                        cardAnsweredElsewhere = true;
+                        await route.fulfill({
+                            status: 409,
+                            json: { title: 'This card was already answered or the conversation went on.', status: 409 },
+                        });
+                        return;
+                    }
+
                     const parts = sent.answer ? [
                         { kind: 'text', text: current === 'conversation-picker' ? lastPickerChoice : 'Continue' },
                         { kind: 'answer', answer: sent.answer },
@@ -728,6 +747,15 @@ try {
 
                     const sideChat = address.endsWith(`/threads/${sideLinkThread.id}/messages`);
                     body = current === 'conversation-picker' ? cardConversation(pickerCall)
+                        : current === 'conversation-picker-answered-elsewhere'
+                            ? cardAnsweredElsewhere ? [...cardConversation(pickerCall), {
+                                ...cardFixture[2],
+                                threadId: thread.id,
+                                parts: [
+                                    { kind: 'text', text: pickerCard.choices[1] },
+                                    { kind: 'answer', answer: { toolCallId: pickerCall, choices: [1] } },
+                                ],
+                            }] : cardConversation(pickerCall)
                         : current === 'conversation-quick-replies' ? cardConversation(quickReplyCall)
                         : current === 'conversation-status'
                         ? [{ ...messages[0], parts: [messages[0].parts[0]], runId: heldRun.id,
@@ -825,7 +853,8 @@ try {
                     : null;
                 const target = address;
                 if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'conversation-load-failed'
-                    || name === 'conversation-picker' || name === 'conversation-quick-replies') {
+                    || name === 'conversation-picker' || name === 'conversation-quick-replies'
+                    || name === 'conversation-picker-answered-elsewhere') {
                     // A fresh runtime, so the conversation reads from the start and meets the failed answer.
                     await page.goto(`${origin}${target}`);
                     await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
@@ -1037,6 +1066,16 @@ try {
                 }
                 if (name === 'conversation-picker' || name === 'conversation-quick-replies') {
                     await checkCardResponse(page, width, theme, name === 'conversation-picker');
+                }
+                if (name === 'conversation-picker-answered-elsewhere') {
+                    const messagesPath = `/api/spaces/${spaceId}/threads/${thread.id}/messages`;
+                    const refreshed = page.waitForResponse(response => response.ok()
+                        && response.request().method() === 'GET' && new URL(response.url()).pathname === messagesPath);
+                    await page.getByRole('radio', { name: firstPickerChoice, exact: true }).press('Enter');
+                    await page.getByRole('button', { name: 'Send answer', exact: true }).press('Enter');
+                    await refreshed;
+                    await waitForShown(page, 'Answered on another device.');
+                    await waitForShown(page, `You chose ${pickerCard.choices[1]}.`);
                 }
                 if (name === 'conversation') {
                     await checkComposerBounds(page);
