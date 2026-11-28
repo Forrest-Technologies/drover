@@ -74,6 +74,8 @@ public sealed partial class NativeInterfaceRuleTests
         ("Chat/MessageList.cs", "the page of a ListWindow: MessageListViewModel.Shown"),
         ("Chat/ChatEntry.cs", "one message's tool cards and files, and the work of one delegation"),
         ("Chat/WorkLedger.cs", "the steps of one turn"),
+        ("Chat/CardCall.cs", "the current ListWindow of quick replies"),
+        ("Controls/ChoiceList.cs", "the current ListWindow of picker options"),
         ("Controls/Timeline.cs", "the moments of one run"),
     ];
 

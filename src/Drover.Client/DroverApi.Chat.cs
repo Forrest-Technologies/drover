@@ -135,6 +135,13 @@ public sealed partial class DroverApi
             new SendMessageRequest(text, whenBusy, fileIds is { Count: > 0 } ? fileIds : null),
             cancellationToken);
 
+    /// <summary>Sends a card's answer. The server writes the words from the stored card.</summary>
+    public Task<SendMessageResponse> SendMessage(Guid spaceId, Guid threadId, CardAnswer answer, CancellationToken cancellationToken = default) =>
+        Post<SendMessageResponse>(
+            $"{Space(spaceId)}/threads/{threadId}/messages",
+            new SendMessageRequest(null, Answer: answer),
+            cancellationToken);
+
     /// <summary>
     /// Answers again the person's message that <paramref name="replyId"/>, a bot's reply, answers. The reply and what
     /// followed it are kept as the earlier version. Returns that message and the new run. Throws
