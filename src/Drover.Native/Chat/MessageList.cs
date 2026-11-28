@@ -301,6 +301,12 @@ public sealed class MessageList : Grid
         var shown = list.Shown;
         var answered = AnswerMovingToLedger(shown);
         var held = moment is null ? Hold(shown, answered is not null) : null;
+        if (answered is not null)
+        {
+            // The old answer button is about to leave the focus tree, before the ledger row is laid out.
+            scroller.Focus(FocusState.Programmatic);
+        }
+
         AutomationProperties.SetName(scroller, list.Name);
         var with = Parameters(list);
 
@@ -336,20 +342,12 @@ public sealed class MessageList : Grid
         notice.Visibility = Shown(ends && !string.IsNullOrWhiteSpace(list.Notice));
         spoken.Say(list.Spoken);
         Paint();
+        held?.Invoke();
         if (answered is { } callId)
         {
             pressedApproval = null;
-            column.UpdateLayout();
-            foreach (var entry in column.Children.OfType<ChatEntry>())
-            {
-                if (entry.FocusAnsweredCall(callId))
-                {
-                    break;
-                }
-            }
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => FocusAnswer(callId, held));
         }
-
-        held?.Invoke();
 
         if (moment is { } landed)
         {
@@ -516,6 +514,20 @@ public sealed class MessageList : Grid
             && shown.Any(message => ContainsCall(message.Ledger, callId) || ContainsCall(message.LedgerAfter, callId))
                 ? callId
                 : null;
+
+    private void FocusAnswer(Guid callId, Action? restoreReadingPosition)
+    {
+        column.UpdateLayout();
+        foreach (var entry in column.Children.OfType<ChatEntry>())
+        {
+            if (entry.FocusAnsweredCall(callId))
+            {
+                break;
+            }
+        }
+
+        restoreReadingPosition?.Invoke();
+    }
 
     private static bool ContainsCall(IReadOnlyList<LedgerStep>? steps, Guid callId) =>
         steps?.Any(step => step.Calls.Any(call => call.Id == callId)) is true;

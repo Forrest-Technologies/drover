@@ -2337,18 +2337,24 @@ async function checkApprovalKeepsPosition(page, width, theme) {
         await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
     };
 
-    const firstButton = await approves.first().boundingBox();
+    await approves.first().focus();
+    await page.waitForTimeout(600);
     const scrollArea = await page.getByRole('region', { name: 'Conversation with Sample bot' }).boundingBox();
-    assert.ok(firstButton && scrollArea, 'The approvals and conversation are laid out.');
-    const target = scrollArea.y + scrollArea.height * 0.7;
-    await page.mouse.move(scrollArea.x + scrollArea.width / 2, scrollArea.y + scrollArea.height / 2);
-    await page.mouse.wheel(0, firstButton.y - target);
-    await page.waitForFunction(expected => {
-        const approve = document.querySelector('[role="button"][aria-label="Approve"]');
-        return Math.abs(approve?.getBoundingClientRect().top - expected) <= 64;
-    }, target);
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.ok(scrollArea, 'The conversation is laid out.');
+    const x = scrollArea.x + scrollArea.width / 2;
+    const y = scrollArea.y + scrollArea.height / 2;
+    await page.mouse.move(x, y);
+    for (let attempt = 0; attempt < 12; attempt++) {
+        const firstButton = await approves.first().boundingBox();
+        assert.ok(firstButton, 'The first approval is laid out.');
+        const distance = firstButton.y - (scrollArea.y + scrollArea.height * 0.6);
+        if (Math.abs(distance) <= 90) {
+            break;
+        }
 
+        await page.mouse.wheel(0, Math.max(-260, Math.min(260, distance)));
+        await page.waitForTimeout(350);
+    }
     const anchor = await page.evaluate(() => {
         const inView = [...document.querySelectorAll('[role="group"]')].find(node => {
             const box = node.getBoundingClientRect();
@@ -2359,6 +2365,10 @@ async function checkApprovalKeepsPosition(page, width, theme) {
         return { id: inView.id, top: box.top };
     });
     assert.ok(anchor, 'a message of the conversation is in view above the waiting requests.');
+
+    const visible = await approves.first().boundingBox();
+    assert.ok(visible && visible.y >= scrollArea.y && visible.y + visible.height <= scrollArea.y + scrollArea.height,
+        'The first approval is visible in the conversation.');
 
     const decided = () => page.waitForResponse(response => response.request().method() === 'POST'
         && /\/tool-calls\/[^/]+\/decision$/.test(new URL(response.url()).pathname)
