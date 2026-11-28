@@ -2,7 +2,7 @@
 
 A run is one bot working on one request. It is a database row that a worker executes in steps. Clients never drive a run; they watch its event log.
 
-The built-in `conversation.show` follows the normal tool gate and result lifecycle. It validates the card against deployment limits, writes the plain-text fallback, and stores both as one tool result.
+The built-in `conversation.show` follows the normal tool gate and result lifecycle. It validates the card against deployment limits, writes the plain-text fallback, and stores both as one tool result. A non-waiting card answer is a person’s message. The send transaction locks the thread, checks the card is in the visible version and still open for the run’s person, and writes the message text from the stored card.
 
 ## States
 

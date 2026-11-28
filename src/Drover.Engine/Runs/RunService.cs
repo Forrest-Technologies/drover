@@ -6,6 +6,8 @@ public enum PostProblem
     NotFound,
     Invalid,
     ReadOnly,
+    Closed,
+    NotPrincipal,
 }
 
 /// <summary>What posting a message came to: the stored message and its run, or why nothing was stored.</summary>
@@ -48,6 +50,7 @@ public sealed partial class RunService(
     RunRepository runs,
     RunEventRepository events,
     ToolCallRepository toolCalls,
+    CardAnswers cardAnswers,
     ThreadLine queue,
     TenantScope scope,
     RunSignal signal,
@@ -108,9 +111,15 @@ public sealed partial class RunService(
         IReadOnlyList<Guid> fileIds,
         bool steer,
         Guid userId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        CardAnswer? answer = null)
     {
-        if (FindInvalidRequest(text, fileIds) is { } invalid)
+        if (answer is not null && (text.Length > 0 || fileIds.Count > 0))
+        {
+            return new MessagePost(null, null, PostProblem.Invalid, "Send a card answer by itself.");
+        }
+
+        if (answer is null && FindInvalidRequest(text, fileIds) is { } invalid)
         {
             return new MessagePost(null, null, PostProblem.Invalid, invalid);
         }
@@ -133,6 +142,21 @@ public sealed partial class RunService(
                 return new MessagePost(null, null, PostProblem.ReadOnly);
             }
 
+            if (answer is not null)
+            {
+                var checkedAnswer = await cardAnswers.Check(threadId, userId, answer, cancellationToken);
+                if (checkedAnswer.Problem is not PostProblem.None)
+                {
+                    return new MessagePost(null, null, checkedAnswer.Problem, checkedAnswer.Detail);
+                }
+
+                text = checkedAnswer.Words!;
+                if (FindInvalidRequest(text, []) is { } invalidAnswer)
+                {
+                    return new MessagePost(null, null, PostProblem.Invalid, invalidAnswer);
+                }
+            }
+
             var bot = await bots.FindBot(thread.BotId, cancellationToken);
             var attached = await TakeFiles(thread, bot, fileIds, userId, cancellationToken);
 
@@ -141,7 +165,7 @@ public sealed partial class RunService(
                 return new MessagePost(null, null, PostProblem.Invalid, attached.Problem);
             }
 
-            message = NewUserMessage(text, attached.Files, userId);
+            message = NewUserMessage(text, attached.Files, userId, answer);
             thread.LastActivityAt = time.GetUtcNow();
 
             if (await runs.FindActiveRun(threadId, cancellationToken) is { } active)
@@ -349,7 +373,7 @@ public sealed partial class RunService(
         }
     }
 
-    private Message NewUserMessage(string text, IReadOnlyList<StoredFile> attached, Guid userId) => new()
+    private Message NewUserMessage(string text, IReadOnlyList<StoredFile> attached, Guid userId, CardAnswer? answer) => new()
     {
         Role = MessageRole.User,
         AuthorUserId = userId,
@@ -357,6 +381,9 @@ public sealed partial class RunService(
         [
             .. string.IsNullOrWhiteSpace(text) ? Array.Empty<MessagePart>() : [new TextPart(text)],
             .. attached.Select(file => file.ToPart()),
+            .. answer is null
+                ? Array.Empty<MessagePart>()
+                : [new AnswerPart(answer.ToolCallId, answer.Choices, answer.Text, answer.Values, answer.OtherFields)],
         ],
         CreatedAt = time.GetUtcNow(),
     };

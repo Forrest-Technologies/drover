@@ -154,6 +154,31 @@ public sealed class MessageRepository(DroverDbContext db)
             .OrderBy(message => message.Position)
             .ToListAsync(cancellationToken);
 
+    /// <summary>Finds a placed card in the current version of the conversation.</summary>
+    public Task<Message?> FindCardMessage(Guid threadId, Guid runId, Guid callId, CancellationToken cancellationToken) =>
+        db.Messages.FromSql($"""
+            SELECT * FROM messages
+            WHERE thread_id = {threadId}
+              AND run_id = {runId}
+              AND role = 'assistant'
+              AND position IS NOT NULL
+              AND shelved_at IS NULL
+              AND parts @> jsonb_build_array(jsonb_build_object('type', 'tool_call', 'tool_call_id', {callId}))
+            ORDER BY position
+            LIMIT 1
+            """).AsNoTracking().FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>True once someone posted after the card or an answer to that same card already exists.</summary>
+    public Task<bool> HasMessageAfterCard(Message card, Guid callId, CancellationToken cancellationToken) =>
+        db.Messages.FromSql($"""
+            SELECT * FROM messages
+            WHERE thread_id = {card.ThreadId}
+              AND role = 'user'
+              AND ((shelved_at IS NULL AND
+                    (position > {card.Position} OR (position IS NULL AND created_at >= {card.CreatedAt})))
+                   OR parts @> jsonb_build_array(jsonb_build_object('type', 'answer', 'tool_call_id', {callId})))
+            """).AnyAsync(cancellationToken);
+
     /// <summary>The tool calls of a thread that have a result in the conversation.</summary>
     public async Task<HashSet<Guid>> ListAnsweredCalls(Guid threadId, CancellationToken cancellationToken) =>
     [
