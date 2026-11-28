@@ -605,7 +605,13 @@ public sealed class MessageList : Grid
         if (replyKey is not null && column.Children.OfType<ChatEntry>().FirstOrDefault(entry => entry.Tag as string == replyKey) is { } reply)
         {
             var top = Top(reply);
-            if (top <= scroller.ScrollableHeight)
+            if (scroller.VerticalOffset - top > scroller.ViewportHeight)
+            {
+                // The reader is already well past where the reply began, as on a page opened in the middle of one:
+                // going back up would take them away from what they are reading, so the reply is left to follow the foot.
+                replyKey = null;
+            }
+            else if (top <= scroller.ScrollableHeight)
             {
                 // The reply is long enough to stand at the top of the view: it is put there, and the page stops following.
                 (atFoot, replyKey) = (false, null);
