@@ -2403,6 +2403,19 @@ async function checkApprovalKeepsPosition(page, width, theme) {
     assert.deepEqual(approvalDecisions.map(decision => decision.toolCallId), approvalCallIds.slice(0, 2),
         'the first two waiting calls were the ones answered.');
     assert.ok(approvalDecisions.every(decision => decision.approved), 'both approvals were sent as approved.');
+
+    const seq = approvalInitialEvents.length + approvalAnswerEvents.length;
+    const finished = approvalCallIds.slice(0, 2).map((toolCallId, index) => approvalEvent(seq + index + 1, 'tool.completed', {
+        toolCallId, outcome: 'completed', isError: false, preview: '{}', durationMs: 200,
+    }));
+    approvalAnswerEvents.push(...finished);
+    approvalStreams.forEach(stream => sendApprovalEvents(stream, finished));
+    await page.waitForFunction(() => {
+        const active = document.activeElement;
+        return active?.getAttribute('aria-label')?.includes('Ran a command 2 times')
+            && active.getAttribute('aria-expanded') !== 'true';
+    });
+
     approvalStreams.forEach(stream => stream.end());
     process.stdout.write(`approval position ${width} ${theme}: passed\n`);
     progress(`approval position ${width} ${theme}`);

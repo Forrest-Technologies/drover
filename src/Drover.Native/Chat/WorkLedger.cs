@@ -151,6 +151,22 @@ public sealed class WorkLedger : Grid
         Paint();
     }
 
+    private bool FocusIsInRows()
+    {
+        var current = XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as DependencyObject : null;
+        while (current is not null && !ReferenceEquals(current, this))
+        {
+            if (ReferenceEquals(current, rows))
+            {
+                return true;
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return false;
+    }
+
     private void Paint()
     {
         var running = steps.Any(step => TurnLedger.StateOf(step) is LedgerState.Running);
@@ -162,6 +178,11 @@ public sealed class WorkLedger : Grid
         travel.IsRunning = running;
 
         toggle.Visibility = Summed ? Visibility.Visible : Visibility.Collapsed;
+        if (Summed && !open && zone.Visibility is Visibility.Visible && FocusIsInRows())
+        {
+            toggle.TakeFocus();
+        }
+
         divider.Visibility = Summed && open ? Visibility.Visible : Visibility.Collapsed;
         zone.Visibility = !Summed || open ? Visibility.Visible : Visibility.Collapsed;
         divider.Background = Tokens.Brush(this, "DvLine");
