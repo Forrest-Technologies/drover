@@ -15,6 +15,8 @@ public static partial class ToolCards
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
+    private static readonly JsonSerializerOptions cardJson = new() { AllowOutOfOrderMetadataProperties = true };
+
     private static readonly Dictionary<string, ToolWords> builtIn = Known(
         ("sandbox.run", new("Running a command", "Ran a command", "run a command")),
         ("sandbox.read_file", new("Reading a file", "Read a file", "read a file")),
@@ -31,6 +33,7 @@ public static partial class ToolCards
         ("crew.add", new("Making a bot", "Made a bot", "make a bot")),
         ("crew.change", new("Changing a bot", "Changed a bot", "change a bot")),
         ("crew.remove", new("Removing a bot", "Removed a bot", "remove a bot")),
+        ("conversation.show", new("Showing a card", "Showed a card", "show a card")),
         ("time.now", new("Checking the time", "Checked the time", "check the time")),
         ("memory.save", new("Saving a note", "Saved a note", "save a note")),
         ("memory.change", new("Changing a note", "Changed a note", "change a note")),
@@ -89,6 +92,9 @@ public static partial class ToolCards
             DurationMs = call.DurationMs,
             Facts = FactsOf(toolName, arguments, call.Details),
             Takeover = TakeoverOf(call, arguments, resultText),
+            Card = phase is ToolPhase.Done && !call.IsError && result?.IsError is not true && toolName == "conversation.show"
+                ? CardOf(resultText)
+                : null,
         };
 
         return phase is ToolPhase.Done ? card.AsNote(toolName, arguments, resultText) : card;
@@ -107,6 +113,29 @@ public static partial class ToolCards
             "allow",
             result is null ? "requested" : result.IsError ? "failed" : "completed",
             result?.IsError ?? false);
+
+    #endregion
+
+    #region Cards
+
+    private static CardSpec? CardOf(string result)
+    {
+        if (ObjectIn(result) is not { } value || !value.TryGetProperty("kind", out _))
+        {
+            return null;
+        }
+
+        try
+        {
+            return value.Deserialize<CardSpec>(cardJson);
+        }
+#pragma warning disable DRV0005 // A preview is optional. The stored result is read again when it arrives.
+        catch (JsonException)
+        {
+            return null;
+        }
+#pragma warning restore DRV0005
+    }
 
     #endregion
 

@@ -120,6 +120,9 @@ public sealed class MessageListViewModel : ObservableObject
     /// <summary>Sends a person's answer to a tool call that waits for one. Returns why it failed, or nothing.</summary>
     public Func<Guid, bool, Task<string?>>? Decide { get; set; }
 
+    /// <summary>Sends a card answer as a person’s message and returns a refusal if it could not be sent.</summary>
+    public Func<CardAnswer, Task<string?>>? SendCard { get; set; }
+
     /// <summary>Where a reply leads to the run that wrote it, as a timeline. Without it, replies lead nowhere.</summary>
     public Func<Guid, string>? RunAddress { get; set; }
 

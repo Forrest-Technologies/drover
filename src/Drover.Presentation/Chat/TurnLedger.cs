@@ -53,7 +53,7 @@ public static class TurnLedger
 
     /// <summary>True for a call drawn as a row of the ledger; false for one that stays a card.</summary>
     public static bool Folds(ToolCard tool) =>
-        tool is { Delegation: null, Takeover: null, NoteId: null } && tool.Phase is not ToolPhase.WaitingForYou;
+        tool is { Card: null, Delegation: null, Takeover: null, NoteId: null } && tool.Phase is not ToolPhase.WaitingForYou;
 
     /// <summary>The steps of a turn's messages, in order: each message's reasoning, then its calls that fold.</summary>
     public static IReadOnlyList<LedgerStep> Steps(IEnumerable<ChatMessage> turn)

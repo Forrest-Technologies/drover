@@ -132,6 +132,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         List.OnRegenerate = replyId => Rendered(Regenerate(replyId));
         List.OnEdit = (messageId, text) => Rendered(Edit(messageId, text));
         List.Decide = Decide;
+        List.SendCard = SendCard;
         List.Forget = Forget;
         List.ReadWhole = ReadWhole;
         List.LoadUsage = runId => api.GetRunUsage(SpaceId, runId);
@@ -596,24 +597,32 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         Changed();
     }
 
-    private async Task<bool> Send(string text)
+    private async Task<bool> Send(string text) => await PostMessage(text, null) is null;
+
+    private Task<string?> SendCard(CardAnswer answer) => ReadOnly || thread is null || sending
+        ? Task.FromResult<string?>("Wait until this conversation is ready, then try again.")
+        : PostMessage(null, answer);
+
+    private async Task<string?> PostMessage(string? text, CardAnswer? answer)
     {
         sending = true;
         (problem, notice) = (null, null);
-        var delivered = false;
+        string? refusal = null;
         var enteredTimeline = false;
         try
         {
             await timelineGate.WaitAsync(left);
             enteredTimeline = true;
             thread = await OpenThread();
-            var fileIds = inFlight = draft.FileIds;
-            var sent = await api.SendMessage(SpaceId, thread.Id, text, fileIds: fileIds);
+            var fileIds = inFlight = answer is null ? draft.FileIds : [];
+            var sent = answer is null
+                ? await api.SendMessage(SpaceId, thread.Id, text!, fileIds: fileIds)
+                : await api.SendMessage(SpaceId, thread.Id, answer);
 
             // Only the files that went: one attached while the message was on its way stays for the next.
             draft.Sent(fileIds);
             stored = [.. stored, sent.Message];
-            var title = thread.Title ?? (thread.IsMain || text.Length == 0 ? null : text);
+            var title = thread.Title ?? (thread.IsMain || string.IsNullOrEmpty(text) ? null : text);
             thread = thread with { Title = title, ActiveRunId = sent.Run.Id };
             await ThreadChanged(thread);
             if (run is not { IsActive: true } || run.RunId != sent.Run.Id)
@@ -624,16 +633,20 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
             await ReportBusy();
 
             ShowNewest();
-            delivered = true;
         }
         catch (OperationCanceledException) when (left.IsCancellationRequested)
         {
             logger.LogDebug("Stopped sending to thread {ThreadId}", thread?.Id);
+            refusal = "This conversation is no longer open.";
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
             logger.LogWarning(exception, "A request to the server failed in the {Screen}", nameof(ConversationViewModel));
-            problem = $"Your message was not sent. {Failures.Sentence(exception)} It is back in the message field.";
+            refusal = Failures.Sentence(exception);
+            if (answer is null)
+            {
+                problem = $"Your message was not sent. {refusal} It is back in the message field.";
+            }
         }
         finally
         {
@@ -647,7 +660,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         }
 
         await TakeReportedChanges();
-        return delivered;
+        return refusal;
     }
 
     // The first message of a new side chat makes its thread, and the address follows.
@@ -1353,7 +1366,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
                 parameters.WorkAddress,
                 BotId: Bot.Id,
                 LimitsAddress: CanEditBot ? Addresses.BotLimits : null),
-            Reader)
+            Reader,
+            session.Current is { } person ? new CardReader(person.UserId, ReadOnly, thread?.IsShared is true) : null)
         .OfferingVersions(idle: !ReadOnly && !loading && !LoadFailed && !sending && !changing && !Working && thread is not null)
         .InTurns();
 
