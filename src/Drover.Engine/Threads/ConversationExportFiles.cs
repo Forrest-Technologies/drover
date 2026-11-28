@@ -144,6 +144,11 @@ public static class ConversationExportFiles
             writer.WriteStartObject();
             writer.WriteString("name", call.Name);
             writer.WriteString("outcome", call.Outcome);
+            if (call.CardFallback is { } fallback)
+            {
+                writer.WriteString("cardFallback", fallback);
+            }
+
             writer.WriteEndObject();
         }
 
@@ -226,6 +231,11 @@ public static class ConversationExportFiles
             }
 
             writer.Write('\n');
+            foreach (var fallback in message.ToolCalls.Select(call => call.CardFallback).OfType<string>())
+            {
+                writer.Write(NeutralizeMarkdown(fallback));
+                writer.Write("\n\n");
+            }
         }
 
         if (message.Attachments.Count > 0)

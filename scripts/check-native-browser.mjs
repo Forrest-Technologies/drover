@@ -31,6 +31,15 @@ const previewBasePolicy = [...previewPolicyBlock.matchAll(/"([^"\n]*)"/g)].map(m
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.manifest': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ttf': 'font/ttf' };
 const server = http.createServer(async (request, response) => {
     const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
+    if (pathname === `/api/spaces/${spaceId}/runs/${approvalRunId}/events`) {
+        response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+        response.flushHeaders();
+        const after = Number(request.headers['last-event-id'] ?? 0);
+        sendApprovalEvents(response, [...approvalInitialEvents, ...approvalAnswerEvents].filter(event => event.seq > after));
+        approvalStreams.add(response);
+        response.on('close', () => approvalStreams.delete(response));
+        return;
+    }
     const relative = pathname.replace(/^\//, '');
     let file = path.resolve(webRoot, relative);
     response.setHeader('Content-Security-Policy', policy);
@@ -115,6 +124,11 @@ const botDetail = {
     memorySettings: { compaction: 'off' }, sandboxPolicy: 'own',
     sandboxSettings: { network: 'off', allowedHosts: [] }, sandboxSharedWith: [], buildLimits: {}, runLimits: {},
 };
+const conversationModels = [
+    { model: bot.model, name: 'Sample default' },
+    { model: 'sample-provider/fast', name: 'Sample fast model' },
+    { model: 'another-provider/large', name: 'Sample large model' },
+];
 const thread = { id: '0196f1a0-0000-7000-8000-000000000005', botId, lastActivityAt: '2026-11-18T00:00:00Z', isMain: true };
 const sideLinkThread = {
     ...thread, id: '0196f1a0-0000-7000-8000-000000000098', isMain: false, title: 'Sample side chat',
@@ -235,6 +249,73 @@ const searchMessages = Array.from({ length: 25 }, (_, index) => ({
     }],
     createdAt: thread.lastActivityAt,
 }));
+// A conversation long enough to scroll, ending in three tool calls that all wait for a person. Two stay waiting
+// while the first is answered, so the approval must not take the reader back to the start of the conversation.
+const approvalRunId = '0196f1a0-0000-7000-8000-000000000031';
+const approvalCallIds = [
+    '0196f1a0-0000-7000-8000-000000000041',
+    '0196f1a0-0000-7000-8000-000000000042',
+    '0196f1a0-0000-7000-8000-000000000043',
+];
+const approvalMessages = [
+    ...Array.from({ length: 8 }, (_, index) => [
+        {
+            id: `0196f1a0-0000-7000-8000-${String(index * 2 + 300).padStart(12, '0')}`,
+            threadId: thread.id, position: index * 2 + 1, role: 'user',
+            parts: [{ kind: 'text', text: `Sample setup question ${index + 1} about background work.` }],
+            createdAt: thread.lastActivityAt,
+        },
+        {
+            id: `0196f1a0-0000-7000-8000-${String(index * 2 + 301).padStart(12, '0')}`,
+            threadId: thread.id, position: index * 2 + 2, role: 'assistant',
+            parts: [{ kind: 'text', text: `Sample answer ${index + 1} with a few lines about keeping the work going after a restart and handling a repeated request once.` }],
+            createdAt: thread.lastActivityAt,
+        },
+    ]).flat(),
+    {
+        id: '0196f1a0-0000-7000-8000-000000000032', threadId: thread.id, position: 17, role: 'user',
+        parts: [{ kind: 'text', text: 'Design a background job service using the official documentation.' }],
+        createdAt: thread.lastActivityAt,
+    },
+    {
+        id: '0196f1a0-0000-7000-8000-000000000033', threadId: thread.id, position: 18, role: 'assistant', runId: approvalRunId,
+        parts: [
+            { kind: 'text', text: 'Let me check the documentation and the examples.' },
+            ...approvalCallIds.map((id, index) => ({
+                kind: 'tool_call', toolCallId: id, toolName: 'sandbox_run',
+                arguments: JSON.stringify({ command: `sample check ${index + 1}` }),
+            })),
+        ],
+        createdAt: thread.lastActivityAt,
+    },
+];
+const approvalRun = {
+    ...heldRun, id: approvalRunId, rootRunId: approvalRunId, status: 'waiting', statusReason: 'awaiting_approval', lastEventSeq: 7,
+};
+const approvalEvent = (seq, type, data) => ({
+    seq, runId: approvalRunId, type, data: JSON.stringify(data), createdAt: '2026-11-18T00:00:01Z',
+});
+const approvalInitialEvents = [
+    approvalEvent(1, 'run.started', { status: 'running', reason: null, error: null, attempt: 1, usage: null }),
+    ...approvalCallIds.flatMap((id, index) => [
+        approvalEvent(index * 2 + 2, 'tool.requested', {
+            toolCallId: id, toolName: 'sandbox.run', title: 'Run a command',
+            arguments: JSON.stringify({ command: `sample check ${index + 1}` }), effect: 'ask',
+        }),
+        approvalEvent(index * 2 + 3, 'tool.approval_requested', {
+            toolCallId: id, requestId: `sample-request-${index + 1}`, callId: `sample-call-${index + 1}`, details: null,
+        }),
+    ]),
+];
+let approvalDecisions = [];
+let approvalAnswerEvents = [];
+const approvalStreams = new Set();
+const sendApprovalEvents = (response, events) => {
+    for (const event of events) {
+        response.write(`id: ${event.seq}\ndata: ${JSON.stringify(event)}\n\n`);
+    }
+};
+
 const usage = {
     botId, botName: bot.name, model: bot.model, own: { cost: 1.23, inputTokens: 120, outputTokens: 45 }, children: [],
 };
@@ -281,6 +362,7 @@ const screens = [
     ['bot-new', '/bots/new', 'New bot'],
     ['sandbox-terminal', `/bots/${botId}/sandbox?tab=terminal`, "Sample bot's sandbox"],
     ['conversation', `/talk/${botId}`, 'Sample bot'],
+    ['conversation-approval', `/talk/${botId}`, 'Sample bot'],
     ['conversation-load-failed', `/talk/${botId}`, 'Sample bot'],
     ['share-empty', '/share', 'Share to Drover'],
     ['models', '/models', 'Model connections'],
@@ -423,6 +505,7 @@ try {
             let heldRoute;
             let botCreates = 0;
             let acceptsBotRequests;
+            let chosenConversationModel = null;
             // The files the conversation uploaded, in order, by name and bytes: each pasted or dropped file adds one.
             const uploadedFiles = [];
             let projectMoved = false;
@@ -529,10 +612,21 @@ try {
                     body = current === 'conversation-links' ? [thread, sideLinkThread] : [thread];
                 }
                 else if (address.endsWith(`/threads/${sideLinkThread.id}`)) { body = sideLinkThread; }
-                else if (address.endsWith('/main-thread') || address.endsWith(`/threads/${thread.id}`)) { body = thread; }
+                else if (address.endsWith('/main-thread') || address.endsWith(`/threads/${thread.id}`)) {
+                    body = current === 'conversation-approval' ? { ...thread, activeRunId: approvalRunId } : thread;
+                }
                 else if ([thread.id, sideLinkThread.id].some(id => address === `/api/spaces/${spaceId}/threads/${id}/models`)
                     && method === 'GET') {
-                    body = { botModel: bot.model, botModelName: bot.model, chosen: null, models: [{ model: bot.model, name: bot.model }] };
+                    body = current === 'conversation-status'
+                        ? { botModel: bot.model, botModelName: 'Sample default', chosen: chosenConversationModel, models: conversationModels }
+                        : { botModel: bot.model, botModelName: bot.model, chosen: null, models: [{ model: bot.model, name: bot.model }] };
+                }
+                else if (current === 'conversation-status' && address.endsWith(`/threads/${thread.id}/model`) && method === 'PUT') {
+                    chosenConversationModel = route.request().postDataJSON().model ?? null;
+                    body = { botModel: bot.model, botModelName: 'Sample default', chosen: chosenConversationModel, models: conversationModels };
+                }
+                else if (current === 'conversation-status' && address.endsWith(`/runs/${heldRun.id}/usage`)) {
+                    body = { runId: heldRun.id, currency: 'USD', own: { inputTokens: 148180, outputTokens: 33921, cost: 0.03 } };
                 }
                 else if (address === `/api/spaces/${spaceId}/threads/search` && route.request().method() === 'POST') {
                     const { query } = route.request().postDataJSON() ?? {};
@@ -569,10 +663,10 @@ try {
                 else if (address.endsWith('/summary')) { body = { text: null }; }
                 else if (address.endsWith('/seen')) { await route.fulfill({ status: 204 }); return; }
                 else if (address.endsWith('/stream')) {
-                    if (current === 'conversation-load-failed' || current === 'conversation-unusable-tool-request') {
-                        // A stream that ends reports a reconnection, which reads the conversation again by itself.
-                        // Hold this one open so the retry scene checks the button rather than an automatic retry,
-                        // and the unusable-tool-request scene is not redrawn mid-keypress by a reconnect loop.
+                    if (current === 'conversation-load-failed' || current === 'conversation-unusable-tool-request'
+                        || current === 'conversation-status') {
+                        // A stream that ends triggers a reconnect and redraw. Keep these scenes on the same frame
+                        // as they exercise retry, regenerated replies, and the composer and model popups.
                         return;
                     }
 
@@ -676,6 +770,29 @@ try {
                     await route.fulfill({ contentType: 'text/event-stream', body: `id: 1\ndata: ${JSON.stringify(started)}\n\n` });
                     return;
                 }
+                else if (address.endsWith(`/runs/${approvalRunId}`)) { body = approvalRun; }
+                else if (address.endsWith(`/runs/${approvalRunId}/events`)) {
+                    await route.continue();
+                    return;
+                }
+                else if (/^\/api\/spaces\/[^/]+\/tool-calls\/[^/]+\/decision$/.test(address) && route.request().method() === 'POST') {
+                    approvalDecisions.push({
+                        toolCallId: address.split('/')[5],
+                        approved: route.request().postDataJSON()?.approved,
+                    });
+                    await route.fulfill({ json: approvalRun });
+                    const decision = approvalDecisions.at(-1);
+                    const seq = approvalInitialEvents.length + approvalAnswerEvents.length;
+                    const answered = [
+                        approvalEvent(seq + 1, 'tool.approved', { toolCallId: decision.toolCallId, decidedByUserId: person.userId }),
+                        approvalEvent(seq + 2, 'tool.started', { toolCallId: decision.toolCallId }),
+                    ];
+                    approvalAnswerEvents.push(...answered);
+                    for (const stream of approvalStreams) {
+                        sendApprovalEvents(stream, answered);
+                    }
+                    return;
+                }
                 else if (address.endsWith(`/threads/${thread.id}/messages/${unusableReplyId}/regenerate`) && route.request().method() === 'POST') {
                     unusableRegenerateRequests++;
                     await route.fulfill({
@@ -691,7 +808,10 @@ try {
                     }
 
                     const sideChat = address.endsWith(`/threads/${sideLinkThread.id}/messages`);
-                    body = current === 'conversation-links'
+                    body = current === 'conversation-status'
+                        ? [{ ...messages[0], parts: [messages[0].parts[0]], runId: heldRun.id,
+                            runPrincipalUserId: person.userId, model: bot.model }]
+                        : current === 'conversation-links'
                         ? [{
                             ...messages[0],
                             id: sideChat ? '0196f1a0-0000-7000-8000-000000000099' : messages[0].id,
@@ -708,7 +828,8 @@ try {
                         }]
                         : current === 'conversation-unusable-tool-request'
                             ? (unusableRegenerateRequests > 0 ? unusableMessages.slice(0, 3) : unusableMessages)
-                            : current === 'conversation-search' ? searchMessages : messages;
+                            : current === 'conversation-search' ? searchMessages
+                                : current === 'conversation-approval' ? approvalMessages : messages;
                 }
                 else if (address.endsWith('/messages')) { body = current === 'conversation-search' ? searchMessages : messages; }
                 else if (address.endsWith(`/bots/${botId}/files`)) { body = exchangedFiles; }
@@ -722,6 +843,23 @@ try {
                 }
                 else if (address.endsWith('/files/rules')) { body = { maxFileBytes: 26214400 }; }
                 else if (address.endsWith('/tool-events')) { body = current === 'conversation-unusable-tool-request' ? handoffToolEvents : []; }
+                else if (address.endsWith('/schedules/check')) { body = { problem: null, next: [] }; }
+                else if (address.endsWith('/schedules/0196f1a0-0000-7000-8000-000000000007') && method === 'PUT') {
+                    const sent = route.request().postDataJSON();
+                    body = { ...sent, id: '0196f1a0-0000-7000-8000-000000000007', botId, ownerUserId: person.userId };
+                }
+                else if (address.endsWith('/schedules') && current === 'quiet-routine' && method === 'POST') {
+                    const sent = route.request().postDataJSON();
+                    body = { ...sent, id: '0196f1a0-0000-7000-8000-000000000008', botId, ownerUserId: person.userId };
+                }
+                else if (address.endsWith('/schedules') && current === 'quiet-routine') {
+                    body = [{
+                        id: '0196f1a0-0000-7000-8000-000000000007', botId, ownerUserId: person.userId,
+                        cron: '0 9 * * *', timeZone: 'UTC', prompt: 'Sample check for overdue invoices.',
+                        threadMode: 'new_thread', enabled: true, nextRunAt: '2026-11-29T09:00:00Z',
+                        lastRunAt: '2026-11-28T09:00:00Z', lastOutcome: 'silent',
+                    }];
+                }
                 else if (address.endsWith(`/bots/${botId}/tools`) && current === 'bot-editor-tools') { body = editorTools; }
                 else if (address.endsWith(`/bots/${botId}/tools`)
                     || ['/rules', '/schedules'].some(suffix => address.endsWith(suffix))) { body = []; }
@@ -771,19 +909,28 @@ try {
                 else { await route.fulfill({ status: 404, body: '' }); return; }
                 await route.fulfill({ json: body });
             });
+            current = 'quiet-routine';
+            await checkQuietRoutine(page, width, theme);
+            await checkDailyReview(page, width, theme);
+            progress(`quiet routine ${width} ${theme}`);
             const activeScreens = [...screens, ...nativeProjectScreens];
             for (const [name, address, title, heading = title] of activeScreens) {
                 current = name;
                 const titleBefore = await page.title();
                 if (name === 'project' || name === 'project-member') { projectMoved = false; }
                 if (name === 'conversation-load-failed') { conversationLoadRequests = 0; }
+                if (name === 'conversation-approval') {
+                    approvalDecisions = [];
+                    approvalAnswerEvents = [];
+
+                }
                 const editorLoaded = name === 'bot-editor' || name === 'bot-editor-limits'
                     ? page.waitForResponse(response => response.ok()
                         && response.request().method() === 'GET'
                         && new URL(response.url()).pathname === `/api/spaces/${spaceId}/bots/${botId}/sandbox`)
                     : null;
                 const target = address;
-                if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'conversation-load-failed') {
+                if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'conversation-load-failed' || name === 'conversation-approval') {
                     // A fresh runtime, so the conversation reads from the start and meets the failed answer.
                     await page.goto(`${origin}${target}`);
                     await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
@@ -862,6 +1009,9 @@ try {
                     assert.equal(exhaustedPictureRequests, 2, 'A busy picture preview should retry only once.');
                     await shown(page, 'This picture could not be shown.')
                         .waitFor({ state: 'attached', timeout: 10000 });
+                }
+                if (name === 'conversation-approval') {
+                    await page.getByRole('button', { name: 'Approve', exact: true }).first().waitFor({ state: 'attached', timeout: 20000 });
                 }
                 if (name === 'share-empty') {
                     await page.getByText('Nothing is waiting to be shared. Share text or a file to Drover from another app.', { exact: true })
@@ -997,6 +1147,9 @@ try {
                     await checkComposerBounds(page);
                     await checkPastedAndDroppedFiles(page, uploadedFiles, width, theme);
                     await checkStopBounds(page, width);
+                }
+                if (name === 'conversation-approval') {
+                    await checkApprovalKeepsPosition(page, width, theme);
                 }
                 if (name === 'conversation') {
                     const preview = page.getByRole('button', { name: 'Preview sample-preview.md', exact: true });
@@ -1221,6 +1374,10 @@ try {
             const sideSource = page.getByRole('link', { name: /Sample side source,/ });
             await openByPointer(sideSource, 'side-chat-source');
             progress(`side chat source link by pointer ${width} ${theme}`);
+            current = 'conversation-status';
+            await loadLinks();
+            await checkConversationStatus(page, width, theme);
+            progress(`conversation status and popups ${width} ${theme}`);
             progress(`closing the ${width} ${theme} context`);
             await context.close();
         }
@@ -1357,25 +1514,28 @@ async function composerRingCheck(page) {
 
 async function checkComposerBounds(page) {
     const field = page.getByRole('textbox', { name: 'Message to Sample bot', exact: true });
-    const buttons = ['More options', 'Attach', 'Send'];
+    const buttons = ['More options', 'Send'];
     const { settled, close } = await composerRingCheck(page);
     const more = page.getByRole('button', { name: 'More options', exact: true });
+    const attach = page.getByRole('menuitem', { name: 'Attach file', exact: true });
 
     try {
-        await more.dispatchEvent('click');
-        await settled('options open', buttons.filter(label => label !== 'Send'));
+        await settled('empty field', ['More options']);
         await field.focus();
         await page.keyboard.type('one');
         await page.keyboard.press('Shift+Enter');
         await page.keyboard.type('two');
         await page.keyboard.press('Shift+Enter');
         await page.keyboard.type('three');
-        await settled('options open and the field three lines tall', buttons);
-        await more.dispatchEvent('click');
-        await settled('options closed and the field three lines tall', ['More options', 'Send']);
-        await more.dispatchEvent('click');
-        await settled('options open again', buttons);
-        await more.dispatchEvent('click');
+        await settled('field three lines tall', buttons);
+
+        const before = await field.boundingBox();
+        await more.press('Enter');
+        await attach.waitFor({ state: 'visible', timeout: 5000 });
+        assert.deepEqual(await field.boundingBox(), before, 'Opening the plus menu keeps the multiline field in place.');
+        await page.keyboard.press('Escape');
+        await attach.waitFor({ state: 'hidden', timeout: 5000 });
+        await settled('multiline field after dismissing the menu', buttons);
         await field.focus();
         await page.keyboard.press('ControlOrMeta+A');
         await page.keyboard.press('Delete');
@@ -1568,12 +1728,10 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
     const moreBox = await more.boundingBox({ timeout: 5000 });
     assert.ok(moreBox, 'More options has an accessible box in the composer.');
     await page.mouse.click(moreBox.x + moreBox.width / 2, moreBox.y + moreBox.height / 2);
-    const attach = page.getByRole('button', { name: 'Attach', exact: true });
+    const attach = page.getByRole('menuitem', { name: 'Attach file', exact: true });
     await attach.waitFor({ state: 'attached', timeout: 5000 });
-    const closeBox = await more.boundingBox({ timeout: 5000 });
-    assert.ok(closeBox, 'More options still has an accessible box while options are open.');
-    await page.mouse.click(closeBox.x + closeBox.width / 2, closeBox.y + closeBox.height / 2);
-    await attach.waitFor({ state: 'detached', timeout: 5000 });
+    await page.keyboard.press('Escape');
+    await attach.waitFor({ state: 'hidden', timeout: 5000 });
 
     const fieldBox = await field.boundingBox({ timeout: 5000 });
     assert.ok(fieldBox, 'The message field has an accessible box in the composer.');
@@ -1678,6 +1836,93 @@ async function checkStopBounds(page, width) {
     } finally {
         await close();
     }
+}
+
+async function checkQuietRoutine(page, width, theme) {
+    await page.goto(`${origin}/bots/${botId}`);
+    await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+    const routines = page.getByRole('button', { name: 'Routines, 1 routine', exact: true });
+    await clickOnCanvas(page, routines);
+    await page.getByText('and finished quietly', { exact: false }).waitFor({ state: 'visible', timeout: 8000 });
+    await page.mouse.move(width / 2, 700);
+    await page.mouse.wheel(0, 325);
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: path.join(pictures, `quiet-routine-result-${width}-${theme}.png`) });
+    await page.getByRole('button', { name: 'Change', exact: true }).dispatchEvent('click');
+    await page.getByRole('group', { name: 'Change routine', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
+    const where = page.getByRole('combobox', { name: 'Where it answers', exact: true });
+    await page.mouse.move(width / 2, 700);
+    await page.mouse.wheel(0, 550);
+    await page.waitForTimeout(400);
+    await clickOnCanvas(page, where);
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: path.join(pictures, `quiet-routine-options-${width}-${theme}.png`) });
+    const box = await where.boundingBox();
+    await page.mouse.click(box.x + 28, box.y + box.height / 2 + 70);
+    const hint = page.getByText('Say what to report in the prompt.', { exact: false });
+    await hint.waitFor({ state: 'visible', timeout: 8000 });
+    assert((await hint.boundingBox()).width <= width);
+    await page.screenshot({ path: path.join(pictures, `quiet-routine-editor-${width}-${theme}.png`) });
+    const timezone = page.getByRole('combobox', { name: 'Time zone', exact: true });
+    assert.equal(await page.getByRole('textbox', { name: 'Time zone', exact: true }).count(), 0);
+    const timezoneBox = await clickOnCanvas(page, timezone);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(pictures, `routine-time-zones-${width}-${theme}.png`) });
+    await page.mouse.click(timezoneBox.x + 28, timezoneBox.y + timezoneBox.height / 2 + 35);
+    await page.getByText('Abidjan time', { exact: false }).first().waitFor({ state: 'attached', timeout: 5000 });
+    const [reply] = await Promise.all([
+        page.waitForResponse(response => response.request().method() === 'PUT' && /\/schedules\//.test(response.url())),
+        page.getByRole('button', { name: 'Save routine', exact: true }).dispatchEvent('click'),
+    ]);
+    assert(reply.ok());
+    const { threadMode, timeZone } = reply.request().postDataJSON();
+    assert.equal(threadMode, 'only_when_needed');
+    assert.equal(timeZone, 'Africa/Abidjan');
+}
+
+async function checkDailyReview(page, width, theme) {
+    const add = page.getByRole('button', { name: 'Add a daily review', exact: true });
+    await clickOnCanvas(page, add);
+    const form = page.getByRole('group', { name: 'New daily review', exact: true });
+    await form.waitFor({ state: 'attached' });
+    const description = form.getByText('Reviews your recent private conversation.', { exact: false });
+    await showOnCanvas(page, description);
+    assert.equal(await form.getByRole('combobox', { name: 'Where it answers', exact: true }).count(), 0);
+    await page.screenshot({ path: path.join(pictures, `daily-review-editor-${width}-${theme}.png`) });
+
+    const [reply] = await Promise.all([
+        page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/schedules')),
+        form.getByRole('button', { name: 'Add daily review', exact: true }).dispatchEvent('click'),
+    ]);
+    assert(reply.ok());
+    const { threadMode, enabled, cron, prompt } = reply.request().postDataJSON();
+    assert.equal(threadMode, 'daily_review');
+    assert.equal(enabled, false);
+    assert.equal(cron, '0 9 * * *');
+    assert.match(prompt, /recent conversation/);
+}
+
+async function clickOnCanvas(page, element) {
+    const box = await showOnCanvas(page, element);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    return box;
+}
+
+async function showOnCanvas(page, element) {
+    await element.waitFor({ state: 'attached', timeout: 12000 });
+    const viewport = page.viewportSize();
+    for (let index = 0; index < 12; index++) {
+        const box = await element.boundingBox();
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        if (x >= 0 && x <= viewport.width && y >= 48 && y <= viewport.height - 40) {
+            return box;
+        }
+        await page.mouse.move(Math.max(5, Math.min(viewport.width - 5, x)), viewport.height / 2);
+        await page.mouse.wheel(0, y > viewport.height - 40 ? 250 : -250);
+        await page.waitForTimeout(400);
+    }
+    throw new Error('Control did not scroll into view');
 }
 
 async function checkBotRequests(page, width, theme) {
@@ -2036,12 +2281,106 @@ async function typeSearch(page, box, words) {
 
 // Exercises conversation search (empty state, clear, hit list, ArrowDown/ArrowUp) and verifies opening an older hit
 // scrolls its message into the viewport rather than remaining stuck at the conversation foot.
+async function checkConversationStatus(page, width, theme) {
+    const button = name => page.getByRole('button', { name, exact: typeof name === 'string' });
+    const model = name => button(`Model for this conversation, ${name}`);
+    const click = async target => {
+        await target.waitFor({ state: 'visible', timeout: 10000 });
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const bounds = await target.boundingBox();
+        assert(bounds, 'The control has pointer bounds.');
+        await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    };
+    const search = page.getByRole('textbox', { name: 'Search models', exact: true });
+    const capture = name => page.screenshot({ path: path.join(pictures, `${name}-${width}-${theme}.png`) });
+    await model('Sample default').waitFor({ state: 'visible', timeout: 15000 });
+    await button(/Usage for this reply, In 148,180, Out 33,921, USD 0.03/).waitFor({ state: 'visible' });
+    await capture('conversation-status');
+
+    const more = button('More options');
+    const attach = page.getByRole('menuitem', { name: 'Attach file', exact: true });
+    const composer = page.getByRole('textbox', { name: 'Message to Sample bot', exact: true });
+    const baseline = await composer.boundingBox();
+    await click(more);
+    await attach.waitFor({ state: 'visible' });
+    const anchorBounds = await more.boundingBox();
+    const menuBounds = await attach.boundingBox();
+    assert(menuBounds.y + menuBounds.height <= anchorBounds.y, 'Attach opens above the plus button.');
+    assert.deepEqual(await composer.boundingBox(), baseline, 'Opening message actions leaves the composer in place.');
+    await capture('conversation-status-actions');
+    await page.mouse.click(anchorBounds.x + anchorBounds.width / 2, anchorBounds.y - menuBounds.height - 50);
+    await attach.waitFor({ state: 'hidden' });
+
+    await click(more);
+    // Force the standard HTML picker, which the browser driver can supply a file to.
+    await page.evaluate(() => { window.showOpenFilePicker = undefined; });
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 10000 }), click(attach)]);
+    await attach.waitFor({ state: 'hidden' });
+    await chooser.setFiles({ name: 'sample-chooser.txt', mimeType: 'text/plain', buffer: Buffer.from('Sample attachment.') });
+    await waitForShown(page, '1 file ready to send.');
+    const remove = button('Remove sample-chooser.txt');
+    await remove.press('Space');
+    await remove.waitFor({ state: 'hidden' });
+
+    await click(model('Sample default'));
+    await search.waitFor({ state: 'visible' });
+    await page.getByRole('heading', { name: 'sample-provider', exact: true }).waitFor({ state: 'visible' });
+    await page.getByRole('heading', { name: 'another-provider', exact: true }).waitFor({ state: 'visible' });
+    await button("Use the bot's default").waitFor({ state: 'visible' });
+    await search.fill('no-such-model');
+    await waitForShown(page, 'No matching models. Try a different search.');
+    await capture('conversation-status-models-empty');
+    await search.fill('fast');
+    await click(button('Sample fast model'));
+    await search.waitFor({ state: 'hidden' });
+    await model('Sample fast model').waitFor({ state: 'visible' });
+
+    await model('Sample fast model').press('Enter');
+    await search.waitFor({ state: 'visible' });
+    await page.getByRole('heading', { name: 'Recent models', exact: true }).waitFor({ state: 'visible' });
+    await capture('conversation-status-models');
+    await page.keyboard.press('Escape');
+    await search.waitFor({ state: 'hidden' });
+
+    await click(model('Sample fast model'));
+    await search.waitFor({ state: 'visible' });
+    await click(page.getByRole('main').getByRole('heading', { name: 'Sample bot', exact: true }));
+    await search.waitFor({ state: 'hidden' });
+
+    if (width === 360) {
+        await click(page.getByRole('link', { name: 'Back to conversations', exact: true }));
+    }
+    const account = button(width === 360 ? 'Account for Sample person' : 'Sample person');
+    await click(account);
+    await click(page.getByRole('menuitem', { name: 'Appearance', exact: true }));
+    const setting = page.getByLabel('Show conversation status bar', { exact: true });
+    await setting.press('Space');
+    await page.waitForFunction(() => localStorage.getItem('drover.conversation.status-line') === 'off');
+    await capture('conversation-status-setting');
+    await click(page.getByRole('button', { name: 'Close', exact: true }));
+    if (width === 360) {
+        await click(page.getByRole('link', { name: 'Sample bot', exact: true }));
+    }
+    await model('Sample fast model').waitFor({ state: 'hidden' });
+    await click(more);
+    await click(page.getByRole('menuitem', { name: 'Model for this conversation', exact: true }));
+    await search.waitFor({ state: 'visible' });
+    await click(button("Use the bot's default"));
+    await search.waitFor({ state: 'hidden' });
+    await capture('conversation-status-hidden');
+}
+
 async function checkConversationSearch(page, width) {
-    const target = width === 360 ? '/' : `/talk/${botId}`;
-    await page.evaluate(url => { history.pushState(null, '', url); dispatchEvent(new PopStateEvent('popstate')); }, target);
+    if (width === 360) {
+        // A phone shows the crew before the conversation. Open that screen as a person would on a fresh tab.
+        await page.goto(`${origin}/`);
+        await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+    } else {
+        await page.evaluate(url => { history.pushState(null, '', url); dispatchEvent(new PopStateEvent('popstate')); }, `/talk/${botId}`);
+    }
 
     const searchBox = page.getByRole('textbox', { name: 'Search conversations', exact: true });
-    await searchBox.waitFor({ state: 'attached', timeout: 15000 });
+    await searchBox.waitFor({ state: 'visible', timeout: 15000 });
 
     const topMessage = page.getByText('The lighthouse keeper visits on Tuesdays.', { exact: true }).first();
     if (width === 1280) {
@@ -2097,6 +2436,102 @@ async function checkConversationSearch(page, width) {
     }, null, { timeout: 10000 });
     process.stdout.write(`conversation-search ${width}: passed\n`);
     progress(`conversation-search ${width}`);
+}
+
+// Approving one of several waiting requests must leave the reader where they were and the focus near the answered
+// card, not on a control in the composer. The mock holds a conversation longer than the viewport with three calls
+// waiting: the first is answered with the pointer, the second from the keyboard, and one is left waiting below.
+async function checkApprovalKeepsPosition(page, width, theme) {
+    const approves = page.getByRole('button', { name: 'Approve', exact: true });
+    await approves.nth(2).waitFor({ state: 'attached', timeout: 20000 });
+    const click = async button => {
+        const bounds = await button.boundingBox();
+        assert.ok(bounds, 'The approval button has pointer bounds.');
+        await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    };
+
+    await approves.first().focus();
+    await page.waitForTimeout(600);
+    const scrollArea = await page.getByRole('region', { name: 'Conversation with Sample bot' }).boundingBox();
+    assert.ok(scrollArea, 'The conversation is laid out.');
+    const x = scrollArea.x + scrollArea.width / 2;
+    const y = scrollArea.y + scrollArea.height / 2;
+    await page.mouse.move(x, y);
+    for (let attempt = 0; attempt < 12; attempt++) {
+        const firstButton = await approves.first().boundingBox();
+        assert.ok(firstButton, 'The first approval is laid out.');
+        const distance = firstButton.y - (scrollArea.y + scrollArea.height * 0.6);
+        if (Math.abs(distance) <= 90) {
+            break;
+        }
+
+        await page.mouse.wheel(0, Math.max(-260, Math.min(260, distance)));
+        await page.waitForTimeout(350);
+    }
+    const anchor = await page.evaluate(() => {
+        const inView = [...document.querySelectorAll('[role="group"]')].find(node => {
+            const box = node.getBoundingClientRect();
+            return box.height > 0 && box.top >= 0 && box.bottom <= window.innerHeight && !node.textContent?.includes('Approve');
+        });
+        if (!inView) { return null; }
+        const box = inView.getBoundingClientRect();
+        return { id: inView.id, top: box.top };
+    });
+    assert.ok(anchor, 'a message of the conversation is in view above the waiting requests.');
+
+    const visible = await approves.first().boundingBox();
+    assert.ok(visible && visible.y >= scrollArea.y && visible.y + visible.height <= scrollArea.y + scrollArea.height,
+        'The first approval is visible in the conversation.');
+
+    const decided = () => page.waitForResponse(response => response.request().method() === 'POST'
+        && /\/tool-calls\/[^/]+\/decision$/.test(new URL(response.url()).pathname)
+        && response.ok(), { timeout: 15000 });
+
+    const answeredCard = command => page.getByRole('button', { name: new RegExp(command) });
+    const first = decided();
+    await click(approves.first());
+    await first;
+    await answeredCard('sample check 1').waitFor({ state: 'attached' });
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.includes('sample check 1'));
+    assert.equal(await approves.count(), 2, 'the other two requests still wait below the answered one.');
+
+    const afterPointer = await page.evaluate(id => document.getElementById(id)?.getBoundingClientRect().top ?? null, anchor.id);
+    assert.ok(afterPointer !== null, 'the message being read is still on the page after the card changed.');
+    assert.ok(Math.abs(afterPointer - anchor.top) <= 4,
+        `the message being read moved ${Math.abs(afterPointer - anchor.top)}px when the approval was sent.`);
+
+    const second = decided();
+    await approves.first().press('Enter');
+    await second;
+    await answeredCard('sample check 2').waitFor({ state: 'attached' });
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.includes('sample check 2'));
+    assert.equal(await approves.count(), 1, 'one request is still waiting below the two answered ones.');
+
+    const afterKeyboard = await page.evaluate(id => document.getElementById(id)?.getBoundingClientRect().top ?? null, anchor.id);
+    assert.ok(afterKeyboard !== null, 'the message being read is still on the page after the run events arrived.');
+    assert.ok(Math.abs(afterKeyboard - anchor.top) <= 4,
+        `the message being read moved ${Math.abs(afterKeyboard - anchor.top)}px when the run events arrived.`);
+
+    assert.equal(approvalDecisions.length, 2, 'each request was answered once.');
+    assert.deepEqual(approvalDecisions.map(decision => decision.toolCallId), approvalCallIds.slice(0, 2),
+        'the first two waiting calls were the ones answered.');
+    assert.ok(approvalDecisions.every(decision => decision.approved), 'both approvals were sent as approved.');
+
+    const seq = approvalInitialEvents.length + approvalAnswerEvents.length;
+    const finished = approvalCallIds.slice(0, 2).map((toolCallId, index) => approvalEvent(seq + index + 1, 'tool.completed', {
+        toolCallId, outcome: 'completed', isError: false, preview: '{}', durationMs: 200,
+    }));
+    approvalAnswerEvents.push(...finished);
+    approvalStreams.forEach(stream => sendApprovalEvents(stream, finished));
+    await page.waitForFunction(() => {
+        const active = document.activeElement;
+        return active?.getAttribute('aria-label')?.includes('Ran a command 2 times')
+            && active.getAttribute('aria-expanded') !== 'true';
+    });
+
+    approvalStreams.forEach(stream => stream.end());
+    process.stdout.write(`approval position ${width} ${theme}: passed\n`);
+    progress(`approval position ${width} ${theme}`);
 }
 
 /**
@@ -2322,7 +2757,7 @@ async function captureLive(origin, folder) {
     const only = process.env.DROVER_LIVE_ONLY?.split(',');
     const themes = process.env.DROVER_LIVE_THEMES?.split(',') ?? ['dark', 'light'];
     const widths = (process.env.DROVER_LIVE_WIDTHS?.split(',') ?? ['1280', '360']).map(Number);
-    const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+    const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}), args: ['--no-sandbox'] });
     const record = JSON.parse(await fs.readFile(path.join(folder, 'captures.json'), 'utf8').catch(() => '{}'));
     let signedIn;
     try {

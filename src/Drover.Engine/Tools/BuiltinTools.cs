@@ -10,7 +10,7 @@ public static class BuiltinTools
     /// reach new bots only when explicitly added here.
     /// </summary>
     public static IReadOnlyList<string> GrantedToNewBots { get; } =
-        ["time.now", DelegateTool.MessageBotName, .. MemoryTools.Names, .. AutomationTools.AllowedByDefault];
+        ["time.now", ConversationCards.ShowName, DelegateTool.MessageBotName, .. MemoryTools.Names, .. AutomationTools.AllowedByDefault];
 
     /// <summary>
     /// The built-in tools a bot a person creates at the top of the tree is granted as well, as ask, so a person
@@ -30,7 +30,8 @@ public static class BuiltinTools
             .AddCrewTools()
             .AddDelegateTool()
             .AddMemoryTools()
-            .AddAutomationTools();
+            .AddAutomationTools()
+            .AddConversationCards();
 
     /// <summary><c>time.now</c>: the current time, in UTC and in a time zone the model may name. Reads nothing else.</summary>
     public static BuiltinTool TimeNow(TimeProvider time) =>

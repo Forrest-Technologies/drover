@@ -60,7 +60,7 @@ Bot text never becomes an instruction on its own:
 
 ### 1.3 Limits and the plain-text fallback
 
-The server refuses a card past these limits with a sentence the bot reads (section 7.3). The numbers live in one place, `CardLimits` in `Drover.Contracts`, and the client never trusts a card that breaks them.
+The server refuses a card past these limits with a sentence the bot reads (section 7.3). `CardLimits` in `Drover.Contracts` defines the lower bounds, the character lengths, and the default counts and size below. The hosted preset locks those defaults. A self-hosted operator can raise or remove an upper count or size under `Drover__Policy__Rules__`.
 
 | What | Limit |
 | --- | --- |
@@ -69,12 +69,12 @@ The server refuses a card past these limits with a sentence the bot reads (secti
 | Text under the title | 0 to 500 characters |
 | `replies` | 2 to 4 replies, each 1 to 40 characters |
 | `choices` | 2 to 8 choices, each 1 to 120 characters. `Something else` is added by Drover and never by the bot |
-| `form` | 1 to 6 fields. Label 1 to 60. Field name `^[a-z][a-z0-9_]{0,31}$`. Types `text` (one line, 1 to 200 characters), `number` (optional `min`, `max`), `date`, `choice` (2 to 8 options) |
+| `form` | 1 to 6 fields. Label 1 to 60. Field name `^[a-z][a-z0-9_]{0,31}$`. Types `text` (one line), `number` (optional `min`, `max`), `date`, `choice` (2 to 8 options) |
 | `checklist` | 1 to 20 items, each 1 to 120 characters, state one of `to_do`, `doing`, `done`, `failed` |
 | `table` | 1 to 8 columns, names 1 to 60 characters. 1 to 50 rows. Cells 0 to 200 characters, at most one per column |
-| `board` | 1 to 4 figures (value 1 to 16 characters, label 1 to 40, optional state). 0 to 6 states (label 1 to 40, state). 0 to 8 rows (label 1 to 80, value 0 to 40, optional `https` link up to 2,000 characters) |
+| `board` | 1 to 4 figures (value 1 to 16 characters, label 1 to 40, optional state). 0 to 6 states (label 1 to 40, state). 0 to 8 rows (label 1 to 80, value 0 to 40, optional `https` link up to the message length limit) |
 | The whole card as stored | 16 KiB of JSON |
-| Text in `Something else` and in a `text` field | 2,000 and 200 characters |
+| Text a person enters in an answer | Uses the normal message length limit after the server writes the answer |
 
 Every string is plain text. Control characters other than a line break are refused. A line break is allowed only in the text under the title.
 
@@ -482,8 +482,8 @@ No new run event type. A card travels in the standard tool events and the stored
 | The sender | not the run's `PrincipalUserId` (403, above) |
 | Once | the card was already answered, or a person's message came after it (409, section 6) |
 | Choices | an index outside the stored list, an index given twice, more than one index for `replies` or when `Multiple` is false, or none at all without `Text` |
-| Something else | `Text` on a kind that does not offer it, or `Text` over 2,000 characters |
-| Form values | a key the stored form does not declare, a required field missing, a `text` value over 200 characters, a `number` that is not a finite number or is outside its `min` and `max`, a `date` that is not a real `yyyy-mm-dd` day, a `choice` value that is not one of its options |
+| Something else | `Text` on a kind that does not offer it, or `Text` over the message length limit |
+| Form values | a key the stored form does not declare, a required field missing, a `number` outside its finite `min` and `max` range, a date that is not a real `yyyy-mm-dd` day, or a value outside the shown choices. When a choice field uses `Something else`, its key is in `otherFields` and its value is single-line plain text |
 | Plain text | a control character other than a line break in `Text`, or any control character in a value of `Values` |
 
 The limits are the numbers of `CardLimits` (1.3), read by the server, never sent by the client.

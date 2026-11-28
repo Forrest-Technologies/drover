@@ -354,8 +354,9 @@ The ledger still names the tool and its outcome in words. Check the new icon in 
 | `ScreenPanel` | `Bot`, `Takeover` | `HandedBack` |
 
 - **A piece draws once for a batch of changes.** Setting several values on a piece, or a view model changing several things, ends in one redraw (`Chat/Batch.cs`): the values are handed to the view model, its `ParametersSet` runs once, and the piece draws. This is the order a component had.
-- **A card is drawn before it is first measured.** `ToolCallCard` and `DelegationCard` run their waiting draw in `MeasureOverride` (`Batch.DrawIfWaiting`), and show nothing of their frame until then, so a card appears with its title and state in the frame it first appears in. A question offers Approve and Deny only once it says who asks and what for (`ToolCallCardViewModel.CanAnswer`).
+- **A card is drawn before it is first measured.** `ToolCallCard` and `DelegationCard` run their waiting draw in `MeasureOverride` (`Batch.DrawIfWaiting`), and show nothing of their frame until then, so a card appears with its title and state in the frame it first appears in. A question offers Approve and Deny only once it says who asks and what for (`ToolCallCardViewModel.SaysWhatIsAsked`).
 - **What a person is using is kept.** A piece keeps the elements a person may be in the middle of using (a button with the focus, a box they scrolled, a field they type in) and changes them in place. `Pieces.Detached` moves a kept element into a new drawing.
+- **An answered question hands over the focus.** The approval button keeps focus while the decision is sent. When the run records the decision, focus moves to the call's row or the closed ledger that contains it. A call outside the ledger moves focus to its own disclosure. The message list keeps the reader's scroll position as the answer and later events redraw the turn.
 - **A panel makes its own view model** with `Pieces.Make<T>()`, as a screen does with `Make<T>()`.
 - **`ScreenPanel` hosts the sandbox screen.** It makes one `Bots.SandboxScreen` when the bot has a screen to show, keeps it while the sandbox's state is read again, and reads the state again when the screen says the sandbox changed. The gallery puts a labeled box in its place, because the screen's own view model would ask a real server.
 - **A line that takes the place of a button** is a `FocusLine`: it can be given the focus and is not a stop on the way through the page, as an element with a tab index of minus one is on the web.
@@ -591,6 +592,11 @@ framework:
   files implement the interface. Android document providers
   can report no size or a stale size. The Android composer reads the bytes within the server's file limit before the
   HTTP handler sends the request, so the request's length matches the bytes it carries.
+
+The conversation pane gives the status bar its own row below the composer. The model button opens the picker
+for the current conversation's allowed catalog. The latest completed reply's input, output, and cost share a
+separate usage action. The composer plus opens an anchored flyout without changing the height of the composer.
+A device preference in Appearance hides the bar, skips its usage read, and moves the model action into that flyout.
 
 The conversation's "More" menu ends with "Save conversation as Markdown" and "Save conversation as JSON". The server
 writes the file (`ConversationSaver` asks for it through `DroverApi.ExportConversation`), and the platform saves it

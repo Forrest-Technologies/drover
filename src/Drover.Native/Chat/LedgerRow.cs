@@ -122,6 +122,8 @@ internal sealed class LedgerRow : StackPanel
 
     #region Public Methods
 
+    public void TakeFocus() => toggle.TakeFocus();
+
     /// <summary>
     /// Shows the step. A row is closed until the person opens it: opening and closing rows by themselves as the work
     /// moves makes the page jump under a reader, and a running row already shows its state without being open.

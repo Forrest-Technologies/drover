@@ -335,7 +335,9 @@ public sealed class ConversationExporter(
 
         var callRows = askedIds.Count == 0
             ? []
-            : (await toolCalls.ListExportToolCalls(askedIds, cancellationToken)).ToDictionary(call => call.Id);
+            : (await toolCalls.ListExportToolCalls(
+                askedIds, ConversationCards.ShowName, BuiltinTool.ModelName(ConversationCards.ShowName), cancellationToken))
+                .ToDictionary(call => call.Id);
         List<Guid> missingIds = [.. askedIds.Where(id => !callRows.ContainsKey(id))];
         var fallbackResults = missingIds.Count == 0
             ? []
@@ -382,7 +384,11 @@ public sealed class ConversationExporter(
                 case "tool_call" when part.ToolCallId is { } callId:
                     if (calls.TryGetValue(callId, out var found))
                     {
-                        exportedCalls.Add(new(found.ToolName, Outcome(found, null)));
+                        var fallback = found is { Status: ToolCallStatus.Completed, IsError: false, Card: { ValueKind: JsonValueKind.Object } card }
+                            && card.TryGetProperty("fallback", out var plain) && plain.ValueKind == JsonValueKind.String
+                                ? redactor.Redact(plain.GetString()!)
+                                : null;
+                        exportedCalls.Add(new(found.ToolName, Outcome(found, null), fallback));
                     }
                     else
                     {
