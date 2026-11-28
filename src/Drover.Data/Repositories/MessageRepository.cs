@@ -47,6 +47,30 @@ public sealed class MessageRepository(DroverDbContext db)
         return latest;
     }
 
+    /// <summary>Recent private conversation text for a scheduled review, excluding routine messages and replies.</summary>
+    public async Task<IReadOnlyList<Message>> ListLatestReviewMessages(
+        Guid threadId,
+        Guid userId,
+        DateTimeOffset since,
+        int count,
+        CancellationToken cancellationToken)
+    {
+        var messages = await db.Messages
+            .AsNoTracking()
+            .Where(message => message.ThreadId == threadId && message.AudienceUserId == userId
+                && message.CreatedAt >= since && message.Position != null && message.ShelvedAt == null
+                && !message.Withheld && message.ScheduleId == null
+                && (message.Role == MessageRole.Assistant
+                    || (message.Role == MessageRole.User && message.AuthorUserId == userId))
+                && !db.Runs.Any(run => run.Id == message.RunId && run.Trigger == RunTrigger.Schedule))
+            .OrderByDescending(message => message.Position)
+            .Take(count)
+            .ToListAsync(cancellationToken);
+
+        messages.Reverse();
+        return messages;
+    }
+
     /// <summary>The latest bot reply in the conversation version the person sees.</summary>
     public Task<Message?> FindLatestReply(Guid threadId, CancellationToken cancellationToken) =>
         db.Messages
@@ -187,6 +211,15 @@ public sealed class MessageRepository(DroverDbContext db)
         await FindReply(db.Messages.AsNoTracking(), threadId, runId, toolCallId, cancellationToken) is { } reply
             ? (await db.Messages.FromSql($"SELECT * FROM messages WHERE id = {reply.Id} FOR UPDATE").ToListAsync(cancellationToken)).SingleOrDefault()
             : null;
+
+    /// <summary>The last placed message, tracked. The caller holds the thread lock.</summary>
+    public Task<Message?> GetLastPlacedMessage(Guid threadId, CancellationToken cancellationToken) =>
+        db.Messages
+            .Where(message => message.ThreadId == threadId && message.Position != null && message.ShelvedAt == null)
+            .OrderByDescending(message => message.Position)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    public void Remove(Message message) => db.Messages.Remove(message);
 
     public Task<Message?> FindMessage(Guid id, CancellationToken cancellationToken) =>
         db.Messages.AsNoTracking().SingleOrDefaultAsync(message => message.Id == id, cancellationToken);
