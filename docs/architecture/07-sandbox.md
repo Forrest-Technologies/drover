@@ -287,7 +287,7 @@ A sandbox's command lock (`SandboxCommandLocks.Hold`) keeps a command and a writ
 
 Project files touch no sandbox. Shared files in a project reach the model directly through `RunFiles.OpenProject` as text, extracted document content, or images when the model reads pictures; archives and other binaries stay unopened with a note explaining that project files are not copied into a sandbox (`ProjectRunContextTests.Project_files_are_never_copied_into_a_sandbox`).
 
-`sandbox.run` runs the model's command line with `bash -l -c`: the model wrote the whole command, for its own sandbox, and Drover adds no text of its own to it. Where Drover itself builds a command from model text (the computer tools below), it uses an argument list. The command, its output, and its exit code are run events, so the activity view can show a live terminal for each call.
+`sandbox.run` runs the model's command line with `bash -l -c`: the model wrote the whole command, for its own sandbox, and Drover adds no text of its own to it. Where Drover itself builds a command from model text (the computer tools below), it uses an argument list. The command, its output, and its exit code are run events, so the activity view can show a live terminal for each call. Decoded stdout and stderr replace NUL bytes with the Unicode replacement character in both run events and the tool result, because PostgreSQL JSONB cannot store NUL.
 
 ## Computer use
 
