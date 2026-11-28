@@ -72,6 +72,8 @@ public sealed class MessageList : Grid
 
     private Guid? shownFailure;
 
+    private Guid? pressedApproval;
+
     private bool atFoot = true;
 
     private bool extendQueued;
@@ -139,6 +141,11 @@ public sealed class MessageList : Grid
             {
                 model.PropertyChanged -= Changed;
                 model.NewestRequested -= ShowNewest;
+            }
+
+            if (!ReferenceEquals(model, value))
+            {
+                pressedApproval = null;
             }
 
             model = value;
@@ -292,7 +299,8 @@ public sealed class MessageList : Grid
         // A link to a moment moves the page to its message first, so the message is there to land on.
         var moment = list.TakeMoment();
         var shown = list.Shown;
-        var held = moment is null ? Hold(shown) : null;
+        var answered = AnswerMovingToLedger(shown);
+        var held = moment is null ? Hold(shown, answered is not null) : null;
         AutomationProperties.SetName(scroller, list.Name);
         var with = Parameters(list);
 
@@ -328,6 +336,19 @@ public sealed class MessageList : Grid
         notice.Visibility = Shown(ends && !string.IsNullOrWhiteSpace(list.Notice));
         spoken.Say(list.Spoken);
         Paint();
+        if (answered is { } callId)
+        {
+            pressedApproval = null;
+            column.UpdateLayout();
+            foreach (var entry in column.Children.OfType<ChatEntry>())
+            {
+                if (entry.FocusAnsweredCall(callId))
+                {
+                    break;
+                }
+            }
+        }
+
         held?.Invoke();
 
         if (moment is { } landed)
@@ -360,7 +381,7 @@ public sealed class MessageList : Grid
         {
             Asker = list.Asker,
             RunAddress = list.RunAddress,
-            Decide = list.Decide,
+            Decide = list.Decide is null ? null : Decide,
             Forget = list.Forget,
             ForgottenNotes = forgotten,
             MemoryHref = list.MemoryHref,
@@ -473,14 +494,40 @@ public sealed class MessageList : Grid
         }
     }
 
+    private async Task<string?> Decide(Guid callId, bool approved)
+    {
+        if (model?.Decide is not { } decide)
+        {
+            return "The conversation is no longer open.";
+        }
+
+        pressedApproval = callId;
+        var refusal = await decide(callId, approved);
+        if (refusal is not null && pressedApproval == callId)
+        {
+            pressedApproval = null;
+        }
+
+        return refusal;
+    }
+
+    private Guid? AnswerMovingToLedger(IReadOnlyList<ChatMessage> shown) =>
+        pressedApproval is { } callId
+            && shown.Any(message => ContainsCall(message.Ledger, callId) || ContainsCall(message.LedgerAfter, callId))
+                ? callId
+                : null;
+
+    private static bool ContainsCall(IReadOnlyList<LedgerStep>? steps, Guid callId) =>
+        steps?.Any(step => step.Calls.Any(call => call.Id == callId)) is true;
+
     // What the reader is looking at is held where it is on the screen while the list is drawn: a page that grows
     // above them, a question that becomes a card, or the events that follow an answer all move what comes after.
     // The work is handed back for after the draw, so no frame shows the reader moved. Nothing is held while they
     // follow the foot, or when no message of the page is in view. A person who asked for earlier messages from the
     // action above the page reads on from that action, so it is what is held.
-    private Action? Hold(IReadOnlyList<ChatMessage> shown)
+    private Action? Hold(IReadOnlyList<ChatMessage> shown, bool answering)
     {
-        if (atFoot || shown.Count == 0)
+        if ((atFoot && !answering) || shown.Count == 0)
         {
             return null;
         }

@@ -111,6 +111,33 @@ public sealed class WorkLedger : Grid
         Paint();
     }
 
+    internal bool FocusCall(Guid callId)
+    {
+        if (Visibility is not Visibility.Visible)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < steps.Count; index++)
+        {
+            if (steps[index].Calls.Any(call => call.Id == callId))
+            {
+                if (Summed && !open)
+                {
+                    toggle.TakeFocus();
+                }
+                else
+                {
+                    ((LedgerRow)rows.Children[index]).TakeFocus();
+                }
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     #endregion
 
     #region Private Methods
