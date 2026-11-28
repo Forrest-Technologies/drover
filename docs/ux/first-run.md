@@ -13,7 +13,7 @@ flowchart TD
     start[App opens] --> saved{A server is saved?}
     saved -->|no| connect[Connect]
     saved -->|yes| session{Signed in?}
-    connect -->|answers as Drover| session
+    connect -->|answers as DroverHand| session
     session -->|yes| crew[Crew]
     session -->|no, server has no account yet| setup[Setup: create the first account]
     session -->|no| signin[Sign in]
@@ -30,23 +30,23 @@ The browser build has no Connect screen: it talks to the server that served it.
 
 ## 1. Connect (#592)
 
-**The screen's job:** tell this app which Drover server to use.
+**The screen's job:** tell this app which DroverHand server to use.
 
 ```text
 +--------------------------------------+
-|              (Drover mark)           |
+|              (DroverHand mark)           |
 |  Connect to your server              |
-|  Drover runs on a server you or      |
+|  DroverHand runs on a server you or      |
 |  someone you know hosts.             |
 |                                      |
 |  +--------------------------------+  |   shown on a desktop only, when
-|  | Drover is running on this      |  |   a server answers on this computer
+|  | DroverHand is running on this      |  |   a server answers on this computer
 |  | computer.          [ Use it ]* |  |
 |  +--------------------------------+  |
 |                                      |
 |  Server address                      |
 |  |______________________________|    |
-|  It looks like drover.example.org    |
+|  It looks like droverhand.example.org    |
 |                                      |
 |  (!) {problem sentence}              |
 |                                      |
@@ -54,7 +54,7 @@ The browser build has no Connect screen: it talks to the server that served it.
 +--------------------------------------+
 ```
 
-Components: `DroverMark`, heading (20 px, weight 600), one line of `text-2`, an optional `Facet` card (10 px cut, `bg-2`) holding a sentence and a `Button`, one `Field` (`Type` url, label `Server address`, hint `It looks like drover.example.org`, autocorrect and capitals off), a `StatusNote` (`Danger`, `AutomationId` `ConnectProblem`), one `Button`.
+Components: `DroverHandMark`, heading (20 px, weight 600), one line of `text-2`, an optional `Facet` card (10 px cut, `bg-2`) holding a sentence and a `Button`, one `Field` (`Type` url, label `Server address`, hint `It looks like droverhand.example.org`, autocorrect and capitals off), a `StatusNote` (`Danger`, `AutomationId` `ConnectProblem`), one `Button`.
 
 When the card shows, `Use it` is the primary button and `Connect` is `Quiet`. Otherwise `Connect` is primary.
 
@@ -64,10 +64,10 @@ The app fixes what was typed. It does not refuse it.
 
 | Typed | Tried |
 | --- | --- |
-| `drover.example.org` | `https://drover.example.org` |
-| `https://drover.example.org/bots?x=1` | `https://drover.example.org` |
-| `http://drover.example.org` | `https://drover.example.org` |
-| `user:pass@drover.example.org` | `https://drover.example.org`. The name and password are dropped and never stored or logged |
+| `droverhand.example.org` | `https://droverhand.example.org` |
+| `https://droverhand.example.org/bots?x=1` | `https://droverhand.example.org` |
+| `http://droverhand.example.org` | `https://droverhand.example.org` |
+| `user:pass@droverhand.example.org` | `https://droverhand.example.org`. The name and password are dropped and never stored or logged |
 | `localhost:8080` on a desktop | `https://localhost:8080`, then `http://localhost:8080` |
 | `http://localhost:8080` on a desktop | as typed |
 
@@ -79,16 +79,16 @@ Once connecting starts, the field shows the address in use.
 | --- | --- | --- |
 | First open | field empty, no note | Focus in the field |
 | Returning after "Use another server" | the address that was left, selected | #576 |
-| A server on this computer answered | card: `Drover is running on this computer.` and `Use it` | Asked once, 1 second limit. No answer shows nothing |
-| Empty and Connect pressed | `Enter the address of your Drover server.` | |
-| Not an address | `That is not a server address. It looks like drover.example.org.` | |
+| A server on this computer answered | card: `DroverHand is running on this computer.` and `Use it` | Asked once, 1 second limit. No answer shows nothing |
+| Empty and Connect pressed | `Enter the address of your DroverHand server.` | |
+| Not an address | `That is not a server address. It looks like droverhand.example.org.` | |
 | Connecting | button reads `Connecting to {host}`, field and button disabled | polite live region |
-| Typed `http://` to another machine, and HTTPS did not answer | `{host} did not answer over HTTPS. This app connects to another machine only over HTTPS, so your password is not readable on the network. Put the server behind HTTPS and use that address.` and the link `How to serve Drover over HTTPS` | The link opens the self-hosting guide outside the app |
+| Typed `http://` to another machine, and HTTPS did not answer | `{host} did not answer over HTTPS. This app connects to another machine only over HTTPS, so your password is not readable on the network. Put the server behind HTTPS and use that address.` and the link `How to serve DroverHand over HTTPS` | The link opens the self-hosting guide outside the app |
 | Certificate not trusted | `This device does not trust the certificate of {host}. Add the certificate, or the authority that issued it, to this device, then try again.` | |
 | Name not found | `No server was found at {host}. Check the spelling, and that this device is on the right network.` | |
-| Refused | `{host} did not accept the connection. Check that Drover is running and that the port is right.` | |
+| Refused | `{host} did not accept the connection. Check that DroverHand is running and that the port is right.` | |
 | Timed out | `{host} did not answer within 15 seconds. Check the network, then try again.` | |
-| Answered, but not as Drover | `{host} answered, but not as a Drover server. Check the address.` | |
+| Answered, but not as DroverHand | `{host} answered, but not as a DroverHand server. Check the address.` | |
 | Anything else | `{failure sentence}` | |
 | The app is too old for this server | the Update screen in `app-updates-and-ios.md` | #513 |
 
@@ -102,7 +102,7 @@ After a failure, focus returns to the field with its text selected. Offline is t
 +--------------------------------------+
 |  Create an account                   |
 |  You are making an account on        |
-|  drover.example.org.                 |
+|  droverhand.example.org.                 |
 |                                      |
 |  Your name  |____________________|   |
 |  Email      |____________________|   |
@@ -117,7 +117,7 @@ After a failure, focus returns to the field with its text selected. Offline is t
 |                                      |
 |  I already have an account           |
 |  This app is connected to            |
-|  drover.example.org.                 |
+|  droverhand.example.org.                 |
 |  Use another server                  |
 +--------------------------------------+
 ```

@@ -1,4 +1,4 @@
-namespace Drover.App.Platforms.Android;
+namespace DroverHand.App.Platforms.Android;
 
 [Service(Exported = true)]
 [IntentFilter(["org.unifiedpush.android.connector.RAISE_TO_FOREGROUND"])]

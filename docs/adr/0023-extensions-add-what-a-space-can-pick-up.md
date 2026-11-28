@@ -3,12 +3,12 @@
 - Status: Proposed in its pull request
 - Date: 2026-11-26
 - Source: the owner's ask of 2026-11-26: "extensions was supposed to be an extensibility layer, not a glorified bot and connection import tool, a way to customize and add tools, settings, themes, options. Bot import export belongs in bot, not extensions." Replaces the definition in [issue 241](https://github.com/Forrest-Technologies/drover/issues/241)
-- Owner decisions, the same day: an extension may hold tool servers, themes, its own settings, and skills and rules, with more kinds to come; it holds data and never code that Drover runs
+- Owner decisions, the same day: an extension may hold tool servers, themes, its own settings, and skills and rules, with more kinds to come; it holds data and never code that DroverHand runs
 
 ## Context
 
 The first version of the extension file held a bot, a tool server, or both, so the extensions screen was a second way
-to make a bot and a second way to add a tool connection. Nothing in it extended Drover. Sharing a bot, which is
+to make a bot and a second way to add a tool connection. Nothing in it extended DroverHand. Sharing a bot, which is
 something a person does to a bot, lived on another screen from the bot.
 
 ## Decision
@@ -20,15 +20,15 @@ something a person does to a bot, lived on another screen from the bot.
 - **An extension never applies anything.** A person connects its tool server and gives a tool to a bot, each member
   chooses a theme for themselves, and a person adds a rule to a bot. Importing changes what is on offer and nothing
   that any bot may do or any person sees.
-- **Data only.** Nothing in a file runs inside Drover. The one thing an extension leads to that executes is a tool
-  server, outside Drover, behind the tool gate and the grants every tool connection is behind.
+- **Data only.** Nothing in a file runs inside DroverHand. The one thing an extension leads to that executes is a tool
+  server, outside DroverHand, behind the tool gate and the grants every tool connection is behind.
 - Each kind is held to the checker its own feature has: a tool server to the rules of a connection added by hand, a
   theme to the theme gates ([ADR 0020](0020-a-family-of-themes.md)), a rule to the validator of a bot's rule. A new
   kind is added the same way: a reader that refuses what it does not know, and the feature's own checker.
 - **A bot is shared as a bot file**, written from the bot's own menu and imported on the Bots screen, with the
   review the extension import had: every character of its instructions, and paused until a person turns it on. A bot
   is no longer a kind of extension part, and a file that holds one is refused with where a bot goes.
-- The theme checker moves to `Drover.Contracts` so the server and the device run the same one, which
+- The theme checker moves to `DroverHand.Contracts` so the server and the device run the same one, which
   [issue 778](https://github.com/Forrest-Technologies/drover/issues/778) asked for.
 
 ## Alternatives considered
@@ -53,7 +53,7 @@ something a person does to a bot, lived on another screen from the bot.
   is still that issue's.
 - A file written for version 1 is refused. A file a space imported under version 1 is read as what is left of it
   without its bot, which became an ordinary bot of the space when it was imported.
-- **Skills are not a kind yet.** Drover has no skills: no table, no source for the agent framework, no way to give
+- **Skills are not a kind yet.** DroverHand has no skills: no table, no source for the agent framework, no way to give
   one to a bot. A file with a `skill` part is refused by name until issue 153 builds them, and that issue adds the
   kind.
 - Not built with this decision: turning an extension off without removing it, and updating one in place.

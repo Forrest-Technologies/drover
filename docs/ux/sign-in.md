@@ -22,7 +22,7 @@ Password sign-in does not change. With no provider configured and no second step
 |                                      |
 |  Use a reset code                    |
 |  This app is connected to            |
-|  drover.example.org.                 |
+|  droverhand.example.org.                 |
 |  Use another server                  |
 +--------------------------------------+
 ```
@@ -76,8 +76,8 @@ Settings, group `You`, row `Second step at sign-in`, with the state as text (`Of
 ```text
 Step 1                               Step 2                                Step 3
 +------------------------------+     +--------------------------------+    +--------------------------------+
-| Turn on a second step        |     | Add Drover to your app         |    | Save your recovery codes       |
-| After your password, Drover  |     | Scan this with an authenticator|    | Each code works once if you    |
+| Turn on a second step        |     | Add DroverHand to your app         |    | Save your recovery codes       |
+| After your password, DroverHand  |     | Scan this with an authenticator|    | Each code works once if you    |
 | will ask for a code from an  |     | app, or type the key.          |    | lose your authenticator. They  |
 | authenticator app.           |     |                                |    | are shown only now.            |
 |                              |     |        +------------+          |    |                                |
@@ -94,9 +94,9 @@ Step 1                               Step 2                                Step 
 | Step | Words |
 | --- | --- |
 | 1 heading | `Turn on a second step` |
-| 1 body | `After your password, Drover will ask for a code from an authenticator app.` |
+| 1 body | `After your password, DroverHand will ask for a code from an authenticator app.` |
 | 1 field | `Current password` |
-| 2 heading | `Add Drover to your app` |
+| 2 heading | `Add DroverHand to your app` |
 | 2 body | `Scan this with an authenticator app, or type the key.` |
 | 2 key | label `Key`, the secret in the machine font in groups of four, with `Copy key` (`Quiet`) |
 | 2 field | `Code from the app`, numeric, six digits |
@@ -117,7 +117,7 @@ Step 1                               Step 2                                Step 
 
 The QR code is drawn at 200 px on a white plate with a 16 px quiet zone in both themes, because a scanner needs dark on light. Its accessible name is `QR code for your authenticator app. The key below holds the same information.`
 
-The recovery file is named `drover-recovery-codes.txt` and holds the server's host, the account's email, the date and the ten codes.
+The recovery file is named `droverhand-recovery-codes.txt` and holds the server's host, the account's email, the date and the ten codes.
 
 ### Managing it
 
@@ -138,7 +138,7 @@ After a correct password, in place of the form:
 +--------------------------------------+
 |  Enter your code                     |
 |  Open your authenticator app and     |
-|  enter the code for Drover.          |
+|  enter the code for DroverHand.          |
 |                                      |
 |  Code  |______|                      |
 |  (!) {problem}                       |
@@ -152,7 +152,7 @@ After a correct password, in place of the form:
 | Element | Words |
 | --- | --- |
 | Heading | `Enter your code` |
-| Body | `Open your authenticator app and enter the code for Drover.` |
+| Body | `Open your authenticator app and enter the code for DroverHand.` |
 | Field | `Code`, numeric, six digits, autofill `one-time-code`. Six digits submit by themselves |
 | Link 1 | `Use a recovery code`. It swaps the field for `Recovery code` (machine font) and the body for `Enter one of the recovery codes you saved. Each works once.` The link becomes `Use the authenticator app` |
 | Link 2 | `Sign in as someone else`, back to the password form |

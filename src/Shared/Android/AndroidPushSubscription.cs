@@ -1,4 +1,4 @@
-namespace Drover.App.Platforms.Android;
+namespace DroverHand.App.Platforms.Android;
 
 /// <summary>
 /// One registration with a UnifiedPush distributor. <see cref="Endpoint"/> is the address the distributor gave last,

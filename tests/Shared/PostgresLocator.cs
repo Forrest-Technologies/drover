@@ -1,4 +1,4 @@
-namespace Drover.Tests.Common;
+namespace DroverHand.Tests.Common;
 
 /// <summary>
 /// Finds one PostgreSQL for a test assembly, and says in one sentence what went wrong when it cannot. Environment
@@ -30,7 +30,7 @@ public sealed class PostgresLocator(
 
     /// <summary>The locator the assembly fixtures use: the same attempt for the whole process.</summary>
     public static PostgresLocator Shared(Func<CancellationToken, Task<string>> start) =>
-        new(() => Environment.GetEnvironmentVariable("DROVER_TEST_POSTGRES"), start, SharedAttempt);
+        new(() => Environment.GetEnvironmentVariable("DROVERHAND_TEST_POSTGRES"), start, SharedAttempt);
 
     public Task<string> Find(CancellationToken cancellationToken) =>
         attempt is not null
@@ -67,7 +67,7 @@ public sealed class PostgresLocator(
         {
             throw new TestEnvironmentException(
                 $"""
-                No PostgreSQL for the tests. DROVER_TEST_POSTGRES is not set, so a container of postgres:16-alpine was tried through Docker and did not start ({failed.GetType().Name}). Fix one of: start Docker and run again; or run `eval "$(scripts/dev-postgres.sh start)"` and run again.
+                No PostgreSQL for the tests. DROVERHAND_TEST_POSTGRES is not set, so a container of postgres:16-alpine was tried through Docker and did not start ({failed.GetType().Name}). Fix one of: start Docker and run again; or run `eval "$(scripts/dev-postgres.sh start)"` and run again.
                 """,
                 failed);
         }
@@ -84,7 +84,7 @@ public sealed class PostgresLocator(
         catch (Exception failed)
         {
             throw new TestEnvironmentException(
-                $"DROVER_TEST_POSTGRES could not be read: {failed.GetType().Name}. Correct the variable.",
+                $"DROVERHAND_TEST_POSTGRES could not be read: {failed.GetType().Name}. Correct the variable.",
                 failed);
         }
 
@@ -99,7 +99,7 @@ public sealed class PostgresLocator(
             // reaches the message or the exception text shown by the test runner.
             throw new TestEnvironmentException(
                 $"""
-                DROVER_TEST_POSTGRES names {parsed.Host}:{parsed.Port} as {parsed.Username}, and it did not accept a connection: {failed.GetType().Name}. Start it with `eval "$(scripts/dev-postgres.sh start)"` or correct the variable. The value is not shown here because it may hold a password.
+                DROVERHAND_TEST_POSTGRES names {parsed.Host}:{parsed.Port} as {parsed.Username}, and it did not accept a connection: {failed.GetType().Name}. Start it with `eval "$(scripts/dev-postgres.sh start)"` or correct the variable. The value is not shown here because it may hold a password.
                 """,
                 failed);
         }

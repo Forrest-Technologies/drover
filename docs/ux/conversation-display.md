@@ -51,7 +51,7 @@ Built:
 - The line under the composer, and under the notice of a read-only conversation: text only, parts joined by a middle dot, the numbers in the machine font, `text-3` and `text-2` when the pointer is over it or it has focus. It never wraps and never animates. Where it is too narrow it shows the leading parts that fit, and the first is cut short if it alone is too long. The full sentence is its accessible name.
 - While a run works: the state (`Thinking`, `Writing`, `Waiting for you`, and for a running tool the words its card already uses, such as `Running a command`), then the model, with `, for this conversation` when it was chosen for this conversation only.
 - At rest: the model that wrote the newest reply, `{n} tokens`, and `{currency} {amount}` when the price is known. A new conversation shows `{model}`.
-- Usage still being read, usage that could not be read (the popover says `Drover could not load usage. {failure sentence}` with `Try again`), and a person who may not read usage (plain text, no tokens and no cost).
+- Usage still being read, usage that could not be read (the popover says `DroverHand could not load usage. {failure sentence}` with `Try again`), and a person who may not read usage (plain text, no tokens and no cost).
 - The line is one `PlainButton` when it opens the usage and plain text when it does not. The popover is titled `Usage for this reply`, takes the focus, closes with Escape, and puts the focus back on the line.
 - Each finished reply's one action, `Usage for this reply`, an `IconButton` with the information icon beside `Copy reply`, opening the same popover. No model, tokens or cost are written under a reply.
 
@@ -85,7 +85,7 @@ Order while a run works: state, time, model calls, model. Order at rest: model, 
 | A run is working | the working form |
 | The newest reply finished | the at-rest form for that reply |
 | The newest reply's usage is still being read | the at-rest form without tokens and cost. They appear when read |
-| Usage could not be read | the at-rest form without tokens and cost. The popover says `Drover could not load usage. {failure sentence}` with `Try again` |
+| Usage could not be read | the at-rest form without tokens and cost. The popover says `DroverHand could not load usage. {failure sentence}` with `Try again` |
 | The person may not read usage (a member, where the space hides it) | no tokens and no cost. The line is plain text |
 | The connection dropped | `The connection dropped. Reconnecting.` replaces the line until events resume |
 | A read-only conversation (handed work) | the line shows under the notice that takes the message field's place |
@@ -130,12 +130,12 @@ A new group on the Settings screen (#600), named `Conversation`, between `Appear
 
 | Setting (stored name) | Location | Control and label | Default |
 | --- | --- | --- | --- |
-| `drover.conversation.status-line` | Settings, Conversation | `Switch`: `Show the status line under the composer`. About text: `The model, the time a reply took, and what it used.` | On |
-| `drover.conversation.status-line.model` | Settings, Conversation, under the switch above, shown when it is on | `Switch`: `Model` | On |
-| `drover.conversation.status-line.time` | the same | `Switch`: `Time and model calls` | On |
-| `drover.conversation.status-line.usage` | the same | `Switch`: `Tokens and cost` | On |
-| `drover.conversation.work` | Settings, Conversation | `Select`: `A bot's work in the conversation`, with `One line per reply`, `Every step`, `Nothing` | `One line per reply` |
-| `drover.conversation.times` | Settings, Conversation | `Switch`: `Show the time on messages` | Off |
+| `droverhand.conversation.status-line` | Settings, Conversation | `Switch`: `Show the status line under the composer`. About text: `The model, the time a reply took, and what it used.` | On |
+| `droverhand.conversation.status-line.model` | Settings, Conversation, under the switch above, shown when it is on | `Switch`: `Model` | On |
+| `droverhand.conversation.status-line.time` | the same | `Switch`: `Time and model calls` | On |
+| `droverhand.conversation.status-line.usage` | the same | `Switch`: `Tokens and cost` | On |
+| `droverhand.conversation.work` | Settings, Conversation | `Select`: `A bot's work in the conversation`, with `One line per reply`, `Every step`, `Nothing` | `One line per reply` |
+| `droverhand.conversation.times` | Settings, Conversation | `Switch`: `Show the time on messages` | Off |
 
 ```text
 Settings
@@ -175,7 +175,7 @@ Tokens only: `text-3` for the line, `text-2` when the pointer is over it or it h
 
 - [ ] No model name, token count, cost or elapsed time is drawn between or under messages, in any setting.
 - [ ] With the status line off, the composer has the same height and focus order as today.
-- [ ] Each row of the Settings table exists with its exact label, default and stored name (`tests/Drover.Presentation.Tests`, one case per row).
+- [ ] Each row of the Settings table exists with its exact label, default and stored name (`tests/DroverHand.Presentation.Tests`, one case per row).
 - [ ] The line is one line at 360 px with a 60 character model name.
 - [ ] Nothing in the line animates, and the elapsed time is not announced.
 - [ ] A card that waits for the person shows in full under every value of `A bot's work in the conversation`.

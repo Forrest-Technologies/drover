@@ -3,7 +3,7 @@
 Captured on 2026-11-18 from the desktop build (`net11.0-desktop`, Debug) on Linux under a virtual X11 display, driven
 with real pointer and key events (`xdotool`).
 
-The server is a stand-in, not Drover's server and not a sandbox provider: a small script that answers the addresses
+The server is a stand-in, not DroverHand's server and not a sandbox provider: a small script that answers the addresses
 the screen asks (`/api/antiforgery`, `/api/session`, the bot, `.../sandbox`, `.../sandbox/screen`,
 `.../sandbox/input`, the power controls, `.../sandbox/commands`) over HTTPS, through the app's own transport. The
 sandbox's screen is a test pattern marked as a sample: a grid labeled with the sandbox's pixel coordinates, a colored
