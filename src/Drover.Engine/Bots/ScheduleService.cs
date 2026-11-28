@@ -282,7 +282,7 @@ public sealed class ScheduleService(
             return $"Write what to ask the bot, in up to {MaxPromptLength} characters.";
         }
 
-        return edit.ThreadMode is null ? "A schedule posts to a new_thread each time or to the same_thread." : null;
+        return edit.ThreadMode is null ? "Choose new_thread, same_thread, or only_when_needed for the routine." : null;
     }
 
     /// <summary>
