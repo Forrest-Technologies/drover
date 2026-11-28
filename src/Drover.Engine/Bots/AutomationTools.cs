@@ -32,7 +32,7 @@ public static class AutomationTools
             "cron": { "type": "string", "description": "Five-field cron, for example 0 6 * * * for 6 AM daily." },
             "time_zone": { "type": "string", "description": "An IANA time zone, for example America/New_York." },
             "prompt": { "type": "string", "description": "The full prompt sent to the bot each time." },
-            "thread_mode": { "type": "string", "enum": ["new_thread", "same_thread"] },
+            "thread_mode": { "type": "string", "enum": ["new_thread", "same_thread", "only_when_needed"], "description": "Use only_when_needed for checks that should open a new conversation only when there is something to report. State what to report in the prompt." },
             "enabled": { "type": "boolean" }
           },
           "required": ["cron", "time_zone", "prompt", "thread_mode", "enabled"]
