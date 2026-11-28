@@ -275,6 +275,9 @@ public sealed class ChatEntry : ContentControl
     /// <summary>Puts the focus on the message a link named, so a keyboard or a screen reader lands there too.</summary>
     public void Land() => Focus(FocusState.Programmatic);
 
+    internal bool FocusAnsweredCall(Guid callId) =>
+        Visibility is Visibility.Visible && (ledger.FocusCall(callId) || ledgerAfter.FocusCall(callId));
+
     /// <summary>Raised when a press showed this older reply's actions: the list then hides another's.</summary>
     public event Action<ChatEntry>? Pinned;
 
