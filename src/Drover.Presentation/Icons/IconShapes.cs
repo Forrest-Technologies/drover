@@ -25,6 +25,8 @@ public static class IconShapes
             """<path d="m4 12 5 5L20 6"/>""",
         [IconName.ChevronDown] =
             """<path d="m6 9 6 6 6-6"/>""",
+        [IconName.ChevronUp] =
+            """<path d="m6 15 6-6 6 6"/>""",
         [IconName.ChevronLeft] =
             """<path d="m15 6-6 6 6 6"/>""",
         [IconName.ChevronRight] =
@@ -110,6 +112,14 @@ public static class IconShapes
             """<path d="M5 4h14l2 2v8l-2 2h-7l-5 4v-4H5l-2-2V6z"/><path d="M8 10h1"/><path d="M12 10h1"/><path d="M16 10h1"/>""",
         [IconName.Tool] =
             """<path d="M14 3h4l3 3v4l-3 3h-4l-3-3V6z"/><path d="M12 12 4 20"/>""",
+        [IconName.StateToDo] =
+            """<path d="M7 4h9l4 4v8l-4 4H7l-3-3V7z"/><path d="M9 12h6"/>""",
+        [IconName.StateDoing] =
+            """<path d="M7 4h9l4 4v8l-4 4H7l-3-3V7z"/><path d="m10 8 5 4-5 4"/>""",
+        [IconName.StateDone] =
+            """<path d="M7 4h9l4 4v8l-4 4H7l-3-3V7z"/><path d="m8 12 3 3 5-6"/>""",
+        [IconName.StateFailed] =
+            """<path d="M7 4h9l4 4v8l-4 4H7l-3-3V7z"/><path d="m9 9 6 6m0-6-6 6"/>""",
         [IconName.Warning] =
             """<path d="M12 3 22 20H2z"/><path d="M12 10v4"/><path d="M12 17h.01"/>""",
         [IconName.Wrap] =

@@ -55,7 +55,7 @@ public static class ChatPieceSamples
             "A bot asks for a person at its screen",
             "Three moments, one card: the ask, the person holding the screen, and the answer given. Nothing moves while it waits.",
             Takeovers),
-        new("Cards from a bot", "Sample quick replies, pickers and forms in the conversation.", AgentCards),
+        new("Cards from a bot", "Sample cards bots can send in a conversation.", AgentCards),
         new("File", "A picture keeps its shape while it loads, a text file shows its first lines, and every file has the same way to get it.", Files),
         new("Files panel", "The files a person and a bot exchanged, newest first. The filter appears only when files came from both sides.", FilesPanels),
         new("Memory panel", "What a bot remembers about the person reading. Each note says where it came from and is changed in place.", MemoryPanels),
@@ -106,6 +106,35 @@ public static class ChatPieceSamples
             ["people"] = "6",
             ["room"] = "Large room",
         });
+        var checklist = new ChecklistSpec(
+            [
+                new("Copy the files", "done"),
+                new("Check the totals", "doing"),
+                new("Send the summary", "to_do"),
+                new("Fetch the receipts", "failed"),
+            ])
+        {
+            Title = "Moving the sample reports",
+            Fallback = "Copy the files, check the totals, and send the summary.",
+        };
+        var table = new TableSpec(["Orders", "Product", "Period", "Region"], [["12", "Blue mug", "Today", "North"], ["3", "Red bowl", "Yesterday", "South"]])
+        {
+            Title = "Sample order totals",
+            Fallback = "Blue mug: 12. Red bowl: 3.",
+        };
+        var board = new BoardSpec(
+            [new("1,240", "Orders", null), new("USD 18,300", "Takings", null), new("37", "Returns", null), new("4", "Late parcels", "attention")],
+            [new("Payments", "ok"), new("Shipping", "attention")],
+            [new("Top product", "Blue mug", "https://shop.example/"), new("Slowest day", "Tuesday", null)])
+        {
+            Title = "How the sample shop did",
+            Fallback = "1,240 orders, USD 18,300 in takings, 37 returns, and 4 late parcels.",
+        };
+        var newer = new CardSpec
+        {
+            Title = "A sample card from a newer version",
+            Fallback = "Read this plain text fallback.",
+        };
         return
         [
             Wide(SampleCard(replies, new(CardState.Waiting, CardStates.Waiting), callId)),
@@ -128,6 +157,20 @@ public static class ChatPieceSamples
             Wide(SampleCard(form, failed, callId)),
             Wide(SampleCard(form, new(CardState.ReadOnly, "Only Sam can answer this."), callId)),
             Wide(SampleCard(longForm, new(CardState.Waiting, CardStates.Waiting), callId)),
+            Wide(SampleCard(checklist, new(CardState.Waiting), callId)),
+            Wide(SampleCard(table, new(CardState.Waiting), callId)),
+            Wide(SampleCard(board, new(CardState.Waiting), callId)),
+            Wide(SampleCard(newer, new(CardState.NotShown, CardStates.NotShown), callId)),
+            Wide(SampleCard(checklist with
+            {
+                Title = "A sample checklist with 200 items",
+                Items = [.. Enumerable.Range(1, 200).Select(index => new CardItem($"Item {index}", "to_do"))],
+            }, new(CardState.Waiting), callId)),
+            Wide(SampleCard(table with
+            {
+                Title = "A sample table with 1,000 rows",
+                Rows = [.. Enumerable.Range(1, 1000).Select(index => new[] { index.ToString(System.Globalization.CultureInfo.InvariantCulture), "Blue mug", "Today", "North" })],
+            }, new(CardState.Waiting), callId)),
         ];
     }
 

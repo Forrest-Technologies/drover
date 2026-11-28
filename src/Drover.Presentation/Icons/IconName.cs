@@ -12,6 +12,7 @@ public enum IconName
     BoxOn,
     Check,
     ChevronDown,
+    ChevronUp,
     ChevronLeft,
     ChevronRight,
     Close,
@@ -52,6 +53,10 @@ public enum IconName
     Stop,
     Thought,
     Tool,
+    StateToDo,
+    StateDoing,
+    StateDone,
+    StateFailed,
     Warning,
     Wrap,
 }

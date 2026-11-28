@@ -77,6 +77,15 @@ internal sealed class CardCall : Grid
                 formAnswer.Children.Add(facts);
                 AddSendActions();
                 break;
+            case ChecklistSpec checklist:
+                frame.Body.Content = CardDisplays.Checklist(checklist);
+                break;
+            case TableSpec table:
+                frame.Body.Content = new CardTable(table);
+                break;
+            case BoardSpec board:
+                frame.Body.Content = CardDisplays.Board(board);
+                break;
             default:
                 fallback.Text = model.Card.Fallback;
                 frame.Body.Content = fallback;
@@ -234,6 +243,9 @@ internal sealed class CardCall : Grid
             RepliesSpec => $"Quick replies from {botName}",
             ChoicesSpec => $"Question from {botName}",
             FormSpec => $"Form from {botName}",
+            ChecklistSpec => $"Checklist from {botName}",
+            TableSpec => $"Table from {botName}",
+            BoardSpec => $"Board from {botName}",
             _ => $"Card from {botName}",
         };
 

@@ -289,11 +289,43 @@ const firstPickerChoice = 'Sales';
 const lastPickerChoice = 'Sample choice 100';
 pickerCard.choices = [firstPickerChoice, ...Array.from({ length: 99 }, (_, index) => `Sample choice ${index + 2}`)];
 pickerResult.result = JSON.stringify(pickerCard);
-const cardConversation = id => cardFixture.slice(0, 2).map(message => ({
+const checklistCall = cardFixture[0].parts[4].toolCallId;
+const tableCall = cardFixture[0].parts[5].toolCallId;
+const boardCall = cardFixture[0].parts[6].toolCallId;
+const displayCalls = {
+    'conversation-checklist': checklistCall,
+    'conversation-table': tableCall,
+    'conversation-board': boardCall,
+    'conversation-unknown-card': boardCall,
+};
+const checklistResult = cardFixture[1].parts.find(part => part.toolCallId === checklistCall);
+const checklist = JSON.parse(checklistResult.result);
+checklist.items = Array.from({ length: 200 }, (_, index) => ({
+    label: `Checklist item ${index + 1}`,
+    state: ['done', 'doing', 'failed', 'to_do'][index % 4],
+}));
+checklistResult.result = JSON.stringify(checklist);
+const tableResult = cardFixture[1].parts.find(part => part.toolCallId === tableCall);
+const table = JSON.parse(tableResult.result);
+table.columns.push('Product', 'Period', 'Region');
+table.rows = Array.from({ length: 1000 }, (_, index) => [String(1000 - index), 'Sample goods', 'This week', 'North']);
+tableResult.result = JSON.stringify(table);
+const boardResult = cardFixture[1].parts.find(part => part.toolCallId === boardCall);
+const board = JSON.parse(boardResult.result);
+board.figures = [
+    { value: '1,240', label: 'Orders', state: 'ok' }, { value: 'USD 18,300', label: 'Takings' },
+    { value: '37', label: 'Returns' }, { value: '4', label: 'Late parcels', state: 'attention' },
+];
+board.states = [{ label: 'Payments', state: 'ok' }];
+board.rows = [{ label: 'Top product', value: 'Blue mug', link: 'https://shop.example/' }];
+boardResult.result = JSON.stringify(board);
+const unknownCard = JSON.stringify({ kind: 'future', title: 'Sample newer card', fallback: 'Read this fallback.' });
+const cardConversation = (id, result) => cardFixture.slice(0, 2).map(message => ({
     ...message,
     threadId: thread.id,
     runPrincipalUserId: person.userId,
-    parts: message.parts.filter(part => part.kind === 'text' || part.toolCallId === id),
+    parts: message.parts.filter(part => part.kind === 'text' || part.toolCallId === id)
+        .map(part => result && part.kind === 'tool_result' ? { ...part, result } : part),
 }));
 const screens = [
     ['sign-in', '/sign-in', 'Sign in to Drover', 'Sign in'],
@@ -312,6 +344,7 @@ const screens = [
     ['conversation', `/talk/${botId}`, 'Sample bot'],
     ['conversation-picker', `/talk/${botId}`, 'Sample bot'],
     ['conversation-form', `/talk/${botId}`, 'Sample bot'],
+    ...Object.keys(displayCalls).map(name => [name, `/talk/${botId}`, 'Sample bot']),
     ['conversation-quick-replies', `/talk/${botId}`, 'Sample bot'],
     ['conversation-load-failed', `/talk/${botId}`, 'Sample bot'],
     ['share-empty', '/share', 'Share to Drover'],
@@ -740,6 +773,8 @@ try {
                     const sideChat = address.endsWith(`/threads/${sideLinkThread.id}/messages`);
                     body = current === 'conversation-picker' ? cardConversation(pickerCall)
                         : current === 'conversation-form' ? cardConversation(formCall)
+                        : Object.hasOwn(displayCalls, current)
+                            ? cardConversation(displayCalls[current], current === 'conversation-unknown-card' ? unknownCard : null)
                         : current === 'conversation-quick-replies' ? cardConversation(quickReplyCall)
                         : current === 'conversation-status'
                         ? [{ ...messages[0], parts: [messages[0].parts[0]], runId: heldRun.id,
@@ -837,7 +872,8 @@ try {
                     : null;
                 const target = address;
                 if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'conversation-load-failed'
-                    || name === 'conversation-picker' || name === 'conversation-quick-replies' || name === 'conversation-form') {
+                    || name === 'conversation-picker' || name === 'conversation-quick-replies' || name === 'conversation-form'
+                    || Object.hasOwn(displayCalls, name)) {
                     // A fresh runtime, so the conversation reads from the start and meets the failed answer.
                     await page.goto(`${origin}${target}`);
                     await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
@@ -1052,6 +1088,9 @@ try {
                 }
                 if (name === 'conversation-form') {
                     await checkCardForm(page, width, theme);
+                }
+                if (Object.hasOwn(displayCalls, name)) {
+                    await checkCardDisplay(page, name, width, theme);
                 }
                 if (name === 'conversation') {
                     await checkComposerBounds(page);
@@ -2185,6 +2224,46 @@ async function checkCardForm(page, width, theme) {
     await waitForShown(page, 'You sent this form.');
     await waitForShown(page, 'Room: Outside');
     await page.screenshot({ path: path.join(pictures, `card-form-answered-${width}-${theme}.png`) });
+}
+
+async function checkCardDisplay(page, name, width, theme) {
+    if (name === 'conversation-table') {
+        const sort = page.getByRole('button', { name: 'Sort by Total', exact: true });
+        const totals = page.locator('[aria-label^="Total: "]');
+        await page.getByLabel('Total: 1000', { exact: true }).waitFor({ state: 'attached' });
+        assert.ok(await totals.count() <= 24, 'Only the current table page is drawn.');
+        await sort.press('Enter');
+        await sort.getByText('Sorted up', { exact: true }).waitFor({ state: 'attached' });
+        assert.equal(await totals.first().getAttribute('aria-label'), 'Total: 1');
+        await sort.press('Enter');
+        await sort.getByText('Sorted down', { exact: true }).waitFor({ state: 'attached' });
+        assert.equal(await totals.first().getAttribute('aria-label'), 'Total: 1000');
+        await sort.press('Enter');
+        await sort.getByText('Sorted down', { exact: true }).waitFor({ state: 'detached' });
+        await page.getByRole('button', { name: 'More rows', exact: true }).press('Enter');
+        await page.getByLabel('Total: 988', { exact: true }).waitFor({ state: 'attached' });
+        assert.equal(await page.getByLabel('Total: 1000', { exact: true }).count(), 0);
+        assert.ok(await totals.count() <= 24);
+    } else if (name === 'conversation-checklist') {
+        await waitForShown(page, 'Checklist item 1');
+        for (const [index, state] of ['Done', 'Doing', 'Failed', 'To do'].entries()) {
+            await page.getByRole('group', { name: `Checklist item ${index + 1}, ${state}`, exact: true })
+                .getByText(state, { exact: true }).waitFor({ state: 'attached' });
+        }
+        await page.getByRole('button', { name: 'More items', exact: true }).press('Enter');
+        await waitForShown(page, 'Checklist item 25');
+        assert.equal(await page.getByText('Checklist item 1', { exact: true }).count(), 0);
+    } else if (name === 'conversation-board') {
+        await waitForShown(page, 'Needs attention');
+        await page.getByRole('link', { name: 'Top product, shop.example', exact: true }).waitFor({ state: 'attached' });
+        await waitForShown(page, '(shop.example)');
+    } else {
+        await waitForShown(page, 'Read this fallback.');
+        await waitForShown(page, 'This version of Drover cannot show this card. Answer by writing a message.');
+        assert.equal(await page.getByRole('button', { name: 'Send answer', exact: true }).count(), 0);
+    }
+
+    await page.screenshot({ path: path.join(pictures, `card-display-${name}-${width}-${theme}.png`) });
 }
 
 async function checkConversationStatus(page, width, theme) {
