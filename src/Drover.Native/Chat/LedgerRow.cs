@@ -123,13 +123,13 @@ internal sealed class LedgerRow : StackPanel
     #region Public Methods
 
     /// <summary>
-    /// Shows the step. A call opens by itself while it runs, so its output can be watched as it arrives, and closes
-    /// when it ends, unless the person opened or closed the row themselves.
+    /// Shows the step. A row is closed until the person opens it: opening and closing rows by themselves as the work
+    /// moves makes the page jump under a reader, and a running row already shows its state without being open.
     /// </summary>
     public void Show(LedgerStep shown)
     {
         step = shown;
-        var wanted = chosen ?? (shown.Reasoning is null && TurnLedger.StateOf(shown) is LedgerState.Running);
+        var wanted = chosen ?? false;
         if (wanted != open)
         {
             SetOpen(wanted);

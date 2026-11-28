@@ -234,6 +234,15 @@ public sealed class MessageListViewModel : ObservableObject
     public bool IsMoment(ChatMessage message) => Moment is { } moment && message.Key == moment.ToString();
 
     /// <summary>
+    /// Where the words of a reply being written begin: the run it belongs to and the message that holds them, once
+    /// any have arrived. A reader is taken to the top of it once, not carried along by its last word. Nothing while no
+    /// reply is being written, and nothing for a message that only holds tool calls.
+    /// </summary>
+    public (string Run, string Key)? ReplyStart => Messages is [.., { FromPerson: false, Streaming: true, Text.Length: > 0 } writing]
+        ? (writing.RunId?.ToString() ?? writing.Key, writing.Key)
+        : null;
+
+    /// <summary>
     /// True for a message of the newest reply (<see cref="ChatRows.NewestReply"/>), whose actions stay in view. An
     /// older reply shows its own only while asked.
     /// </summary>

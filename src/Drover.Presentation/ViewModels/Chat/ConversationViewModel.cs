@@ -9,6 +9,9 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 {
     #region Private Fields
 
+    // Events that arrive within this long of each other are shown as one change.
+    private static readonly TimeSpan catchUpWindow = TimeSpan.FromMilliseconds(60);
+
     private readonly DroverApi api;
 
     private readonly SessionState session;
@@ -1121,9 +1124,9 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         var tree = RunView.Start(rootRunId);
         try
         {
-            await foreach (var change in api.WatchRun(SpaceId, rootRunId, dropped: ConnectionDropped, connected: ConnectionRestored, cancellationToken: cancellationToken))
+            await foreach (var batch in api.WatchRun(SpaceId, rootRunId, dropped: ConnectionDropped, connected: ConnectionRestored, cancellationToken: cancellationToken).Batched(catchUpWindow, cancellationToken))
             {
-                tree = RunReducer.Apply(tree, change);
+                tree = batch.Aggregate(tree, RunReducer.Apply);
                 (run, reconnecting) = (tree.Find(runId) ?? run, null);
                 Changed();
 
@@ -1168,16 +1171,17 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         watch = null;
     }
 
-    // Reads the run's events as they happen and shows each change. The reader reconnects by itself and never
+    // Reads the run's events as they happen and shows what arrived together as one change, so a run picked up again after
+    // the app was away lands where it is now instead of replaying step by step. The reader reconnects by itself and never
     // repeats or skips an event, so the text on screen is exactly what the bot has said so far.
     private async Task WatchUntilDone(Guid threadId, Guid runId, CancellationToken cancellationToken)
     {
         var view = RunView.Start(runId);
         try
         {
-            await foreach (var change in api.WatchRun(SpaceId, runId, dropped: ConnectionDropped, connected: ConnectionRestored, cancellationToken: cancellationToken))
+            await foreach (var batch in api.WatchRun(SpaceId, runId, dropped: ConnectionDropped, connected: ConnectionRestored, cancellationToken: cancellationToken).Batched(catchUpWindow, cancellationToken))
             {
-                view = RunReducer.Apply(view, change);
+                view = batch.Aggregate(view, RunReducer.Apply);
                 (run, reconnecting, notice) = (view, null, view.Notice());
                 await ReportBusy();
                 await ReportHandoffs();
