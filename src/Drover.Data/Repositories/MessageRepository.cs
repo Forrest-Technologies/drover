@@ -47,6 +47,30 @@ public sealed class MessageRepository(DroverDbContext db)
         return latest;
     }
 
+    /// <summary>Recent private conversation text for a scheduled review, excluding routine messages and replies.</summary>
+    public async Task<IReadOnlyList<Message>> ListLatestReviewMessages(
+        Guid threadId,
+        Guid userId,
+        DateTimeOffset since,
+        int count,
+        CancellationToken cancellationToken)
+    {
+        var messages = await db.Messages
+            .AsNoTracking()
+            .Where(message => message.ThreadId == threadId && message.AudienceUserId == userId
+                && message.CreatedAt >= since && message.Position != null && message.ShelvedAt == null
+                && !message.Withheld && message.ScheduleId == null
+                && (message.Role == MessageRole.Assistant
+                    || (message.Role == MessageRole.User && message.AuthorUserId == userId))
+                && !db.Runs.Any(run => run.Id == message.RunId && run.Trigger == RunTrigger.Schedule))
+            .OrderByDescending(message => message.Position)
+            .Take(count)
+            .ToListAsync(cancellationToken);
+
+        messages.Reverse();
+        return messages;
+    }
+
     /// <summary>The latest bot reply in the conversation version the person sees.</summary>
     public Task<Message?> FindLatestReply(Guid threadId, CancellationToken cancellationToken) =>
         db.Messages
@@ -178,6 +202,31 @@ public sealed class MessageRepository(DroverDbContext db)
             .OrderBy(message => message.Position)
             .ToListAsync(cancellationToken);
 
+    /// <summary>Finds a placed card in the current version of the conversation.</summary>
+    public Task<Message?> FindCardMessage(Guid threadId, Guid runId, Guid callId, CancellationToken cancellationToken) =>
+        db.Messages.FromSql($"""
+            SELECT * FROM messages
+            WHERE thread_id = {threadId}
+              AND run_id = {runId}
+              AND role = 'assistant'
+              AND position IS NOT NULL
+              AND shelved_at IS NULL
+              AND parts @> jsonb_build_array(jsonb_build_object('type', 'tool_call', 'tool_call_id', {callId}))
+            ORDER BY position
+            LIMIT 1
+            """).AsNoTracking().FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>True once someone posted after the card or an answer to that same card already exists.</summary>
+    public Task<bool> HasMessageAfterCard(Message card, Guid callId, CancellationToken cancellationToken) =>
+        db.Messages.FromSql($"""
+            SELECT * FROM messages
+            WHERE thread_id = {card.ThreadId}
+              AND role = 'user'
+              AND ((shelved_at IS NULL AND
+                    (position > {card.Position} OR (position IS NULL AND created_at >= {card.CreatedAt})))
+                   OR parts @> jsonb_build_array(jsonb_build_object('type', 'answer', 'tool_call_id', {callId})))
+            """).AnyAsync(cancellationToken);
+
     /// <summary>The tool calls of a thread that have a result in the conversation.</summary>
     public async Task<HashSet<Guid>> ListAnsweredCalls(Guid threadId, CancellationToken cancellationToken) =>
     [
@@ -211,6 +260,15 @@ public sealed class MessageRepository(DroverDbContext db)
         await FindReply(db.Messages.AsNoTracking(), threadId, runId, toolCallId, cancellationToken) is { } reply
             ? (await db.Messages.FromSql($"SELECT * FROM messages WHERE id = {reply.Id} FOR UPDATE").ToListAsync(cancellationToken)).SingleOrDefault()
             : null;
+
+    /// <summary>The last placed message, tracked. The caller holds the thread lock.</summary>
+    public Task<Message?> GetLastPlacedMessage(Guid threadId, CancellationToken cancellationToken) =>
+        db.Messages
+            .Where(message => message.ThreadId == threadId && message.Position != null && message.ShelvedAt == null)
+            .OrderByDescending(message => message.Position)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    public void Remove(Message message) => db.Messages.Remove(message);
 
     public Task<Message?> FindMessage(Guid id, CancellationToken cancellationToken) =>
         db.Messages.AsNoTracking().SingleOrDefaultAsync(message => message.Id == id, cancellationToken);

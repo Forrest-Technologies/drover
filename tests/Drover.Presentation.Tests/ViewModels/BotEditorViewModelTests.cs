@@ -1203,7 +1203,9 @@ public sealed class BotEditorViewModelTests : ViewModelTest
         part.Prompt = "Sample prompt";
         await part.ChangeWhen(RoutineWhenFields.ChooseRhythm(part.When, "Weekdays"));
         await part.ChangeWhen(RoutineWhenFields.SetTime(part.When, "09:30")!);
-        await part.ChangeTimeZone("Europe/Berlin");
+        await part.ChooseTimeZone("Europe/Berlin");
+        await part.ChooseTimeZone("Freehand time zone");
+        part.TimeZone.Should().Be("Europe/Berlin");
         part.Reads.Should().Be("Reads as: Every weekday at 09:30, Berlin time.");
         await part.Save();
 
@@ -1214,6 +1216,44 @@ public sealed class BotEditorViewModelTests : ViewModelTest
         row.Prompt.Should().Be("Sample prompt");
         part.Announcement.Should().StartWith("Routine added, turned off");
         part.TakeFocus().Should().Be(RoutineFocus.Add);
+    }
+
+    [Fact]
+    public async Task A_daily_review_opens_the_form_and_saves_off_at_the_chosen_time()
+    {
+        var review = Routine(enabled: false) with
+        {
+            ThreadMode = "daily_review",
+            Cron = "45 18 * * *",
+            TimeZone = "Europe/Berlin",
+        };
+        Server.Answer("POST", $"{bot}/schedules", review, HttpStatusCode.Created);
+        Server.Answer("POST", $"{bot}/schedules/check", new ScheduleCheckResponse(null, []));
+        var editor = await OpenEditor();
+        editor.Toggle(Routines, true);
+        var part = editor.RoutinesPart;
+
+        part.AddReview();
+        part.TakeFocus().Should().Be(RoutineFocus.Form);
+        part.FormLegend.Should().Be("New daily review");
+        part.When.Rhythm.Should().Be(RoutineRhythm.EveryDay);
+        part.IsDailyReview.Should().BeTrue();
+        part.Prompt.Should().Contain("recent conversation");
+        await part.ChangeWhen(RoutineWhenFields.SetTime(part.When, "18:45")!);
+        await part.ChooseTimeZone("Europe/Berlin");
+        await part.Save();
+
+        Server.Sent("POST", $"{bot}/schedules").Should().ContainSingle().Which.Should()
+            .Contain("\"cron\":\"45 18 * * *\"")
+            .And.Contain("\"timeZone\":\"Europe/Berlin\"")
+            .And.Contain("\"threadMode\":\"daily_review\"")
+            .And.Contain("\"enabled\":false");
+        part.TakeFocus().Should().Be(RoutineFocus.AddReview);
+        part.Edit(review);
+        part.FormLegend.Should().Be("Change daily review");
+        part.IsDailyReview.Should().BeTrue();
+        part.CancelForm();
+        part.TakeFocus().Should().Be(RoutineFocus.AddReview);
     }
 
     [Fact]

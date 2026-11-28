@@ -15,6 +15,7 @@ public enum RoutineRhythm
 public enum RoutineOutcome
 {
     Finished,
+    Silent,
     Failed,
     DidNotRun,
 
@@ -186,6 +187,7 @@ public static class RoutineWords
     public static string Outcome(RoutineLastRun? last, string moment) => last switch
     {
         null => "Has not run yet",
+        { Outcome: RoutineOutcome.Silent } => $"Ran {moment} and finished quietly",
         { Outcome: RoutineOutcome.Finished } => $"Ran {moment} and finished",
         { Outcome: RoutineOutcome.UnderWay } => $"Started {moment} and is still under way",
         { Outcome: RoutineOutcome.WaitingForPerson } => $"Started {moment} and waits for an answer in its conversation",
@@ -262,6 +264,7 @@ public static class RoutineWords
         var href = schedule.LastThreadId is { } threadId ? Addresses.Conversation(threadId) : null;
         return schedule.LastOutcome switch
         {
+            "silent" => new(when, RoutineOutcome.Silent, null, null),
             "completed" => new(when, RoutineOutcome.Finished, null, href),
             "failed" => new(when, RoutineOutcome.Failed, schedule.LastReason, href),
             "cancelled" => new(when, RoutineOutcome.Stopped, null, href),

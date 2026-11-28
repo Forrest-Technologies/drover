@@ -130,8 +130,10 @@ public sealed class MemoryFeedTests(PostgresServer postgres)
         recorded.Turns[0].Text.Should().Be("Have Researcher check that site.");
     }
 
-    [Fact]
-    public async Task Scheduled_prompts_are_not_sent_as_person_authored_memory()
+    [Theory]
+    [InlineData(ScheduleThreadMode.NewThread)]
+    [InlineData(ScheduleThreadMode.DailyReview)]
+    public async Task Scheduled_runs_respect_memory_sharing_rules(ScheduleThreadMode mode)
     {
         var memory = new FakeMemoryProvider();
         await using var world = await RunWorld.Create(
@@ -152,7 +154,7 @@ public sealed class MemoryFeedTests(PostgresServer postgres)
                     "0 9 * * *",
                     "UTC",
                     "Automated morning briefing prompt never authored by person.",
-                    ScheduleThreadMode.NewThread,
+                    mode,
                     true),
                 world.UserId,
                 RunWorld.Token);
@@ -172,9 +174,19 @@ public sealed class MemoryFeedTests(PostgresServer postgres)
 
         trial.Problem.Should().BeNull();
         var run = await world.WaitForStatus(trial.RunId!.Value, RunStatus.Completed, RunStatus.Failed);
-        await WaitFor(() => memory.Remembers.Count > 0);
-
         run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
+
+        if (mode is ScheduleThreadMode.DailyReview)
+        {
+            var feed = host.Services.GetRequiredService<MemoryFeed>();
+            var scopes = host.Services.GetRequiredService<RunScopes>();
+            await feed.Remember(scopes.For(world.SpaceId, world.UserId), run, RunWorld.Token);
+            memory.Recalls.Should().BeEmpty();
+            memory.Remembers.Should().BeEmpty();
+            return;
+        }
+
+        await WaitFor(() => memory.Remembers.Count > 0);
         memory.Recalls.Should().ContainSingle().Which.Request.LatestMessage.Should().BeNull();
         var recorded = memory.Remembers.Should().ContainSingle().Subject;
         recorded.Turns.Should().NotContain(turn => turn.Speaker == MemorySpeaker.Person);

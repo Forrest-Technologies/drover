@@ -46,7 +46,8 @@ public static class Conversations
         RunView? run = null,
         Func<Guid, string>? fileAddress = null,
         Handover? handover = null,
-        UsageReader? reader = null)
+        UsageReader? reader = null,
+        CardReader? cardReader = null)
     {
         List<MessageView> shown = [.. messages.Where(message => message.Role is PersonRole or BotRole)];
         var all = messages.SelectMany(message => message.Parts).ToList();
@@ -80,6 +81,7 @@ public static class Conversations
         MarkReplyEnds(conversation, run, entry => reader?.MayRead(principals.GetValueOrDefault(entry.Key)) ?? false);
 
         AddUnplaced(conversation, unplaced, run, handover);
+        CardStates.Apply(conversation, shown, cardReader);
         PlaceVersions(conversation, shown);
         return LeadToRuns(conversation, shown);
     }

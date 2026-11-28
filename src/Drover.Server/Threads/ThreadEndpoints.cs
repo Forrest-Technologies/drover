@@ -285,14 +285,22 @@ public static class ThreadEndpoints
             return TypedResults.Problem(title: $"whenBusy is '{BusyModes.Steer}' or '{BusyModes.Queue}'.", statusCode: StatusCodes.Status400BadRequest);
         }
 
+        if (request.Answer is not null && (request.Text is not null || request.FileIds is not null))
+        {
+            return TypedResults.Problem(title: "Send a card answer by itself.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
         var access = context.GetSpaceAccess();
         var steer = request.WhenBusy is not BusyModes.Queue;
-        var post = await runs.PostMessage(threadId, request.Text ?? string.Empty, request.FileIds ?? [], steer, access.UserId, context.RequestAborted);
+        var post = await runs.PostMessage(
+            threadId, request.Text ?? string.Empty, request.FileIds ?? [], steer, access.UserId, context.RequestAborted, request.Answer);
 
         return post.Problem switch
         {
             PostProblem.NotFound => TypedResults.NotFound(),
             PostProblem.Invalid => TypedResults.Problem(title: post.Detail, statusCode: StatusCodes.Status400BadRequest),
+            PostProblem.Closed => TypedResults.Problem(title: post.Detail, statusCode: StatusCodes.Status409Conflict),
+            PostProblem.NotPrincipal => TypedResults.Problem(title: post.Detail, statusCode: StatusCodes.Status403Forbidden),
             PostProblem.ReadOnly => TypedResults.Problem(
                 title: RunService.HandoffIsReadOnly,
                 statusCode: StatusCodes.Status409Conflict),

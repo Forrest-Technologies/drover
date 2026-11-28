@@ -182,6 +182,10 @@ public sealed class AccountRepository(DroverDbContext db)
             $"UPDATE users SET password_hash = {newHash} WHERE id = {userId} AND password_hash = {oldHash}",
             cancellationToken);
 
+    public Task<string?> FindDisplayName(Guid userId, CancellationToken cancellationToken) =>
+        db.UserProfiles.AsNoTracking().Where(profile => profile.UserId == userId)
+            .Select(profile => profile.DisplayName).SingleOrDefaultAsync(cancellationToken);
+
     /// <summary>The signed-in user's own spaces. The user comes from the transaction.</summary>
     public Task<List<SpaceMembership>> ListMemberships(CancellationToken cancellationToken) =>
         db.Database

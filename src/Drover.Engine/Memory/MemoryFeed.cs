@@ -261,6 +261,7 @@ public sealed class MemoryFeed(
 
         if (thread is null
             || thread.Origin is ThreadOrigin.Delegation
+            || run.Trigger is RunTrigger.Schedule && thread.Origin is ThreadOrigin.DailyReview
             || thread.AudienceUserId != run.PrincipalUserId)
         {
             return null;
