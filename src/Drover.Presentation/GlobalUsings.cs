@@ -25,6 +25,7 @@ global using CommunityToolkit.Mvvm.ComponentModel;
 global using CommunityToolkit.Mvvm.Input;
 global using Drover.Client;
 global using Drover.Client.Runs;
+global using Drover.Client.Streaming;
 global using Drover.Contracts.Appearance;
 global using Drover.Contracts.Auth;
 global using Drover.Contracts.Bots;

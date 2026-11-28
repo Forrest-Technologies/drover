@@ -6,6 +6,10 @@ namespace Drover.Native.Controls;
 /// <see cref="Over"/> so its light has room, and moves only while <see cref="IsRunning"/> is set. With reduced motion
 /// it does not travel: it lies still around the whole outline.
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage(
+    "Design",
+    "CA1001:Types that own disposable fields should be disposable",
+    Justification = "The cached shapes are released when the line leaves the screen or changes size, theme or role, not by its owner.")]
 public sealed class TravelLine : SKCanvasElement
 {
     #region Private Fields
@@ -18,9 +22,24 @@ public sealed class TravelLine : SKCanvasElement
 
     private static readonly TimeSpan frame = TimeSpan.FromMilliseconds(33);
 
-    private readonly DispatcherTimer clock = new() { Interval = frame };
+    // One clock turns every running line, so they move together and the screen is asked for one frame, not one per line.
+    private static readonly DispatcherTimer clock = new() { Interval = frame };
+
+    private static readonly List<TravelLine> running = [];
+
+    private static readonly System.Diagnostics.Stopwatch shared = System.Diagnostics.Stopwatch.StartNew();
 
     private readonly System.Diagnostics.Stopwatch elapsed = new();
+
+    // The outline, its measure and the paint depend on the size, the theme and the role, not on the moment, so they
+    // are made once and drawn from on every frame.
+    private SKPath? outline;
+
+    private SKPathMeasure? measure;
+
+    private SKPaint? light;
+
+    private SKPaint? still;
 
     #endregion
 
@@ -30,12 +49,17 @@ public sealed class TravelLine : SKCanvasElement
     {
         IsHitTestVisible = false;
         AutomationProperties.SetAccessibilityView(this, AccessibilityView.Raw);
-        clock.Tick += (_, _) => Tick();
         Loaded += (_, _) => Update();
-        Unloaded += (_, _) => clock.Stop();
-        ActualThemeChanged += (_, _) => Invalidate();
-        SizeChanged += (_, _) => Invalidate();
+        Unloaded += (_, _) =>
+        {
+            Stop();
+            Release();
+        };
+        ActualThemeChanged += (_, _) => Rebuild();
+        SizeChanged += (_, _) => Rebuild();
     }
+
+    static TravelLine() => clock.Tick += (_, _) => TickAll();
 
     #endregion
 
@@ -45,10 +69,10 @@ public sealed class TravelLine : SKCanvasElement
         Dp.Register<TravelLine, bool>(nameof(IsRunning), false, line => line.Update());
 
     public static readonly DependencyProperty RoleProperty =
-        Dp.Register<TravelLine, FacetRole>(nameof(Role), FacetRole.Frame, line => line.Invalidate());
+        Dp.Register<TravelLine, FacetRole>(nameof(Role), FacetRole.Frame, line => line.Rebuild());
 
     public static readonly DependencyProperty CutProperty =
-        Dp.Register<TravelLine, double>(nameof(Cut), double.NaN, line => line.Invalidate());
+        Dp.Register<TravelLine, double>(nameof(Cut), double.NaN, line => line.Rebuild());
 
     /// <summary>True while the work runs. The line is not drawn at all otherwise.</summary>
     public bool IsRunning
@@ -97,33 +121,65 @@ public sealed class TravelLine : SKCanvasElement
             return;
         }
 
-        using var outline = Outline(area);
-        if (outline is null)
+        EnsureShapes(area);
+        if (outline is null || measure is null || light is null || still is null)
         {
             return;
         }
-
-        var color = Tokens.Color(this, "DvEmber").ToSkia();
 
         if (Motion.Fades)
         {
             // One fade up to a line that lies still around the whole outline, and no light around it.
             var fade = Math.Min(1, elapsed.Elapsed.TotalMilliseconds / Motion.FadeTime.TotalMilliseconds);
-            using var still = Paint(color.WithAlpha((byte)(255 * FadedShare * fade)), glow: false);
+            still.Color = still.Color.WithAlpha((byte)(255 * FadedShare * fade));
             canvas.DrawPath(outline, still);
             return;
         }
 
-        using var light = Paint(color, glow: true);
         if (!Motion.Loops)
         {
             canvas.DrawPath(outline, light);
             return;
         }
 
-        using var measure = new SKPathMeasure(outline, true);
         using var piece = Piece(measure, area);
         canvas.DrawPath(piece, light);
+    }
+
+    // Makes what a frame draws from, when there is none for this size, theme and role.
+    private void EnsureShapes(Size area)
+    {
+        if (outline is not null)
+        {
+            return;
+        }
+
+        outline = Outline(area);
+        if (outline is null)
+        {
+            return;
+        }
+
+        var color = Tokens.Color(this, "DvEmber").ToSkia();
+        measure = new SKPathMeasure(outline, true);
+        light = Paint(color, glow: true);
+        still = Paint(color, glow: false);
+    }
+
+    // What was made for another size, theme or role is let go, and made again by the next frame.
+    private void Rebuild()
+    {
+        Release();
+        Invalidate();
+    }
+
+    private void Release()
+    {
+        outline?.Dispose();
+        measure?.Dispose();
+        light?.Dispose();
+        still?.Dispose();
+        (outline, measure, light, still) = (null, null, null, null);
     }
 
     // The frame's outline, inside the room left for the light, or nothing while the frame has no size.
@@ -150,7 +206,7 @@ public sealed class TravelLine : SKCanvasElement
     {
         var around = measure.Length;
         var length = (float)Math.Min(around, (area.Width - (2 * Bloom)) * Tokens.Number("DvTravelWidth"));
-        var turns = elapsed.Elapsed.TotalMilliseconds / Tokens.Number("DvDurTravel");
+        var turns = shared.Elapsed.TotalMilliseconds / Tokens.Number("DvDurTravel");
         var start = (float)(turns * LengthsPerTurn * length % around);
         using var piece = new SKPathBuilder();
         measure.GetSegment(start, start + length, piece, true);
@@ -176,11 +232,28 @@ public sealed class TravelLine : SKCanvasElement
         };
     }
 
-    // A fading theme's line has one fade to show, and its clock ends with it. A looping line goes on while it runs.
+    private static void TickAll()
+    {
+        foreach (var line in running.ToArray())
+        {
+            line.Tick();
+        }
+    }
+
+    // A fading theme's line has one fade to show, and it leaves the clock with it. A looping line goes on while it runs.
     private void Tick()
     {
         Invalidate();
         if (Motion.Fades && elapsed.Elapsed >= Motion.FadeTime)
+        {
+            Stop();
+        }
+    }
+
+    private void Stop()
+    {
+        running.Remove(this);
+        if (running.Count is 0)
         {
             clock.Stop();
         }
@@ -191,11 +264,16 @@ public sealed class TravelLine : SKCanvasElement
         if (IsRunning && !Motion.IsReduced)
         {
             elapsed.Restart();
+            if (!running.Contains(this))
+            {
+                running.Add(this);
+            }
+
             clock.Start();
         }
         else
         {
-            clock.Stop();
+            Stop();
         }
 
         Invalidate();

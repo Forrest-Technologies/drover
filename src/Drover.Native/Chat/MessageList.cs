@@ -76,6 +76,13 @@ public sealed class MessageList : Grid
 
     private bool atFoot = true;
 
+    // A reply being written takes the reader to its top once, when it is long enough to start there, and then leaves
+    // them where they are. Until then the page follows the foot, as the whole reply is in view. A reader who scrolls
+    // away first is not taken anywhere. The run last taken to is kept so a reply is only ever taken to once.
+    private string? replyKey;
+
+    private string? replyRun;
+
     private bool extendQueued;
 
     private bool drawQueued;
@@ -118,6 +125,11 @@ public sealed class MessageList : Grid
         scroller.ViewChanged += (_, _) =>
         {
             atFoot = model is not { Later: > 0 } && scroller.VerticalOffset >= scroller.ScrollableHeight - Tokens.Number("DvFocusWidth");
+            if (!atFoot)
+            {
+                replyKey = null;
+            }
+
             Extend();
         };
         column.SizeChanged += (_, _) => KeepFoot();
@@ -174,6 +186,7 @@ public sealed class MessageList : Grid
     public void ShowNewest()
     {
         atFoot = true;
+        replyKey = null;
         QueueDraw();
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, ToFoot);
     }
@@ -305,6 +318,12 @@ public sealed class MessageList : Grid
         {
             // The old answer button is about to leave the focus tree, before the ledger row is laid out.
             scroller.Focus(FocusState.Programmatic);
+        }
+
+        if (list.ReplyStart is var (run, key) && run != replyRun)
+        {
+            replyRun = run;
+            replyKey = atFoot ? key : null;
         }
 
         AutomationProperties.SetName(scroller, list.Name);
@@ -574,13 +593,34 @@ public sealed class MessageList : Grid
 
     private double Top(FrameworkElement entry) => entry.TransformToVisual(floor).TransformPoint(new(0, 0)).Y;
 
-    // The column grew or shrank. A reader at the foot stays at the foot; one who scrolled up stays where they are.
+    // The column grew or shrank. A reader at the foot stays at the foot, until a reply being written reaches the top of
+    // the view; one who scrolled up stays where they are.
     private void KeepFoot()
     {
-        if (atFoot)
+        if (!atFoot)
         {
-            ToFoot();
+            return;
         }
+
+        if (replyKey is not null && column.Children.OfType<ChatEntry>().FirstOrDefault(entry => entry.Tag as string == replyKey) is { } reply)
+        {
+            var top = Top(reply);
+            if (scroller.VerticalOffset - top > scroller.ViewportHeight)
+            {
+                // The reader is already well past where the reply began, as on a page opened in the middle of one:
+                // going back up would take them away from what they are reading, so the reply is left to follow the foot.
+                replyKey = null;
+            }
+            else if (top <= scroller.ScrollableHeight)
+            {
+                // The reply is long enough to stand at the top of the view: it is put there, and the page stops following.
+                (atFoot, replyKey) = (false, null);
+                scroller.ChangeView(null, top, null, disableAnimation: true);
+                return;
+            }
+        }
+
+        ToFoot();
     }
 
     private void ToFoot() => scroller.ChangeView(null, scroller.ScrollableHeight, null, disableAnimation: true);
