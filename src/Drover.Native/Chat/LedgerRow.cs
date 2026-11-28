@@ -44,7 +44,7 @@ internal sealed class LedgerRow : StackPanel
 
     private bool open;
 
-    // What the person chose by opening or closing the row. Until they choose, a running call opens by itself.
+    // What the person chose by opening or closing the row, or true once they answered the call in it. Until then it is closed.
     private bool? chosen;
 
     #endregion
@@ -125,13 +125,18 @@ internal sealed class LedgerRow : StackPanel
     public void TakeFocus() => toggle.TakeFocus();
 
     /// <summary>
-    /// Shows the step. A call opens by itself while it runs, so its output can be watched as it arrives, and closes
-    /// when it ends, unless the person opened or closed the row themselves.
+    /// Shows the step. A row opens only when the person opens it, or when they just answered the call in it: the
+    /// answer's card was as tall as the open row, so the page keeps its height. It then stays as they left it.
     /// </summary>
     public void Show(LedgerStep shown)
     {
         step = shown;
-        var wanted = chosen ?? (shown.Reasoning is null && TurnLedger.StateOf(shown) is LedgerState.Running);
+        if (chosen is null && Parameters?.Answered is { } answered && shown.Calls.Any(call => call.Id == answered))
+        {
+            chosen = true;
+        }
+
+        var wanted = chosen ?? false;
         if (wanted != open)
         {
             SetOpen(wanted);

@@ -327,7 +327,7 @@ public sealed class MessageList : Grid
         }
 
         AutomationProperties.SetName(scroller, list.Name);
-        var with = Parameters(list);
+        var with = Parameters(list, answered);
 
         start.Visibility = Shown(list.IsEmpty);
         startHead.BotName = thinkingHead.BotName = list.BotName;
@@ -387,7 +387,7 @@ public sealed class MessageList : Grid
 
     // What every message is shown with stays the same object while nothing in it changed, so a message that did
     // not change is not looked at again.
-    private ChatEntryParameters Parameters(MessageListViewModel list)
+    private ChatEntryParameters Parameters(MessageListViewModel list, Guid? answered)
     {
         if (!forgotten.SetEquals(list.ForgottenNotes))
         {
@@ -409,6 +409,7 @@ public sealed class MessageList : Grid
             ShowVersion = list.OnShowVersion is null ? null : list.ShowVersion,
             Regenerate = list.OnRegenerate is null ? null : list.Regenerate,
             Edit = list.OnEdit is null ? null : list.Edit,
+            Answered = answered,
         };
 
         return parameters = now == parameters ? parameters : now;
