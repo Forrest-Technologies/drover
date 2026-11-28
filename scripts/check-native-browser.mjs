@@ -2472,13 +2472,18 @@ async function checkCardForm(page, width, theme) {
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await page.keyboard.press('End');
     await chooseOther.press('Enter');
+    await room.and(page.getByRole('combobox', { expanded: false })).waitFor({ state: 'attached' });
     await other.waitFor({ state: 'visible' });
     await enter(other, 'Outside');
+    await page.waitForFunction(() => document.activeElement?.value === 'Outside');
     await page.screenshot({ path: path.join(pictures, `card-form-alternative-${width}-${theme}.png`) });
 
     const posted = page.waitForRequest(request => request.method() === 'POST'
         && new URL(request.url()).pathname === `/api/spaces/${spaceId}/threads/${thread.id}/messages`);
-    await field('Remarks (optional)').press('Enter');
+    const remarks = field('Remarks (optional)');
+    await remarks.focus();
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Remarks (optional)');
+    await page.keyboard.press('Enter');
     const answer = (await posted).postDataJSON().answer;
     assert.equal(answer.toolCallId, formCall);
     assert.deepEqual(answer.values, { day: '2026-12-12', people: '6', room: 'Outside' });
