@@ -337,6 +337,8 @@ The ledger still names the tool and its outcome in words. Check the new icon in 
 
 | Control | Takes | Raises |
 | --- | --- | --- |
+| `CardFrame` | Plain-text title and body, a waiting badge, an action row and status note. Bare quick replies use the action row without a frame | |
+| `ChoiceList` | Full-width choice rows with accessible radio or checkbox roles. A `ListWindow` keeps large sets navigable | |
 | `ToolCallCard` | `Card`, `BotName`, `Decide`, `Forget`, `Forgotten`, `MemoryHref` | |
 | `DelegationCard` | `Item`, `ChildContent` (the child's activity, as an element); an unusable answer uses the same card and words as an unusable reply, with its original behind a closed disclosure | |
 | `TakeoverCard` | `BotName`, `Reason`, `Phase`, `Sending`, `Problem`, `Access`, `SetupHref`, `AnswerBesideScreen`, `TakeFocus` | `OpenScreen`, `Done`, `CouldNot` |
