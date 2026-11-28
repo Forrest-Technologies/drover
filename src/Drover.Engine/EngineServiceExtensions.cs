@@ -90,6 +90,7 @@ public static class EngineServiceExtensions
         services.AddScoped<AppearanceService>();
         services.AddScoped<ThreadLine>();
         services.AddScoped<RunService>();
+        services.AddScoped<CardAnswers>();
         services.AddScoped<UsageService>();
         services.AddScoped<ApprovalService>();
         services.AddScoped<FileAbilityReader>();

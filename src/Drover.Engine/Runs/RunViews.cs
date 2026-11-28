@@ -105,6 +105,10 @@ public static class RunViews
     private static MessagePartResponse ToResponse(MessagePart part) => part switch
     {
         TextPart text => new("text") { Text = text.Text },
+        AnswerPart answer => new("answer")
+        {
+            Answer = new(answer.ToolCallId, answer.Choices, answer.Text, answer.Values, answer.OtherFields),
+        },
         ReasoningPart reasoning => new("reasoning") { Text = reasoning.Text },
         SourcePart source => new("source") { Text = source.Title, Url = source.Url.AbsoluteUri },
         ToolCallPart call => new("tool_call") { ToolCallId = call.ToolCallId, ToolName = call.ToolName, Arguments = call.Arguments.GetRawText() },

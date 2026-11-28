@@ -697,8 +697,8 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
         listed.Grant.Should().Be("off");
         var automationTools = AutomationTools.AllowedByDefault.Concat(AutomationTools.AskedByDefault)
             .Select(BuiltinTool.ModelName);
-        model!.ToolsOffered[0].Should().BeEquivalentTo(["time_now", "crew_list", "crew_add", "crew_change", "crew_remove", .. automationTools], "the granted tools are sent to the model");
-        model.ToolsOffered[1].Should().BeEquivalentTo(["crew_list", "crew_add", "crew_change", "crew_remove", .. automationTools], "a tool with no grant is never sent to the model");
+        model!.ToolsOffered[0].Should().BeEquivalentTo(["time_now", "conversation_show", "crew_list", "crew_add", "crew_change", "crew_remove", .. automationTools], "the granted tools are sent to the model");
+        model.ToolsOffered[1].Should().BeEquivalentTo(["conversation_show", "crew_list", "crew_add", "crew_change", "crew_remove", .. automationTools], "a tool with no grant is never sent to the model");
         misspelled.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         unknown.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
