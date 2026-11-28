@@ -18,7 +18,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261128012223_BotAutomation";
+    public override string LastMigrationId => "20261128235143_MessageDeleteAndEdit";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1577,10 +1577,6 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("conditions")
                     .HasDefaultValueSql("'[]'::jsonb");
 
-                b.Property<Guid?>("ManagingBotId")
-                    .HasColumnType("uuid")
-                    .HasColumnName("managing_bot_id");
-
                 b.Property<Guid?>("CreatedByUserId")
                     .HasColumnType("uuid")
                     .HasColumnName("created_by_user_id");
@@ -1594,6 +1590,10 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("Enabled")
                     .HasColumnType("boolean")
                     .HasColumnName("enabled");
+
+                b.Property<Guid?>("ManagingBotId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("managing_bot_id");
 
                 b.Property<string>("Name")
                     .IsRequired()
@@ -2590,6 +2590,14 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("created_at")
                     .HasDefaultValueSql("now()");
 
+                b.Property<DateTimeOffset?>("DeletedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("deleted_at");
+
+                b.Property<DateTimeOffset?>("EditedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("edited_at");
+
                 b.Property<string>("Model")
                     .HasMaxLength(200)
                     .HasColumnType("character varying(200)")
@@ -2679,6 +2687,8 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("messages", t =>
                     {
+                        t.HasCheckConstraint("ck_messages_deleted", "deleted_at IS NULL OR shelved_at IS NOT NULL");
+
                         t.HasCheckConstraint("ck_messages_role", "role IN ('system', 'user', 'assistant', 'tool')");
                     });
             });

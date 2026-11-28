@@ -26,7 +26,8 @@ public sealed record MessageResponse(
     string? ScheduleCron = null,
     Guid? RunPrincipalUserId = null,
     string? Model = null,
-    IReadOnlyList<Guid>? Versions = null);
+    IReadOnlyList<Guid>? Versions = null,
+    bool Edited = false);
 
 /// <summary>
 /// One part of a message. <see cref="Kind"/> names it (text, reasoning, source, tool_call, tool_result, image, file,
