@@ -639,6 +639,15 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
             logger.LogDebug("Stopped sending to thread {ThreadId}", thread?.Id);
             refusal = "This conversation is no longer open.";
         }
+        catch (DroverApiException exception) when (answer is not null && exception.StatusCode is HttpStatusCode.Conflict)
+        {
+            logger.LogInformation(exception, "Card {ToolCallId} changed before its answer was sent", answer.ToolCallId);
+            refusal = Failures.Sentence(exception);
+            if (thread is { } current)
+            {
+                await ReadCardAnswer(current.Id);
+            }
+        }
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
             logger.LogWarning(exception, "A request to the server failed in the {Screen}", nameof(ConversationViewModel));
@@ -661,6 +670,24 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
         await TakeReportedChanges();
         return refusal;
+    }
+
+    // A second device may have answered before its notification reached this conversation.
+    private async Task ReadCardAnswer(Guid threadId)
+    {
+        try
+        {
+            stored = await api.ListMessages(SpaceId, threadId, left);
+            Changed();
+        }
+        catch (OperationCanceledException) when (left.IsCancellationRequested)
+        {
+            logger.LogDebug("Stopped reading the answer to a card in thread {ThreadId}", threadId);
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(exception, "The answer to a card in thread {ThreadId} could not be read", threadId);
+        }
     }
 
     // The first message of a new side chat makes its thread, and the address follows.
