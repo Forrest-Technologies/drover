@@ -14,7 +14,7 @@ public sealed class RoutineWhenView : StackPanel
 
     private readonly StackPanel fields = new() { Spacing = Tokens.Number("DvSpace3") };
 
-    private readonly Field timeZone;
+    private readonly Select timeZone;
 
     private readonly TextBlock reads = BotParts.Hint();
 
@@ -33,8 +33,9 @@ public sealed class RoutineWhenView : StackPanel
         this.part = part;
         Spacing = Tokens.Number("DvSpace3");
         rhythm = new Select { Label = RoutineWhenFields.WhenLabel }.OnChanged(() => showing, value => When(when => RoutineWhenFields.ChooseRhythm(when, value)));
-        timeZone = new Field { Label = RoutineWhenFields.TimeZoneLabel, Hint = RoutineWhenFields.TimeZoneHint, Value = part.TimeZone }
-            .OnChanged(() => showing, value => _ = part.ChangeTimeZone(value));
+        timeZone = new Select { Label = RoutineWhenFields.TimeZoneLabel };
+        timeZone.Show(RoutineWhenFields.TimeZones(part.TimeZone), part.TimeZone);
+        timeZone.OnChanged(() => showing, value => _ = part.ChooseTimeZone(value));
         AutomationProperties.SetLiveSetting(reads, AutomationLiveSetting.Polite);
         Children.Add(rhythm);
         Children.Add(fields);
@@ -52,6 +53,7 @@ public sealed class RoutineWhenView : StackPanel
         showing = true;
         var when = part.When;
         rhythm.Show(RoutineWhenFields.Rhythms, when.Rhythm.ToString());
+        timeZone.Value = part.TimeZone;
 
         // A rhythm's fields are made for it when it is chosen; while it stays, what is typed in them stays as typed.
         if (builtFor != when.Rhythm)

@@ -47,9 +47,11 @@ public sealed class ToolCallCard : Grid
 
     private readonly ContentPresenter askDetails = new();
 
-    private readonly Button approve = new() { Kind = ButtonKind.Primary, Content = ToolCallCardViewModel.Approve, IsEnabled = false };
+    private readonly Button approve = new() { Kind = ButtonKind.Primary, Content = ToolCallCardViewModel.Approve };
 
-    private readonly Button deny = new() { Content = ToolCallCardViewModel.Deny, IsEnabled = false };
+    private readonly Button deny = new() { Content = ToolCallCardViewModel.Deny };
+
+    private readonly FlowPanel actions = new() { Visibility = Visibility.Collapsed, Gap = Tokens.Number("DvSpace2") };
 
     private readonly StatusNote problem = new() { Kind = NoteKind.Danger };
 
@@ -75,6 +77,10 @@ public sealed class ToolCallCard : Grid
     #endregion
 
     #region Properties
+
+    internal Guid? FocusedAnswer => approve.FocusState is not FocusState.Unfocused || deny.FocusState is not FocusState.Unfocused
+        ? drawn?.Id
+        : null;
 
     public static readonly DependencyProperty CardProperty = Dp.Register<ToolCallCard, ToolCard?>(nameof(Card), null, card => card.batch.Values());
 
@@ -184,9 +190,8 @@ public sealed class ToolCallCard : Grid
         head.Children.Add(askTitle);
         head.Children.Add(askState);
 
-        approve.Click += async (_, _) => await model.Answer(true);
-        deny.Click += async (_, _) => await model.Answer(false);
-        var actions = new FlowPanel { Gap = Tokens.Number("DvSpace2") };
+        approve.Click += async (_, _) => await Answer(approve, true);
+        deny.Click += async (_, _) => await Answer(deny, false);
         actions.Children.Add(approve);
         actions.Children.Add(deny);
 
@@ -200,6 +205,16 @@ public sealed class ToolCallCard : Grid
         ask.Padding = new(Tokens.Number("DvSpace4"), Tokens.Number("DvSpace3"), Tokens.Number("DvSpace4"), Tokens.Number("DvSpace4"));
         ask.Children.Add(column);
         AutomationProperties.SetLabeledBy(ask, askTitle);
+    }
+
+    #endregion
+
+    #region Approval
+
+    private Task Answer(Button button, bool approved)
+    {
+        button.Focus(FocusState.Programmatic);
+        return model.Answer(approved);
     }
 
     #endregion
@@ -225,6 +240,7 @@ public sealed class ToolCallCard : Grid
             return;
         }
 
+        var answerHadFocus = !model.IsAsk && FocusedAnswer is not null;
         ask.Visibility = model.IsAsk ? Visibility.Visible : Visibility.Collapsed;
         card.Visibility = model.IsAsk ? Visibility.Collapsed : Visibility.Visible;
 
@@ -235,6 +251,10 @@ public sealed class ToolCallCard : Grid
         else
         {
             DrawCard();
+            if (answerHadFocus)
+            {
+                Pieces.FocusWhenShown(section, section.TakeFocus);
+            }
         }
 
         drawn = model.Card;
@@ -255,8 +275,8 @@ public sealed class ToolCallCard : Grid
         AutomationProperties.SetFullDescription(approve, model.AskTitle);
         AutomationProperties.SetName(deny, ToolCallCardViewModel.Deny);
         AutomationProperties.SetFullDescription(deny, model.AskTitle);
-        // The answers are offered only once the question says what they answer.
-        approve.IsEnabled = deny.IsEnabled = model.CanAnswer;
+        // Keep the focused button in the tab order while the answer is sent. Answer guards duplicate presses.
+        actions.Visibility = model.SaysWhatIsAsked ? Visibility.Visible : Visibility.Collapsed;
         problem.Text = model.Problem;
     }
 
