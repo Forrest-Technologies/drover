@@ -53,7 +53,7 @@ public sealed class RunApiTests(PostgresServer postgres) : ServerTestBase(postgr
             found.Id == thread.Id && found.Title == "What time is it?" && !found.IsShared && found.ActiveRunId == null);
         var automationTools = AutomationTools.AllowedByDefault.Concat(AutomationTools.AskedByDefault)
             .Select(BuiltinTool.ModelName);
-        model!.ToolsOffered[0].Should().BeEquivalentTo(["time_now", "crew_list", "crew_add", "crew_change", "crew_remove", .. automationTools], "a new bot at the top starts with these");
+        model!.ToolsOffered[0].Should().BeEquivalentTo(["time_now", "conversation_show", "crew_list", "crew_add", "crew_change", "crew_remove", .. automationTools], "a new bot at the top starts with these");
     }
 
     [Fact]
