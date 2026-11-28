@@ -2469,8 +2469,9 @@ async function checkCardForm(page, width, theme) {
     await room.press('Enter');
     const chooseOther = page.getByRole('option', { name: 'Something else', exact: true });
     await chooseOther.waitFor({ state: 'attached' });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await page.keyboard.press('End');
-    await page.keyboard.press('Enter');
+    await chooseOther.press('Enter');
     await other.waitFor({ state: 'visible' });
     await enter(other, 'Outside');
     await page.screenshot({ path: path.join(pictures, `card-form-alternative-${width}-${theme}.png`) });
