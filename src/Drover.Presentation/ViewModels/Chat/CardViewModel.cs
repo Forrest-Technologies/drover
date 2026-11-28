@@ -253,10 +253,18 @@ public sealed class CardViewModel(ToolCard tool, Func<CardAnswer, Task<string?>>
         Changed();
         try
         {
-            Problem = await send(answer);
-            if (Problem is null)
+            var refusal = await send(answer);
+            if (refusal is null)
             {
                 sent = answer;
+            }
+            else if (shown.CardStatus?.State is CardState.Waiting or CardState.Failed)
+            {
+                Problem = refusal;
+            }
+            else if (shown.CardStatus?.State is CardState.Answered)
+            {
+                answeredElsewhere = true;
             }
         }
         finally
