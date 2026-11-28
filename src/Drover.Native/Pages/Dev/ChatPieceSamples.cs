@@ -83,14 +83,21 @@ public static class ChatPieceSamples
         };
         var callId = Guid.Parse("00000000-0000-7000-8000-000000000315");
         var answer = new CardAnswer(callId, Choices: [1]);
+        var chosen = CardStates.ChosenWords(picker, answer);
+        var failed = new CardStatus(CardState.Failed, CardStates.Failed("The connection was interrupted."));
         return
         [
             Wide(SampleCard(replies, new(CardState.Waiting, CardStates.Waiting), callId)),
+            Wide(SampleCard(replies, new(CardState.Sending, CardStates.Sending), callId)),
+            Wide(SampleCard(replies, failed, callId)),
             Wide(SampleCard(picker, new(CardState.Waiting, CardStates.Waiting), callId)),
             Wide(SampleCard(picker, new(CardState.Sending, CardStates.Sending), callId)),
-            Wide(SampleCard(picker, new(CardState.Answered, CardStates.ChosenWords(picker, answer), answer), callId)),
+            Wide(SampleCard(picker, new(CardState.Answered, chosen, answer), callId)),
+            Wide(SampleCard(picker, new(CardState.AnsweredElsewhere, chosen, answer), callId)),
+            Wide(SampleCard(picker, new(CardState.AnsweredBySomeoneElse, CardStates.ChosenWords(picker, answer, "Sam"), answer), callId)),
             Wide(SampleCard(picker, new(CardState.Closed, CardStates.Closed), callId)),
-            Wide(SampleCard(picker, new(CardState.ReadOnly, "Only the sample person can answer this."), callId)),
+            Wide(SampleCard(picker, failed, callId)),
+            Wide(SampleCard(picker, new(CardState.ReadOnly, "Only Sam can answer this."), callId)),
         ];
     }
 
