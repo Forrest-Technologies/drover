@@ -30,6 +30,7 @@ global using AngleSharp.Dom;
 global using AngleSharp.Html.Parser;
 global using Cronos;
 global using Drover.Contracts;
+global using Drover.Contracts.Cards;
 global using Drover.Contracts.Appearance;
 global using Drover.Contracts.Bots;
 global using Drover.Contracts.Decisions;

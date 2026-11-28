@@ -17,6 +17,7 @@ global using System.Text.RegularExpressions;
 global using System.Text.Unicode;
 global using System.Threading;
 global using System.Threading.Tasks;
+global using Drover.Contracts.Cards;
 global using Drover.Contracts.Bots;
 global using Drover.Contracts.Files;
 global using Drover.Contracts.Models;

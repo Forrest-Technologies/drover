@@ -31,6 +31,17 @@ public sealed class ToolRepository(DroverDbContext db)
             $"SELECT pg_advisory_xact_lock(hashtextextended(sys.current_space()::text, {CatalogLockSeed}))",
             cancellationToken);
 
+    /// <summary>Gives an existing bot the new tool's default grant without overwriting a choice already stored.</summary>
+    public async Task AddGrantToBotsWithout(Guid toolId, GrantEffect effect, CancellationToken cancellationToken)
+    {
+        var bots = await db.Bots.AsNoTracking()
+            .Where(bot => !db.ToolGrants.Any(grant => grant.BotId == bot.Id && grant.ToolId == toolId))
+            .Select(bot => bot.Id)
+            .ToListAsync(cancellationToken);
+
+        db.ToolGrants.AddRange(bots.Select(botId => new ToolGrant { BotId = botId, ToolId = toolId, Effect = effect }));
+    }
+
     /// <summary>The space's built-in tool rows, tracked, so the caller can refresh them.</summary>
     public Task<List<Tool>> ListBuiltinTools(CancellationToken cancellationToken) =>
         db.Tools.Where(tool => tool.SourceKind == ToolSourceKind.Builtin).ToListAsync(cancellationToken);

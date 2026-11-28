@@ -42,6 +42,10 @@ public sealed class ToolCatalog(ToolRepository tools, ToolConnectionRepository c
             {
                 row = new Tool { SourceKind = ToolSourceKind.Builtin, Name = builtin.Name, DefinitionHash = builtin.DefinitionHash, FirstSeenAt = now };
                 tools.Add(row);
+                if (builtin.Name == ConversationCards.ShowName)
+                {
+                    await tools.AddGrantToBotsWithout(row.Id, GrantEffect.Allow, cancellationToken);
+                }
             }
 
             row.Title = builtin.Title;

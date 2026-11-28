@@ -333,6 +333,7 @@ Built-in tools have catalog rows and follow the same grant path as before. New b
 
 | Tool | Does | Sensitivity | Default |
 | --- | --- | --- | --- |
+| `conversation.show` | Returns a validated card as a tool result in the run’s conversation | Read | Allow. Existing bots receive the grant when the built-in joins their space’s catalog |
 | `crew.list` | List the bots beneath the caller, at every depth: id, name, handle, what it is for, status, parent | read | `ask` on a new bot at the top |
 | `crew.add` | Make a bot beneath the caller, or beneath one of its descendants. Always asks a person, whatever its grant | write | `ask` on a new bot at the top |
 | `crew.change` | Change a descendant's name, what it is for, or instructions, or pause or resume it | write | `ask` on a new bot at the top |

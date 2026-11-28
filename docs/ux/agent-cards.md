@@ -60,7 +60,7 @@ Bot text never becomes an instruction on its own:
 
 ### 1.3 Limits and the plain-text fallback
 
-The server refuses a card past these limits with a sentence the bot reads (section 7.3). The numbers live in one place, `CardLimits` in `Drover.Contracts`, and the client never trusts a card that breaks them.
+The server refuses a card past these limits with a sentence the bot reads (section 7.3). `CardLimits` in `Drover.Contracts` defines the lower bounds, the character lengths, and the default counts and size below. The hosted preset locks those defaults. A self-hosted operator can raise or remove an upper count or size under `Drover__Policy__Rules__`.
 
 | What | Limit |
 | --- | --- |
