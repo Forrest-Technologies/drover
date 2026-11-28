@@ -188,6 +188,15 @@ public sealed class MessageRepository(DroverDbContext db)
             ? (await db.Messages.FromSql($"SELECT * FROM messages WHERE id = {reply.Id} FOR UPDATE").ToListAsync(cancellationToken)).SingleOrDefault()
             : null;
 
+    /// <summary>The last placed message, tracked. The caller holds the thread lock.</summary>
+    public Task<Message?> GetLastPlacedMessage(Guid threadId, CancellationToken cancellationToken) =>
+        db.Messages
+            .Where(message => message.ThreadId == threadId && message.Position != null && message.ShelvedAt == null)
+            .OrderByDescending(message => message.Position)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    public void Remove(Message message) => db.Messages.Remove(message);
+
     public Task<Message?> FindMessage(Guid id, CancellationToken cancellationToken) =>
         db.Messages.AsNoTracking().SingleOrDefaultAsync(message => message.Id == id, cancellationToken);
 

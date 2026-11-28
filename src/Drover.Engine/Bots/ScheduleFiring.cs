@@ -75,7 +75,7 @@ public sealed class ScheduleFiring(
             await work.Commit(cancellationToken);
         }
 
-        Publish(schedule.SpaceId, schedule.OwnerUserId, fire);
+        Publish(schedule.SpaceId, schedule.OwnerUserId, fire, schedule.ThreadMode is ScheduleThreadMode.OnlyWhenNeeded);
         logger.LogInformation(
             "Schedule {ScheduleId} of bot {BotId} was due: {Outcome}; run {RunId}",
             schedule.Id,
@@ -112,7 +112,7 @@ public sealed class ScheduleFiring(
             }
 
             schedule = found;
-            fire = await Send(schedule, userId, time.GetUtcNow(), cancellationToken);
+            fire = await Send(schedule, userId, time.GetUtcNow(), cancellationToken, trial: true);
             await work.Commit(cancellationToken);
         }
 
@@ -144,9 +144,14 @@ public sealed class ScheduleFiring(
     /// Stores the schedule's message for <paramref name="principalUserId"/>, and queues the run that acts for them
     /// unless a run is already under way in that conversation.
     /// </summary>
-    private async Task<ScheduleFire> Send(BotSchedule schedule, Guid principalUserId, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task<ScheduleFire> Send(
+        BotSchedule schedule,
+        Guid principalUserId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken,
+        bool trial = false)
     {
-        var thread = await OpenThread(schedule, principalUserId, now, cancellationToken);
+        var thread = await OpenThread(schedule, principalUserId, now, !trial, cancellationToken);
         var message = new Message
         {
             Role = MessageRole.User,
@@ -172,16 +177,23 @@ public sealed class ScheduleFiring(
     /// named after the prompt, or that person's main conversation with the bot, made now if they have none, and locked
     /// as a post locks it.
     /// </summary>
-    private async Task<ChatThread> OpenThread(BotSchedule schedule, Guid principalUserId, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task<ChatThread> OpenThread(
+        BotSchedule schedule,
+        Guid principalUserId,
+        DateTimeOffset now,
+        bool automatic,
+        CancellationToken cancellationToken)
     {
-        if (schedule.ThreadMode is ScheduleThreadMode.NewThread)
+        if (schedule.ThreadMode is not ScheduleThreadMode.SameThread)
         {
+            var quiet = automatic && schedule.ThreadMode is ScheduleThreadMode.OnlyWhenNeeded;
             var thread = new ChatThread
             {
                 BotId = schedule.BotId,
                 OwnerUserId = principalUserId,
                 AudienceUserId = principalUserId,
-                Origin = ThreadOrigin.Schedule,
+                Origin = quiet ? ThreadOrigin.RoutineCheck : ThreadOrigin.Schedule,
+                ArchivedAt = quiet ? now : null,
                 Title = ThreadService.Shorten(schedule.Prompt.Trim()[..Math.Min(schedule.Prompt.Trim().Length, TitleLength)]),
                 LastActivityAt = now,
             };
@@ -215,7 +227,7 @@ public sealed class ScheduleFiring(
     }
 
     /// <summary>Tells the workers, and the screens of the person it was sent for, once the transaction has committed.</summary>
-    private void Publish(Guid spaceId, Guid principalUserId, ScheduleFire fire)
+    private void Publish(Guid spaceId, Guid principalUserId, ScheduleFire fire, bool quiet = false)
     {
         if (fire.Queued is { } queued)
         {
@@ -223,7 +235,7 @@ public sealed class ScheduleFiring(
             signal.Wake();
         }
 
-        if (fire.ThreadId is { } threadId)
+        if (!quiet && fire.ThreadId is { } threadId)
         {
             signals.Publish(spaceId, principalUserId, new UserSignal(UserSignalKinds.ThreadChanged, threadId, fire.Queued?.Run.Id));
         }

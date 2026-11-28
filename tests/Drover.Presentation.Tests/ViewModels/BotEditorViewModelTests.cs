@@ -1203,7 +1203,9 @@ public sealed class BotEditorViewModelTests : ViewModelTest
         part.Prompt = "Sample prompt";
         await part.ChangeWhen(RoutineWhenFields.ChooseRhythm(part.When, "Weekdays"));
         await part.ChangeWhen(RoutineWhenFields.SetTime(part.When, "09:30")!);
-        await part.ChangeTimeZone("Europe/Berlin");
+        await part.ChooseTimeZone("Europe/Berlin");
+        await part.ChooseTimeZone("Freehand time zone");
+        part.TimeZone.Should().Be("Europe/Berlin");
         part.Reads.Should().Be("Reads as: Every weekday at 09:30, Berlin time.");
         await part.Save();
 

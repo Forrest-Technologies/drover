@@ -18,7 +18,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261128012223_BotAutomation";
+    public override string LastMigrationId => "20261128035009_QuietRoutines";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -636,7 +636,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_bot_schedules_last_outcome", "last_outcome IN ('started', 'waiting_for_reply', 'bot_paused', 'bot_removed', 'owner_left')");
 
-                        t.HasCheckConstraint("ck_bot_schedules_thread_mode", "thread_mode IN ('new_thread', 'same_thread')");
+                        t.HasCheckConstraint("ck_bot_schedules_thread_mode", "thread_mode IN ('new_thread', 'same_thread', 'only_when_needed')");
                     });
             });
 
@@ -1577,10 +1577,6 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("conditions")
                     .HasDefaultValueSql("'[]'::jsonb");
 
-                b.Property<Guid?>("ManagingBotId")
-                    .HasColumnType("uuid")
-                    .HasColumnName("managing_bot_id");
-
                 b.Property<Guid?>("CreatedByUserId")
                     .HasColumnType("uuid")
                     .HasColumnName("created_by_user_id");
@@ -1594,6 +1590,10 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("Enabled")
                     .HasColumnType("boolean")
                     .HasColumnName("enabled");
+
+                b.Property<Guid?>("ManagingBotId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("managing_bot_id");
 
                 b.Property<string>("Name")
                     .IsRequired()
@@ -2560,7 +2560,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_threads_audience", "audience_user_id IN (sys.everyone(), owner_user_id)");
 
-                        t.HasCheckConstraint("ck_threads_origin", "origin IN ('chat', 'schedule', 'delegation')");
+                        t.HasCheckConstraint("ck_threads_origin", "origin IN ('chat', 'schedule', 'delegation', 'routine_check')");
 
                         t.HasCheckConstraint("ck_threads_summary", "(summary IS NULL) = (summary_through_position IS NULL) AND (summary IS NULL OR is_main)");
                     });

@@ -122,7 +122,7 @@ public static class BotViews
             schedule.NextRunAt,
             lastRun is null ? null : schedule.LastRunId,
             schedule.LastRunAt,
-            LastOutcome(schedule, lastRun?.Status),
+            lastRun is { Silent: true } ? "silent" : LastOutcome(schedule, lastRun?.Status),
             lastRun?.ThreadId,
             lastRun?.Reason);
 

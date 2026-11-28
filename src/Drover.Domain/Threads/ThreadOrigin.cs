@@ -5,4 +5,5 @@ public enum ThreadOrigin
     Chat,
     Schedule,
     Delegation,
+    RoutineCheck,
 }

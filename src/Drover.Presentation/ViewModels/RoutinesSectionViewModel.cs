@@ -10,7 +10,12 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
 
     private static readonly TimeSpan checkPause = TimeSpan.FromMilliseconds(300);
 
-    private static readonly SegmentOption<string>[] threadModes = [new("new_thread", "A new conversation"), new("same_thread", "The same conversation")];
+    private static readonly ChoiceOption[] threadModes =
+    [
+        new("new_thread", "A new conversation"),
+        new("same_thread", "The same conversation"),
+        new("only_when_needed", "Only when needed"),
+    ];
 
     private readonly Dictionary<Guid, string> rowProblems = [];
 
@@ -36,7 +41,9 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
 
     public static string WhereLabel => "Where it answers";
 
-    public static IReadOnlyList<SegmentOption<string>> ThreadModes => threadModes;
+    public static IReadOnlyList<ChoiceOption> ThreadModes => threadModes;
+
+    public static string QuietHint => "Say what to report in the prompt. Failures and requests for approval still appear.";
 
     public static string SavedOff => "It is saved turned off. Run it once to try it, then turn it on.";
 
@@ -76,6 +83,8 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
     public string TimeZone { get; private set; } = string.Empty;
 
     public string ThreadMode { get; set; } = "new_thread";
+
+    public bool QuietHintShown => ThreadMode == "only_when_needed";
 
     public bool Busy { get; private set; }
 
@@ -125,8 +134,6 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
 
     private string BotName => editor.Saved!.Name;
 
-    private static string OwnTimeZone => TimeZoneInfo.Local.HasIanaId ? TimeZoneInfo.Local.Id : "UTC";
-
     #endregion
 
     #region Public Methods
@@ -169,7 +176,7 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
         return wanted;
     }
 
-    public void Add() => Open(null, false, string.Empty, RoutineWhen.Start, OwnTimeZone, "new_thread");
+    public void Add() => Open(null, false, string.Empty, RoutineWhen.Start, RoutineWhenFields.LocalTimeZone, "new_thread");
 
     public void Edit(BotScheduleResponse schedule) =>
         Open(schedule.Id, schedule.Enabled, schedule.Prompt, RoutineWords.Read(schedule.Cron), schedule.TimeZone, schedule.ThreadMode);
@@ -186,8 +193,13 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
         return CheckTime();
     }
 
-    public Task ChangeTimeZone(string zone)
+    public Task ChooseTimeZone(string zone)
     {
+        if (zone == TimeZone || !RoutineWhenFields.TimeZones(TimeZone).Any(option => option.Value == zone))
+        {
+            return Task.CompletedTask;
+        }
+
         TimeZone = zone;
         return CheckTime();
     }

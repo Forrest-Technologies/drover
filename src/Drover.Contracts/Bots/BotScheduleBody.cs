@@ -2,19 +2,20 @@ namespace Drover.Contracts.Bots;
 
 /// <summary>
 /// A time at which a bot is sent a prompt. The time is a five-field cron expression in an IANA time zone, and the
-/// thread mode is "new_thread" (a new conversation each time) or "same_thread" (the owner's main conversation with the
-/// bot).
+/// thread mode is "new_thread", "same_thread" (the owner's main conversation), or "only_when_needed" (a new
+/// conversation for reports, failures, or approvals).
 /// </summary>
 public sealed record BotScheduleBody(string? Cron, string? TimeZone, string? Prompt, string? ThreadMode, bool Enabled);
 
 /// <summary>
 /// A stored schedule. <see cref="LastRunAt"/> is when it was last due and handled. <see cref="LastOutcome"/> says what
-/// happened then: the status of the run it started (queued, running, waiting, completed, failed, or cancelled), or
+/// happened then: the run status (queued, running, waiting, completed, failed, or cancelled), "silent" for a
+/// run that finished quietly, or
 /// "started" when that run's conversation is private to someone other than the caller; "waiting_for_reply" when its
 /// message waits for a reply under way, "bot_paused" or "bot_removed" when nothing was sent, or "owner_left" when its
 /// owner had left the space and it was turned off. <see cref="LastRunId"/>, <see cref="LastThreadId"/> (the
 /// conversation of that run) and <see cref="LastReason"/> (why it failed, in words) are given only to a caller who can
-/// see that conversation.
+/// see that conversation. A run whose conversation is still hidden has no <see cref="LastThreadId"/>.
 /// </summary>
 public sealed record BotScheduleResponse(
     Guid Id,
