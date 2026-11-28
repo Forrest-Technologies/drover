@@ -99,22 +99,28 @@ public sealed class PostgresLocator(
 
         while (true)
         {
-            attemptNumber++;
-
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                attemptNumber++;
                 await OpenConnection(parsed.ConnectionString, cancellationToken);
                 return;
             }
             catch (Exception failed)
             {
-                if (attemptNumber == MaxAttempts || !IsTransient(failed, cancellationToken))
+                if (attemptNumber == MaxAttempts || !IsTimeout(failed))
                 {
                     throw NamedFailure(parsed, attemptNumber, failed);
                 }
 
-                await Task.Delay(retryDelay, CancellationToken.None);
+                try
+                {
+                    await Task.Delay(retryDelay, cancellationToken);
+                }
+                catch (OperationCanceledException cancelled)
+                {
+                    throw NamedFailure(parsed, attemptNumber, cancelled);
+                }
             }
         }
     }
@@ -138,28 +144,34 @@ public sealed class PostgresLocator(
     private static TestEnvironmentException NamedFailure(
         NpgsqlConnectionStringBuilder parsed,
         int attemptNumber,
-        Exception failed) =>
-        new(
+        Exception failed)
+    {
+        var attempts = attemptNumber == 1 ? "1 attempt" : $"{attemptNumber} attempts";
+        return new TestEnvironmentException(
             $"""
-            DROVER_TEST_POSTGRES names {parsed.Host}:{parsed.Port} as {parsed.Username}, and it did not accept a connection after {attemptNumber} attempts: {failed.GetType().Name}. Start it with `eval "$(scripts/dev-postgres.sh start)"` or correct the variable. The value is not shown here because it may hold a password.
+            DROVER_TEST_POSTGRES names {parsed.Host}:{parsed.Port} as {parsed.Username}, and the connection check failed after {attempts}: {failed.GetType().Name}. Start it with `eval "$(scripts/dev-postgres.sh start)"` or correct the variable. The value is not shown here because it may hold a password.
             """,
             failed);
+    }
 
-    private static bool IsTransient(Exception failed, CancellationToken cancellationToken)
+    private static bool IsTimeout(Exception failed)
     {
-        if (cancellationToken.IsCancellationRequested || failed is OperationCanceledException)
+        for (var cause = failed; cause is not null; cause = cause.InnerException)
         {
-            return false;
+            if (cause is OperationCanceledException or PostgresException)
+            {
+                return false;
+            }
+
+            if (cause is TimeoutException)
+            {
+                return true;
+            }
         }
 
-        if (failed is PostgresException)
-        {
-            return false;
-        }
-
-        return failed.Message.Contains("timed out", StringComparison.OrdinalIgnoreCase)
-            || failed.Message.Contains("timeout", StringComparison.OrdinalIgnoreCase)
-            || failed.InnerException is TimeoutException;
+        return failed is NpgsqlException
+            && (failed.Message.Contains("timed out", StringComparison.OrdinalIgnoreCase)
+                || failed.Message.Contains("timeout", StringComparison.OrdinalIgnoreCase));
     }
 
     #endregion

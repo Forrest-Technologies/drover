@@ -37,7 +37,9 @@ public sealed class PostgresLocatorTests
 
                 if (opens == 1)
                 {
-                    throw new NpgsqlException("The operation has timed out");
+                    throw new NpgsqlException(
+                        "Exception while reading from stream",
+                        new IOException("Read failed", new TimeoutException()));
                 }
 
                 return Task.CompletedTask;
@@ -92,6 +94,52 @@ public sealed class PostgresLocatorTests
 
         failure.Which.Message.Should().NotContain("marker-password-42");
         opens.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task CheckNamed_reports_one_attempt_when_cancelled_during_backoff()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var opens = 0;
+        var locator = new PostgresLocator(
+            () => "Host=127.0.0.1;Port=5432;Username=someone;Password=marker-password-42",
+            _ => Task.FromResult("not used"),
+            openConnection: (_, _) =>
+            {
+                opens++;
+                throw new TimeoutException();
+            });
+
+        var lookup = locator.Find(cancellation.Token);
+        await cancellation.CancelAsync();
+
+        var failure = await FluentActions.Awaiting(() => lookup).Should().ThrowAsync<TestEnvironmentException>();
+        failure.Which.Message.Should().Contain("after 1 attempt:").And.NotContain("marker-password-42");
+        failure.Which.InnerException.Should().BeAssignableTo<OperationCanceledException>();
+        opens.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CheckNamed_does_not_retry_permanent_errors(bool invalidPassword)
+    {
+        var opens = 0;
+        var locator = new PostgresLocator(
+            () => "Host=127.0.0.1;Port=5432;Username=someone;Password=marker-password-42",
+            _ => Task.FromResult("not used"),
+            openConnection: (_, _) =>
+            {
+                opens++;
+                throw invalidPassword
+                    ? new PostgresException("Authentication failed for user timeout", "FATAL", "FATAL", "28P01")
+                    : new NpgsqlException("Connection refused");
+            });
+
+        var failure = await FluentActions.Awaiting(() => locator.Find(TestContext.Current.CancellationToken))
+            .Should().ThrowAsync<TestEnvironmentException>();
+        failure.Which.Message.Should().Contain("after 1 attempt:").And.NotContain("marker-password-42");
+        opens.Should().Be(1);
     }
 
     [Fact]
