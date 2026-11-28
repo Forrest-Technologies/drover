@@ -74,6 +74,8 @@ public sealed class MessageList : Grid
 
     private Guid? pressedApproval;
 
+    private ImmutableHashSet<Guid> answered = [];
+
     private bool atFoot = true;
 
     // A reply being written takes the reader to its top once, when it is long enough to start there, and then leaves
@@ -158,6 +160,7 @@ public sealed class MessageList : Grid
             if (!ReferenceEquals(model, value))
             {
                 pressedApproval = null;
+                answered = [];
             }
 
             model = value;
@@ -312,9 +315,14 @@ public sealed class MessageList : Grid
         // A link to a moment moves the page to its message first, so the message is there to land on.
         var moment = list.TakeMoment();
         var shown = list.Shown;
-        var answered = AnswerMovingToLedger(shown);
-        var held = moment is null ? Hold(shown, answered is not null) : null;
-        if (answered is not null)
+        var answering = AnswerMovingToLedger(shown);
+        if (answering is { } just)
+        {
+            answered = answered.Add(just);
+        }
+
+        var held = moment is null ? Hold(shown, answering is not null) : null;
+        if (answering is not null)
         {
             // The old answer button is about to leave the focus tree, before the ledger row is laid out.
             scroller.Focus(FocusState.Programmatic);
@@ -327,7 +335,7 @@ public sealed class MessageList : Grid
         }
 
         AutomationProperties.SetName(scroller, list.Name);
-        var with = Parameters(list, answered);
+        var with = Parameters(list);
 
         start.Visibility = Shown(list.IsEmpty);
         startHead.BotName = thinkingHead.BotName = list.BotName;
@@ -362,7 +370,7 @@ public sealed class MessageList : Grid
         spoken.Say(list.Spoken);
         Paint();
         held?.Invoke();
-        if (answered is { } callId)
+        if (answering is { } callId)
         {
             pressedApproval = null;
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => FocusAnswer(callId, held));
@@ -387,7 +395,7 @@ public sealed class MessageList : Grid
 
     // What every message is shown with stays the same object while nothing in it changed, so a message that did
     // not change is not looked at again.
-    private ChatEntryParameters Parameters(MessageListViewModel list, Guid? answered)
+    private ChatEntryParameters Parameters(MessageListViewModel list)
     {
         if (!forgotten.SetEquals(list.ForgottenNotes))
         {

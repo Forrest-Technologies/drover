@@ -131,7 +131,7 @@ internal sealed class LedgerRow : StackPanel
     public void Show(LedgerStep shown)
     {
         step = shown;
-        if (chosen is null && Parameters?.Answered is { } answered && shown.Calls.Any(call => call.Id == answered))
+        if (chosen is null && Parameters is { } shownWith && shown.Calls.Any(call => shownWith.Answered.Contains(call.Id)))
         {
             chosen = true;
         }

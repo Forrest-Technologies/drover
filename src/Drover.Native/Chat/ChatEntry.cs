@@ -48,8 +48,8 @@ public sealed record ChatEntryParameters(string BotName, int BotHue)
     /// <summary>Sends an edit of a person's message, by its id. Without it, no message offers an edit.</summary>
     public Func<Guid, string, Task>? Edit { get; init; }
 
-    /// <summary>The call a person just answered, once it is in a ledger row, which then opens to take the answer's place.</summary>
-    public Guid? Answered { get; init; }
+    /// <summary>The calls a person answered here. Their ledger rows open to take the answer's place, and stay open.</summary>
+    public IReadOnlySet<Guid> Answered { get; init; } = ImmutableHashSet<Guid>.Empty;
 
     #endregion
 }
