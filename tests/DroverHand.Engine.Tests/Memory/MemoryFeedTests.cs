@@ -716,7 +716,9 @@ public sealed class MemoryFeedTests(PostgresServer postgres)
 
         // Now the late Remember finishes and writes into the provider; post-remember reconciliation must re-forget it.
         releaseConversationRemember.TrySetResult();
-        await WaitFor(() => memory.ForgottenConversations.Count(scope => scope.ThreadId == threadId) >= 2);
+        await WaitFor(async () =>
+            memory.ForgottenConversations.Count(scope => scope.ThreadId == threadId) >= 2
+            && !await world.Read(db => db.MemoryForgetRequests.AsNoTracking().AnyAsync(RunWorld.Token)));
         var conversationScope = new MemoryScope(world.SpaceId, world.BotId, world.UserId, threadId);
         var recalledAfterDelete = await memory.Recall(conversationScope, new MemoryRecallRequest("Anything?", 4000), RunWorld.Token);
         string.Join("\n", recalledAfterDelete?.Facts ?? []).Should().NotContain("77b1");
@@ -747,7 +749,9 @@ public sealed class MemoryFeedTests(PostgresServer postgres)
 
         // Now the late Remember finishes; post-remember reconciliation must re-forget the removed person.
         releasePersonRemember.TrySetResult();
-        await WaitFor(() => memory.ForgottenPeople.Count(scope => scope.PersonId == member && scope.SpaceId == world.SpaceId) >= 2);
+        await WaitFor(async () =>
+            memory.ForgottenPeople.Count(scope => scope.PersonId == member && scope.SpaceId == world.SpaceId) >= 2
+            && !await world.Read(db => db.MemoryForgetRequests.AsNoTracking().AnyAsync(RunWorld.Token)));
         var memberScope = new MemoryScope(world.SpaceId, world.BotId, member, memberThreadId);
         var recalledAfterRemoval = await memory.Recall(memberScope, new MemoryRecallRequest("Anything?", 4000), RunWorld.Token);
         string.Join("\n", recalledAfterRemoval?.Facts ?? []).Should().NotContain("88c2");
@@ -803,15 +807,17 @@ public sealed class MemoryFeedTests(PostgresServer postgres)
         return await scope.ServiceProvider.GetRequiredService<AccountService>().RemoveMember(spaceId, actorUserId, memberUserId, RunWorld.Token);
     }
 
-    private static async Task WaitFor(Func<bool> condition)
+    private static Task WaitFor(Func<bool> condition) => WaitFor(() => Task.FromResult(condition()));
+
+    private static async Task WaitFor(Func<Task<bool>> condition)
     {
         var watch = Stopwatch.StartNew();
 
-        while (!condition())
+        while (!await condition())
         {
             if (watch.Elapsed > TimeSpan.FromSeconds(10))
             {
-                throw new TimeoutException("Timed out waiting for the memory provider call.");
+                throw new TimeoutException("Timed out waiting for the memory operation to complete.");
             }
 
             await Task.Delay(50, RunWorld.Token);
