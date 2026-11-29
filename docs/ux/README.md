@@ -26,7 +26,7 @@ These hold for every screen and are not repeated in each file.
 
 ### Components
 
-Use the controls in `src/DroverHand.Native/Controls`, listed in `docs/architecture/18-native-client.md`, "Controls". The ones these specs use:
+Use the controls in `src/Drover.Native/Controls`, listed in `docs/architecture/18-native-client.md`, "Controls". The ones these specs use:
 
 | Control | Use |
 | --- | --- |

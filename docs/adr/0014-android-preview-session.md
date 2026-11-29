@@ -5,9 +5,9 @@
 
 ## Decision
 
-The preview hosts the shared DroverHand Razor components locally and uses the existing typed API client. A native HTTP handler holds the existing server session and antiforgery cookies in memory. It sends requests only to the HTTPS origin chosen on the connection screen and does not follow redirects. The server still owns sign-in, authorization and session revocation.
+The preview hosts the shared Drover Razor components locally and uses the existing typed API client. A native HTTP handler holds the existing server session and antiforgery cookies in memory. It sends requests only to the HTTPS origin chosen on the connection screen and does not follow redirects. The server still owns sign-in, authorization and session revocation.
 
-The app stores the server address only. A process restart requires signing in again. This lets people try the Android app against an existing DroverHand deployment without adding another authentication scheme to the server.
+The app stores the server address only. A process restart requires signing in again. This lets people try the Android app against an existing Drover deployment without adding another authentication scheme to the server.
 
 ## Before general availability
 

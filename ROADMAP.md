@@ -4,7 +4,7 @@ Last updated: 2026-11-11. Rewritten at the end of each phase.
 
 This file gives direction. It is not a schedule and holds no status: the live state of each item is its tracking issue. Design is in [`docs/architecture`](docs/architecture/README.md), decisions are in [`docs/adr`](docs/adr/README.md).
 
-## Where DroverHand is going
+## Where Drover is going
 
 A self-hosted platform for running your own crew of AI bots: fully defined by you, on every device you own, with your own keys.
 

@@ -1,4 +1,4 @@
-# 0029. Copilot sign-in uses a registered GitHub OAuth app; chat stays a DroverHand model client
+# 0029. Copilot sign-in uses a registered GitHub OAuth app; chat stays a Drover model client
 
 - Status: Proposed in its pull request
 - Date: 2026-11-27
@@ -10,12 +10,12 @@ GitHub documents a third-party path: the operator registers an OAuth app or GitH
 
 ## Decision
 
-`copilot_signin` stays behind `IModelSignIn` and `IModelClientProvider`. Sign-in is GitHub's OAuth for an app the operator registers. The GitHub user token is stored in the vault, private to that person, and is the credential a model call sends. Chat stays one `IModelChatClient` call: DroverHand's messages and tool declarations in, a completion out. Microsoft Agent Framework remains the agent. DroverHand does not reference the Copilot SDK and does not run Copilot's tools, sessions, or `PermissionHandler`. Editor-impersonation headers and `copilot_internal` token exchange are not used.
+`copilot_signin` stays behind `IModelSignIn` and `IModelClientProvider`. Sign-in is GitHub's OAuth for an app the operator registers. The GitHub user token is stored in the vault, private to that person, and is the credential a model call sends. Chat stays one `IModelChatClient` call: Drover's messages and tool declarations in, a completion out. Microsoft Agent Framework remains the agent. Drover does not reference the Copilot SDK and does not run Copilot's tools, sessions, or `PermissionHandler`. Editor-impersonation headers and `copilot_internal` token exchange are not used.
 
 ## Alternatives considered
 
-- Copilot SDK as the run: it would be a second agent, execute tools DroverHand did not grant, and download a native runtime into the server. It lost to [0001](0001-build-on-agent-framework-in-one-project.md) and [0005](0005-grants-narrow-down-the-tree.md).
-- Wrapping the SDK with no tools as a chat client: still a Copilot session and runtime, and DroverHand tools would have to be re-hosted inside it. Lost; the model-provider seam is HTTP chat, not a nested agent.
+- Copilot SDK as the run: it would be a second agent, execute tools Drover did not grant, and download a native runtime into the server. It lost to [0001](0001-build-on-agent-framework-in-one-project.md) and [0005](0005-grants-narrow-down-the-tree.md).
+- Wrapping the SDK with no tools as a chat client: still a Copilot session and runtime, and Drover tools would have to be re-hosted inside it. Lost; the model-provider seam is HTTP chat, not a nested agent.
 - Using GitHub's public editor client id and internal exchange: that is the path GitHub's docs now distinguish from the registered-app route. Lost.
 
 ## Consequences

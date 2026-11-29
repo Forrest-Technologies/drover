@@ -6,7 +6,7 @@
 
 ## Context
 
-DroverHand's interface rule says a person talks to a bot, not to a thread, with exactly one main conversation per person and bot. Bots answering each other in one place is the feature people single out, but it can turn into a loop that spends money while saying nothing. The choice had to be made before the work was split into layers. The existing section on [delegation and teams](../architecture/03-run-lifecycle.md#teams) and the [design direction](../architecture/09-design-direction.md#1-conversations) are the starting point.
+Drover's interface rule says a person talks to a bot, not to a thread, with exactly one main conversation per person and bot. Bots answering each other in one place is the feature people single out, but it can turn into a loop that spends money while saying nothing. The choice had to be made before the work was split into layers. The existing section on [delegation and teams](../architecture/03-run-lifecycle.md#teams) and the [design direction](../architecture/09-design-direction.md#1-conversations) are the starting point.
 
 ## Decision
 

@@ -1,4 +1,4 @@
-namespace DroverHand.Tests.Common;
+namespace Drover.Tests.Common;
 
 /// <summary>
 /// A decision model that answers from a script, records every request, and notes whether a tenant scope was open
