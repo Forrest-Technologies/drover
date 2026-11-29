@@ -8,25 +8,25 @@ Download the x64 MSIX. Open the file and choose **Install**. Windows verifies a 
 
 ## macOS
 
-Download the DMG for the architecture named in its filename. Open it, then open DroverHand. A production package is signed, notarized, and stapled. An unsigned dry-run package is for pipeline review and macOS will block its normal installation.
+Download the DMG for the architecture named in its filename. Open it, then open Drover. A production package is signed, notarized, and stapled. An unsigned dry-run package is for pipeline review and macOS will block its normal installation.
 
 ## Linux
 
 Download the x64 deb and its checksum. The attestation is the trust anchor. An armored signature in the same directory is optional and does not identify the publisher, because no public key fingerprint is published yet.
 
 ```bash
-sha256sum --check droverhand-linux-x64-1.2.3-signed.deb.sha256
-sudo apt install ./droverhand-linux-x64-1.2.3-signed.deb
+sha256sum --check drover-linux-x64-1.2.3-signed.deb.sha256
+sudo apt install ./drover-linux-x64-1.2.3-signed.deb
 ```
 
-The application is available as `droverhand` and in the desktop application menu. An unsigned package is clearly named and can still be inspected and installed.
+The application is available as `drover` and in the desktop application menu. An unsigned package is clearly named and can still be inspected and installed.
 
 ## Verify provenance
 
 Each package has a GitHub artifact attestation from the release workflow on the version tag. Verify the repository, the signer workflow, and the tag.
 
 ```bash
-gh attestation verify droverhand-windows-x64-1.2.3-signed.msix \
+gh attestation verify drover-windows-x64-1.2.3-signed.msix \
   --repo Forrest-Technologies/drover \
   --signer-workflow Forrest-Technologies/drover/.github/workflows/release.yml \
   --source-ref refs/tags/v1.2.3

@@ -2,7 +2,7 @@
 
 Read this whole file before every change. It holds the rules you cannot learn by reading the code. Where a rule has a reason, the reason is given so you can apply it to cases this file did not foresee.
 
-DroverHand is a self-hosted, multi-tenant platform for running AI bots. Design documents are in `docs/architecture/`. Read the section that covers what you are changing.
+Drover is a self-hosted, multi-tenant platform for running AI bots. Design documents are in `docs/architecture/`. Read the section that covers what you are changing.
 
 ## 1. Style
 
@@ -14,7 +14,7 @@ DroverHand is a self-hosted, multi-tenant platform for running AI bots. Design d
 - No `Async` suffix. Overrides and interface implementations of external members keep the external name.
 - `var` for every local. `[]` for every collection. Braces on every block.
 
-The build enforces most of it (`.editorconfig`, `BannedSymbols.txt`, `tools/DroverHand.Analyzers`). If a tool disagrees with the guide, the tool's configuration is wrong. Fix the configuration. Never bend code or the guide to satisfy a tool, and never suppress a rule without a comment giving the reason.
+The build enforces most of it (`.editorconfig`, `BannedSymbols.txt`, `tools/Drover.Analyzers`). If a tool disagrees with the guide, the tool's configuration is wrong. Fix the configuration. Never bend code or the guide to satisfy a tool, and never suppress a rule without a comment giving the reason.
 
 ## 2. Tenancy: the rule that must never break
 
@@ -26,7 +26,7 @@ One space must never read or write another space's data, even when application c
 - All tenant data access runs inside a `TenantScope` transaction. Never run a query outside one. Never hold one across a model call, a tool call, or any network wait. Services open the scope; repositories never open or commit one.
 - Never add `IgnoreQueryFilters`, raw SQL that names another space, a connection string for another role, or anything else that reaches around the policy.
 - Work that must cross spaces goes through a function in schema `sys`. Adding or changing one requires editing `SystemFunctions.manifest` and explaining why in the pull request. Expect it to be questioned. Return ids from such a function, then read the rows inside a normal tenant scope.
-- A new table needs a seeder in `DroverHand.Data.Tests` so the isolation suite covers it. The build fails without one. Do not weaken, skip, or special-case an isolation test to get green.
+- A new table needs a seeder in `Drover.Data.Tests` so the isolation suite covers it. The build fails without one. Do not weaken, skip, or special-case an isolation test to get green.
 
 Why: the owner runs a hosted service for other people. A leak between tenants is the one bug that cannot be taken back.
 
@@ -42,13 +42,13 @@ Inside a space, bots are separated by grants. These hold everywhere:
 
 ## 4. Interfaces and adapters
 
-- External providers sit behind an interface DroverHand owns, in `DroverHand.Domain`: models, agent runtime, tools, sandbox, memory, search, voice, push, files, email, secrets.
-- A vendor package is referenced by exactly one `DroverHand.Adapters.*` project. Vendor types never appear in `DroverHand.Contracts`, `DroverHand.Domain`, `DroverHand.Engine`, `DroverHand.Data`, `DroverHand.Presentation`, a database column, or an API response.
-- The agent framework is the one exception in kind, not in rule: DroverHand builds on Microsoft Agent Framework fully, and all of it lives in `DroverHand.Agents`. Use its features (sessions, history providers, context providers, skills, workflows, orchestration, approval, middleware) before writing your own. Do not re-implement something it provides. Its types still never leave `DroverHand.Agents` and the server's wiring. Read `docs/architecture/14-agent-framework.md` before touching that project.
-- Framework session and checkpoint data is opaque working state. Conversation content lives in DroverHand's own `messages` schema. Never make a feature depend on reading a framework blob.
-- A new adapter must pass the conformance suite for its interface in `DroverHand.Adapters.Conformance`. A new behavior every adapter must have goes into that suite first.
+- External providers sit behind an interface Drover owns, in `Drover.Domain`: models, agent runtime, tools, sandbox, memory, search, voice, push, files, email, secrets.
+- A vendor package is referenced by exactly one `Drover.Adapters.*` project. Vendor types never appear in `Drover.Contracts`, `Drover.Domain`, `Drover.Engine`, `Drover.Data`, `Drover.Presentation`, a database column, or an API response.
+- The agent framework is the one exception in kind, not in rule: Drover builds on Microsoft Agent Framework fully, and all of it lives in `Drover.Agents`. Use its features (sessions, history providers, context providers, skills, workflows, orchestration, approval, middleware) before writing your own. Do not re-implement something it provides. Its types still never leave `Drover.Agents` and the server's wiring. Read `docs/architecture/14-agent-framework.md` before touching that project.
+- Framework session and checkpoint data is opaque working state. Conversation content lives in Drover's own `messages` schema. Never make a feature depend on reading a framework blob.
+- A new adapter must pass the conformance suite for its interface in `Drover.Adapters.Conformance`. A new behavior every adapter must have goes into that suite first.
 - Do not wrap the platform. Use ASP.NET Core, EF Core, dependency injection, and logging directly. No mediator, no generic repository, no unit-of-work wrapper.
-- Data access is layered: **repositories** in `DroverHand.Data` store and retrieve, **services** in `DroverHand.Engine` hold business logic and call repositories. `DroverHandDbContext`, `DbSet`, and `IQueryable` never appear outside `DroverHand.Data` (DRV0008). A repository is a concrete class per aggregate (`ThreadRepository`), uses EF Core fully inside, returns entities or records, and never returns `IQueryable`. No repository interfaces and no mocks of repositories: services are tested against real PostgreSQL, because a mocked repository cannot fail the way row-level security does.
+- Data access is layered: **repositories** in `Drover.Data` store and retrieve, **services** in `Drover.Engine` hold business logic and call repositories. `DroverDbContext`, `DbSet`, and `IQueryable` never appear outside `Drover.Data` (DRV0008). A repository is a concrete class per aggregate (`ThreadRepository`), uses EF Core fully inside, returns entities or records, and never returns `IQueryable`. No repository interfaces and no mocks of repositories: services are tested against real PostgreSQL, because a mocked repository cannot fail the way row-level security does.
 - Do not add an interface for something with one implementation and no realistic second one. A small library used in one place is called directly.
 
 Why: providers change, and the agent framework ships breaking changes weekly, so one project absorbs them. The platform does not change, and wrapping it only hides features.
@@ -72,7 +72,7 @@ Why: providers change, and the agent framework ships breaking changes weekly, so
 
 - Clients express intent and render state. Authorization, validation, orchestration, retries, and provider calls live on the server.
 - A run is a durable server-side job with a persisted event log. Clients are viewers. Never put run logic in a component.
-- Every screen works through `DroverHand.Client` over the API. There is no web-only data path, because the same native client runs in a browser, on a desktop, and on a phone.
+- Every screen works through `Drover.Client` over the API. There is no web-only data path, because the same native client runs in a browser, on a desktop, and on a phone.
 - Tool activity (arguments, output, result, outcome) is part of the event model. A new tool emits the standard tool events; do not invent a side channel.
 
 ## 8. Secrets
@@ -93,31 +93,31 @@ A change is not done until its tests exist and pass.
 
 | Kind | Where | Notes |
 | --- | --- | --- |
-| Unit | `tests/DroverHand.*.Tests` | Pure logic. No network, no clock, no randomness without a seed. |
-| Data and isolation | `tests/DroverHand.Data.Tests` | Real PostgreSQL. The fixture uses `DROVERHAND_TEST_POSTGRES` when set and starts a container otherwise. No Docker in your session? Run `eval "$(scripts/dev-postgres.sh start)"` first. |
-| Adapter conformance | `tests/DroverHand.Adapters.Tests` | Recorded fixtures. Offline. |
-| API | `tests/DroverHand.Server.Tests` | In-process server, real PostgreSQL. |
-| Interface | `tests/DroverHand.Presentation.Tests` | View models against a fake server, the native client's interface rules, and the shared web files in a real Chromium. Assert accessible names as well as content. |
+| Unit | `tests/Drover.*.Tests` | Pure logic. No network, no clock, no randomness without a seed. |
+| Data and isolation | `tests/Drover.Data.Tests` | Real PostgreSQL. The fixture uses `DROVER_TEST_POSTGRES` when set and starts a container otherwise. No Docker in your session? Run `eval "$(scripts/dev-postgres.sh start)"` first. |
+| Adapter conformance | `tests/Drover.Adapters.Tests` | Recorded fixtures. Offline. |
+| API | `tests/Drover.Server.Tests` | In-process server, real PostgreSQL. |
+| Interface | `tests/Drover.Presentation.Tests` | View models against a fake server, the native client's interface rules, and the shared web files in a real Chromium. Assert accessible names as well as content. |
 
 A test that cannot run in your environment is a reason to stop and say so, never a reason to skip it. Tests are deterministic and offline by default. A test that needs a live provider is marked `Live` and never runs in pull request CI. Do not delete, skip, or loosen a failing test to pass; fix the cause or stop and report.
 
 ## 10. Commands
 
 ```bash
-dotnet build DroverHand.slnx -warnaserror
-dotnet format DroverHand.slnx --verify-no-changes
-dotnet test --solution DroverHand.slnx
-dotnet run --project src/DroverHand.Server         # http://localhost:8080
-dotnet run --project src/DroverHand.AppHost        # server and PostgreSQL for local work
+dotnet build Drover.slnx -warnaserror
+dotnet format Drover.slnx --verify-no-changes
+dotnet test --solution Drover.slnx
+dotnet run --project src/Drover.Server         # http://localhost:8080
+dotnet run --project src/Drover.AppHost        # server and PostgreSQL for local work
 docker compose up --build                      # the deployment a self-hoster runs
 ```
 
 Scanners, the same ones CI runs:
 
 ```bash
-dotnet list DroverHand.slnx package --vulnerable --include-transitive
-dotnet tool run nuget-license -- -i DroverHand.slnx -t -a licenses/allowed.json -mapping licenses/url-mappings.json -err
-dotnet tool run dotnet-CycloneDX DroverHand.slnx -o artifacts/sbom
+dotnet list Drover.slnx package --vulnerable --include-transitive
+dotnet tool run nuget-license -- -i Drover.slnx -t -a licenses/allowed.json -mapping licenses/url-mappings.json -err
+dotnet tool run dotnet-CycloneDX Drover.slnx -o artifacts/sbom
 gitleaks git --redact
 zizmor .github/workflows
 actionlint
@@ -134,12 +134,12 @@ hadolint Dockerfile
 
 ## 12. User interface
 
-- **Read `DESIGN.md` before any change a person can see.** It is the direction: identity, palette, type, motion, and the list of things DroverHand's interface never does. Build toward it; do not invent a look.
-- Before you finish, check your change against every item under "What DroverHand's interface never does". The ones marked (test) fail the build. The rest are yours to hold.
+- **Read `DESIGN.md` before any change a person can see.** It is the direction: identity, palette, type, motion, and the list of things Drover's interface never does. Build toward it; do not invent a look.
+- Before you finish, check your change against every item under "What Drover's interface never does". The ones marked (test) fail the build. The rest are yours to hold.
 - No invented content: no made-up numbers, names, activity, or filler copy, in screens or in the gallery. Real data, an honest empty state, or a value visibly marked as a sample.
 - Name the screen's job in one sentence before laying it out, and put that sentence in the pull request.
 - A pull request that changes the interface includes screenshots: dark, light, and 360 px wide, and each state it adds (empty, loading, error).
-- The README shows the important screens (the conversation with a bot at work, the bot tree, the bot editor, tool grants) at desktop and phone width, dark and light, kept in `docs/images/readme/`. Capture them with the live mode of `scripts/check-native-browser.mjs` (`DROVERHAND_LIVE_ORIGIN`, `DROVERHAND_LIVE_SCENES`; 1280 and 360 px) against a running server with a test account whose data is labeled as a sample. The CI `browser-screens` artifact is a smoke test of fixtures, not a showcase. A pull request that changes how one of those screens looks replaces its images, so the README never shows an old look.
+- The README shows the important screens (the conversation with a bot at work, the bot tree, the bot editor, tool grants) at desktop and phone width, dark and light, kept in `docs/images/readme/`. Capture them with the live mode of `scripts/check-native-browser.mjs` (`DROVER_LIVE_ORIGIN`, `DROVER_LIVE_SCENES`; 1280 and 360 px) against a running server with a test account whose data is labeled as a sample. The CI `browser-screens` artifact is a smoke test of fixtures, not a showcase. A pull request that changes how one of those screens looks replaces its images, so the README never shows an old look.
 - Use the tokens in `Tokens.xaml`, which restates `tokens.css`. No raw colors, sizes, or durations in controls.
 - Dark is primary; light must work. Every text and status color keeps 4.5:1 contrast.
 - Motion shows state: thinking, streaming, tool running, delegation. Nothing loops when nothing is happening. Honor reduced motion with a static equivalent.

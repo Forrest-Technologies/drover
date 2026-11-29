@@ -1,8 +1,8 @@
-# DroverHand roadmap
+# Drover roadmap
 
 Written 2026-11-23 against `main` at `73f2d528`.
 
-This file is the plan from where DroverHand is today to a mature product. [`ROADMAP.md`](../ROADMAP.md) names the phases. This file breaks the road into milestones small enough to finish in days, and links every piece of work to its issue. It holds no status: an issue is the source of truth for its own state.
+This file is the plan from where Drover is today to a mature product. [`ROADMAP.md`](../ROADMAP.md) names the phases. This file breaks the road into milestones small enough to finish in days, and links every piece of work to its issue. It holds no status: an issue is the source of truth for its own state.
 
 - Planned and ready work carries the [`roadmap` label](https://github.com/Forrest-Technologies/drover/issues?q=label%3Aroadmap). The label means the issue has all seven sections listed under [How work flows](#how-work-flows).
 - Each milestone below is a [GitHub milestone](https://github.com/Forrest-Technologies/drover/milestones).
@@ -10,17 +10,17 @@ This file is the plan from where DroverHand is today to a mature product. [`ROAD
 
 ## The bar
 
-DroverHand should be a mature product: fully featured, its gaps filled, and calm to use.
+Drover should be a mature product: fully featured, its gaps filled, and calm to use.
 
 - **Complete.** Everything a person expects from a platform for running their own bots is there from the first day: chat, tools, memory, files, schedules, delegation, sandboxes, and apps for every device.
 - **Yours to shape.** Enough can be changed that a person feels real control: providers, tools, rules, themes, what the interface shows and what it leaves out.
 - **Open.** Apache 2.0, the whole stack.
 - **Secure by default, never limited without a reason.** Defaults are strict where a mistake costs something. Every limit is a setting someone can read and, where it is safe, change.
-- **Extensible.** A new model provider, tool, sandbox or agent runtime is one adapter behind an interface DroverHand owns.
+- **Extensible.** A new model provider, tool, sandbox or agent runtime is one adapter behind an interface Drover owns.
 - **Current.** New tools and protocols are brought in as they appear.
 - **Calm.** The interface shows the work and stays out of the way. No element sits in a conversation when a quieter place would serve. Words are plain.
 
-## Where DroverHand is today
+## Where Drover is today
 
 Checked against the code on the trunk, not against older documents.
 
@@ -69,7 +69,7 @@ One issue, one branch, one pull request, as `AGENTS.md` section 14 says. An inte
 
 ## Order
 
-Milestones 01 to 05 make DroverHand dependable: uploads, security, no dead ends, runs that behave, and a clean first hour. They come before new features.
+Milestones 01 to 05 make Drover dependable: uploads, security, no dead ends, runs that behave, and a clean first hour. They come before new features.
 
 Milestones 07 and 08 start at the same time as 01. They touch other code and need other skills: provider and runtime interfaces, and release signing.
 
@@ -128,7 +128,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #465 fix: model provider clients follow redirects and share one cookie jar across spaces
 - #466 fix: device session refresh shares the sign-in rate bucket, and refresh tokens are never rotated out
 - #467 fix: one request type prints its secret when logged, and tool, search, push and model failures are logged whole
-- #512 docs: say what DroverHand encrypts at rest, and keep search indexes under the same row-level security as messages
+- #512 docs: say what Drover encrypts at rest, and keep search indexes under the same row-level security as messages
 - #632 fix: a network restriction can silently fail to apply when more than one server process runs
 - #656 fix: a sandbox with its network off or limited may still reach out over IPv6
 - #808 Select a writable container key ring while preserving existing keys on upgrade
@@ -272,7 +272,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 [Milestone on GitHub](https://github.com/Forrest-Technologies/drover/milestone/7)
 
-**Goal.** A model provider, an agent runtime or a memory service is added as one adapter project with one registration, and a conformance suite proves it keeps DroverHand's rules.
+**Goal.** A model provider, an agent runtime or a memory service is added as one adapter project with one registration, and a conformance suite proves it keeps Drover's rules.
 
 **Starts now.** This milestone does not wait for the ones before it. It shares no code with them.
 
@@ -325,7 +325,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #612 feat: the Android app says when a newer version is out
 - #613 build: desktop packages for both processor families on Windows, macOS and Linux
 - #614 fix: the installed desktop app has no icon of its own on macOS or in Windows notifications
-- #617 feat: on iOS a person can save and share a file, come back from a tool sign-in, and send a file into DroverHand
+- #617 feat: on iOS a person can save and share a file, come back from a tool sign-in, and send a file into Drover
 - #619 test: the version in About matches the release that was installed
 - #856 build: the first signed and notarized macOS release from a tag (good first issue)
 - #857 build: a signed iOS build from a release tag, delivered to testers (good first issue)
@@ -379,7 +379,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #628 fix: a long command makes a running sandbox read as paused and hides its screen
 - #629 fix: a cancelled or failed command keeps the sandbox running for its full time limit and leaves no record
 - #631 fix: changing a bot's sandbox policy strands its sandbox at the provider
-- #633 feat: DroverHand checks its sandboxes against the provider: orphans removed, lost ones marked, unused ones retired
+- #633 feat: Drover checks its sandboxes against the provider: orphans removed, lost ones marked, unused ones retired
 - #634 fix: the status page hides a rejected sandbox key and sandboxes the provider will not remove
 - #637 fix: the native client cuts sandbox requests at 100 seconds though commands may run five minutes
 - #638 fix: a bot's long command blocks a person's clicks, typing and commands for its whole length
@@ -394,7 +394,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 - Every sandbox defect in the milestone is closed with its named test.
 - The sandbox conformance suite covers network rules, stop behavior and file bounds, and does not assume one transport.
-- DroverHand finds and removes a sandbox it no longer tracks.
+- Drover finds and removes a sandbox it no longer tracks.
 
 ### 11 Operate it
 
@@ -509,7 +509,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 **Issues.**
 
-- #26 ui: bot characters and the DroverHand mark
+- #26 ui: bot characters and the Drover mark
 - #404 feat: store a bot's chosen head, visor, top, mark, tilt and color
 - #405 feat: pick a bot's look part by part in the native client
 - #425 feat: Signal Room, Paper Ledger and Workbench themes
@@ -535,7 +535,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 [Milestone on GitHub](https://github.com/Forrest-Technologies/drover/milestone/15) · 34 issues
 
-**Goal.** Give a bot more built-in tools, let a bot answer with cards a person can press, read files and cards from tool servers, and let a person use DroverHand from other programs with an access token.
+**Goal.** Give a bot more built-in tools, let a bot answer with cards a person can press, read files and cards from tool servers, and let a person use Drover from other programs with an access token.
 
 **Issues.**
 
@@ -548,7 +548,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #490 feat: a bot proposes adding a tool server, on a card a person connects with one press
 - #488 feat: a catalog of ready tool servers to connect in one step, and a card a bot shows to ask for one
 - #491 feat: a bot sends email over SMTP, asking a person first when the recipient is outside its space
-- #509 feat: use DroverHand from other programs: personal access tokens, and DroverHand as a tool server
+- #509 feat: use Drover from other programs: personal access tokens, and Drover as a tool server
 - #511 feat: a bot with many tools is sent a short list and looks up the rest
 - #516 feat: a bot draws a chart from data
 - #539 fix: pictures, audio and files from a tool server are dropped, and so is text beside a structured answer
@@ -564,7 +564,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #550 feat: a second web search provider, and search options (language, recency, site, next page)
 - #551 feat: small tools: time zone and date arithmetic, edit an image, describe an image by address
 - #552 feat: a bot stuck in a loop cannot flood a tool server
-- #880 feat: a bot's reply can show choices, a short form, a table or a checklist drawn with DroverHand's own controls
+- #880 feat: a bot's reply can show choices, a short form, a table or a checklist drawn with Drover's own controls
 - #924 feat: card contracts: one CardSpec for every kind of card a bot sends, its limits, its words and its plain-text fallback
 - #925 feat: answering a card: the person's message carries an answer part, the server writes its words, a second answer is refused
 - #926 feat: cards in the conversation's view models: drawn from stored parts, with every state and its exact words
@@ -585,7 +585,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 **Issues.**
 
 - #141 feat: a second hosted sandbox provider beside the one in use
-- #207 feat: a bot asks for a credential on a card, DroverHand keeps it, and the bot gets only a handle
+- #207 feat: a bot asks for a credential on a card, Drover keeps it, and the bot gets only a handle
 - #210 feat: taking over a bot's screen stops anything a bot left running in that sandbox
 - #393 feat: credential broker, an authenticated egress proxy for sandboxes
 - #394 feat: the credential broker swaps placeholders for real values on bound hosts only
@@ -608,11 +608,11 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #504 feat: each bot gets its own screen in a shared sandbox
 - #652 feat: open what a bot is serving in its sandbox, at an address only people of the space can reach
 - #653 feat: save a sandbox as a snapshot, restore it, and start a bot's new sandbox from a saved one
-- #654 feat: choose a sandbox's size per bot, and a smaller DroverHand-owned desktop image
+- #654 feat: choose a sandbox's size per bot, and a smaller Drover-owned desktop image
 - #655 feat: measure sandbox use: how long each ran, how large it was, and what that cost per bot and per space
 - #657 feat: bots get a working computer on a self-hosted server with no account anywhere: Docker sandboxes that need no setup
 - #658 feat: Docker sandboxes reach the internet with no setup, by named hosts or open without private ranges
-- #659 feat: bots on Docker sandboxes get a screen with no setup, from the DroverHand-owned desktop image
+- #659 feat: bots on Docker sandboxes get a screen with no setup, from the Drover-owned desktop image
 - #660 feat: another hosted sandbox provider, turned on by pasting one key
 - #663 design: a bot's sandbox a person can see, watch and take over with nothing to set up
 - #664 feat: see a bot's sandbox state wherever the bot appears, and open it in one press
@@ -746,7 +746,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 **Issues.**
 
-- #275 Run the DroverHand native client in the Uno Studio Android companion
+- #275 Run the Drover native client in the Uno Studio Android companion
 - #358 test: run the shared native screen checks on the browser client
 - #375 build: serve a preview over HTTPS so the browser build works from another device
 - #478 chore: remove dead settings and unreachable code
@@ -756,9 +756,9 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #586 feat: see the rules of this server on Status, and change a tool connection's trust and protocol after adding it
 - #601 feat: usage shows what the space spent in any period, how close it is to its limit, and saves as a file
 - #606 feat: offline, the app says so, keeps recent conversations readable, and sends what you wrote once it is back
-- #607 feat: on desktop, DroverHand runs once, stays in the tray, can start at sign-in, and opens more than one window
-- #605 feat: links into the app: copy a link to a conversation, open DroverHand links in the installed app
-- #608 feat: share into DroverHand from the browser and desktop, and quick actions from the home screen
+- #607 feat: on desktop, Drover runs once, stays in the tray, can start at sign-in, and opens more than one window
+- #605 feat: links into the app: copy a link to a conversation, open Drover links in the installed app
+- #608 feat: share into Drover from the browser and desktop, and quick actions from the home screen
 - #609 feat: the interface can be translated, and dates and numbers follow the device's format
 - #610 feat: wide screens show a list beside its detail on Bots, Models and Tools
 - #615 build: a Linux download that runs on any distribution, and a published key to check it against

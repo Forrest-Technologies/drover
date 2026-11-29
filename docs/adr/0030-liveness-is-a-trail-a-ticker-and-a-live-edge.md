@@ -9,7 +9,7 @@
 
 ADR 0022 sent a line of light around the composer, a running tool's card, the work ledger and a timeline node while
 work ran. A line circling a frame has since become a common way for software to say it is busy, so it no longer reads
-as DroverHand's own, and it says only that something is happening, not what or how much. The owner asked for a liveness
+as Drover's own, and it says only that something is happening, not what or how much. The owner asked for a liveness
 that is distinct and useful, and for the pieces to be offered as a choice made in one click.
 
 ## Decision

@@ -1,4 +1,4 @@
-namespace DroverHand.Tests.Common;
+namespace Drover.Tests.Common;
 
 /// <summary>How the fake provider answers the next refresh.</summary>
 public enum FakeRefreshAnswer
@@ -17,7 +17,7 @@ public sealed record FakeTokenRequest(string Grant, string? Code, string? Verifi
 /// <summary>
 /// A model provider's sign-in, played in memory: an authorization server that takes a PKCE challenge, hands out a
 /// one-time code when the person approves, exchanges it for a token set, and rotates refresh tokens, refusing one
-/// that was already spent. It stands for the provider, outside any DroverHand process, and records every request made
+/// that was already spent. It stands for the provider, outside any Drover process, and records every request made
 /// to its token address. Every token it makes is random, so a test can look for it where it must never appear.
 /// </summary>
 public sealed class FakeModelSignIn(

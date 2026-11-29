@@ -6,16 +6,16 @@
 
 ## Context
 
-DroverHand reaches model providers through adapters behind an interface it owns. More kinds are coming, and a person who
-self-hosts will want one DroverHand does not ship. The question is how a new provider gets into a server: as a project
+Drover reaches model providers through adapters behind an interface it owns. More kinds are coming, and a person who
+self-hosts will want one Drover does not ship. The question is how a new provider gets into a server: as a project
 built into it, or as an assembly the server loads when it starts.
 
 ## Decision
 
-- A provider is a `DroverHand.Adapters.*` project, compiled into the server and added by one registration call,
-  `AddModelProvider<TProvider>`, in `AddDroverHandModels`. The call also puts the provider's named HTTP clients behind the
+- A provider is a `Drover.Adapters.*` project, compiled into the server and added by one registration call,
+  `AddModelProvider<TProvider>`, in `AddDroverModels`. The call also puts the provider's named HTTP clients behind the
   checked outbound handler, so no provider is registered without it.
-- **DroverHand does not load provider assemblies at run time.** A loaded assembly runs in the server's process, with the
+- **Drover does not load provider assemblies at run time.** A loaded assembly runs in the server's process, with the
   server's database role and the key ring in reach: it could read every tenant's data and every stored key, and
   row-level security cannot hold against code that runs as the role it protects. A provider is trusted code, so it
   is built, reviewed, and shipped with the server.
@@ -45,5 +45,5 @@ decision and needs a new decision record that supersedes this one.
 ## Reopen when
 
 Providers can run outside the server's process with no access to its database role or key ring, behind a protocol
-DroverHand owns, and a deployment's operator can still say which of them run. Or a hosted service needs a provider that
+Drover owns, and a deployment's operator can still say which of them run. Or a hosted service needs a provider that
 cannot be built into the open server and cannot be reviewed with it.
