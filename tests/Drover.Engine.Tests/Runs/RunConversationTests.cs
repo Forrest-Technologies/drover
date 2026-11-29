@@ -275,10 +275,10 @@ public sealed class RunConversationTests(PostgresServer postgres)
         var beforeApproval = (await world.ReadToolCalls(runId))
             .Where(call => cardCallIds.Contains(call.Id)).ToList();
         beforeApproval.Should().HaveCount(3);
-        beforeApproval.Should().OnlyContain(call => call.Status is ToolCallStatus.Completed);
+        beforeApproval.Should().OnlyContain(call => call.Status == ToolCallStatus.Completed);
         beforeApproval.Should().NotContain(call => call.Id == cardCallIds[3]);
         (await world.ReadToolCalls(runId)).Should().ContainSingle(call =>
-            call.Id == ToolCallIds.For(runId, "write-1") && call.Status is ToolCallStatus.Completed);
+            call.Id == ToolCallIds.For(runId, "write-1") && call.Status == ToolCallStatus.Completed);
         var approval = RunWorld.Data<ToolApprovalRequested>(
             (await world.ReadEvents(runId)).Single(stored => stored.Type == RunEventTypes.ToolApprovalRequested));
         (await world.Decide(approval.ToolCallId, approved: true)).Outcome.Should().Be(DecisionOutcome.Recorded);
@@ -287,7 +287,7 @@ public sealed class RunConversationTests(PostgresServer postgres)
         var calls = await world.ReadToolCalls(runId);
         var cards = calls.Where(call => cardCallIds.Contains(call.Id)).ToList();
         cards.Should().HaveCount(4);
-        cards.Count(call => call.Status is ToolCallStatus.Completed).Should().Be(3);
+        cards.Count(call => call.Status == ToolCallStatus.Completed).Should().Be(3);
         var refused = cards.Single(call => call.Id == ToolCallIds.For(runId, "card-4"));
         refused.Status.Should().Be(ToolCallStatus.Failed);
         refused.Result!.Value.GetProperty("error").GetString().Should().Be("A reply can show at most 3 cards.");

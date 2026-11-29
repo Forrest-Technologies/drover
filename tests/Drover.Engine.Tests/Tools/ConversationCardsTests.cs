@@ -99,11 +99,11 @@ public sealed class ConversationCardsTests
     public void An_option_has_one_string_and_no_hidden_value()
     {
         typeof(RepliesSpec).GetProperty(nameof(RepliesSpec.Replies))!.PropertyType
-            .Should().Be(typeof(IReadOnlyList<string>));
+            .Should().Be<IReadOnlyList<string>>();
         typeof(ChoicesSpec).GetProperty(nameof(ChoicesSpec.Choices))!.PropertyType
-            .Should().Be(typeof(IReadOnlyList<string>));
+            .Should().Be<IReadOnlyList<string>>();
         typeof(CardField).GetProperty(nameof(CardField.Options))!.PropertyType
-            .Should().Be(typeof(IReadOnlyList<string>));
+            .Should().Be<IReadOnlyList<string>>();
 
         var properties = ConversationCards.Show(defaults).InputSchema.GetProperty("properties");
         JsonElement[] optionSchemas =
