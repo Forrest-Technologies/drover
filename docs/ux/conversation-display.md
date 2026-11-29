@@ -60,7 +60,7 @@ On 2026-11-25 the owner asked to see a bot's work where it happened, between the
 - Closed, the work is one line: what was done, in order, a kind repeated counted once ("Searched the web 3 times, read a page"), then the number of steps, the time they took and how many failed, or `running` in the bot-activity color while a step runs. The chevron opens it to a row per step, and a row opens to the call, its arguments, output and result.
 - Work of one step is its row alone, with no line above it.
 - While a call runs, the work opens by itself and closes when it ends; a person who opens or closes it keeps that choice. A row never opens by itself: it opens when the person opens it, or when they just answered the call in it, so the page keeps its height when the answer's card becomes the row. The row then stays open. On trial: if the owner does not like it, it becomes a setting or goes.
-- While a step runs, the line of live work travels around the work's frame.
+- While a step runs, the work's frame takes a still edge in the theme's own color, and the step's tick on the trail at the live edge is lit.
 
 The line's accessible name is `{bot}'s activity, {n} steps. Opens the Activity panel.`
 

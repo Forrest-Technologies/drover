@@ -35,7 +35,7 @@ One short file per decision that would be expensive to reverse or that an agent 
 | [0019](0019-rooms-are-the-leads-conversation.md) | A room is the lead's conversation | Accepted |
 | [0020](0020-a-family-of-themes.md) | The look is a family of themes, with Night Yard as the default | Proposed in its pull request; superseded in part by 0021 |
 | [0021](0021-front-office-black-and-accents.md) | Front Office is the default, every theme has a black mode, and a person chooses their accent | Proposed in its pull request; superseded in part by 0022 |
-| [0022](0022-live-line-goes-around-the-frame-in-the-accent.md) | The line of live work goes around its frame, in the person's accent | Proposed in its pull request |
+| [0022](0022-live-line-goes-around-the-frame-in-the-accent.md) | The line of live work goes around its frame, in the person's accent | Proposed in its pull request; superseded by 0030 |
 | [0023](0023-extensions-add-what-a-space-can-pick-up.md) | An extension adds what a space can pick up; a bot is shared as its own file | Proposed in its pull request |
 | [0024](0024-providers-are-compiled-in-adapters.md) | Providers are compiled-in adapters, never loaded at run time | Proposed in its pull request |
 | [0025](0025-a-call-hands-its-work-to-a-run.md) | A live call hands its work to a run: the bot answers, the voice speaks | Proposed in its pull request |
@@ -43,3 +43,4 @@ One short file per decision that would be expensive to reverse or that an agent 
 | [0027](0027-bot-messages-return-replies.md) | Bots can request replies within a space | Accepted |
 | [0028](0028-admins-grant-connected-tools-directly.md) | Space admins can grant connected tools directly | Accepted |
 | [0029](0029-copilot-registered-oauth-model-client.md) | Copilot sign-in uses a registered GitHub OAuth app; chat stays a Drover model client | Proposed in its pull request |
+| [0030](0030-liveness-is-a-trail-a-ticker-and-a-live-edge.md) | A working bot shows its work as a trail, a ticker and a live edge, as a person chooses | Proposed in its pull request; supersedes 0022 |

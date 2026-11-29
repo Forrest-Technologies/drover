@@ -14,6 +14,9 @@ public sealed class UserAppearanceMapping : IEntityTypeConfiguration<UserAppeara
         builder.Property(appearance => appearance.Accent)
             .HasMaxLength(AppearanceSetting.MaxAccentLength)
             .HasDefaultValue("theme");
+        builder.Property(appearance => appearance.Liveness)
+            .HasMaxLength(AppearanceSetting.MaxLivenessLength)
+            .HasDefaultValue("trail-ticker");
         builder.HasOne<User>()
             .WithOne()
             .HasForeignKey<UserAppearance>(appearance => appearance.UserId)

@@ -26,3 +26,12 @@ public sealed record AccentOption(string Id, string Name, Rgb Dark, Rgb Light, b
     /// <summary>What a screen reader is told: the name, and that it is the one in use when it is.</summary>
     public string AccessibleName => InUse ? $"{Name}, in use" : Name;
 }
+
+/// <summary>
+/// One way for a working bot to show it works: its name, what it shows in a few words, and whether it is the one in use.
+/// </summary>
+public sealed record LivenessOption(string Id, string Name, string Detail, bool InUse)
+{
+    /// <summary>What a screen reader is told: the name and what it shows, and that it is in use when it is.</summary>
+    public string AccessibleName => InUse ? $"{Name}, in use. {Detail}" : $"{Name}. {Detail}";
+}

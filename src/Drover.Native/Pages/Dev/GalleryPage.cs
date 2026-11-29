@@ -227,13 +227,23 @@ public sealed class GalleryPage : Screen
         var cardText = new StackPanel { Spacing = Tokens.Number("DvSpace1") };
         cardText.Children.Add(Styles.Text("sample_tool", "DvTextCode"));
         cardText.Children.Add(Styles.Text("Running a tool"));
-        card.WhenShownOrRethemed(() => card.Fill = Tokens.Brush(card, "DvBg2"));
+        card.WhenShownOrRethemed(() => (card.Fill, card.Edge) = (Tokens.Brush(card, "DvBg2"), Tokens.Brush(card, "DvEmber")));
         card.Children.Add(cardText);
-        card.Children.Add(new TravelLine { IsRunning = true, Margin = TravelLine.Over(card.Padding) });
+
+        // A sample of the live edge, in the style the person chose: two steps past and a sample tool running.
+        var live = new LiveStrip
+        {
+            Work = new(
+                [new(TrailStep.Thinking, TrailOutcome.Done), new(TrailStep.Tool, TrailOutcome.Ok), new(TrailStep.Tool, TrailOutcome.Live)],
+                0,
+                "Running sample_tool",
+                LiveEdge.Tool,
+                "sample.tool"),
+        };
 
         var line = new LiveLight { State = LiveState.Passing, Width = Tokens.Number("DvSpace7"), Height = Tokens.Number("DvFocusWidth") };
 
-        return [Row(dot, "Thinking"), arriving, card, Row(line, "Work passes between bots")];
+        return [Row(dot, "Thinking"), arriving, card, live, Row(line, "Work passes between bots")];
     }
 
     private static StackPanel Row(FrameworkElement mark, string words)

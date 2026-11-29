@@ -23,8 +23,6 @@ public sealed class Disclosure : Grid
 
     private readonly ContentPresenter body = new();
 
-    private readonly TravelLine travel = new();
-
     #endregion
 
     #region Constructors
@@ -58,9 +56,6 @@ public sealed class Disclosure : Grid
         SetRow(body, 1);
         frame.Children.Add(toggle);
         frame.Children.Add(body);
-        SetRowSpan(travel, 2);
-        travel.Margin = TravelLine.Over(frame.Padding);
-        frame.Children.Add(travel);
         Children.Add(frame);
         Show();
         this.WhenShownOrRethemed(Show);
@@ -79,7 +74,7 @@ public sealed class Disclosure : Grid
     public static readonly DependencyProperty EdgeProperty = Dp.Register<Disclosure, string?>(nameof(Edge), null, section => section.Show());
 
     public static readonly DependencyProperty RunningProperty =
-        Dp.Register<Disclosure, bool>(nameof(Running), false, section => section.travel.IsRunning = section.Running);
+        Dp.Register<Disclosure, bool>(nameof(Running), false, section => section.Show());
 
     public static readonly DependencyProperty OpenProperty =
         Dp.Register<Disclosure, bool>(nameof(Open), false, section => section.ShowOpenState());
@@ -121,12 +116,15 @@ public sealed class Disclosure : Grid
         set => SetValue(EdgeProperty, value);
     }
 
-    /// <summary>True while a tool the section is about runs: the line of a running tool travels around its frame.</summary>
+    /// <summary>True while a tool the section is about runs: its frame's edge lies still in the theme's own color.</summary>
     public bool Running
     {
         get => (bool)GetValue(RunningProperty);
         set => SetValue(RunningProperty, value);
     }
+
+    // The edge's color when nothing marks it.
+    private string Resting => Open ? "DvText3" : "DvLine";
 
     /// <summary>Whether the section is open. It can be bound both ways.</summary>
     public bool Open
@@ -170,6 +168,17 @@ public sealed class Disclosure : Grid
     /// <summary>Puts the focus on the control that opens the section.</summary>
     public void TakeFocus() => toggle.TakeFocus();
 
+    /// <summary>
+    /// Marks the edge with a color for a moment, then lets it settle back to the edge at rest: how a tool ended, seen as
+    /// it happens. Any later change to the section draws the edge at rest at once.
+    /// </summary>
+    public void Settle(string colorKey)
+    {
+        var brush = new SolidColorBrush(Tokens.Color(this, colorKey));
+        frame.Edge = brush;
+        Motion.Settle(brush, Tokens.Color(this, Resting));
+    }
+
     #endregion
 
     #region Private Methods
@@ -190,7 +199,7 @@ public sealed class Disclosure : Grid
         body.Content = Open ? Body : null;
         body.Visibility = Open ? Visibility.Visible : Visibility.Collapsed;
         frame.Role = FacetRole.Frame;
-        frame.Edge = Tokens.Brush(this, Edge ?? (Open ? "DvText3" : "DvLine"));
+        frame.Edge = Tokens.Brush(this, Running ? "DvEmber" : Edge ?? Resting);
 
         AutomationProperties.SetName(toggle, !Open && Summary is not null ? $"{Title}, {Summary}" : Title);
     }

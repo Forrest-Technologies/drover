@@ -5,8 +5,9 @@ namespace Drover.Native.Chat;
 /// it is one line: what was done in order, then the number of steps, the time they took and any that failed. Opened,
 /// it shows a single line row for each step, and a row opens to the call itself. While a call runs, the list opens by
 /// itself and closes when it ends, unless the person opened or closed it. A row opens only when the person opens it,
-/// or answers its call. Work of one step is that row alone, with no line above it. The arrow keys, Home, and End move between rows. Only running work moves: while a step runs,
-/// the line travels around the frame.
+/// or answers its call. Work of one step is that row alone, with no line above it. The arrow keys, Home, and End move
+/// between rows. While a step runs, the frame's edge lies still in the theme's own color; what moves is the trail at
+/// the live edge of the conversation.
 /// </summary>
 public sealed class WorkLedger : Grid
 {
@@ -28,7 +29,6 @@ public sealed class WorkLedger : Grid
 
     private readonly StackPanel rows = new();
 
-    private readonly TravelLine travel = new();
 
     private readonly ArrowKeyZone zone = new();
 
@@ -75,7 +75,6 @@ public sealed class WorkLedger : Grid
         column.Children.Add(divider);
         column.Children.Add(zone);
         frame.Children.Add(column);
-        frame.Children.Add(travel);
         Children.Add(frame);
         Loaded += (_, _) => toggle.MinHeight = Targets.Minimum;
         this.WhenShownOrRethemed(Paint);
@@ -171,11 +170,9 @@ public sealed class WorkLedger : Grid
     {
         var running = steps.Any(step => TurnLedger.StateOf(step) is LedgerState.Running);
         open = chosen ?? steps.Any(step => step.Reasoning is null && TurnLedger.StateOf(step) is LedgerState.Running);
-        frame.Cut = travel.Cut = Tokens.Number("DvCut");
+        frame.Cut = Tokens.Number("DvCut");
         frame.Fill = Tokens.Brush(this, "DvBg1");
-        frame.Edge = Tokens.Brush(this, running ? "DvText3" : "DvLine");
-        travel.Margin = TravelLine.Over(frame.Padding);
-        travel.IsRunning = running;
+        frame.Edge = Tokens.Brush(this, running ? "DvEmber" : "DvLine");
 
         toggle.Visibility = Summed ? Visibility.Visible : Visibility.Collapsed;
         if (Summed && !open && zone.Visibility is Visibility.Visible && FocusIsInRows())
