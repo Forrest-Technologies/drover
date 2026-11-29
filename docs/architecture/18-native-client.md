@@ -184,7 +184,7 @@ The run builds the app made for the screen checks (the preview app refuses a tes
 starts an emulator (`system-images;android-35;default;x86_64`) and waits for `sys.boot_completed`, starts the real
 server of the screen checks in the harness with a sandbox provider that records its input, waits for
 `/health/ready`, and runs `dotnet run --project tests/Drover.Native.UITests -- android-proof <folder>`. Every wait has
-a bound and says what it saw when the bound passes. Four things print one `PROOF PASS` or `PROOF FAIL` line each:
+a bound and says what it saw when the bound passes. Five things print one `PROOF PASS` or `PROOF FAIL` line each:
 
 1. **Chat.** The harness opens the on-screen keyboard and touches Send once, holding for 170 ms before lifting.
    The message goes through and the bot's reply arrives.
@@ -197,8 +197,11 @@ a bound and says what it saw when the bound passes. Four things print one `PROOF
 4. **Touch drag.** The app turns on "Send desktop input". The harness finds the picture in the device's accessibility
    tree and runs `adb shell input draganddrop` over it (a hold, then moves, then a lift: real touch events). The
    recording sandbox must have been told a button down, one or more moves and a button up, with nothing left held.
+5. **Rotation.** Before touching Send, Android rotates the open conversation to landscape and back twice. The harness
+   checks the actual screen pixels in each orientation and verifies that the message list and unsent draft are still
+   visible. The screenshots are kept as `rotation-*.png`.
 
-The artifact `android-proof` holds `proof-summary.md` (the four lines), `harness-and-server.log` (the harness and the
+The artifact `android-proof` holds `proof-summary.md`, `harness-and-server.log` (the harness and the
 test server), `app-report.txt` (the app's own steps), `logcat-tail.txt`, `final-screen.png`, `the-last-screen.xml`
 (what the harness last read from the device), `proof.mp4` (a recording of the run), `drover-proof.png` (the file it
 sent) and `emulator.log`.
