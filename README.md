@@ -123,7 +123,7 @@ The design notes behind this table are in [docs/architecture](docs/architecture/
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/readme/crew-dark.png" alt="The Bots screen: Assistant at the top, Research and Writer beneath it, and Fact check beneath Research" />
+      <img src="docs/images/readme/crew-dark.png" alt="The Bots screen: Sample project bot at the top, Research and Writer beneath it, and Fact check beneath Research" />
       <p>The bot tree. A bot can manage only the bots below it.</p>
     </td>
     <td width="50%" valign="top">

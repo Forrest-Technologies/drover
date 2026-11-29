@@ -28,7 +28,7 @@ every start, before it serves a request, the app applies any pending migrations 
 `drover_app` as ever. Every later deploy migrates itself, and several instances starting together are safe. The first
 install also needs the superuser password (`Database__Password`) once, so the roles can be created; afterwards you
 may remove it, and the app migrates with the owner password alone. If the migration fails, the app logs one critical
-line (no password) and exits with a non-zero code, so the platform keeps the old build serving. The passwords stay
+line (no password) and exits with a non-zero code. A single-replica, stop-first deployment takes the site offline in that case. To keep serving during an upgrade, start the candidate alongside the current version and switch traffic only after the candidate returns HTTP 200 from `/health/ready`. Keep the previous image available for rollback. The passwords stay
 in the app's variables, so anyone who breaks into that process holds a way around the rules that keep one space's data
 from another. For a service shared with other people use the stricter path: the hosted preset refuses to start with
 them.
@@ -137,7 +137,7 @@ and has every migration this build carries.
 ### When the initialization was skipped
 
 On the stricter path, a new build deployed before `--initialize-database` has run starts, but it is not ready:
-`/health/ready` answers 503, so the platform keeps traffic on the old build (or off the new one). The log shows, once at
+`/health/ready` answers 503, so a readiness-aware platform can keep traffic on the old build. The log shows, once at
 start, an error beginning "The database's migrations are behind this build. Run the --initialize-database step", with
 the migration the database is at and the one this build carries, and the platform's health checker logs the same
 sentence on each probe. The server does not stop, so the platform does not restart it in a loop. Run the
