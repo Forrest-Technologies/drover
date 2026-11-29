@@ -75,7 +75,7 @@ Use the built-in hosted provider, or any server that speaks the chat completions
 
 ### Memory, routines, rules, and extensions
 
-- **Memory.** A bot keeps notes per person. You can read, edit, forget, and restore them from the conversation. An optional memory service provider seam (`IMemoryProvider`) also lets self-hosted servers plug in a service that learns about a person from private conversations and recalls facts on later runs, with engine forget hooks and durable hourly forget retry machinery ready for upcoming user-facing conversation delete (#585) and member removal (#518).
+- **Memory.** A bot keeps notes per person. You can read, edit, forget, and restore them from the conversation. Self-hosted operators can [connect Honcho](docs/self-hosting.md#memory-service) so a bot can learn from private conversations and recall facts in later chats.
 - **Routines.** A prompt plus a cron schedule and a time zone. Each run starts a new conversation or continues the last one.
 - **Rules.** Per-bot rules that redact text, ask first, block a call, or stop the run. Starters cover "ask before anything that writes", card numbers and keys, and quiet hours. Removing a rule offers Undo, even after you leave the bot editor.
 - **Extensions.** One JSON file of data that adds to what a space can use: a tool server to connect, themes its members can choose, rules to add to a bot, and its own settings. You see what's in it before anything is added. It applies nothing by itself: it can't grant a tool, give a bot a rule, or change anyone's look.

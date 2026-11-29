@@ -23,6 +23,7 @@ global using AwesomeAssertions;
 global using Drover.Adapters.Conformance.Agents;
 global using Drover.Adapters.DataProtection;
 global using Drover.Adapters.E2B;
+global using Drover.Adapters.Honcho;
 global using Drover.Agents;
 global using Drover.Agents.History;
 global using Drover.Agents.Runtime;

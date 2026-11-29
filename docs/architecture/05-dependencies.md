@@ -99,6 +99,8 @@ Phase 1 and 2 additions, already checked:
 
 No library is used for E2B or for Apple's push service. Neither has an official or well-adopted .NET client, and both are small HTTP APIs. Drover owns those clients inside their adapter projects. See [07-sandbox.md](07-sandbox.md) and [13-deployment-and-push.md](13-deployment-and-push.md).
 
+`Drover.Adapters.Honcho` uses the ASP.NET Core shared framework for the HTTP client factory, options, and a bounded session provisioning cache. Its Honcho v3 requests use `System.Text.Json` without a vendor SDK.
+
 `Drover.Adapters.SearXng` adds no package either. It uses `System.Net.Http`, `System.Text.Json`, and the client factory that arrives with `Microsoft.Extensions.Http.Resilience`, and it is the only project that knows SearXNG's request and answer shapes.
 
 `Drover.Adapters.SystemOne` adds no package. It uses `System.Net.Http`, `System.Text.Json`, and the client factory that arrives with `Microsoft.Extensions.Http.Resilience`, and it is the only project that knows the state-and-questions API's request and answer shapes and each provider's address, header and envelope. The API is small: one POST with a JSON body, and no provider ships a .NET client for it.

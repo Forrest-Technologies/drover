@@ -133,8 +133,16 @@ public sealed class MemoryFeed(
 
         try
         {
+            var sources = provider.RecallSourceLimit > 0
+                ? await scopes.For(scope.SpaceId, scope.PersonId).Transact(
+                    services => services.GetRequiredService<ThreadRepository>()
+                        .ListPrivateMemorySources(scope.BotId, scope.PersonId, provider.RecallSourceLimit, linked.Token),
+                    linked.Token)
+                : null;
+
+            EnsureNoOpenTransaction();
             using var outbound = OutboundAttempt.Begin(policy);
-            var recalled = await provider.Recall(scope, new MemoryRecallRequest(latestMessage, maxCharacters), linked.Token)
+            var recalled = await provider.Recall(scope, new MemoryRecallRequest(latestMessage, maxCharacters, sources), linked.Token)
                 .WaitAsync(linked.Token);
 
             if (recalled is null || (recalled.Facts.Count == 0 && string.IsNullOrWhiteSpace(recalled.Summary)))

@@ -187,6 +187,22 @@ public sealed class ThreadRepository(DroverDbContext db)
             .Take(limit)
             .ToListAsync(cancellationToken);
 
+    /// <summary>Private source conversations a bot may recall for its person, newest activity first.</summary>
+    public Task<List<Guid>> ListPrivateMemorySources(
+        Guid botId,
+        Guid personId,
+        int limit,
+        CancellationToken cancellationToken) =>
+        db.Threads.AsNoTracking()
+            .Where(thread => thread.BotId == botId && thread.AudienceUserId == personId
+                && thread.Origin != ThreadOrigin.Delegation
+                && db.Memberships.Any(member => member.SpaceId == thread.SpaceId && member.UserId == personId))
+            .OrderByDescending(thread => thread.LastActivityAt)
+            .ThenByDescending(thread => thread.Id)
+            .Take(limit)
+            .Select(thread => thread.Id)
+            .ToListAsync(cancellationToken);
+
     /// <summary>The threads with one bot that the caller may see and has not archived, newest activity first.</summary>
     public Task<List<ChatThread>> ListThreadsForBot(Guid botId, int limit, CancellationToken cancellationToken) =>
         db.Threads.AsNoTracking()
