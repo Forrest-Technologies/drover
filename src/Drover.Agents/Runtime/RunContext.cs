@@ -13,11 +13,11 @@ public sealed class RunContext(RunExecution execution, IRunGovernor governor, Ru
 
     private readonly object requestedCallsLock = new();
 
-    private readonly Dictionary<string, int> earlierCallsOfSameTool = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> earlierCallsOfSameTool = [];
 
-    private readonly Dictionary<string, int> requestedCallsOfTool = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> requestedCallsOfTool = [];
 
-    private readonly HashSet<string> notedCallIds = new(StringComparer.Ordinal);
+    private readonly HashSet<string> notedCallIds = [];
 
     private ShownImage? imageForNextCall;
 
