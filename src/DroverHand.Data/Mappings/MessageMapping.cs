@@ -20,6 +20,7 @@ public sealed class MessageMapping : IEntityTypeConfiguration<Message>
         builder.HasIndex(message => new { message.SpaceId, message.CreatedAt, message.Id })
             .IsDescending(false, true, true)
             .HasFilter("position IS NOT NULL AND shelved_at IS NULL AND role IN ('user', 'assistant')");
+        builder.ToTable(table => table.HasCheckConstraint("ck_messages_deleted", "deleted_at IS NULL OR shelved_at IS NOT NULL"));
         builder.WithinSpace<Message, ChatThread>(nameof(Message.ThreadId), audience: true);
         builder.WithinSpace<Message, Run>(nameof(Message.RunId));
         builder.WithinSpace<Message, Bot>(nameof(Message.AuthorBotId));

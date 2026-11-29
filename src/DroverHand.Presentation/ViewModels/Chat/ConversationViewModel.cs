@@ -134,6 +134,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         List.OnShowVersion = messageId => Rendered(ShowVersion(messageId));
         List.OnRegenerate = replyId => Rendered(Regenerate(replyId));
         List.OnEdit = (messageId, text) => Rendered(Edit(messageId, text));
+        List.OnDelete = messageId => Rendered(Delete(messageId));
+        List.OnChangeText = (messageId, text) => Rendered(ChangeText(messageId, text));
         List.Decide = Decide;
         List.SendCard = SendCard;
         List.Forget = Forget;
@@ -924,6 +926,107 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         }
 
         await TakeReportedChanges();
+    }
+
+    // A deleted message leaves the conversation, which is read again; a toast offers to put it back for a while.
+    private async Task Delete(Guid messageId)
+    {
+        var fromPerson = Messages.FirstOrDefault(message => message.Key == messageId.ToString())?.FromPerson ?? true;
+        var deleted = await Change(
+            current => api.DeleteMessage(SpaceId, current.Id, messageId),
+            "The message was not deleted.");
+
+        if (deleted is null)
+        {
+            return;
+        }
+
+        toasts.Show(
+            fromPerson ? ChatRows.MessageDeleted : ChatRows.ReplyDeleted,
+            ToastKind.Info,
+            deleted.UndoUntil is { } until
+                ? new ToastAction(ChatRows.UndoLabel, () => Rendered(PutBack(messageId)), $"{ChatRows.UndoLabel}: {(fromPerson ? ChatRows.MessageDeleted : ChatRows.ReplyDeleted).ToLowerInvariant()}", until)
+                : null);
+    }
+
+    private async Task PutBack(Guid messageId) =>
+        await Change<object?>(
+            async current =>
+            {
+                await api.RestoreMessage(SpaceId, current.Id, messageId);
+                return null;
+            },
+            "It could not be put back.",
+            ok: true);
+
+    // The words of a message are rewritten in place; a toast offers to put the old words back while they still are.
+    private async Task ChangeText(Guid messageId, string text)
+    {
+        var before = Messages.FirstOrDefault(message => message.Key == messageId.ToString())?.Text;
+        var changed = await Change(
+            current => api.ChangeMessage(SpaceId, current.Id, messageId, text, null),
+            "The text was not changed.");
+
+        if (changed is null || before is null)
+        {
+            return;
+        }
+
+        toasts.Show(
+            ChatRows.TextChanged,
+            ToastKind.Info,
+            new ToastAction(
+                ChatRows.UndoLabel,
+                () => Rendered(Change(current => api.ChangeMessage(SpaceId, current.Id, messageId, before, text), "The old text could not be put back.")),
+                $"{ChatRows.UndoLabel}: {ChatRows.TextChanged.ToLowerInvariant()}"));
+    }
+
+    // Asks the server for a change to the conversation's messages and reads the conversation again, as showing
+    // another version does. Returns what the server answered, or null when it refused, which the screen says.
+    private async Task<TResult?> Change<TResult>(Func<ThreadSummary, Task<TResult>> ask, string notDone, bool ok = false)
+        where TResult : class?
+    {
+        if (changing || thread is null)
+        {
+            return null;
+        }
+
+        changing = true;
+        problem = null;
+        var enteredTimeline = false;
+        TResult? answer = null;
+        try
+        {
+            await timelineGate.WaitAsync(left);
+            enteredTimeline = true;
+            answer = await ask(thread);
+            var said = api.ListMessages(SpaceId, thread.Id);
+            var tools = LoadToolHistory(thread.Id, null);
+            await Task.WhenAll(said, tools);
+            (stored, history, run) = (await said, await tools, run is { IsActive: true } ? run : null);
+        }
+        catch (OperationCanceledException) when (left.IsCancellationRequested)
+        {
+            logger.LogDebug("Stopped changing thread {ThreadId}", thread?.Id);
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(exception, "A request to the server failed in the {Screen}", nameof(ConversationViewModel));
+            answer = null;
+            toasts.Show($"{notDone} {Failures.Sentence(exception, "Check that the server is running.")}", ToastKind.Error);
+        }
+        finally
+        {
+            if (enteredTimeline)
+            {
+                timelineGate.Release();
+            }
+
+            changing = false;
+        }
+
+        await TakeReportedChanges();
+        return answer;
     }
 
     // The server shows the other version with what followed it; the conversation is read again to show it.

@@ -37,3 +37,15 @@ public sealed record SendMessageResponse(MessageResponse Message, RunSummary Run
 /// The message and everything after it are kept as the earlier version, and a new run answers the edit.
 /// </summary>
 public sealed record EditMessageRequest(string? Text);
+
+/// <summary>
+/// Rewrites the words of a reply in place, with no new version and no new run. <see cref="Was"/> is the text the
+/// caller saw; when it is no longer the text, nothing changes (409), so two screens cannot overwrite each other.
+/// </summary>
+public sealed record ChangeMessageRequest(string? Text, string? Was = null);
+
+/// <summary>
+/// The messages a deletion took out of the conversation, and until when it can be undone. <see cref="UndoUntil"/> is
+/// null when it cannot: an unsent message that was still pending.
+/// </summary>
+public sealed record DeletedMessagesResponse(IReadOnlyList<Guid> Ids, DateTimeOffset? UndoUntil);

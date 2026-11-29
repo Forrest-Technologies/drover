@@ -78,7 +78,9 @@ public static class RunViews
             message.ScheduleId is null ? null : scheduleCron,
             message.RunId is null ? null : runPrincipalUserId,
             message.Model,
-            versions);
+            versions,
+            message.EditedAt is not null,
+            message.Role is MessageRole.User ? message.AuthorUserId : null);
 
     /// <summary>A stored file as the API shows it.</summary>
     public static FileResponse ToResponse(this StoredFile file) =>

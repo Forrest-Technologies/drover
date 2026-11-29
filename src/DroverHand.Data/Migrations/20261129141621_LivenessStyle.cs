@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace DroverHand.Data.Migrations;
 
 /// <inheritdoc />
-public partial class _20261129124015_LivenessStyle : Migration
+public partial class _20261129141621_LivenessStyle : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

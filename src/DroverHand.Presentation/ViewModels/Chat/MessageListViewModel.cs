@@ -98,6 +98,12 @@ public sealed class MessageListViewModel : ObservableObject
     /// <summary>Sends an edit of a person's message, by its id, and has it answered.</summary>
     public Func<Guid, string, Task>? OnEdit { get; set; }
 
+    /// <summary>Deletes a message, by its id, and with it the rest of its reply.</summary>
+    public Func<Guid, Task>? OnDelete { get; set; }
+
+    /// <summary>Rewrites the words of a message in place, by its id.</summary>
+    public Func<Guid, string, Task>? OnChangeText { get; set; }
+
     /// <summary>Something to know about the last reply that is not a failure, such as that it was stopped.</summary>
     public string? Notice { get; set; }
 
@@ -231,6 +237,13 @@ public sealed class MessageListViewModel : ObservableObject
     /// <summary>Sends an edit with words in it. While one change is being asked for, another does nothing.</summary>
     public Task Edit(Guid messageId, string text) =>
         Changing || string.IsNullOrWhiteSpace(text) ? Task.CompletedTask : OnEdit?.Invoke(messageId, text.Trim()) ?? Task.CompletedTask;
+
+    /// <summary>Deletes a message. While one change is being asked for, another does nothing.</summary>
+    public Task Delete(Guid messageId) => Changing ? Task.CompletedTask : OnDelete?.Invoke(messageId) ?? Task.CompletedTask;
+
+    /// <summary>Rewrites a message's words in place. While one change is being asked for, another does nothing.</summary>
+    public Task ChangeText(Guid messageId, string text) =>
+        Changing || string.IsNullOrWhiteSpace(text) ? Task.CompletedTask : OnChangeText?.Invoke(messageId, text.Trim()) ?? Task.CompletedTask;
 
     /// <summary>The id a link to a message's moment names: <c>message-</c> and the message's id.</summary>
     public static string Anchor(Guid messageId) => MessageAnchors.Anchor(messageId);

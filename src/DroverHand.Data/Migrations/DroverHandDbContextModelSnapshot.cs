@@ -18,7 +18,7 @@ partial class DroverHandDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261129124015_LivenessStyle";
+    public override string LastMigrationId => "20261129141621_LivenessStyle";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2650,6 +2650,14 @@ partial class DroverHandDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("created_at")
                     .HasDefaultValueSql("now()");
 
+                b.Property<DateTimeOffset?>("DeletedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("deleted_at");
+
+                b.Property<DateTimeOffset?>("EditedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("edited_at");
+
                 b.Property<string>("Model")
                     .HasMaxLength(200)
                     .HasColumnType("character varying(200)")
@@ -2739,6 +2747,8 @@ partial class DroverHandDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("messages", t =>
                     {
+                        t.HasCheckConstraint("ck_messages_deleted", "deleted_at IS NULL OR shelved_at IS NOT NULL");
+
                         t.HasCheckConstraint("ck_messages_role", "role IN ('system', 'user', 'assistant', 'tool')");
                     });
             });

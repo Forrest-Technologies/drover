@@ -14,8 +14,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace DroverHand.Data.Migrations;
 
 [DbContext(typeof(DroverHandDbContext))]
-[Migration("20261129124015_LivenessStyle")]
-partial class _20261129124015_LivenessStyle
+[Migration("20261129124032_MessageDeleteAndEdit")]
+partial class _20261129124032_MessageDeleteAndEdit
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -268,14 +268,6 @@ partial class _20261129124015_LivenessStyle
                     .HasColumnType("character varying(40)")
                     .HasDefaultValue("theme")
                     .HasColumnName("accent");
-
-                b.Property<string>("Liveness")
-                    .IsRequired()
-                    .ValueGeneratedOnAdd()
-                    .HasMaxLength(20)
-                    .HasColumnType("character varying(20)")
-                    .HasDefaultValue("trail-ticker")
-                    .HasColumnName("liveness");
 
                 b.Property<string>("Mode")
                     .IsRequired()
@@ -2648,6 +2640,14 @@ partial class _20261129124015_LivenessStyle
                     .HasColumnName("created_at")
                     .HasDefaultValueSql("now()");
 
+                b.Property<DateTimeOffset?>("DeletedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("deleted_at");
+
+                b.Property<DateTimeOffset?>("EditedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("edited_at");
+
                 b.Property<string>("Model")
                     .HasMaxLength(200)
                     .HasColumnType("character varying(200)")
@@ -2737,6 +2737,8 @@ partial class _20261129124015_LivenessStyle
 
                 b.ToTable("messages", t =>
                     {
+                        t.HasCheckConstraint("ck_messages_deleted", "deleted_at IS NULL OR shelved_at IS NOT NULL");
+
                         t.HasCheckConstraint("ck_messages_role", "role IN ('system', 'user', 'assistant', 'tool')");
                     });
             });
