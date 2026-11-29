@@ -82,6 +82,7 @@ global using Drover.Tests.Common;
 global using Microsoft.Agents.AI;
 global using Microsoft.Agents.AI.Workflows;
 global using Microsoft.AspNetCore.Builder;
+global using Microsoft.AspNetCore.DataProtection;
 global using Microsoft.AspNetCore.Hosting;
 global using Microsoft.AspNetCore.Http;
 global using Microsoft.EntityFrameworkCore;
