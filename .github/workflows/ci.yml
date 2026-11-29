@@ -50,6 +50,31 @@ jobs:
         run: |
           dotnet tool restore
           dotnet tool run nuget-license -- -i Drover.slnx -t -a licenses/allowed.json -mapping licenses/url-mappings.json -err
+      - name: Check out the PR base for an existing-installation upgrade
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .upgrade-base
+          persist-credentials: false
+      - name: Upgrade a signed-in base installation to the candidate
+        if: github.event_name == 'pull_request'
+        run: |
+          (cd .upgrade-base && dotnet publish src/Drover.Server -c Release -o "$RUNNER_TEMP/base-server")
+          dotnet publish src/Drover.Server --no-build -c Release -o "$RUNNER_TEMP/candidate-server"
+          export Database__Host=127.0.0.1 Database__Port=15432 Database__Database=upgrade
+          export Database__Password Database__OwnerPassword Database__AppPassword POSTGRES_PASSWORD
+          Database__Password=$(openssl rand -hex 24)
+          Database__OwnerPassword=$(openssl rand -hex 24)
+          Database__AppPassword=$(openssl rand -hex 24)
+          POSTGRES_PASSWORD=$Database__Password
+          db_image=$(docker compose config --format json | jq -er '.services.db.image')
+          docker run -d --name upgrade-postgres -p 127.0.0.1:15432:5432 \
+            -e POSTGRES_PASSWORD -e POSTGRES_DB=upgrade "$db_image"
+          trap 'docker rm -fv upgrade-postgres >/dev/null' EXIT
+          timeout 90 bash -c 'until docker exec upgrade-postgres pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
+          python3 scripts/check-native-session-redeploy.py --upgrade \
+            "$RUNNER_TEMP/base-server/Drover.Server.dll" "$RUNNER_TEMP/candidate-server/Drover.Server.dll"
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
