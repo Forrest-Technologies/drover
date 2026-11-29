@@ -73,6 +73,7 @@ public sealed class RuleConditionView : Border
     {
         "tool_is" => ToolIs(),
         "tool_kind" => [Checks(RulesSectionViewModel.ToolKindLegend, RuleWords.ToolKinds, Condition.ToolKinds)],
+        RuleWords.Judged => [Text(RulesSectionViewModel.RuleSentenceLabel, Condition.Statement, null, value => Condition.Statement = value)],
         "text_contains" => [Entries(RulesSectionViewModel.EntriesLabel, null), BotParts.Hint(RuleWords.NotCaught)],
         "text_holds" => [Choice(RulesSectionViewModel.WhatLabel, RuleWords.Builtins, Condition.Builtin, value => Condition.Builtin = value), BotParts.Hint(RuleWords.NotCaughtHeld)],
         "text_matches" =>

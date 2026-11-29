@@ -133,6 +133,25 @@ public sealed class JudgedRulesApiTests(PostgresServer postgres) : ServerTestBas
     }
 
     [Fact]
+    public async Task A_read_can_be_tried_against_a_scoped_edit_with_no_decision_model()
+    {
+        connected = false;
+        var (client, bot) = await SignedInWithBot();
+        var saved = await Send<BotRuleResponse>(client.Post($"{bot}/rules", AskFirstRule()), HttpStatusCode.Created);
+        var sample = new TryRulesRequest("before_tool", "time.now", "{}", null);
+
+        var before = await Send<TryRulesResponse>(client.Post($"{bot}/rules/try", sample), HttpStatusCode.OK);
+        var draft = sample with { Draft = AskBeforeMail(), DraftRuleId = saved.Id };
+        var after = await Send<TryRulesResponse>(client.Post($"{bot}/rules/try", draft), HttpStatusCode.OK);
+
+        before.Effect.Should().Be("ask");
+        after.Effect.Should().BeNull();
+        judge.Requests.Should().BeEmpty();
+        var listed = await Send<List<BotRuleResponse>>(client.Get($"{bot}/rules"), HttpStatusCode.OK);
+        listed.Should().ContainSingle().Which.Conditions.Should().BeEquivalentTo(saved.Conditions);
+    }
+
+    [Fact]
     public async Task Try_it_on_a_missing_bot_is_not_found()
     {
         var (client, bot) = await SignedInWithBot();

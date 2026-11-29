@@ -39,6 +39,10 @@ public sealed class ConditionDraft
 
     public string Limit { get; set; } = "20";
 
+    public string Statement { get; set; } = string.Empty;
+
+    public double? MinConfidence { get; set; }
+
     #endregion
 
     #region Public Methods
@@ -57,6 +61,8 @@ public sealed class ConditionDraft
             TimeZone = body.TimeZone ?? timeZone,
             Counter = body.Counter ?? "tool_calls",
             Limit = body.Limit?.ToString(CultureInfo.InvariantCulture) ?? "20",
+            Statement = body.Statement ?? string.Empty,
+            MinConfidence = body.MinConfidence,
         };
         draft.Tools.UnionWith(body.Tools ?? []);
         draft.ToolKinds.UnionWith(body.ToolKinds ?? []);
@@ -75,6 +81,7 @@ public sealed class ConditionDraft
             "text_contains" => new RuleConditionBody(Kind) { Entries = entries },
             "text_holds" => new RuleConditionBody(Kind) { Builtin = Builtin },
             "text_matches" => new RuleConditionBody(Kind) { Pattern = Pattern },
+            RuleWords.Judged => new RuleConditionBody(Kind) { Statement = Statement.Trim(), MinConfidence = MinConfidence },
             "not_in_list" => new RuleConditionBody(Kind) { Argument = Argument.Trim(), Entries = entries },
 
             // The server knows this as a list with no input named: every email address anywhere in the tool's input.
@@ -119,6 +126,10 @@ public sealed class RuleDraft
 
     public List<ConditionDraft> Conditions { get; } = [];
 
+    public bool HasUnscopedToolSentence => Checkpoint is RuleWords.BeforeTool
+        && Conditions.Any(condition => condition.Kind is RuleWords.Judged)
+        && !Conditions.Any(condition => condition.Kind is "tool_is" or "tool_kind");
+
     #endregion
 
     #region Public Methods
@@ -132,6 +143,13 @@ public sealed class RuleDraft
 
     public BotRuleBody ToBody() => new(Name.Trim(), Enabled, Checkpoint, Effect, [.. Conditions.Select(condition => condition.ToBody())]);
 
+    public void AddWriteScope()
+    {
+        var scope = new ConditionDraft { Kind = "tool_kind" };
+        scope.ToolKinds.UnionWith(["write", "critical"]);
+        Conditions.Add(scope);
+    }
+
     /// <summary>
     /// Moves the rule to another checkpoint and drops what means nothing there: conditions that checkpoint does not
     /// have, and an effect it cannot carry out.
@@ -139,7 +157,7 @@ public sealed class RuleDraft
     public void MoveTo(string checkpoint)
     {
         Checkpoint = checkpoint;
-        var allowed = RuleWords.Conditions(checkpoint).Select(choice => choice.Value).ToHashSet(StringComparer.Ordinal);
+        var allowed = RuleWords.Conditions(checkpoint, existingSentence: true).Select(choice => choice.Value).ToHashSet(StringComparer.Ordinal);
         Conditions.RemoveAll(condition => !allowed.Contains(condition.Kind));
         var effects = RuleWords.Effects(checkpoint);
 

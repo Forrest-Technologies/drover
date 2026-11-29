@@ -148,6 +148,22 @@ public sealed class RuleWordsTests
     }
 
     [Fact]
+    public void Adding_a_tool_scope_preserves_the_saved_sentence_and_confidence()
+    {
+        var sentence = new RuleConditionBody(RuleWords.Judged) { Statement = "The tool sends a message.", MinConfidence = 0.6 };
+        var saved = new BotRuleResponse(Guid.CreateVersion7(), Guid.CreateVersion7(), "Sample", false,
+            "Ask before sending", true, 0, RuleWords.BeforeTool, "ask", [sentence]);
+        var draft = RuleDraft.Of(saved, "UTC");
+        draft.HasUnscopedToolSentence.Should().BeTrue();
+        draft.AddWriteScope();
+
+        var body = draft.ToBody();
+        draft.HasUnscopedToolSentence.Should().BeFalse();
+        body.Conditions.Should().BeEquivalentTo([sentence, new RuleConditionBody("tool_kind") { ToolKinds = ["write", "critical"] }]);
+        RuleWords.Sentence(body.Checkpoint!, body.Effect!, body.Conditions!).Should().Contain(sentence.Statement);
+    }
+
+    [Fact]
     public void A_starter_that_looks_for_something_in_text_says_so_in_its_name_and_in_its_rules_names()
     {
         foreach (var starter in RuleStarters.For("UTC"))

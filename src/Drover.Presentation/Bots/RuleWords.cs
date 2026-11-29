@@ -94,7 +94,7 @@ public static class RuleWords
     /// The conditions that mean something at a checkpoint. A pattern a person writes is offered only where the
     /// server runs them.
     /// </summary>
-    public static IReadOnlyList<RuleChoice> Conditions(string checkpoint, bool writtenPatterns = true) =>
+    public static IReadOnlyList<RuleChoice> Conditions(string checkpoint, bool writtenPatterns = true, bool existingSentence = false) =>
     [
         .. checkpoint is BeforeTool or AfterTool
             ? [new RuleChoice("tool_is", "The tool is one of"), new RuleChoice("tool_kind", "The tool is of a kind")]
@@ -104,6 +104,9 @@ public static class RuleWords
         .. writtenPatterns ? [new RuleChoice("text_matches", $"{Capitalized(Subject(checkpoint))} matches a pattern {CommonForms}")] : Array.Empty<RuleChoice>(),
         .. checkpoint is BeforeTool
             ? [new RuleChoice("not_in_list", "An input is not on a list"), new RuleChoice(AddressesNotInList, $"An email address is not on a list {CommonForms}")]
+            : Array.Empty<RuleChoice>(),
+        .. existingSentence && checkpoint is BeforeTool or BeforeReply
+            ? [new RuleChoice(Judged, "The sentence applies")]
             : Array.Empty<RuleChoice>(),
         new("time_is", "The time is between"),
         new("run_exceeds", "The run has used more than"),
@@ -205,6 +208,7 @@ public static class RuleWords
             "not_in_list" => $"{Inputs(condition.Argument)} not one of {string.Join(", ", condition.Entries ?? [])}",
             "time_is" => Time(condition),
             "run_exceeds" => $"the run has used more than {condition.Limit?.ToString("N0", CultureInfo.InvariantCulture)} {Label(counters, condition.Counter)}",
+            Judged => $"the decision model finds that “{condition.Statement}” applies",
             _ => condition.Kind ?? string.Empty,
         };
     }
@@ -241,6 +245,8 @@ public static class RuleWords
 
     /// <summary>The builder's own name for a list with no input named: every email address in the tool's input.</summary>
     public const string AddressesNotInList = "addresses_not_in_list";
+
+    public const string Judged = "judged";
 
     public const string BeforeTool = "before_tool";
 

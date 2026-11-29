@@ -39,6 +39,10 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
 
     public static string ToolKindLegend => "The tool";
 
+    public static string RuleSentenceLabel => "Sentence";
+
+    public static string ScopeToChanges => "Limit to tools that change things";
+
     public static string EntriesLabel => "Any of these, one on each line";
 
     public static string WhatLabel => "What";
@@ -152,7 +156,7 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
     public bool TryShown => editor.Rules!.Count > 0 || Draft is not null;
 
     public string TryHint =>
-        $"The server checks a sample against these rules, the way a run would. Nothing is run or saved.{(Draft is not null && EditedId is null ? " The rule being written is tried too." : null)}";
+        Draft is null ? "Try a sample without running a tool or saving changes." : "Try a sample with this draft rule before you save it.";
 
     public IReadOnlyList<string> ToolNames =>
         [.. (editor.Tools ?? []).Where(tool => tool.Grant != "off").Select(tool => tool.Name).Order(StringComparer.Ordinal)];
@@ -196,14 +200,15 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
 
     public static string RemoveConditionLabel(int number) => $"Remove condition {number}";
 
-    /// <summary>The kinds a condition may be. A rule that already has a written pattern keeps showing it, so opening the rule does not change it unseen.</summary>
+    /// <summary>The kinds a condition may be, including a pattern or sentence already on this condition.</summary>
     public IReadOnlyList<RuleChoice> ConditionChoices(ConditionDraft condition) =>
-        RuleWords.Conditions(Draft!.Checkpoint, WrittenPatterns || condition.Kind is "text_matches");
+        RuleWords.Conditions(Draft!.Checkpoint, WrittenPatterns || condition.Kind is "text_matches",
+            existingSentence: condition.Kind is RuleWords.Judged);
 
     public void Add()
     {
         Draft = new RuleDraft();
-        Draft.Conditions.Add(new ConditionDraft { Kind = "tool_kind", TimeZone = TimeZone });
+        Draft.AddWriteScope();
         EditedId = null;
         Problem = null;
         editor.Notify();
@@ -356,7 +361,10 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
                 tool,
                 TryOnTool ? TrySample : null,
                 TryOnTool ? null : TrySample,
-                Draft is not null && EditedId is null ? Draft.ToBody() : null);
+                Draft?.ToBody())
+            {
+                DraftRuleId = Draft is null ? null : EditedId,
+            };
             Trial = await api.TryBotRules(editor.SpaceId, editor.BotId, sample);
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
