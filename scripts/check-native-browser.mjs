@@ -1980,7 +1980,8 @@ async function checkQuietRoutine(page, width, theme) {
     await page.waitForTimeout(450);
     await page.screenshot({ path: path.join(pictures, `quiet-routine-result-${width}-${theme}.png`) });
     await page.getByRole('button', { name: 'Change', exact: true }).dispatchEvent('click');
-    await page.getByRole('group', { name: 'Change routine', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
+    const editor = page.getByRole('group', { name: 'Change routine', exact: true });
+    await editor.waitFor({ state: 'attached', timeout: 5000 });
     const where = page.getByRole('combobox', { name: 'Where it answers', exact: true });
     await page.mouse.move(width / 2, 700);
     await page.mouse.wheel(0, 550);
@@ -2009,9 +2010,12 @@ async function checkQuietRoutine(page, width, theme) {
     const { threadMode, timeZone } = reply.request().postDataJSON();
     assert.equal(threadMode, 'only_when_needed');
     assert.equal(timeZone, 'Africa/Abidjan');
+    await editor.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Add a routine');
 }
 
 async function checkDailyReview(page, width, theme) {
+    await focusSettled(page);
     const add = page.getByRole('button', { name: 'Add a daily review', exact: true });
     await clickOnCanvas(page, add);
     const form = page.getByRole('group', { name: 'New daily review', exact: true });
