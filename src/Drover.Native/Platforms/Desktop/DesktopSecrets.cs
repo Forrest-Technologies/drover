@@ -11,7 +11,7 @@ internal sealed class DesktopSecrets(Func<ISecureStorage> openSystemStore, ILogg
     #region Private Fields
 
     private const string NoStore =
-        "Drover cannot use a credential store on this computer, so the sign-in lasts until the app closes";
+        "DroverHand cannot use a credential store on this computer, so the sign-in lasts until the app closes";
 
     private readonly Lock gate = new();
 
@@ -115,7 +115,7 @@ internal sealed class DesktopSecrets(Func<ISecureStorage> openSystemStore, ILogg
             try
             {
                 system = openSystemStore();
-                logger.LogInformation("The Drover sign-in is kept in the system's credential store");
+                logger.LogInformation("The DroverHand sign-in is kept in the system's credential store");
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {

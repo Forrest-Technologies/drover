@@ -418,7 +418,7 @@ public sealed partial class AppearanceViewModel : ObservableObject, IDisposable
             syncRunning = false;
             if (failed && !disposed && session.Current is not null)
             {
-                SyncNote = "Saved on this device. Drover could not save it to your account.";
+                SyncNote = "Saved on this device. DroverHand could not save it to your account.";
             }
         }
     }

@@ -42,6 +42,6 @@ public enum SandboxFailure
     /// <summary>The command was still running at its time limit and was stopped.</summary>
     TimedOut,
 
-    /// <summary>The provider could not be reached, failed on its side, or answered in a form Drover does not read.</summary>
+    /// <summary>The provider could not be reached, failed on its side, or answered in a form DroverHand does not read.</summary>
     Unavailable,
 }

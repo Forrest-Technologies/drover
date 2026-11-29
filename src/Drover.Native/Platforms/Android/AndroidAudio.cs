@@ -237,7 +237,7 @@ internal sealed class AndroidAudio(ILogger<AndroidAudio> logger) : IAudioCapture
             }
 
             record.StartRecording();
-            reading = new(Read) { IsBackground = true, Name = "Drover microphone" };
+            reading = new(Read) { IsBackground = true, Name = "DroverHand microphone" };
             reading.Start();
         }
 
@@ -421,7 +421,7 @@ internal sealed class AndroidAudio(ILogger<AndroidAudio> logger) : IAudioCapture
 
             track.MarkerReached += (_, _) => PlayedToTheMark();
             track.Play();
-            writing = new(Write) { IsBackground = true, Name = "Drover loudspeaker" };
+            writing = new(Write) { IsBackground = true, Name = "DroverHand loudspeaker" };
             writing.Start();
         }
 

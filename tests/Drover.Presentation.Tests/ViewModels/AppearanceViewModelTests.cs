@@ -102,7 +102,7 @@ public sealed class AppearanceViewModelTests : ViewModelTest, IDisposable
         await Eventually(() => model.SyncNote is not null);
 
         theme.Choice.Should().Be(new ThemeChoice("front-office", ThemeMode.Black, "blue"));
-        model.SyncNote.Should().Be("Saved on this device. Drover could not save it to your account.");
+        model.SyncNote.Should().Be("Saved on this device. DroverHand could not save it to your account.");
         model.RetrySyncCommand.Should().NotBeNull();
 
         Server.Answer("PUT", Path, HttpStatusCode.NoContent);

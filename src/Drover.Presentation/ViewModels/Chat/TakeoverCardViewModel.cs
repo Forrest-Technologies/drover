@@ -108,7 +108,7 @@ public sealed class TakeoverCardViewModel : ObservableObject
         (TakeoverPhase.Holding, _) when AnswerBesideScreen => [new("Use I'm done at the screen when you have finished.")],
         (TakeoverPhase.Holding, _) =>
         [
-            new($"Drover records nothing you type or click, and no bot can start anything new on this screen while you hold it. {BotName} sees the screen again when it next looks."),
+            new($"DroverHand records nothing you type or click, and no bot can start anything new on this screen while you hold it. {BotName} sees the screen again when it next looks."),
         ],
         _ => [],
     };

@@ -131,7 +131,7 @@ public sealed class ExtensionsViewModelTests : IDisposable
         await screen.Open();
 
         screen.Shows.Should().Be(ExtensionsContent.LoadFailed);
-        ExtensionsViewModel.LoadFailedTitle.Should().Be("Drover could not load the extensions");
+        ExtensionsViewModel.LoadFailedTitle.Should().Be("DroverHand could not load the extensions");
         screen.LoadProblem.Should().NotBeNullOrWhiteSpace();
         server.Answer("GET", root, (ExtensionSummary[])[Installed]);
 
@@ -203,13 +203,13 @@ public sealed class ExtensionsViewModelTests : IDisposable
     [Fact]
     public async Task A_file_the_server_cannot_read_says_why_and_stays_on_the_first_step()
     {
-        server.Refuse("POST", $"{root}/preview", HttpStatusCode.BadRequest, "This is not an extension file Drover can read.");
+        server.Refuse("POST", $"{root}/preview", HttpStatusCode.BadRequest, "This is not an extension file DroverHand can read.");
         var screen = await Opened();
 
         await ReadSample(screen);
 
         screen.Reviewed.Should().BeNull();
-        screen.ImportProblem.Should().Contain("This is not an extension file Drover can read.");
+        screen.ImportProblem.Should().Contain("This is not an extension file DroverHand can read.");
         screen.CanImport.Should().BeFalse();
         screen.Extensions.Should().BeEmpty();
     }

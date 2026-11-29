@@ -14,7 +14,7 @@ public sealed partial class AboutViewModel(
     #region Private Fields
 
     public const string AfterFailure =
-        "Drover stopped after a failure. Save its diagnostic log to attach to a bug report.";
+        "DroverHand stopped after a failure. Save its diagnostic log to attach to a bug report.";
 
     public const string Kept =
         "This device keeps a log of the app's warnings and failures. It never holds message text, names, addresses, passwords or tokens, and nothing sends it anywhere.";

@@ -33,7 +33,7 @@ internal static partial class NetworkRules
             NetworkAccess.Off => new(null, [AllTraffic], null),
             NetworkAccess.Allowlist => new(AllowedDomains(policy.AllowedHosts), [AllTraffic], null),
             NetworkAccess.Open => new(null, PrivateRanges, null),
-            _ => throw new SandboxProviderException(SandboxFailure.Rejected, "The sandbox network setting is not one Drover knows."),
+            _ => throw new SandboxProviderException(SandboxFailure.Rejected, "The sandbox network setting is not one DroverHand knows."),
         };
 
     /// <summary>

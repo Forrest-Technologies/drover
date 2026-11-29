@@ -62,11 +62,11 @@ public sealed partial class ExtensionsViewModel(DroverApi api, SessionState sess
 
     public static string Title => "Extensions";
 
-    public static string PageTitle => "Extensions · Drover";
+    public static string PageTitle => "Extensions · DroverHand";
 
     public static string LoadingNote => "Loading the extensions.";
 
-    public static string LoadFailedTitle => "Drover could not load the extensions";
+    public static string LoadFailedTitle => "DroverHand could not load the extensions";
 
     public static string EmptyTitle => "No extension yet";
 

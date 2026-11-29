@@ -15,7 +15,7 @@ public sealed partial class RetiredAppViewModel(IRetiredApp? retired = null) : O
 
     #region Properties
 
-    public static string Title => "Remove the old Drover app";
+    public static string Title => "Remove the old DroverHand app";
 
     public static string Sentence => $"{IRetiredApp.Name} is the old app. It no longer updates, and what you change "
         + "there does not reach this app. Uninstall it so its icon does not open it by mistake.";

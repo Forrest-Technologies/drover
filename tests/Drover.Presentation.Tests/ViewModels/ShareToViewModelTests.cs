@@ -32,11 +32,11 @@ public sealed class ShareToViewModelTests : ViewModelTest
 
         await screen.Open();
 
-        ShareToViewModel.Heading.Should().Be("Share to Drover");
-        ShareToViewModel.Title.Should().Be("Share to Drover · Drover");
+        ShareToViewModel.Heading.Should().Be("Share to DroverHand");
+        ShareToViewModel.Title.Should().Be("Share to DroverHand · DroverHand");
         screen.ShowNothing.Should().BeTrue();
         screen.ShowShared.Should().BeFalse();
-        ShareToViewModel.NothingCause.Should().Be("Nothing is waiting to be shared. Share text or a file to Drover from another app.");
+        ShareToViewModel.NothingCause.Should().Be("Nothing is waiting to be shared. Share text or a file to DroverHand from another app.");
         ShareToViewModel.GoToCrewLabel.Should().Be("Go to your crew");
         screen.ShowBots.Should().BeFalse();
         screen.Choices.Should().BeEmpty();
@@ -143,7 +143,7 @@ public sealed class ShareToViewModelTests : ViewModelTest
 
         screen.ShowFailed.Should().BeTrue();
         screen.ShowBots.Should().BeFalse();
-        ShareToViewModel.FailedTitle.Should().Be("Drover could not load your crew");
+        ShareToViewModel.FailedTitle.Should().Be("DroverHand could not load your crew");
         ShareToViewModel.TryAgain.Should().Be("Try again");
         screen.Problem.Should().NotBeNullOrWhiteSpace();
         Inbox.Waiting.Should().NotBeNull();

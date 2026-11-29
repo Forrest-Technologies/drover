@@ -83,7 +83,7 @@ internal sealed class DesktopFileDelivery(DroverApi api, ILogger<DesktopFileDeli
     private static string SafeName(string name) =>
         System.IO.Path.GetFileName(name.Replace('\\', '/')) is { Length: > 0 } filename && filename is not ("." or "..")
             ? filename
-            : "Drover file";
+            : "DroverHand file";
 
     private static string Extension(string name) => System.IO.Path.GetExtension(SafeName(name)) is { Length: > 1 } extension ? extension : ".bin";
 

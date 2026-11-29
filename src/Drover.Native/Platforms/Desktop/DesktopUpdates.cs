@@ -8,7 +8,7 @@ internal sealed class DesktopUpdates : IDesktopUpdates, IDisposable
     private const string PublicKeyMetadata = "DroverUpdatePublicKey";
 
     private const string PreviewReleases =
-        "https://api.github.com/repos/Forrest-Technologies/drover/releases?per_page=20";
+        "https://api.github.com/repos/Forrest-Technologies/droverhand/releases?per_page=20";
 
     private static readonly TimeSpan downloadLimit = TimeSpan.FromMinutes(10);
 
@@ -143,7 +143,7 @@ internal sealed class DesktopUpdates : IDesktopUpdates, IDisposable
         var assetName = FeedAssetName(installedVersion);
         if (DesktopUpdateChannel.FromVersion(installedVersion) is "stable")
         {
-            return $"https://github.com/Forrest-Technologies/drover/releases/latest/download/{assetName}";
+            return $"https://github.com/Forrest-Technologies/droverhand/releases/latest/download/{assetName}";
         }
 
         return await UpdatePackageTrust.FindPreviewFeed(

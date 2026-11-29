@@ -165,7 +165,7 @@ public abstract class ServiceWorkerScenarios : IAsyncLifetime
 
         var shown = await WaitForNotifications();
 
-        shown.Should().Equal($"Drover|Sample bot finished.|{Home}talk/{botId}");
+        shown.Should().Equal($"DroverHand|Sample bot finished.|{Home}talk/{botId}");
         wakeQueries.Should().Equal($"?kind=run.finished&thread={threadId}&user={signedInPerson}|{SignInCookie}|{TestSubscription}");
     }
 
@@ -176,7 +176,7 @@ public abstract class ServiceWorkerScenarios : IAsyncLifetime
 
         var shown = await WaitForNotifications();
 
-        shown.Should().Equal($"Drover|Something changed. Open Drover to see it.|{Home}");
+        shown.Should().Equal($"DroverHand|Something changed. Open DroverHand to see it.|{Home}");
         wakeQueries.Should().Equal($"?kind=run.finished&thread={Guid.Empty}&user={signedInPerson}|{SignInCookie}|{TestSubscription}");
     }
 
@@ -219,7 +219,7 @@ public abstract class ServiceWorkerScenarios : IAsyncLifetime
 
         await DeliverPush($$"""{"kind":"run.finished","thread":"{{threadId}}","user":"{{signedInPerson}}"}""");
 
-        (await WaitForNotifications()).Should().Equal([$"Drover|Sample bot finished.|{Home}talk/{botId}"], "a wake sent for the signed-in person is described");
+        (await WaitForNotifications()).Should().Equal([$"DroverHand|Sample bot finished.|{Home}talk/{botId}"], "a wake sent for the signed-in person is described");
     }
 
     [Fact]

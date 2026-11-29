@@ -25,7 +25,7 @@ public sealed class ModelSectionViewModel(BotEditorViewModel editor)
 
     public static string ManageConnectionsAddress => Addresses.Models;
 
-    public static string UnknownModel => "Drover does not know what this model can do, so only the settings every model has are shown.";
+    public static string UnknownModel => "DroverHand does not know what this model can do, so only the settings every model has are shown.";
 
     public static string ReadersNotKnown => "The models that can read the screen are not known yet.";
 

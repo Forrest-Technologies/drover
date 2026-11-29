@@ -405,8 +405,8 @@ const cardConversation = (id, result) => cardFixture.slice(0, 2).map(message => 
         .map(part => result && part.kind === 'tool_result' ? { ...part, result } : part),
 }));
 const screens = [
-    ['sign-in', '/sign-in', 'Sign in to Drover', 'Sign in'],
-    ['account', '/setup', 'Set up Drover', 'Create your account'],
+    ['sign-in', '/sign-in', 'Sign in to DroverHand', 'Sign in'],
+    ['account', '/setup', 'Set up DroverHand', 'Create your account'],
     ['connect-model', '/setup/model', 'Connect a model'],
     ['connect-model-few-kinds', '/setup/model', 'Connect a model'],
     ['connect-model-many-kinds', '/setup/model', 'Connect a model'],
@@ -426,7 +426,7 @@ const screens = [
     ['conversation-picker-answered-elsewhere', `/talk/${botId}`, 'Sample bot'],
     ['conversation-quick-replies', `/talk/${botId}`, 'Sample bot'],
     ['conversation-load-failed', `/talk/${botId}`, 'Sample bot'],
-    ['share-empty', '/share', 'Share to Drover'],
+    ['share-empty', '/share', 'Share to DroverHand'],
     ['models', '/models', 'Model connections'],
     ['status', '/status', 'Status'],
     ['tools-empty', '/tools', 'Tool connections'],
@@ -466,7 +466,7 @@ const nativeProjectScreens = [
     ['projects-failed', '/projects', 'Projects', 'Projects'],
     ['projects', '/projects', 'Projects', 'Projects'],
     ['project-loading', `/projects/${projectId}`, 'Project', 'Project'],
-    ['project-failed', `/projects/${projectId}`, 'Project', 'Drover could not load the project'],
+    ['project-failed', `/projects/${projectId}`, 'Project', 'DroverHand could not load the project'],
     ['project-missing', `/projects/${projectId}`, 'Project', 'Project not found'],
     ['project', `/projects/${projectId}`, 'Project', 'Weekly'],
     // The Voice page, with nothing connected and with a model for each of its three rows. They stand before the
@@ -1129,7 +1129,7 @@ try {
                     await page.getByRole('button', { name: 'Approve', exact: true }).first().waitFor({ state: 'attached', timeout: 20000 });
                 }
                 if (name === 'share-empty') {
-                    await page.getByText('Nothing is waiting to be shared. Share text or a file to Drover from another app.', { exact: true })
+                    await page.getByText('Nothing is waiting to be shared. Share text or a file to DroverHand from another app.', { exact: true })
                         .waitFor({ state: 'attached' });
                 }
                 if (name === 'usage') {
@@ -1158,7 +1158,7 @@ try {
                     await page.getByRole('heading', { name: 'No project yet', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
                 }
                 if (name === 'projects-failed') {
-                    await page.getByRole('heading', { name: 'Drover could not load the projects', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
+                    await page.getByRole('heading', { name: 'DroverHand could not load the projects', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
                     await page.getByRole('button', { name: 'Try again', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
                 }
                 if (name === 'projects') {
@@ -1185,7 +1185,7 @@ try {
                         'a project reads before it edits, so no field is on the page');
                 }
                 if (name === 'conversation-load-failed') {
-                    await page.getByRole('heading', { name: 'Drover could not load this conversation', exact: true })
+                    await page.getByRole('heading', { name: 'DroverHand could not load this conversation', exact: true })
                         .waitFor({ state: 'attached', timeout: 5000 });
                     await page.getByRole('button', { name: 'Try again', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
                     assert.equal(await page.getByText('No messages yet.', { exact: false }).count(), 0,
@@ -2581,7 +2581,7 @@ async function checkCardDisplay(page, name, width, theme) {
         await waitForShown(page, '(shop.example)');
     } else {
         await waitForShown(page, 'Read this fallback.');
-        await waitForShown(page, 'This version of Drover cannot show this card. Answer by writing a message.');
+        await waitForShown(page, 'This version of DroverHand cannot show this card. Answer by writing a message.');
         assert.equal(await page.getByRole('button', { name: 'Send answer', exact: true }).count(), 0);
     }
 
@@ -2853,7 +2853,7 @@ async function checkApprovalKeepsPosition(page, width, theme) {
  * requests with 401 or 404 on purpose.
  */
 async function checkPhoneNavLayout(page, width) {
-    const nav = page.getByRole('navigation', { name: 'Drover', exact: true });
+    const nav = page.getByRole('navigation', { name: 'DroverHand', exact: true });
     await nav.waitFor({ state: 'visible', timeout: 5000 });
     const items = [
         nav.getByRole('link', { name: 'Chats', exact: true }),

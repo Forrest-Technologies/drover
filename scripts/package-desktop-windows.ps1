@@ -76,7 +76,7 @@ try {
          IgnorableNamespaces="uap rescap">
   <Identity Name="ForrestTechnologies.Drover" Publisher="CN=Forrest Technologies" Version="$identityVersion" ProcessorArchitecture="x64" />
   <Properties>
-    <DisplayName>Drover</DisplayName>
+    <DisplayName>DroverHand</DisplayName>
     <PublisherDisplayName>Forrest Technologies</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
@@ -86,7 +86,7 @@ try {
   <Resources><Resource Language="en-us" /></Resources>
   <Applications>
     <Application Id="Drover" Executable="Drover.Native.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="Drover" Description="Connect to a self-hosted Drover server"
+      <uap:VisualElements DisplayName="DroverHand" Description="Connect to a self-hosted DroverHand server"
           BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
     </Application>
   </Applications>

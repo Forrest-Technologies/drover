@@ -39,6 +39,38 @@ public sealed class DataProtectionSecretVaultTests(PostgresServer server)
 
     #endregion
 
+    #region Public Methods
+
+    [Fact]
+    public async Task An_upgrade_reads_a_secret_protected_before_the_product_rename()
+    {
+        var space = await CreateSpace();
+        var user = await CreateMember(space);
+        var id = Guid.CreateVersion7();
+        var value = Guid.NewGuid().ToString();
+        // These two strings are the deployed format. A change to either must still read this row.
+        var previous = DataProtectionProvider.Create(new DirectoryInfo(keyRing), builder => builder.SetApplicationName("Drover"));
+        var protector = previous.CreateProtector($"Drover.Secrets.v1 / {space} / {id}");
+        await using (var writer = await VaultSession.Open(services, space, user))
+        {
+            writer.Db.Secrets.Add(new Drover.Domain.Secrets.Secret
+            {
+                Id = id,
+                SpaceId = space,
+                AudienceUserId = user,
+                Kind = SecretKind.ModelKey,
+                CreatedByUserId = user,
+                Ciphertext = protector.Protect(Encoding.UTF8.GetBytes(value)),
+            });
+            await writer.Commit();
+        }
+
+        await using var reader = await VaultSession.Open(services, space, user);
+        (await reader.Vault.Reveal(id, TestContext.Current.CancellationToken)).Should().Be(value);
+    }
+
+    #endregion
+
     #region Adapter Hooks
 
     protected override async Task<Guid> CreateSpace()

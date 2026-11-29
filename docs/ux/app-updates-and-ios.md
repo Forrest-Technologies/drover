@@ -12,9 +12,9 @@ It replaces every other screen until the app restarts or the person switches ser
 
 ```text
 +--------------------------------------+
-|              (Drover mark)           |
-|  Update Drover                       |
-|  This server needs Drover 0.6.0 or   |
+|              (DroverHand mark)           |
+|  Update DroverHand                       |
+|  This server needs DroverHand 0.6.0 or   |
 |  newer. This is 0.5.2.               |
 |                                      |
 |        [ Get the update ]*           |
@@ -33,8 +33,8 @@ An `EmptyState`-shaped screen on `EntryLayout`: `DroverMark`, heading, one sente
 
 | Element | Words |
 | --- | --- |
-| Heading | `Update Drover` |
-| Sentence | `This server needs Drover {minimum} or newer. This is {version}.` |
+| Heading | `Update DroverHand` |
+| Sentence | `This server needs DroverHand {minimum} or newer. This is {version}.` |
 | Secondary | `Use another server` (the existing action) |
 | The download page could not be opened | toast (`Error`): `The download page could not be opened. It is {address}.` The address is selectable text |
 
@@ -49,7 +49,7 @@ No dialog and no badge. The notice is words, in two places.
 ```text
 Account menu                          About
 +---------------------------+         +--------------------------------------+
-| ...                       |         |  Drover                              |
+| ...                       |         |  DroverHand                              |
 | About, new version out    |         |  Version 0.1.0 preview 12            |
 +---------------------------+         |  A newer version is out: 0.1.0       |
                                       |  preview 13. This device has         |
@@ -58,7 +58,7 @@ Account menu                          About
                                       |                                      |
                                       |  [x] Check for new versions          |
                                       |  Once a day this app asks GitHub     |
-                                      |  which Drover version is newest. The |
+                                      |  which DroverHand version is newest. The |
                                       |  request carries no account or       |
                                       |  server details.                     |
                                       +--------------------------------------+
@@ -72,7 +72,7 @@ Account menu                          About
 | A build with no release tag | `About` | the switch is hidden. `This build does not check for new versions.` |
 | The check failed | `About` | nothing. A failed check is not an error to the person |
 
-The switch is a `Switch` with the label `Check for new versions` and the `About` text `Once a day this app asks GitHub which Drover version is newest. The request carries no account or server details.` It is on by default. The same setting governs the desktop updater.
+The switch is a `Switch` with the label `Check for new versions` and the `About` text `Once a day this app asks GitHub which DroverHand version is newest. The request carries no account or server details.` It is on by default. The same setting governs the desktop updater.
 
 `Open the download page` opens the release page for the tag the app parsed. No address from a response is ever opened or shown.
 
@@ -90,9 +90,9 @@ A file card's `Save` opens the system's document picker in export mode. `Share` 
 | The person cancelled | nothing |
 | Failed | toast (`Error`): `{file name} could not be saved. {failure sentence}` |
 
-### Files shared into Drover
+### Files shared into DroverHand
 
-Other apps offer `Copy to Drover` for pictures, PDFs, text and other files. The Share to Drover screen opens with the files, as on Android, with the same limits and the same words (`uploads.md`).
+Other apps offer `Copy to DroverHand` for pictures, PDFs, text and other files. The Share to DroverHand screen opens with the files, as on Android, with the same limits and the same words (`uploads.md`).
 
 ### Coming back from a tool sign-in
 
@@ -102,7 +102,7 @@ The app returns to Tool connections with the sign-in finished. An address the ap
 
 Until the relay exists (#858), the notifications control on iOS shows one sentence and no switch:
 
-`Notifications are not available in the iOS app yet. Add Drover to your Home Screen from Safari to get them there.`
+`Notifications are not available in the iOS app yet. Add DroverHand to your Home Screen from Safari to get them there.`
 
 ### Permission sentences
 
@@ -110,17 +110,17 @@ iOS shows one sentence when the app first asks for a permission. They are in `In
 
 | Permission | When it is asked | Sentence |
 | --- | --- | --- |
-| Photo library (read) | The person chooses a picture to attach | `Drover reads the pictures you choose so it can attach them to a message.` |
-| Camera | The person chooses to take a picture to attach | `Drover uses the camera when you take a picture to attach to a message.` |
-| Microphone | Not asked on iOS: voice is built for the browser, Android and the desktop, and the iOS app shows none of its controls yet ([voice.md](voice.md)). On Android the system asks the first time the person presses the microphone or Call, never before | no entry on iOS. When the iOS app gets voice: `Drover uses the microphone when you record a message or call a bot.` |
-| Notifications | Not asked until #858 and its app side have landed | `Drover tells you when a bot finishes or is waiting for you.` |
-| Local network | The person connects to a server on their own network | `Drover connects to a server on your network when you give it that address.` |
+| Photo library (read) | The person chooses a picture to attach | `DroverHand reads the pictures you choose so it can attach them to a message.` |
+| Camera | The person chooses to take a picture to attach | `DroverHand uses the camera when you take a picture to attach to a message.` |
+| Microphone | Not asked on iOS: voice is built for the browser, Android and the desktop, and the iOS app shows none of its controls yet ([voice.md](voice.md)). On Android the system asks the first time the person presses the microphone or Call, never before | no entry on iOS. When the iOS app gets voice: `DroverHand uses the microphone when you record a message or call a bot.` |
+| Notifications | Not asked until #858 and its app side have landed | `DroverHand tells you when a bot finishes or is waiting for you.` |
+| Local network | The person connects to a server on their own network | `DroverHand connects to a server on your network when you give it that address.` |
 
-A permission the person refused: the control that needs it shows a `StatusNote` (`Info`) with `Drover may not use {the photo library}. You can allow it in Settings.` and the `Link` `Open Settings`.
+A permission the person refused: the control that needs it shows a `StatusNote` (`Info`) with `DroverHand may not use {the photo library}. You can allow it in Settings.` and the `Link` `Open Settings`.
 
 ### Icon and launch screen
 
-The app icon is the Drover mark, the wedge head with its visor cut out, in `text` on `bg-0`, with no text and no border. The launch screen is `bg-0` with the mark centered at 64 pt, in both appearances. Nothing animates on launch.
+The app icon is the DroverHand mark, the wedge head with its visor cut out, in `text` on `bg-0`, with no text and no border. The launch screen is `bg-0` with the mark centered at 64 pt, in both appearances. Nothing animates on launch.
 
 ## Layout at each width
 
@@ -133,7 +133,7 @@ Tokens only. The update screen and About use `text`, `text-2`, `bg-1`. The prima
 
 ## Accessibility
 
-- `Update Drover` is a level 1 heading and the primary button has focus when the screen opens.
+- `Update DroverHand` is a level 1 heading and the primary button has focus when the screen opens.
 - The account menu item's name is its visible text, so a screen reader hears `About, new version out`.
 - The switch's description is its `About` text.
 - On iOS, the share sheet and the document picker are the system's own and keep their own accessibility.
@@ -143,7 +143,7 @@ Tokens only. The update screen and About use `text`, `text-2`, `bg-1`. The prima
 
 | Element | Default | Setting (stored name) | Location | Label |
 | --- | --- | --- | --- | --- |
-| The daily check for a newer version, and the notice it leads to | On | `drover-update-checks` (absent means on, `off` means off) | About Drover, under Version. The Settings screen (#600) keeps this switch in About | `Check for new versions` |
+| The daily check for a newer version, and the notice it leads to | On | `drover-update-checks` (absent means on, `off` means off) | About DroverHand, under Version. The Settings screen (#600) keeps this switch in About | `Check for new versions` |
 
 The update screen of section 1 is not optional: the server refuses the app.
 

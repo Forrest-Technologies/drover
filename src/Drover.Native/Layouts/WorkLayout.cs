@@ -43,7 +43,7 @@ public sealed class WorkLayout : Grid
         page.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
         page.RowDefinitions.Add(new() { Height = GridLength.Auto });
 
-        AutomationProperties.SetName(nav, "Drover");
+        AutomationProperties.SetName(nav, "DroverHand");
         AutomationProperties.SetLandmarkType(nav, AutomationLandmarkType.Navigation);
         foreach (var link in links)
         {
@@ -101,7 +101,7 @@ public sealed class WorkLayout : Grid
 
     private PlainButton Home()
     {
-        var word = Styles.Text("Drover", "DvTextH3");
+        var word = Styles.Text("DroverHand", "DvTextH3");
         word.CharacterSpacing = (int)Tokens.Dictionary["DvTracking"];
         word.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetHeadingLevel(word, AutomationHeadingLevel.None);
@@ -110,7 +110,7 @@ public sealed class WorkLayout : Grid
         content.Children.Add(word);
 
         var home = new PlainButton { Content = content, HoverFill = null, Padding = new(0), MinHeight = Tokens.Number("DvTargetTouch") };
-        AutomationProperties.SetName(home, "Drover");
+        AutomationProperties.SetName(home, "DroverHand");
         home.Click += (_, _) => navigator.NavigateTo(Addresses.Home);
         return home;
     }

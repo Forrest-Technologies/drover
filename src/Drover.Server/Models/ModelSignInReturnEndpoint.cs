@@ -12,7 +12,7 @@ public static class ModelSignInReturnEndpoint
 
     private const string Done = "Signed in. You can close this tab.";
 
-    private const string NotDone = "Sign-in did not finish. Close this tab and try again in Drover.";
+    private const string NotDone = "Sign-in did not finish. Close this tab and try again in DroverHand.";
 
     #endregion
 

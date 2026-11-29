@@ -256,7 +256,7 @@ public sealed class McpToolSource(IHttpClientFactory http, ILoggerFactory logger
             ownsHttpClient: true);
         var options = new McpClientOptions
         {
-            ClientInfo = new Implementation { Name = "Drover", Version = "0" },
+            ClientInfo = new Implementation { Name = "DroverHand", Version = "0" },
             ProtocolVersion = endpoint.ProtocolMode switch
             {
                 ProtocolMode.StatelessOnly => StatelessRevision,

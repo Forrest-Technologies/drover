@@ -228,7 +228,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
     /// <summary>What stands in for a conversation that could not be read, with the way to try again.</summary>
     public EmptyNotice LoadFailedNotice =>
-        new("Drover could not load this conversation", loadProblem!, "Try again", null);
+        new("DroverHand could not load this conversation", loadProblem!, "Try again", null);
 
     /// <summary>Said, politely, while the conversation is read.</summary>
     public static string LoadingHint => "Loading the conversation.";
@@ -1307,7 +1307,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
             logger.LogWarning(exception, "A request to the server failed in the {Screen}", nameof(ConversationViewModel));
-            (reconnecting, problem) = (null, $"Drover lost track of this work. {Failures.Sentence(exception)} Reload the page to see how it ended.");
+            (reconnecting, problem) = (null, $"DroverHand lost track of this work. {Failures.Sentence(exception)} Reload the page to see how it ended.");
         }
 
         Changed();
@@ -1377,7 +1377,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
             logger.LogWarning(exception, "A request to the server failed in the {Screen}", nameof(ConversationViewModel));
-            (run, reconnecting, problem) = (null, null, $"Drover lost track of this reply. {Failures.Sentence(exception)} Reload the page to see how it ended.");
+            (run, reconnecting, problem) = (null, null, $"DroverHand lost track of this reply. {Failures.Sentence(exception)} Reload the page to see how it ended.");
         }
 
         await ReportBusy();

@@ -19,7 +19,7 @@ public sealed class ConnectPage : Screen
 
     public ConnectPage()
     {
-        var heading = Styles.Text("Connect to Drover", "DvTextH2");
+        var heading = Styles.Text("Connect to DroverHand", "DvTextH2");
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
         var form = new StackPanel { Spacing = Tokens.Number("DvSpace4") };
         form.Children.Add(address);
@@ -28,7 +28,7 @@ public sealed class ConnectPage : Screen
 
         var layout = new EntryLayout();
         layout.Body.Add(heading);
-        layout.Body.Add(Styles.Text("Enter the HTTPS address of your Drover server.", "DvTextSecondary"));
+        layout.Body.Add(Styles.Text("Enter the HTTPS address of your DroverHand server.", "DvTextSecondary"));
         layout.Body.Add(form);
         Content = layout;
 

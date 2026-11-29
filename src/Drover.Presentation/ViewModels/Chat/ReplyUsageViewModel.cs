@@ -72,7 +72,7 @@ public sealed partial class ReplyUsageViewModel(Guid runId, Func<Guid, Task<RunU
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
             logger.LogWarning(exception, "Could not read what run {RunId} used", runId);
-            Problem = $"Drover could not load usage. {Failures.Sentence(exception)}";
+            Problem = $"DroverHand could not load usage. {Failures.Sentence(exception)}";
         }
     }
 

@@ -479,7 +479,7 @@ async function checkVoice(theme, width) {
         navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error('Sample refusal'), { name: 'NotAllowedError' }));
     });
     await press('Record a message');
-    await told("Drover is not allowed to use the microphone. Allow it for this site in the browser's site settings, then try again.");
+    await told("DroverHand is not allowed to use the microphone. Allow it for this site in the browser's site settings, then try again.");
     await snap('composer-refused');
 
     // The Voice page.

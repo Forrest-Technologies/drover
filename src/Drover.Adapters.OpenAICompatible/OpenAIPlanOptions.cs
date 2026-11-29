@@ -51,7 +51,7 @@ public sealed class OpenAIPlanOptions
     public string RegistrationClientId { get; set; } = "dynamic_agent_client";
 
     /// <summary>The app's name, sent as <c>agent_name_hint</c> on a first sign-in only. The person can change it before approving.</summary>
-    public string AgentName { get; set; } = "Drover";
+    public string AgentName { get; set; } = "DroverHand";
 
     /// <summary>The identity scopes and the plan scopes, in one space-separated list.</summary>
     public string Scopes { get; set; } = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";

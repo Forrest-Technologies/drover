@@ -1,14 +1,14 @@
-# Drover on Android
+# DroverHand on Android
 
-Download the APK from the [GitHub prereleases](https://github.com/Forrest-Technologies/drover/releases) and open it on Android 7 or later. Enter the HTTPS address of your Drover server and sign in with your existing account.
+Download the APK from the [GitHub prereleases](https://github.com/Forrest-Technologies/droverhand/releases) and open it on Android 7 or later. Enter the HTTPS address of your DroverHand server and sign in with your existing account.
 
-The app is named **Drover** on the home screen. An earlier app named **Drover Preview** (`com.forresttechnologies.drover.preview`) is retired: it had its own package, so installing Drover never replaced it, and it no longer updates. While it is still installed, Drover asks at each start to remove it and opens its system page, where you choose **Uninstall**.
+The app is named **DroverHand** on the home screen. An earlier app named **Drover Preview** (`com.forresttechnologies.drover.preview`) is retired: it had its own package, so installing DroverHand never replaced it, and it no longer updates. While it is still installed, DroverHand asks at each start to remove it and opens its system page, where you choose **Uninstall**.
 
-The preview remembers the server. With native sessions available on your server, the app stays signed in when Android stops the process. Older servers require signing in again. To change servers, sign out and choose **Use another server** on the sign-in screen; the same choice is offered when the server does not answer. Signing in to a tool server opens your browser and brings you back to the connection in the app; on an older server, finish it in the browser. Share text, links, images, or documents to **Drover** from another app, choose the bot, then review the draft and send it. In a conversation’s file card, choose **Save** for Android’s file picker or **Share** for the Android Sharesheet.
+The preview remembers the server. With native sessions available on your server, the app stays signed in when Android stops the process. Older servers require signing in again. To change servers, sign out and choose **Use another server** on the sign-in screen; the same choice is offered when the server does not answer. Signing in to a tool server opens your browser and brings you back to the connection in the app; on an older server, finish it in the browser. Share text, links, images, or documents to **DroverHand** from another app, choose the bot, then review the draft and send it. In a conversation’s file card, choose **Save** for Android’s file picker or **Share** for the Android Sharesheet.
 
 ## Notifications
 
-Install and configure a [UnifiedPush distributor](https://unifiedpush.org/users/distributors/). In Drover, open **Account → Notifications**, then turn on notifications and allow the Android permission when asked. Choose **Send a test notification** to check delivery to this device.
+Install and configure a [UnifiedPush distributor](https://unifiedpush.org/users/distributors/). In DroverHand, open **Account → Notifications**, then turn on notifications and allow the Android permission when asked. Choose **Send a test notification** to check delivery to this device.
 
 Tap an alert to open the conversation. A finished bot reply has a **Reply** action in the Android notification shade on Android 12 or later, when the server supports it. A locked phone asks to be unlocked before the reply is sent. Approval requests open the conversation for review.
 

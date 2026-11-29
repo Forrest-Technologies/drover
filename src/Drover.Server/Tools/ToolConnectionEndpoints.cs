@@ -117,7 +117,7 @@ public static class ToolConnectionEndpoints
                 new Dictionary<string, object>
                 {
                     ["client_id"] = document.ToString(),
-                    ["client_name"] = "Drover",
+                    ["client_name"] = "DroverHand",
                     ["redirect_uris"] = new[] { redirect.ToString() },
                     ["grant_types"] = clientGrantTypes,
                     ["response_types"] = clientResponseTypes,

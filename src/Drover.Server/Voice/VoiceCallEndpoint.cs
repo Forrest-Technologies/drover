@@ -52,7 +52,7 @@ public static class VoiceCallEndpoint
     {
         if (!IsOwnOrigin(context.Request, PublicAddress.Read(configuration)))
         {
-            await TypedResults.Problem(title: "A live call can only be opened from Drover itself.", statusCode: StatusCodes.Status403Forbidden)
+            await TypedResults.Problem(title: "A live call can only be opened from DroverHand itself.", statusCode: StatusCodes.Status403Forbidden)
                 .ExecuteAsync(context);
             return;
         }

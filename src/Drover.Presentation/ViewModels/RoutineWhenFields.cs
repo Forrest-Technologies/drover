@@ -81,7 +81,7 @@ public static class RoutineWhenFields
         (RoutineWords.Cron(when), serverProblem) switch
         {
             (null, _) when when.Rhythm is RoutineRhythm.ChosenDays => "Choose at least one day.",
-            (null, _) when when.Rhythm is RoutineRhythm.Custom => "Write the expression. Drover checks it as you type.",
+            (null, _) when when.Rhythm is RoutineRhythm.Custom => "Write the expression. DroverHand checks it as you type.",
             (null, _) => "That number is out of range.",
             ({ } cron, { Length: > 0 }) when RoutineWords.Describe(cron) is null => $"The expression {cron} cannot be saved as it is.",
             ({ } cron, _) when RoutineWords.Describe(cron) is null && next is { Count: > 0 } times =>

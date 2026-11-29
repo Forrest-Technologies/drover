@@ -126,7 +126,7 @@ public sealed class AgentCardsTests
 
         picker.State.Should().Be(CardState.Failed);
         picker.OtherText.Should().Be("Stock as well");
-        picker.Note.Should().Be("Drover could not send your answer. Try again later.");
+        picker.Note.Should().Be("DroverHand could not send your answer. Try again later.");
     }
 
     [Fact]
