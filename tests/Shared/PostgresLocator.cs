@@ -1,17 +1,24 @@
-namespace Drover.Tests.Common;
+namespace DroverHand.Tests.Common;
 
 /// <summary>
 /// Finds one PostgreSQL for a test assembly, and says in one sentence what went wrong when it cannot. Environment
 /// and the container start are parameters so the two messages can be tested without Docker. A connection string
 /// never appears in either message: only its parsed host, port and user do. A <see cref="PostgresAttempt"/> makes
-/// every caller that shares it await one attempt; the assembly fixtures share one for the whole process.
+/// every caller that shares it await one attempt; the assembly fixtures share one for the whole process. A timeout
+/// while opening the connection is tried again briefly, because a loaded runner can answer the port check and still
+/// be too slow for the first connection.
 /// </summary>
 public sealed class PostgresLocator(
     Func<string?> environment,
     Func<CancellationToken, Task<string>> startContainer,
-    PostgresAttempt? attempt = null)
+    PostgresAttempt? attempt = null,
+    Func<string, CancellationToken, Task>? openConnection = null)
 {
     #region Private Fields
+
+    private const int MaxAttempts = 3;
+
+    private static readonly TimeSpan retryDelay = TimeSpan.FromMilliseconds(150);
 
     private readonly object gate = new();
 
@@ -30,7 +37,7 @@ public sealed class PostgresLocator(
 
     /// <summary>The locator the assembly fixtures use: the same attempt for the whole process.</summary>
     public static PostgresLocator Shared(Func<CancellationToken, Task<string>> start) =>
-        new(() => Environment.GetEnvironmentVariable("DROVER_TEST_POSTGRES"), start, SharedAttempt);
+        new(() => Environment.GetEnvironmentVariable("DROVERHAND_TEST_POSTGRES"), start, SharedAttempt);
 
     public Task<string> Find(CancellationToken cancellationToken) =>
         attempt is not null
@@ -67,7 +74,7 @@ public sealed class PostgresLocator(
         {
             throw new TestEnvironmentException(
                 $"""
-                No PostgreSQL for the tests. DROVER_TEST_POSTGRES is not set, so a container of postgres:16-alpine was tried through Docker and did not start ({failed.GetType().Name}). Fix one of: start Docker and run again; or run `eval "$(scripts/dev-postgres.sh start)"` and run again.
+                No PostgreSQL for the tests. DROVERHAND_TEST_POSTGRES is not set, so a container of postgres:16-alpine was tried through Docker and did not start ({failed.GetType().Name}). Fix one of: start Docker and run again; or run `eval "$(scripts/dev-postgres.sh start)"` and run again.
                 """,
                 failed);
         }
@@ -84,25 +91,87 @@ public sealed class PostgresLocator(
         catch (Exception failed)
         {
             throw new TestEnvironmentException(
-                $"DROVER_TEST_POSTGRES could not be read: {failed.GetType().Name}. Correct the variable.",
+                $"DROVERHAND_TEST_POSTGRES could not be read: {failed.GetType().Name}. Correct the variable.",
                 failed);
         }
 
-        try
+        var attemptNumber = 0;
+
+        while (true)
         {
-            await using var connection = new NpgsqlConnection(parsed.ConnectionString);
-            await connection.OpenAsync(cancellationToken);
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                attemptNumber++;
+                await OpenConnection(parsed.ConnectionString, cancellationToken);
+                return;
+            }
+            catch (Exception failed)
+            {
+                if (attemptNumber == MaxAttempts || !IsTimeout(failed))
+                {
+                    throw NamedFailure(parsed, attemptNumber, failed);
+                }
+
+                try
+                {
+                    await Task.Delay(retryDelay, cancellationToken);
+                }
+                catch (OperationCanceledException cancelled)
+                {
+                    throw NamedFailure(parsed, attemptNumber, cancelled);
+                }
+            }
         }
-        catch (Exception failed)
+    }
+
+    private Task OpenConnection(string connectionString, CancellationToken cancellationToken)
+    {
+        if (openConnection is null)
         {
-            // Only the parsed address and user are printed. The connection string, which may hold a password, never
-            // reaches the message or the exception text shown by the test runner.
-            throw new TestEnvironmentException(
-                $"""
-                DROVER_TEST_POSTGRES names {parsed.Host}:{parsed.Port} as {parsed.Username}, and it did not accept a connection: {failed.GetType().Name}. Start it with `eval "$(scripts/dev-postgres.sh start)"` or correct the variable. The value is not shown here because it may hold a password.
-                """,
-                failed);
+            return Open(connectionString, cancellationToken);
         }
+
+        return openConnection(connectionString, cancellationToken);
+    }
+
+    private static async Task Open(string connectionString, CancellationToken cancellationToken)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+    }
+
+    private static TestEnvironmentException NamedFailure(
+        NpgsqlConnectionStringBuilder parsed,
+        int attemptNumber,
+        Exception failed)
+    {
+        var attempts = attemptNumber == 1 ? "1 attempt" : $"{attemptNumber} attempts";
+        return new TestEnvironmentException(
+            $"""
+            DROVERHAND_TEST_POSTGRES names {parsed.Host}:{parsed.Port} as {parsed.Username}, and the connection check failed after {attempts}: {failed.GetType().Name}. Start it with `eval "$(scripts/dev-postgres.sh start)"` or correct the variable. The value is not shown here because it may hold a password.
+            """,
+            failed);
+    }
+
+    private static bool IsTimeout(Exception failed)
+    {
+        for (var cause = failed; cause is not null; cause = cause.InnerException)
+        {
+            if (cause is OperationCanceledException or PostgresException)
+            {
+                return false;
+            }
+
+            if (cause is TimeoutException)
+            {
+                return true;
+            }
+        }
+
+        return failed is NpgsqlException
+            && (failed.Message.Contains("timed out", StringComparison.OrdinalIgnoreCase)
+                || failed.Message.Contains("timeout", StringComparison.OrdinalIgnoreCase));
     }
 
     #endregion

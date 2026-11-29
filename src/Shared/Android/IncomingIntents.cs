@@ -1,4 +1,4 @@
-namespace Drover.App.Platforms.Android;
+namespace DroverHand.App.Platforms.Android;
 
 /// <summary>
 /// What Android hands the app's activity from outside it: a tapped notification, a browser coming back from a tool

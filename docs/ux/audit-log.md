@@ -6,7 +6,7 @@ Wording follows the [copy guide](copy-guide.md).
 
 **The screen's job:** find out who changed what, and when.
 
-Reached from the account menu, item `Audit log`, after `Status`. Owners and admins of the space only. Address `/audit`. Window title `Audit log · Drover`.
+Reached from the account menu, item `Audit log`, after `Status`. Owners and admins of the space only. Address `/audit`. Window title `Audit log · DroverHand`.
 
 ## Layout
 
@@ -56,7 +56,7 @@ Row sentences come from `HistoryWords`, the same words a bot's history uses, so 
 | State | Words |
 | --- | --- |
 | Loading | `Loading the audit log.` |
-| Failed | `EmptyState`: title `Drover could not load the audit log`, cause `{failure sentence}`, action `Try again` |
+| Failed | `EmptyState`: title `DroverHand could not load the audit log`, cause `{failure sentence}`, action `Try again` |
 | Nothing has happened yet | `Nothing has been changed in this space yet.` |
 | Filtered to nothing | `No change matches these filters.` with the action `Clear the filters` |
 | Not permitted (a member opens the address) | `EmptyState`: title `The audit log is for owners and admins`, cause `An owner or admin of the space can read its audit log.`, no action |
@@ -92,7 +92,7 @@ This spec adds no optional element. The filters are kept in the address, not as 
 
 - [ ] A member who opens `/audit` sees the not-permitted state and the client makes no request for entries after the first refusal.
 - [ ] The three empty states show their own words.
-- [ ] A row's sentence equals the sentence the bot's history shows for the same change (`tests/Drover.Presentation.Tests`, one case per action family in the `What` filter).
+- [ ] A row's sentence equals the sentence the bot's history shows for the same change (`tests/DroverHand.Presentation.Tests`, one case per action family in the `What` filter).
 - [ ] A changed value that holds markup is drawn as plain text.
 - [ ] `Show earlier entries` keeps what is shown, keeps focus, and announces the count.
 - [ ] The saved file holds what the current filters match, newest first.

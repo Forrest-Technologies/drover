@@ -4,7 +4,7 @@ Issues: #905 (the proposal), #924, #880, #925, #926, #927, #928, #929, #930, #54
 
 Wording follows the [copy guide](copy-guide.md). Code, tables and other machine text inside a card follow [pretty-display.md](pretty-display.md).
 
-**The rule behind every card:** a card is the bot's content in a frame Drover draws. Drover owns the frame, the state words and every button that does something other than send words. The bot owns only the words it wrote, and those words are drawn as plain text, inside the frame, in the bot's turn. A press never does more than the card shows.
+**The rule behind every card:** a card is the bot's content in a frame DroverHand draws. DroverHand owns the frame, the state words and every button that does something other than send words. The bot owns only the words it wrote, and those words are drawn as plain text, inside the frame, in the bot's turn. A press never does more than the card shows.
 
 Designed against the default theme of #906 (Front Office) on `develop`. Every card is built from tokens and the `Facet` frame, so it is correct in every theme of the family and in dark, light and black.
 
@@ -60,7 +60,7 @@ Bot text never becomes an instruction on its own:
 
 ### 1.3 Limits and the plain-text fallback
 
-The server refuses a card past these limits with a sentence the bot reads (section 7.3). The numbers live in one place, `CardLimits` in `Drover.Contracts`, and the client never trusts a card that breaks them.
+The server refuses a card past these limits with a sentence the bot reads (section 7.3). `CardLimits` in `DroverHand.Contracts` defines the lower bounds, the character lengths, and the default counts and size below. The hosted preset locks those defaults. A self-hosted operator can raise or remove an upper count or size under `DroverHand__Policy__Rules__`.
 
 | What | Limit |
 | --- | --- |
@@ -68,13 +68,13 @@ The server refuses a card past these limits with a sentence the bot reads (secti
 | Title | 1 to 200 characters, one paragraph |
 | Text under the title | 0 to 500 characters |
 | `replies` | 2 to 4 replies, each 1 to 40 characters |
-| `choices` | 2 to 8 choices, each 1 to 120 characters. `Something else` is added by Drover and never by the bot |
-| `form` | 1 to 6 fields. Label 1 to 60. Field name `^[a-z][a-z0-9_]{0,31}$`. Types `text` (one line, 1 to 200 characters), `number` (optional `min`, `max`), `date`, `choice` (2 to 8 options) |
+| `choices` | 2 to 8 choices, each 1 to 120 characters. `Something else` is added by DroverHand and never by the bot |
+| `form` | 1 to 6 fields. Label 1 to 60. Field name `^[a-z][a-z0-9_]{0,31}$`. Types `text` (one line), `number` (optional `min`, `max`), `date`, `choice` (2 to 8 options) |
 | `checklist` | 1 to 20 items, each 1 to 120 characters, state one of `to_do`, `doing`, `done`, `failed` |
 | `table` | 1 to 8 columns, names 1 to 60 characters. 1 to 50 rows. Cells 0 to 200 characters, at most one per column |
-| `board` | 1 to 4 figures (value 1 to 16 characters, label 1 to 40, optional state). 0 to 6 states (label 1 to 40, state). 0 to 8 rows (label 1 to 80, value 0 to 40, optional `https` link up to 2,000 characters) |
+| `board` | 1 to 4 figures (value 1 to 16 characters, label 1 to 40, optional state). 0 to 6 states (label 1 to 40, state). 0 to 8 rows (label 1 to 80, value 0 to 40, optional `https` link up to the message length limit) |
 | The whole card as stored | 16 KiB of JSON |
-| Text in `Something else` and in a `text` field | 2,000 and 200 characters |
+| Text a person enters in an answer | Uses the normal message length limit after the server writes the answer |
 
 Every string is plain text. Control characters other than a line break are refused. A line break is allowed only in the text under the title.
 
@@ -94,9 +94,9 @@ Which report should I start with?
 
 - A card stands in the bot's turn: under the bot's bubble at the full width of the conversation in `bubbles`, and under the bot's words in `document`, as tool cards, sources and files do today (`09-design-direction.md`, "Conversations"). Nothing a bot sends is drawn outside its turn.
 - Bot text is drawn as plain text in `text` and `text-2`, in the conversation's reading face. No markdown, no links, no emphasis. `**Pay now**` shows the asterisks.
-- A bot never chooses a color, an icon, a weight, a size or a state word. A state it sets is one of a closed set, and Drover draws the word and its status color.
+- A bot never chooses a color, an icon, a weight, a size or a state word. A state it sets is one of a closed set, and DroverHand draws the word and its status color.
 - Bot text is never a heading of the screen, a toast, a notification, a menu item, a `Badge`, a `StatusNote`, the status line, a crew row or the conversation's header. A push or a lock screen never quotes a card (#544).
-- The frame's state word, its notes and every button other than an option are Drover's words, from this spec.
+- The frame's state word, its notes and every button other than an option are DroverHand's words, from this spec.
 - A board is the bot's content, so `DESIGN.md`'s rule against stat cards is about the interface, not about this. It still needs a title that says what it answers, and the tool's description tells the bot so. Its figures are drawn in `text`, never in an accent, and never glow.
 - Accessible names say whose card it is: `Question from {bot}`, `Board from {bot}` (section 9).
 
@@ -112,7 +112,7 @@ Every card in a conversation is drawn in one frame, `CardFrame`: the cards of th
 | (body: options, fields, figures, rows, a table, facts)     |  body
 |                                                            |
 | [ Send answer ]*  [ Back to the choices ]                  |  action row
-| (!) Drover could not send your answer. {failure sentence}  |  note
+| (!) DroverHand could not send your answer. {failure sentence}  |  note
 +------------------------------------------------------------+
 ```
 
@@ -206,7 +206,7 @@ Answered
 (The question and options are samples.)
 
 - The options are a `ChoiceList` (section 3.8): one row per option, each a full-width row at the list row height, the mark first, the label wrapping. One to choose is a radio group; several is a list of boxes to tick.
-- `Something else` is always the last row. Drover adds it, and a bot that sends its own is refused (#880). Choosing it opens one `Field`, `Your answer`, directly under the row, set in by 24 px, and moves the focus into it. Choosing another option hides the field and keeps what was typed while the card is open. The field is never shown before `Something else` is chosen.
+- `Something else` is always the last row. DroverHand adds it, and a bot that sends its own is refused (#880). Choosing it opens one `Field`, `Your answer`, directly under the row, set in by 24 px, and moves the focus into it. Choosing another option hides the field and keeps what was typed while the card is open. The field is never shown before `Something else` is chosen.
 - `Send answer` is the one `Primary`. Pressed with nothing chosen, the note says `Choose an answer first.`; with `Something else` chosen and the field empty, the field's error says `Write your answer first.`
 - Choosing a row never sends. Only `Send answer` does, so a scroll on a phone that lands on a row sends nothing.
 - With several allowed, the person may tick several and `Something else` together; the words are the chosen labels in their order, then the typed text.
@@ -299,31 +299,31 @@ At 360 px
 | 1. Sales by region                         |
 | 2. Returns                                 |
 | 3. Something else                          |
-| (i) This version of Drover cannot show     |
+| (i) This version of DroverHand cannot show     |
 |     this card. Answer by writing a message.|
 +--------------------------------------------+
 ```
 
-The title, then `fallback` in `text-2` as plain text, then the `Info` note `This version of Drover cannot show this card. Answer by writing a message.` No buttons.
+The title, then `fallback` in `text-2` as plain text, then the `Info` note `This version of DroverHand cannot show this card. Answer by writing a message.` No buttons.
 
 ### 3.8 New pieces
 
 | Piece | Where | Properties | Notes |
 | --- | --- | --- | --- |
-| `CardFrame` | `src/Drover.Native/Controls` | `Title`, `Text`, `State` (badge text or null), `Waiting` (bool, sets the edge), `Body`, `Actions`, `Note`, `NoteKind`, `Bare` (bool: only the action row, for quick replies), `AccessibleName` | The one frame of section 2. A rule test holds that every card in `src/Drover.Native/Chat` is drawn in it (#930) |
-| `ChoiceList` | `src/Drover.Native/Controls` | `Label`, `Options`, `Multiple`, `Selected` (two-way, a list of indexes), `Disabled` | Rows built on `PlainButton` inside an `ArrowKeyZone`. Radio role for one, check box role for several. Row height `density.row`, at least `Targets.Minimum` |
-| Icons `Radio`, `RadioOn`, `Box`, `BoxOn` | `src/Drover.Presentation/Icons` | | In the cut style of the set: an octagon for a radio, a square with a cut corner for a box. The `On` forms fill with `text` |
+| `CardFrame` | `src/DroverHand.Native/Controls` | `Title`, `Text`, `State` (badge text or null), `Waiting` (bool, sets the edge), `Body`, `Actions`, `Note`, `NoteKind`, `Bare` (bool: only the action row, for quick replies), `AccessibleName` | The one frame of section 2. A rule test holds that every card in `src/DroverHand.Native/Chat` is drawn in it (#930) |
+| `ChoiceList` | `src/DroverHand.Native/Controls` | `Label`, `Options`, `Multiple`, `Selected` (two-way, a list of indexes), `Disabled` | Rows built on `PlainButton` inside an `ArrowKeyZone`. Radio role for one, check box role for several. Row height `density.row`, at least `Targets.Minimum` |
+| Icons `Radio`, `RadioOn`, `Box`, `BoxOn` | `src/DroverHand.Presentation/Icons` | | In the cut style of the set: an octagon for a radio, a square with a cut corner for a box. The `On` forms fill with `text` |
 | Icons `StateToDo`, `StateDoing`, `StateDone`, `StateFailed` | the same | | For the checklist. Drawn in the color of their word |
 
 ## 4. Slots for the cards other issues own
 
 These cards keep the security behavior their issues give them. This spec does not change it. Each draws its own body in `CardFrame` and takes its title, buttons and state words from its issue. Where two issues disagreed about words, the words here settle it.
 
-| Card | Tool or source | Title (Drover's words) | Body | Action row | Issue |
+| Card | Tool or source | Title (DroverHand's words) | Body | Action row | Issue |
 | --- | --- | --- | --- | --- | --- |
 | Approval | any call set to Ask | `{bot} asks to {request}` | facts, or the arguments as a JSON block | `Approve`*, `Deny` | existing, `ToolCallCard`; frame in #930 |
 | Question | `ask.person` | `{bot} asks` | the picker body of 3.2 | `Send answer`*, `Skip this question` | #544 |
-| Credential | `credential.request` | `{bot} asks for a credential` | the bot's text, the hosts line Drover draws, the hidden fields | `Save credential`*, `Skip this request` (the bot may rename both, as #207 says) | #207, #885 |
+| Credential | `credential.request` | `{bot} asks for a credential` | the bot's text, the hosts line DroverHand draws, the hidden fields | `Save credential`*, `Skip this request` (the bot may rename both, as #207 says) | #207, #885 |
 | Screen takeover | `computer.handover` | as `TakeoverCard` today | as today | as today | existing; frame in #930 |
 | Tool server proposal | `tools.propose_connection` | `Add tool server?` | the host as the largest text, the full address in the machine face, `Proposed by {bot}`, the bot's name and purpose as quoted text | `Connect`*, `Decline` | #490 |
 | Tool server from the catalog | `tools.suggest_connection` | `Add tool server?` | the #490 body, filled from the catalog entry | `Connect`*, `Decline` | #488 |
@@ -350,9 +350,9 @@ Every card of section 3 has these states. A slot card maps its own states onto t
 | Closed | A `conversation.show` card no one answered, and a message from a person came after it | the body without the action row, options drawn as text, and the line | `Closed. The conversation went on.` |
 | Expired | An `ask.person` card whose run ended (stopped, failed, or past the wait limit of #485) before an answer | the body without the action row, and the line | `Expired. The run ended before an answer.` |
 | Skipped | An `ask.person` card the person skipped | the line | `You skipped this question.` |
-| Failed | The answer could not be sent | the body as it was, what was typed kept, the note (`Danger`) and `Try again` (`Quiet`) in the action row after `Send answer` | `Drover could not send your answer. {failure sentence}` |
+| Failed | The answer could not be sent | the body as it was, what was typed kept, the note (`Danger`) and `Try again` (`Quiet`) in the action row after `Send answer` | `DroverHand could not send your answer. {failure sentence}` |
 | Read only | This person may not answer: not the person the run acts for, or a conversation of handed work | the body without the action row, and the note (`Info`). In handed work there is no note: the conversation's own notice says it | `Only {person} can answer this.` |
-| Not shown | The kind is not known to this client | section 3.7 | `This version of Drover cannot show this card. Answer by writing a message.` |
+| Not shown | The kind is not known to this client | section 3.7 | `This version of DroverHand cannot show this card. Answer by writing a message.` |
 
 A card the server refused is never drawn: the call is a failed step in the bot's work, with the refusal sentence, like any tool that failed.
 
@@ -383,12 +383,12 @@ A card is drawn from what the server stored, live and later alike. There is no c
 
 At the level a builder needs. Names are new unless the text says otherwise. #924 builds 7.1 and 7.2, #880 builds 7.3, #925 builds 7.4.
 
-### 7.1 `Drover.Contracts.Cards`
+### 7.1 `DroverHand.Contracts.Cards`
 
-A new folder, `src/Drover.Contracts/Cards`.
+A new folder, `src/DroverHand.Contracts/Cards`.
 
 ```csharp
-namespace Drover.Contracts.Cards;
+namespace DroverHand.Contracts.Cards;
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind", IgnoreUnrecognizedTypeDiscriminators = true)]
 [JsonDerivedType(typeof(RepliesSpec), CardKinds.Replies)]
@@ -431,7 +431,7 @@ public sealed record CardAnswer(Guid ToolCallId, IReadOnlyList<int>? Choices = n
 
 - `CardKinds` holds the six kind names and the state names (`to_do`, `doing`, `done`, `failed` for items; `ok`, `attention`, `failed`, `unknown` for a board).
 - `CardLimits` holds every number of section 1.3, read by the server's validation and by the client's checks.
-- `CardText.Plain(CardSpec)` writes the fallback (1.3) and `CardText.Words(CardSpec, CardAnswer)` writes the words of an answer (1.2). Both pure, in `Drover.Contracts` so the server and the tests share them; the client reads `Fallback` and never writes words.
+- `CardText.Plain(CardSpec)` writes the fallback (1.3) and `CardText.Words(CardSpec, CardAnswer)` writes the words of an answer (1.2). Both pure, in `DroverHand.Contracts` so the server and the tests share them; the client reads `Fallback` and never writes words.
 - An unknown `kind` reads as a plain `CardSpec` with its title and fallback, because of `IgnoreUnrecognizedTypeDiscriminators`. That is the Not shown state.
 - The Presentation layer uses these records as they are. It does not copy them into a second set of types. The names end in `Spec` so they do not meet the native controls or the Presentation `ToolCard`.
 
@@ -482,8 +482,8 @@ No new run event type. A card travels in the standard tool events and the stored
 | The sender | not the run's `PrincipalUserId` (403, above) |
 | Once | the card was already answered, or a person's message came after it (409, section 6) |
 | Choices | an index outside the stored list, an index given twice, more than one index for `replies` or when `Multiple` is false, or none at all without `Text` |
-| Something else | `Text` on a kind that does not offer it, or `Text` over 2,000 characters |
-| Form values | a key the stored form does not declare, a required field missing, a `text` value over 200 characters, a `number` that is not a finite number or is outside its `min` and `max`, a `date` that is not a real `yyyy-mm-dd` day, a `choice` value that is not one of its options |
+| Something else | `Text` on a kind that does not offer it, or `Text` over the message length limit |
+| Form values | a key the stored form does not declare, a required field missing, a `number` outside its finite `min` and `max` range, a date that is not a real `yyyy-mm-dd` day, or a value outside the shown choices. When a choice field uses `Something else`, its key is in `otherFields` and its value is single-line plain text |
 | Plain text | a control character other than a line break in `Text`, or any control character in a value of `Values` |
 
 The limits are the numbers of `CardLimits` (1.3), read by the server, never sent by the client.
@@ -515,7 +515,7 @@ The limits are the numbers of `CardLimits` (1.3), read by the server, never sent
 | A table | `Table from {bot}` | the table itself as #565 names tables |
 | A sort header | `Sort by {column}` | and `Sorted up` or `Sorted down` when it is |
 | A board | `Board from {bot}` | each figure `{label}: {value}`, and `, {state word}` when it has one |
-| A board row link | `{label}, opens {host} outside Drover` | |
+| A board row link | `{label}, opens {host} outside DroverHand` | |
 | A card this client cannot show | `Card from {bot}` | |
 
 ## 10. Light, dark and every theme
@@ -550,16 +550,16 @@ Built bottom up. Each issue is one pull request.
 
 ## Acceptance checks
 
-- [ ] Only the person the run acts for can answer a card in a shared conversation, and another member gets 403 and no message is stored (`tests/Drover.Engine.Tests`, `CardAnswersTests.Only_the_person_the_run_acts_for_answers_in_a_shared_conversation`).
+- [ ] Only the person the run acts for can answer a card in a shared conversation, and another member gets 403 and no message is stored (`tests/DroverHand.Engine.Tests`, `CardAnswersTests.Only_the_person_the_run_acts_for_answers_in_a_shared_conversation`).
 - [ ] An answer naming a call from another conversation, a kind with no answer, an index out of range or twice, an undeclared or out of range form value, or a control character is refused and stores nothing (`CardAnswersTests.An_answer_that_breaks_a_check_is_refused`, one case per row of 7.4).
-- [ ] A press on a quick reply, a picker or a form sends exactly the words `CardText.Words` writes from the stored card, whatever the request's text says (`tests/Drover.Engine.Tests`, `CardAnswersTests.The_server_writes_the_words_from_the_stored_card`).
-- [ ] A card schema has no field that carries a value, an address or an action other than a board row's `https` link (`tests/Drover.Engine.Tests`, `ConversationCardsTests.An_option_has_one_string_and_no_hidden_value`).
+- [ ] A press on a quick reply, a picker or a form sends exactly the words `CardText.Words` writes from the stored card, whatever the request's text says (`tests/DroverHand.Engine.Tests`, `CardAnswersTests.The_server_writes_the_words_from_the_stored_card`).
+- [ ] A card schema has no field that carries a value, an address or an action other than a board row's `https` link (`tests/DroverHand.Engine.Tests`, `ConversationCardsTests.An_option_has_one_string_and_no_hidden_value`).
 - [ ] Every limit of 1.3 refuses with its sentence, and no card is drawn.
-- [ ] A client given an unknown kind draws the title, the fallback and the Not shown note, with no buttons (`tests/Drover.Presentation.Tests`, `AgentCardTests.An_unknown_kind_shows_its_fallback_and_no_buttons`).
+- [ ] A client given an unknown kind draws the title, the fallback and the Not shown note, with no buttons (`tests/DroverHand.Presentation.Tests`, `AgentCardTests.An_unknown_kind_shows_its_fallback_and_no_buttons`).
 - [ ] Bot text with markdown, a link or an emoji code is drawn as that literal text (`AgentCardTests.Bot_text_is_plain_text`).
 - [ ] Every state of section 5 has its exact words (`AgentCardTests.Each_state_has_its_exact_words`, one case per row).
 - [ ] A reopened conversation draws the same cards with the same answers (`AgentCardTests.A_reopened_conversation_draws_the_same_cards_and_answers`).
-- [ ] Every card in `src/Drover.Native/Chat` is drawn in `CardFrame` (`NativeInterfaceRuleTests.Every_card_in_a_conversation_uses_the_card_frame`).
-- [ ] At 360 px every kind fits with no sideways scroll of the conversation, by keyboard and touch, at 200 percent text (`tests/Drover.Native.UITests`, `AgentCardChecks.Every_kind_fits_at_360_and_works_by_keyboard`).
+- [ ] Every card in `src/DroverHand.Native/Chat` is drawn in `CardFrame` (`NativeInterfaceRuleTests.Every_card_in_a_conversation_uses_the_card_frame`).
+- [ ] At 360 px every kind fits with no sideways scroll of the conversation, by keyboard and touch, at 200 percent text (`tests/DroverHand.Native.UITests`, `AgentCardChecks.Every_kind_fits_at_360_and_works_by_keyboard`).
 - [ ] No card uses `ion` or `violet`, and nothing on a card animates.
 - [ ] Every sentence in this file appears exactly as written.

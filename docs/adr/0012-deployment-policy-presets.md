@@ -6,7 +6,7 @@
 
 ## Context
 
-The owner self-hosts now and will later run Drover as a service. A shared server needs restrictions a personal one does not: no requests to private addresses, no weak sandbox boundary, provider terms, quotas.
+The owner self-hosts now and will later run DroverHand as a service. A shared server needs restrictions a personal one does not: no requests to private addresses, no weak sandbox boundary, provider terms, quotas.
 
 ## Decision
 

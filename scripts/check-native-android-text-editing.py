@@ -12,10 +12,10 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 
-PACKAGE = "com.forresttechnologies.drover.client"
-IME_PACKAGE = "org.drover.tests.keyboard"
+PACKAGE = "com.forresttechnologies.droverhand.client"
+IME_PACKAGE = "org.droverhand.tests.keyboard"
 IME = f"{IME_PACKAGE}/.TestKeyboard"
-DUMP = "/data/local/tmp/drover-text-editing.xml"
+DUMP = "/data/local/tmp/droverhand-text-editing.xml"
 SETTLE_MAX_TRIES = 10
 
 
@@ -124,7 +124,7 @@ def expect_visible_keyboard():
     for _ in range(5):
         shell("uiautomator", "dump", "--windows", DUMP)
         nodes = ET.fromstring(shell("cat", DUMP)).iter("node")
-        if any(node.get("package") == IME_PACKAGE and node.get("text") == "Drover test keyboard" for node in nodes):
+        if any(node.get("package") == IME_PACKAGE and node.get("text") == "DroverHand test keyboard" for node in nodes):
             return
     raise AssertionError("Tapping the Server address did not open the on-screen keyboard.")
 
@@ -172,14 +172,14 @@ def check_edits():
     ime_edit("--es", "compose", "https")
     expect("https")
     ime_edit("--ez", "finish", "true")
-    ime_edit("--es", "text", "://drover.example.org")
-    expect("https://drover.example.org")
+    ime_edit("--es", "text", "://droverhand.example.org")
+    expect("https://droverhand.example.org")
 
     ime_edit("--ei", "select", "14")
     shell("input", "keyevent", "KEYCODE_DEL")
-    expect("https://drove.example.org")
+    expect("https://drovehand.example.org")
     ime_edit("--es", "text", "r")
-    expect("https://drover.example.org")
+    expect("https://droverhand.example.org")
     print("Android server-address editing passed with hardware keys, composing text, and committed text.")
 
 
@@ -258,7 +258,7 @@ def seed_theme(mode):
     # The yard is the ruler this check measures with, and the default theme draws none, so the check runs in
     # Night Yard, whose dots it knows. What it checks is the layout against the system bars, not the theme.
     choice = f'{{"themeId":"night-yard","mode":"{mode}","accent":"theme","version":2}}'
-    fixture = f'<map><string name="drover.theme">System.String:{choice}</string></map>'
+    fixture = f'<map><string name="droverhand.theme">System.String:{choice}</string></map>'
     shell(f"mkdir -p {preferences} && printf '%s' {shlex.quote(fixture)} > {path} "
           f"&& chown -R $(stat -c %u:%g {data}) {preferences} && restorecon -RF {preferences}")
 
@@ -323,7 +323,7 @@ def check_unreachable_open():
     report = f"/storage/emulated/0/Android/data/{PACKAGE}/files/unreachable-open.txt"
     shell("rm", "-f", report)
     activity = shell("cmd", "package", "resolve-activity", "--brief", PACKAGE).splitlines()[-1]
-    shell("am", "start", "-W", "-n", activity, "--ez", "drover.unreachable_open", "true")
+    shell("am", "start", "-W", "-n", activity, "--ez", "droverhand.unreachable_open", "true")
     for _ in range(100):
         listing = subprocess.run(["adb", "shell", "cat", report], text=True, capture_output=True)
         text = listing.stdout
@@ -347,7 +347,7 @@ def check_field_input():
     activity = shell("cmd", "package", "resolve-activity", "--brief", PACKAGE).splitlines()[-1]
     # The check ends the process from inside launch, so start can report a crash after the report is written.
     subprocess.run(
-        ["adb", "shell", "am", "start", "-W", "-n", activity, "--ez", "drover.field_input", "true"],
+        ["adb", "shell", "am", "start", "-W", "-n", activity, "--ez", "droverhand.field_input", "true"],
         text=True,
         capture_output=True,
         check=False,
@@ -371,7 +371,7 @@ def check_field_input():
 
 
 def main():
-    if os.environ.get("DROVER_UNREACHABLE_OPEN_ONLY") == "1":
+    if os.environ.get("DROVERHAND_UNREACHABLE_OPEN_ONLY") == "1":
         check_unreachable_open()
         return
 

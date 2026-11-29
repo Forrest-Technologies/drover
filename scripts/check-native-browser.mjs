@@ -1,9 +1,9 @@
-// Smoke-test the trimmed publish under the server's exact CSP, served at the root as Drover's server serves it. Build
-// Drover.Presentation.Tests first for its Playwright runtime, or name another copy of the same Playwright version in
-// DROVER_PLAYWRIGHT.
+// Smoke-test the trimmed publish under the server's exact CSP, served at the root as DroverHand's server serves it. Build
+// DroverHand.Presentation.Tests first for its Playwright runtime, or name another copy of the same Playwright version in
+// DROVERHAND_PLAYWRIGHT.
 //
-// With DROVER_LIVE_ORIGIN set to a running Drover server, it instead captures each scene of the JSON file
-// DROVER_LIVE_SCENES against that server's real data, signed in as DROVER_LIVE_EMAIL / DROVER_LIVE_PASSWORD when given:
+// With DROVERHAND_LIVE_ORIGIN set to a running DroverHand server, it instead captures each scene of the JSON file
+// DROVERHAND_LIVE_SCENES against that server's real data, signed in as DROVERHAND_LIVE_EMAIL / DROVERHAND_LIVE_PASSWORD when given:
 // <scene>-<width>-<theme>.png under the folder in argv[2]. See captureLive at the end of this file.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -15,22 +15,31 @@ const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
 const published = path.resolve(process.argv[2] ?? 'artifacts/native/wwwroot');
 const pictures = path.resolve(process.argv[3] ?? 'artifacts/native-smoke');
 const webRoot = published;
-const { chromium } = await import(process.env.DROVER_PLAYWRIGHT ?? path.join(repository, 'tests/Drover.Presentation.Tests/bin/Release/net11.0/.playwright/package/index.mjs'));
-if (process.env.DROVER_LIVE_ORIGIN) {
-    await captureLive(process.env.DROVER_LIVE_ORIGIN, published);
+const { chromium } = await import(process.env.DROVERHAND_PLAYWRIGHT ?? path.join(repository, 'tests/DroverHand.Presentation.Tests/bin/Release/net11.0/.playwright/package/index.mjs'));
+if (process.env.DROVERHAND_LIVE_ORIGIN) {
+    await captureLive(process.env.DROVERHAND_LIVE_ORIGIN, published);
     process.exit(0);
 }
 const previewOrigin = 'https://preview.other.test';
-const headersSource = await fs.readFile(path.join(repository, 'src/Drover.Server/Security/SecurityHeaders.cs'), 'utf8');
+const headersSource = await fs.readFile(path.join(repository, 'src/DroverHand.Server/Security/SecurityHeaders.cs'), 'utf8');
 const policyDefinition = headersSource.match(/private const string ContentSecurityPolicy =([\s\S]*?);\r?\n/)[1];
 const policy = `${[...policyDefinition.matchAll(/"([^"\n]*)"/g)].map(match => match[1]).join('')}; frame-src ${previewOrigin}`;
 assert(policy.includes("script-src 'self' 'wasm-unsafe-eval'"));
-const previewEndpointsSource = await fs.readFile(path.join(repository, 'src/Drover.Server/Files/PreviewFileEndpoints.cs'), 'utf8');
+const previewEndpointsSource = await fs.readFile(path.join(repository, 'src/DroverHand.Server/Files/PreviewFileEndpoints.cs'), 'utf8');
 const previewPolicyBlock = previewEndpointsSource.match(/private static readonly string previewPolicy = string\.Join\(' ',([\s\S]*?)\);/)[1];
 const previewBasePolicy = [...previewPolicyBlock.matchAll(/"([^"\n]*)"/g)].map(match => match[1]).join(' ');
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.manifest': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ttf': 'font/ttf' };
 const server = http.createServer(async (request, response) => {
     const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
+    if (pathname === `/api/spaces/${spaceId}/runs/${approvalRunId}/events`) {
+        response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+        response.flushHeaders();
+        const after = Number(request.headers['last-event-id'] ?? 0);
+        sendApprovalEvents(response, [...approvalInitialEvents, ...approvalAnswerEvents].filter(event => event.seq > after));
+        approvalStreams.add(response);
+        response.on('close', () => approvalStreams.delete(response));
+        return;
+    }
     const relative = pathname.replace(/^\//, '');
     let file = path.resolve(webRoot, relative);
     response.setHeader('Content-Security-Policy', policy);
@@ -115,6 +124,11 @@ const botDetail = {
     memorySettings: { compaction: 'off' }, sandboxPolicy: 'own',
     sandboxSettings: { network: 'off', allowedHosts: [] }, sandboxSharedWith: [], buildLimits: {}, runLimits: {},
 };
+const conversationModels = [
+    { model: bot.model, name: 'Sample default' },
+    { model: 'sample-provider/fast', name: 'Sample fast model' },
+    { model: 'another-provider/large', name: 'Sample large model' },
+];
 const thread = { id: '0196f1a0-0000-7000-8000-000000000005', botId, lastActivityAt: '2026-11-18T00:00:00Z', isMain: true };
 const sideLinkThread = {
     ...thread, id: '0196f1a0-0000-7000-8000-000000000098', isMain: false, title: 'Sample side chat',
@@ -235,6 +249,73 @@ const searchMessages = Array.from({ length: 25 }, (_, index) => ({
     }],
     createdAt: thread.lastActivityAt,
 }));
+// A conversation long enough to scroll, ending in three tool calls that all wait for a person. Two stay waiting
+// while the first is answered, so the approval must not take the reader back to the start of the conversation.
+const approvalRunId = '0196f1a0-0000-7000-8000-000000000031';
+const approvalCallIds = [
+    '0196f1a0-0000-7000-8000-000000000041',
+    '0196f1a0-0000-7000-8000-000000000042',
+    '0196f1a0-0000-7000-8000-000000000043',
+];
+const approvalMessages = [
+    ...Array.from({ length: 8 }, (_, index) => [
+        {
+            id: `0196f1a0-0000-7000-8000-${String(index * 2 + 300).padStart(12, '0')}`,
+            threadId: thread.id, position: index * 2 + 1, role: 'user',
+            parts: [{ kind: 'text', text: `Sample setup question ${index + 1} about background work.` }],
+            createdAt: thread.lastActivityAt,
+        },
+        {
+            id: `0196f1a0-0000-7000-8000-${String(index * 2 + 301).padStart(12, '0')}`,
+            threadId: thread.id, position: index * 2 + 2, role: 'assistant',
+            parts: [{ kind: 'text', text: `Sample answer ${index + 1} with a few lines about keeping the work going after a restart and handling a repeated request once.` }],
+            createdAt: thread.lastActivityAt,
+        },
+    ]).flat(),
+    {
+        id: '0196f1a0-0000-7000-8000-000000000032', threadId: thread.id, position: 17, role: 'user',
+        parts: [{ kind: 'text', text: 'Design a background job service using the official documentation.' }],
+        createdAt: thread.lastActivityAt,
+    },
+    {
+        id: '0196f1a0-0000-7000-8000-000000000033', threadId: thread.id, position: 18, role: 'assistant', runId: approvalRunId,
+        parts: [
+            { kind: 'text', text: 'Let me check the documentation and the examples.' },
+            ...approvalCallIds.map((id, index) => ({
+                kind: 'tool_call', toolCallId: id, toolName: 'sandbox_run',
+                arguments: JSON.stringify({ command: `sample check ${index + 1}` }),
+            })),
+        ],
+        createdAt: thread.lastActivityAt,
+    },
+];
+const approvalRun = {
+    ...heldRun, id: approvalRunId, rootRunId: approvalRunId, status: 'waiting', statusReason: 'awaiting_approval', lastEventSeq: 7,
+};
+const approvalEvent = (seq, type, data) => ({
+    seq, runId: approvalRunId, type, data: JSON.stringify(data), createdAt: '2026-11-18T00:00:01Z',
+});
+const approvalInitialEvents = [
+    approvalEvent(1, 'run.started', { status: 'running', reason: null, error: null, attempt: 1, usage: null }),
+    ...approvalCallIds.flatMap((id, index) => [
+        approvalEvent(index * 2 + 2, 'tool.requested', {
+            toolCallId: id, toolName: 'sandbox.run', title: 'Run a command',
+            arguments: JSON.stringify({ command: `sample check ${index + 1}` }), effect: 'ask',
+        }),
+        approvalEvent(index * 2 + 3, 'tool.approval_requested', {
+            toolCallId: id, requestId: `sample-request-${index + 1}`, callId: `sample-call-${index + 1}`, details: null,
+        }),
+    ]),
+];
+let approvalDecisions = [];
+let approvalAnswerEvents = [];
+const approvalStreams = new Set();
+const sendApprovalEvents = (response, events) => {
+    for (const event of events) {
+        response.write(`id: ${event.seq}\ndata: ${JSON.stringify(event)}\n\n`);
+    }
+};
+
 const usage = {
     botId, botName: bot.name, model: bot.model, own: { cost: 1.23, inputTokens: 120, outputTokens: 45 }, children: [],
 };
@@ -266,9 +347,65 @@ const editorTools = [
     editorTool('03', 'sample_lookup', 'Sample lookup', 'write', 'ask', true),
     editorTool('04', 'sample_update', 'Sample update', 'write', 'off', true),
 ];
+const cardFixture = JSON.parse(await fs.readFile(path.join(repository, 'tests/DroverHand.Presentation.Tests/Fixtures/agent-cards.messages.json'), 'utf8'));
+const pickerCall = cardFixture[0].parts[2].toolCallId;
+const quickReplyCall = cardFixture[0].parts[1].toolCallId;
+const formCall = cardFixture[0].parts[3].toolCallId;
+const formResult = cardFixture[1].parts.find(part => part.toolCallId === formCall);
+const formCard = JSON.parse(formResult.result);
+formCard.fields.push(
+    { name: 'people', label: 'People', type: 'number', required: true, min: 2, max: 8 },
+    { name: 'room', label: 'Room', type: 'choice', required: true, options: ['Small room', 'Large room'] },
+    { name: 'remarks', label: 'Remarks', type: 'text', required: false },
+);
+formResult.result = JSON.stringify(formCard);
+const pickerResult = cardFixture[1].parts.find(part => part.toolCallId === pickerCall);
+const pickerCard = JSON.parse(pickerResult.result);
+const firstPickerChoice = 'Sales';
+const lastPickerChoice = 'Sample choice 100';
+pickerCard.choices = [firstPickerChoice, ...Array.from({ length: 99 }, (_, index) => `Sample choice ${index + 2}`)];
+pickerResult.result = JSON.stringify(pickerCard);
+const checklistCall = cardFixture[0].parts[4].toolCallId;
+const tableCall = cardFixture[0].parts[5].toolCallId;
+const boardCall = cardFixture[0].parts[6].toolCallId;
+const displayCalls = {
+    'conversation-checklist': checklistCall,
+    'conversation-table': tableCall,
+    'conversation-board': boardCall,
+    'conversation-unknown-card': boardCall,
+};
+const checklistResult = cardFixture[1].parts.find(part => part.toolCallId === checklistCall);
+const checklist = JSON.parse(checklistResult.result);
+checklist.items = Array.from({ length: 200 }, (_, index) => ({
+    label: `Checklist item ${index + 1}`,
+    state: ['done', 'doing', 'failed', 'to_do'][index % 4],
+}));
+checklistResult.result = JSON.stringify(checklist);
+const tableResult = cardFixture[1].parts.find(part => part.toolCallId === tableCall);
+const table = JSON.parse(tableResult.result);
+table.columns.push('Product', 'Period', 'Region');
+table.rows = Array.from({ length: 1000 }, (_, index) => [String(1000 - index), 'Sample goods', 'This week', 'North']);
+tableResult.result = JSON.stringify(table);
+const boardResult = cardFixture[1].parts.find(part => part.toolCallId === boardCall);
+const board = JSON.parse(boardResult.result);
+board.figures = [
+    { value: '1,240', label: 'Orders', state: 'ok' }, { value: 'USD 18,300', label: 'Takings' },
+    { value: '37', label: 'Returns' }, { value: '4', label: 'Late parcels', state: 'attention' },
+];
+board.states = [{ label: 'Payments', state: 'ok' }];
+board.rows = [{ label: 'Top product', value: 'Blue mug', link: 'https://shop.example/' }];
+boardResult.result = JSON.stringify(board);
+const unknownCard = JSON.stringify({ kind: 'future', title: 'Sample newer card', fallback: 'Read this fallback.' });
+const cardConversation = (id, result) => cardFixture.slice(0, 2).map(message => ({
+    ...message,
+    threadId: thread.id,
+    runPrincipalUserId: person.userId,
+    parts: message.parts.filter(part => part.kind === 'text' || part.toolCallId === id)
+        .map(part => result && part.kind === 'tool_result' ? { ...part, result } : part),
+}));
 const screens = [
-    ['sign-in', '/sign-in', 'Sign in to Drover', 'Sign in'],
-    ['account', '/setup', 'Set up Drover', 'Create your account'],
+    ['sign-in', '/sign-in', 'Sign in to DroverHand', 'Sign in'],
+    ['account', '/setup', 'Set up DroverHand', 'Create your account'],
     ['connect-model', '/setup/model', 'Connect a model'],
     ['connect-model-few-kinds', '/setup/model', 'Connect a model'],
     ['connect-model-many-kinds', '/setup/model', 'Connect a model'],
@@ -281,8 +418,14 @@ const screens = [
     ['bot-new', '/bots/new', 'New bot'],
     ['sandbox-terminal', `/bots/${botId}/sandbox?tab=terminal`, "Sample bot's sandbox"],
     ['conversation', `/talk/${botId}`, 'Sample bot'],
+    ['conversation-approval', `/talk/${botId}`, 'Sample bot'],
+    ['conversation-picker', `/talk/${botId}`, 'Sample bot'],
+    ['conversation-form', `/talk/${botId}`, 'Sample bot'],
+    ...Object.keys(displayCalls).map(name => [name, `/talk/${botId}`, 'Sample bot']),
+    ['conversation-picker-answered-elsewhere', `/talk/${botId}`, 'Sample bot'],
+    ['conversation-quick-replies', `/talk/${botId}`, 'Sample bot'],
     ['conversation-load-failed', `/talk/${botId}`, 'Sample bot'],
-    ['share-empty', '/share', 'Share to Drover'],
+    ['share-empty', '/share', 'Share to DroverHand'],
     ['models', '/models', 'Model connections'],
     ['status', '/status', 'Status'],
     ['tools-empty', '/tools', 'Tool connections'],
@@ -322,7 +465,7 @@ const nativeProjectScreens = [
     ['projects-failed', '/projects', 'Projects', 'Projects'],
     ['projects', '/projects', 'Projects', 'Projects'],
     ['project-loading', `/projects/${projectId}`, 'Project', 'Project'],
-    ['project-failed', `/projects/${projectId}`, 'Project', 'Drover could not load the project'],
+    ['project-failed', `/projects/${projectId}`, 'Project', 'DroverHand could not load the project'],
     ['project-missing', `/projects/${projectId}`, 'Project', 'Project not found'],
     ['project', `/projects/${projectId}`, 'Project', 'Weekly'],
     // The Voice page, with nothing connected and with a model for each of its three rows. They stand before the
@@ -340,7 +483,7 @@ try {
             const context = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
             await context.addInitScript(theme => {
                 if (window === window.top) {
-                    localStorage.setItem('drover.theme', theme);
+                    localStorage.setItem('droverhand.theme', theme);
                 }
             }, theme);
             const page = await context.newPage();
@@ -415,14 +558,20 @@ try {
                     && message.text().includes('500 (Internal Server Error)')) {
                     // The first read of this scene fails on purpose, so the retry state can be checked.
                     return;
+                } else if (current === 'conversation-picker-answered-elsewhere'
+                    && message.location().url === `${origin}/api/spaces/${spaceId}/threads/${thread.id}/messages`
+                    && message.text().includes('409 (Conflict)')) {
+                    return;
                 } else { errors.push(`${message.location().url}: ${message.text()}`); }
             });
             // The account already keeps the look this device runs, as a second device would find it.
             let accountAppearance = { themeId: 'front-office', mode: theme, accent: 'theme' };
             let current;
+            let cardAnsweredElsewhere = false;
             let heldRoute;
             let botCreates = 0;
             let acceptsBotRequests;
+            let chosenConversationModel = null;
             // The files the conversation uploaded, in order, by name and bytes: each pasted or dropped file adds one.
             const uploadedFiles = [];
             let projectMoved = false;
@@ -529,10 +678,25 @@ try {
                     body = current === 'conversation-links' ? [thread, sideLinkThread] : [thread];
                 }
                 else if (address.endsWith(`/threads/${sideLinkThread.id}`)) { body = sideLinkThread; }
-                else if (address.endsWith('/main-thread') || address.endsWith(`/threads/${thread.id}`)) { body = thread; }
+                else if (address.endsWith('/main-thread') || address.endsWith(`/threads/${thread.id}`)) {
+                    body = current === 'conversation-approval' ? { ...thread, activeRunId: approvalRunId } : thread;
+                }
                 else if ([thread.id, sideLinkThread.id].some(id => address === `/api/spaces/${spaceId}/threads/${id}/models`)
                     && method === 'GET') {
-                    body = { botModel: bot.model, botModelName: bot.model, chosen: null, models: [{ model: bot.model, name: bot.model }] };
+                    body = current === 'conversation-status'
+                        ? { botModel: bot.model, botModelName: 'Sample default', chosen: chosenConversationModel, models: conversationModels }
+                        : { botModel: bot.model, botModelName: bot.model, chosen: null, models: [{ model: bot.model, name: bot.model }] };
+                }
+                else if (current === 'conversation-status' && address.endsWith(`/threads/${thread.id}/model`) && method === 'PUT') {
+                    chosenConversationModel = route.request().postDataJSON().model ?? null;
+                    body = { botModel: bot.model, botModelName: 'Sample default', chosen: chosenConversationModel, models: conversationModels };
+                }
+                else if (current === 'conversation-status' && address.endsWith(`/runs/${heldRun.id}/usage`)) {
+                    body = { runId: heldRun.id, currency: 'USD', own: { inputTokens: 148180, outputTokens: 33921, cost: 0.03 } };
+                }
+                else if (current === 'conversation-picker-answered-elsewhere'
+                    && address.endsWith(`/runs/${cardFixture[0].runId}/usage`)) {
+                    body = { runId: cardFixture[0].runId, currency: 'USD', own: { inputTokens: 0, outputTokens: 0 } };
                 }
                 else if (address === `/api/spaces/${spaceId}/threads/search` && route.request().method() === 'POST') {
                     const { query } = route.request().postDataJSON() ?? {};
@@ -569,10 +733,10 @@ try {
                 else if (address.endsWith('/summary')) { body = { text: null }; }
                 else if (address.endsWith('/seen')) { await route.fulfill({ status: 204 }); return; }
                 else if (address.endsWith('/stream')) {
-                    if (current === 'conversation-load-failed' || current === 'conversation-unusable-tool-request') {
-                        // A stream that ends reports a reconnection, which reads the conversation again by itself.
-                        // Hold this one open so the retry scene checks the button rather than an automatic retry,
-                        // and the unusable-tool-request scene is not redrawn mid-keypress by a reconnect loop.
+                    if (current === 'conversation-load-failed' || current === 'conversation-unusable-tool-request'
+                        || current === 'conversation-status') {
+                        // A stream that ends triggers a reconnect and redraw. Keep these scenes on the same frame
+                        // as they exercise retry, regenerated replies, and the composer and model popups.
                         return;
                     }
 
@@ -658,10 +822,24 @@ try {
                 }
                 else if (address.endsWith(`/threads/${thread.id}/messages`) && route.request().method() === 'POST') {
                     const sent = JSON.parse(route.request().postData() ?? '{}');
+                    if (current === 'conversation-picker-answered-elsewhere' && sent.answer) {
+                        cardAnsweredElsewhere = true;
+                        await route.fulfill({
+                            status: 409,
+                            json: { title: 'This card was already answered or the conversation went on.', status: 409 },
+                        });
+                        return;
+                    }
+
+                    const parts = sent.answer ? [
+                        { kind: 'text', text: current === 'conversation-picker' ? lastPickerChoice
+                            : current === 'conversation-form' ? 'Submitted the sample form' : 'Continue' },
+                        { kind: 'answer', answer: sent.answer },
+                    ] : [{ kind: 'text', text: sent.text ?? '' }];
                     body = {
                         message: {
                             id: '0196f1a0-0000-7000-8000-00000000000a', threadId: thread.id, position: 2, role: 'user',
-                            parts: [{ kind: 'text', text: sent.text ?? '' }], createdAt: '2026-11-18T00:00:01Z',
+                            parts, createdAt: '2026-11-18T00:00:01Z',
                         },
                         run: heldRun,
                     };
@@ -674,6 +852,29 @@ try {
                         data: JSON.stringify({ status: 'running', reason: null, error: null, attempt: 1, usage: null }),
                     };
                     await route.fulfill({ contentType: 'text/event-stream', body: `id: 1\ndata: ${JSON.stringify(started)}\n\n` });
+                    return;
+                }
+                else if (address.endsWith(`/runs/${approvalRunId}`)) { body = approvalRun; }
+                else if (address.endsWith(`/runs/${approvalRunId}/events`)) {
+                    await route.continue();
+                    return;
+                }
+                else if (/^\/api\/spaces\/[^/]+\/tool-calls\/[^/]+\/decision$/.test(address) && route.request().method() === 'POST') {
+                    approvalDecisions.push({
+                        toolCallId: address.split('/')[5],
+                        approved: route.request().postDataJSON()?.approved,
+                    });
+                    await route.fulfill({ json: approvalRun });
+                    const decision = approvalDecisions.at(-1);
+                    const seq = approvalInitialEvents.length + approvalAnswerEvents.length;
+                    const answered = [
+                        approvalEvent(seq + 1, 'tool.approved', { toolCallId: decision.toolCallId, decidedByUserId: person.userId }),
+                        approvalEvent(seq + 2, 'tool.started', { toolCallId: decision.toolCallId }),
+                    ];
+                    approvalAnswerEvents.push(...answered);
+                    for (const stream of approvalStreams) {
+                        sendApprovalEvents(stream, answered);
+                    }
                     return;
                 }
                 else if (address.endsWith(`/threads/${thread.id}/messages/${unusableReplyId}/regenerate`) && route.request().method() === 'POST') {
@@ -691,7 +892,24 @@ try {
                     }
 
                     const sideChat = address.endsWith(`/threads/${sideLinkThread.id}/messages`);
-                    body = current === 'conversation-links'
+                    body = current === 'conversation-picker' ? cardConversation(pickerCall)
+                        : current === 'conversation-form' ? cardConversation(formCall)
+                        : Object.hasOwn(displayCalls, current)
+                            ? cardConversation(displayCalls[current], current === 'conversation-unknown-card' ? unknownCard : null)
+                        : current === 'conversation-picker-answered-elsewhere'
+                            ? cardAnsweredElsewhere ? [...cardConversation(pickerCall), {
+                                ...cardFixture[2],
+                                threadId: thread.id,
+                                parts: [
+                                    { kind: 'text', text: pickerCard.choices[1] },
+                                    { kind: 'answer', answer: { toolCallId: pickerCall, choices: [1] } },
+                                ],
+                            }] : cardConversation(pickerCall)
+                        : current === 'conversation-quick-replies' ? cardConversation(quickReplyCall)
+                        : current === 'conversation-status'
+                        ? [{ ...messages[0], parts: [messages[0].parts[0]], runId: heldRun.id,
+                            runPrincipalUserId: person.userId, model: bot.model }]
+                        : current === 'conversation-links'
                         ? [{
                             ...messages[0],
                             id: sideChat ? '0196f1a0-0000-7000-8000-000000000099' : messages[0].id,
@@ -708,7 +926,8 @@ try {
                         }]
                         : current === 'conversation-unusable-tool-request'
                             ? (unusableRegenerateRequests > 0 ? unusableMessages.slice(0, 3) : unusableMessages)
-                            : current === 'conversation-search' ? searchMessages : messages;
+                            : current === 'conversation-search' ? searchMessages
+                                : current === 'conversation-approval' ? approvalMessages : messages;
                 }
                 else if (address.endsWith('/messages')) { body = current === 'conversation-search' ? searchMessages : messages; }
                 else if (address.endsWith(`/bots/${botId}/files`)) { body = exchangedFiles; }
@@ -722,6 +941,23 @@ try {
                 }
                 else if (address.endsWith('/files/rules')) { body = { maxFileBytes: 26214400 }; }
                 else if (address.endsWith('/tool-events')) { body = current === 'conversation-unusable-tool-request' ? handoffToolEvents : []; }
+                else if (address.endsWith('/schedules/check')) { body = { problem: null, next: [] }; }
+                else if (address.endsWith('/schedules/0196f1a0-0000-7000-8000-000000000007') && method === 'PUT') {
+                    const sent = route.request().postDataJSON();
+                    body = { ...sent, id: '0196f1a0-0000-7000-8000-000000000007', botId, ownerUserId: person.userId };
+                }
+                else if (address.endsWith('/schedules') && current === 'quiet-routine' && method === 'POST') {
+                    const sent = route.request().postDataJSON();
+                    body = { ...sent, id: '0196f1a0-0000-7000-8000-000000000008', botId, ownerUserId: person.userId };
+                }
+                else if (address.endsWith('/schedules') && current === 'quiet-routine') {
+                    body = [{
+                        id: '0196f1a0-0000-7000-8000-000000000007', botId, ownerUserId: person.userId,
+                        cron: '0 9 * * *', timeZone: 'UTC', prompt: 'Sample check for overdue invoices.',
+                        threadMode: 'new_thread', enabled: true, nextRunAt: '2026-11-29T09:00:00Z',
+                        lastRunAt: '2026-11-28T09:00:00Z', lastOutcome: 'silent',
+                    }];
+                }
                 else if (address.endsWith(`/bots/${botId}/tools`) && current === 'bot-editor-tools') { body = editorTools; }
                 else if (address.endsWith(`/bots/${botId}/tools`)
                     || ['/rules', '/schedules'].some(suffix => address.endsWith(suffix))) { body = []; }
@@ -771,19 +1007,31 @@ try {
                 else { await route.fulfill({ status: 404, body: '' }); return; }
                 await route.fulfill({ json: body });
             });
+            current = 'quiet-routine';
+            await checkQuietRoutine(page, width, theme);
+            await checkDailyReview(page, width, theme);
+            progress(`quiet routine ${width} ${theme}`);
             const activeScreens = [...screens, ...nativeProjectScreens];
             for (const [name, address, title, heading = title] of activeScreens) {
                 current = name;
                 const titleBefore = await page.title();
                 if (name === 'project' || name === 'project-member') { projectMoved = false; }
                 if (name === 'conversation-load-failed') { conversationLoadRequests = 0; }
+                if (name === 'conversation-approval') {
+                    approvalDecisions = [];
+                    approvalAnswerEvents = [];
+
+                }
                 const editorLoaded = name === 'bot-editor' || name === 'bot-editor-limits'
                     ? page.waitForResponse(response => response.ok()
                         && response.request().method() === 'GET'
                         && new URL(response.url()).pathname === `/api/spaces/${spaceId}/bots/${botId}/sandbox`)
                     : null;
                 const target = address;
-                if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'conversation-load-failed') {
+                if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'conversation-load-failed'
+                    || name === 'conversation-picker' || name === 'conversation-quick-replies'
+                    || name === 'conversation-picker-answered-elsewhere' || name === 'conversation-approval' || name === 'conversation-form'
+                    || Object.hasOwn(displayCalls, name)) {
                     // A fresh runtime, so the conversation reads from the start and meets the failed answer.
                     await page.goto(`${origin}${target}`);
                     await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
@@ -863,8 +1111,11 @@ try {
                     await shown(page, 'This picture could not be shown.')
                         .waitFor({ state: 'attached', timeout: 10000 });
                 }
+                if (name === 'conversation-approval') {
+                    await page.getByRole('button', { name: 'Approve', exact: true }).first().waitFor({ state: 'attached', timeout: 20000 });
+                }
                 if (name === 'share-empty') {
-                    await page.getByText('Nothing is waiting to be shared. Share text or a file to Drover from another app.', { exact: true })
+                    await page.getByText('Nothing is waiting to be shared. Share text or a file to DroverHand from another app.', { exact: true })
                         .waitFor({ state: 'attached' });
                 }
                 if (name === 'usage') {
@@ -893,7 +1144,7 @@ try {
                     await page.getByRole('heading', { name: 'No project yet', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
                 }
                 if (name === 'projects-failed') {
-                    await page.getByRole('heading', { name: 'Drover could not load the projects', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
+                    await page.getByRole('heading', { name: 'DroverHand could not load the projects', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
                     await page.getByRole('button', { name: 'Try again', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
                 }
                 if (name === 'projects') {
@@ -920,7 +1171,7 @@ try {
                         'a project reads before it edits, so no field is on the page');
                 }
                 if (name === 'conversation-load-failed') {
-                    await page.getByRole('heading', { name: 'Drover could not load this conversation', exact: true })
+                    await page.getByRole('heading', { name: 'DroverHand could not load this conversation', exact: true })
                         .waitFor({ state: 'attached', timeout: 5000 });
                     await page.getByRole('button', { name: 'Try again', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
                     assert.equal(await page.getByText('No messages yet.', { exact: false }).count(), 0,
@@ -993,10 +1244,32 @@ try {
                     assert.equal(await page.getByRole('button', { name: 'More', exact: true }).count(), 0,
                         'a member is not offered the more menu');
                 }
+                if (name === 'conversation-picker' || name === 'conversation-quick-replies') {
+                    await checkCardResponse(page, width, theme, name === 'conversation-picker');
+                }
+                if (name === 'conversation-form') {
+                    await checkCardForm(page, width, theme);
+                }
+                if (Object.hasOwn(displayCalls, name)) {
+                    await checkCardDisplay(page, name, width, theme);
+                }
+                if (name === 'conversation-picker-answered-elsewhere') {
+                    const messagesPath = `/api/spaces/${spaceId}/threads/${thread.id}/messages`;
+                    const refreshed = page.waitForResponse(response => response.ok()
+                        && response.request().method() === 'GET' && new URL(response.url()).pathname === messagesPath);
+                    await page.getByRole('radio', { name: firstPickerChoice, exact: true }).press('Enter');
+                    await page.getByRole('button', { name: 'Send answer', exact: true }).press('Enter');
+                    await refreshed;
+                    await waitForShown(page, 'Answered on another device.');
+                    await waitForShown(page, `You chose ${pickerCard.choices[1]}.`);
+                }
                 if (name === 'conversation') {
                     await checkComposerBounds(page);
                     await checkPastedAndDroppedFiles(page, uploadedFiles, width, theme);
                     await checkStopBounds(page, width);
+                }
+                if (name === 'conversation-approval') {
+                    await checkApprovalKeepsPosition(page, width, theme);
                 }
                 if (name === 'conversation') {
                     const preview = page.getByRole('button', { name: 'Preview sample-preview.md', exact: true });
@@ -1221,6 +1494,10 @@ try {
             const sideSource = page.getByRole('link', { name: /Sample side source,/ });
             await openByPointer(sideSource, 'side-chat-source');
             progress(`side chat source link by pointer ${width} ${theme}`);
+            current = 'conversation-status';
+            await loadLinks();
+            await checkConversationStatus(page, width, theme);
+            progress(`conversation status and popups ${width} ${theme}`);
             progress(`closing the ${width} ${theme} context`);
             await context.close();
         }
@@ -1357,25 +1634,28 @@ async function composerRingCheck(page) {
 
 async function checkComposerBounds(page) {
     const field = page.getByRole('textbox', { name: 'Message to Sample bot', exact: true });
-    const buttons = ['More options', 'Attach', 'Send'];
+    const buttons = ['More options', 'Send'];
     const { settled, close } = await composerRingCheck(page);
     const more = page.getByRole('button', { name: 'More options', exact: true });
+    const attach = page.getByRole('menuitem', { name: 'Attach file', exact: true });
 
     try {
-        await more.dispatchEvent('click');
-        await settled('options open', buttons.filter(label => label !== 'Send'));
+        await settled('empty field', ['More options']);
         await field.focus();
         await page.keyboard.type('one');
         await page.keyboard.press('Shift+Enter');
         await page.keyboard.type('two');
         await page.keyboard.press('Shift+Enter');
         await page.keyboard.type('three');
-        await settled('options open and the field three lines tall', buttons);
-        await more.dispatchEvent('click');
-        await settled('options closed and the field three lines tall', ['More options', 'Send']);
-        await more.dispatchEvent('click');
-        await settled('options open again', buttons);
-        await more.dispatchEvent('click');
+        await settled('field three lines tall', buttons);
+
+        const before = await field.boundingBox();
+        await more.press('Enter');
+        await attach.waitFor({ state: 'visible', timeout: 5000 });
+        assert.deepEqual(await field.boundingBox(), before, 'Opening the plus menu keeps the multiline field in place.');
+        await page.keyboard.press('Escape');
+        await attach.waitFor({ state: 'hidden', timeout: 5000 });
+        await settled('multiline field after dismissing the menu', buttons);
         await field.focus();
         await page.keyboard.press('ControlOrMeta+A');
         await page.keyboard.press('Delete');
@@ -1425,7 +1705,7 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
         }
         assert.equal(uploadedFiles.length, count, message);
     };
-    const held = () => page.evaluate(() => globalThis.droverPaste.held());
+    const held = () => page.evaluate(() => globalThis.droverhandPaste.held());
     // The platform reads a drag from the document's drag events by where the pointer is, so the events carry the point.
     const holdOver = (files, text) => page.evaluate(({ files, text }) => {
         // A drop made by script has no file-system handle behind its item; the platform then reads the file itself.
@@ -1440,12 +1720,12 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
         }
         const point = { clientX: Math.round(innerWidth * 0.6), clientY: Math.round(innerHeight * 0.25) };
         const target = document.elementFromPoint(point.clientX, point.clientY) ?? document.body;
-        globalThis.droverCheckDrag = { dataTransfer, point, target };
+        globalThis.droverhandCheckDrag = { dataTransfer, point, target };
     }, { files, text });
     // The platform ignores a dragleave while the pointer is still over the window, so leaving carries a point at its
     // edge, as a person's drag out of the window does.
     const dragEvent = type => page.evaluate(type => {
-        const { dataTransfer, point, target } = globalThis.droverCheckDrag;
+        const { dataTransfer, point, target } = globalThis.droverhandCheckDrag;
         const at = type === 'dragleave' ? { clientX: 0, clientY: 0 } : point;
         const destination = target.isConnected ? target : document.body;
         destination.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true, ...at }));
@@ -1495,7 +1775,7 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
             calls++;
             return calls === 2 ? Promise.reject(new Error('Sample read failure')) : reading.call(this);
         };
-        globalThis.droverCheckRead = () => { Blob.prototype.arrayBuffer = reading; };
+        globalThis.droverhandCheckRead = () => { Blob.prototype.arrayBuffer = reading; };
     });
     await field.focus();
     assert.equal(await paste([
@@ -1503,7 +1783,7 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
         { name: 'second.png', bytes: png, lastModified: longAgo },
     ]), true);
     await pasteFailed.first().waitFor({ state: 'attached', timeout: 10000 });
-    await page.evaluate(() => globalThis.droverCheckRead());
+    await page.evaluate(() => globalThis.droverhandCheckRead());
     assert.equal(await held(), 0, 'A paste that failed holds no bytes.');
     await page.getByRole('button', { name: 'Dismiss', exact: true }).first().dispatchEvent('click');
     await pasteFailed.first().waitFor({ state: 'detached', timeout: 5000 });
@@ -1538,11 +1818,11 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
     await holdOver([{ name: 'cancelled.png', bytes: png }]);
     await dragUntilShown('Files held over the message list before a cancelled drag show the drop line.');
     await page.evaluate(() => {
-        const { dataTransfer, point, target } = globalThis.droverCheckDrag;
+        const { dataTransfer, point, target } = globalThis.droverhandCheckDrag;
         const destination = target.isConnected ? target : document.body;
         destination.dispatchEvent(new DragEvent('dragleave', { dataTransfer, bubbles: true, cancelable: true, ...point }));
     });
-    const dragPoint = await page.evaluate(() => globalThis.droverCheckDrag.point);
+    const dragPoint = await page.evaluate(() => globalThis.droverhandCheckDrag.point);
     await page.mouse.move(dragPoint.clientX, dragPoint.clientY);
     await page.mouse.move(dragPoint.clientX + 8, dragPoint.clientY + 8);
     await waitDropLineGone('A cancelled drag left the drop line on screen');
@@ -1568,12 +1848,10 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
     const moreBox = await more.boundingBox({ timeout: 5000 });
     assert.ok(moreBox, 'More options has an accessible box in the composer.');
     await page.mouse.click(moreBox.x + moreBox.width / 2, moreBox.y + moreBox.height / 2);
-    const attach = page.getByRole('button', { name: 'Attach', exact: true });
+    const attach = page.getByRole('menuitem', { name: 'Attach file', exact: true });
     await attach.waitFor({ state: 'attached', timeout: 5000 });
-    const closeBox = await more.boundingBox({ timeout: 5000 });
-    assert.ok(closeBox, 'More options still has an accessible box while options are open.');
-    await page.mouse.click(closeBox.x + closeBox.width / 2, closeBox.y + closeBox.height / 2);
-    await attach.waitFor({ state: 'detached', timeout: 5000 });
+    await page.keyboard.press('Escape');
+    await attach.waitFor({ state: 'hidden', timeout: 5000 });
 
     const fieldBox = await field.boundingBox({ timeout: 5000 });
     assert.ok(fieldBox, 'The message field has an accessible box in the composer.');
@@ -1584,12 +1862,12 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
     await page.waitForFunction(() => {
         const now = performance.now();
         if (document.activeElement?.getAttribute('aria-label') !== 'Message to Sample bot') {
-            window.droverFieldFocusSince = undefined;
+            window.droverhandFieldFocusSince = undefined;
             return false;
         }
 
-        window.droverFieldFocusSince ??= now;
-        return now - window.droverFieldFocusSince >= 300;
+        window.droverhandFieldFocusSince ??= now;
+        return now - window.droverhandFieldFocusSince >= 300;
     }, null, { polling: 50, timeout: 5000 }).catch(async cause => {
         const focused = await page.evaluate(() =>
             document.activeElement?.getAttribute('aria-label') || document.activeElement?.tagName);
@@ -1639,7 +1917,7 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
             await gate;
             return reading.call(this);
         };
-        globalThis.droverCheckRead = () => {
+        globalThis.droverhandCheckRead = () => {
             Blob.prototype.arrayBuffer = reading;
             open();
         };
@@ -1648,7 +1926,7 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
     await field.focus();
     assert.equal(await paste([{ name: 'held.png', bytes: png, lastModified: longAgo }]), true);
     await page.keyboard.press('Tab');
-    await page.evaluate(() => globalThis.droverCheckRead());
+    await page.evaluate(() => globalThis.droverhandCheckRead());
     await uploadsAre(before + 1, 'A paste read after the cursor left its field still goes to that conversation.');
     assert.equal(uploadedFiles[before].name, 'held.png');
     const heldChip = page.getByRole('button', { name: 'Remove held.png', exact: true });
@@ -1678,6 +1956,93 @@ async function checkStopBounds(page, width) {
     } finally {
         await close();
     }
+}
+
+async function checkQuietRoutine(page, width, theme) {
+    await page.goto(`${origin}/bots/${botId}`);
+    await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+    const routines = page.getByRole('button', { name: 'Routines, 1 routine', exact: true });
+    await clickOnCanvas(page, routines);
+    await page.getByText('and finished quietly', { exact: false }).waitFor({ state: 'visible', timeout: 8000 });
+    await page.mouse.move(width / 2, 700);
+    await page.mouse.wheel(0, 325);
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: path.join(pictures, `quiet-routine-result-${width}-${theme}.png`) });
+    await page.getByRole('button', { name: 'Change', exact: true }).dispatchEvent('click');
+    await page.getByRole('group', { name: 'Change routine', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
+    const where = page.getByRole('combobox', { name: 'Where it answers', exact: true });
+    await page.mouse.move(width / 2, 700);
+    await page.mouse.wheel(0, 550);
+    await page.waitForTimeout(400);
+    await clickOnCanvas(page, where);
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: path.join(pictures, `quiet-routine-options-${width}-${theme}.png`) });
+    const box = await where.boundingBox();
+    await page.mouse.click(box.x + 28, box.y + box.height / 2 + 70);
+    const hint = page.getByText('Say what to report in the prompt.', { exact: false });
+    await hint.waitFor({ state: 'visible', timeout: 8000 });
+    assert((await hint.boundingBox()).width <= width);
+    await page.screenshot({ path: path.join(pictures, `quiet-routine-editor-${width}-${theme}.png`) });
+    const timezone = page.getByRole('combobox', { name: 'Time zone', exact: true });
+    assert.equal(await page.getByRole('textbox', { name: 'Time zone', exact: true }).count(), 0);
+    const timezoneBox = await clickOnCanvas(page, timezone);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(pictures, `routine-time-zones-${width}-${theme}.png`) });
+    await page.mouse.click(timezoneBox.x + 28, timezoneBox.y + timezoneBox.height / 2 + 35);
+    await page.getByText('Abidjan time', { exact: false }).first().waitFor({ state: 'attached', timeout: 5000 });
+    const [reply] = await Promise.all([
+        page.waitForResponse(response => response.request().method() === 'PUT' && /\/schedules\//.test(response.url())),
+        page.getByRole('button', { name: 'Save routine', exact: true }).dispatchEvent('click'),
+    ]);
+    assert(reply.ok());
+    const { threadMode, timeZone } = reply.request().postDataJSON();
+    assert.equal(threadMode, 'only_when_needed');
+    assert.equal(timeZone, 'Africa/Abidjan');
+}
+
+async function checkDailyReview(page, width, theme) {
+    const add = page.getByRole('button', { name: 'Add a daily review', exact: true });
+    await clickOnCanvas(page, add);
+    const form = page.getByRole('group', { name: 'New daily review', exact: true });
+    await form.waitFor({ state: 'attached' });
+    const description = form.getByText('Reviews your recent private conversation.', { exact: false });
+    await showOnCanvas(page, description);
+    assert.equal(await form.getByRole('combobox', { name: 'Where it answers', exact: true }).count(), 0);
+    await page.screenshot({ path: path.join(pictures, `daily-review-editor-${width}-${theme}.png`) });
+
+    const [reply] = await Promise.all([
+        page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/schedules')),
+        form.getByRole('button', { name: 'Add daily review', exact: true }).dispatchEvent('click'),
+    ]);
+    assert(reply.ok());
+    const { threadMode, enabled, cron, prompt } = reply.request().postDataJSON();
+    assert.equal(threadMode, 'daily_review');
+    assert.equal(enabled, false);
+    assert.equal(cron, '0 9 * * *');
+    assert.match(prompt, /recent conversation/);
+}
+
+async function clickOnCanvas(page, element) {
+    const box = await showOnCanvas(page, element);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    return box;
+}
+
+async function showOnCanvas(page, element) {
+    await element.waitFor({ state: 'attached', timeout: 12000 });
+    const viewport = page.viewportSize();
+    for (let index = 0; index < 12; index++) {
+        const box = await element.boundingBox();
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        if (x >= 0 && x <= viewport.width && y >= 48 && y <= viewport.height - 40) {
+            return box;
+        }
+        await page.mouse.move(Math.max(5, Math.min(viewport.width - 5, x)), viewport.height / 2);
+        await page.mouse.wheel(0, y > viewport.height - 40 ? 250 : -250);
+        await page.waitForTimeout(400);
+    }
+    throw new Error('Control did not scroll into view');
 }
 
 async function checkBotRequests(page, width, theme) {
@@ -1798,7 +2163,7 @@ async function checkFieldHints(page, name) {
         assert.equal(await field.getAttribute('autocomplete'), autofill, `${name}: ${label} is not named ${autofill}`);
     }
     if (name === 'account') {
-        // FieldLimits.DisplayName in src/Drover.Contracts/FieldLimits.cs.
+        // FieldLimits.DisplayName in src/DroverHand.Contracts/FieldLimits.cs.
         const limit = 200;
         const field = page.getByLabel('Your name', { exact: true });
         const words = await page.evaluate(() => document.body.innerText);
@@ -1816,11 +2181,11 @@ async function checkFieldHints(page, name) {
 async function focusSettled(page) {
     await page.waitForFunction(() => {
         const now = performance.now();
-        if (window.droverFocus?.element !== document.activeElement) {
-            window.droverFocus = { element: document.activeElement, since: now };
+        if (window.droverhandFocus?.element !== document.activeElement) {
+            window.droverhandFocus = { element: document.activeElement, since: now };
         }
 
-        return now - window.droverFocus.since >= 300;
+        return now - window.droverhandFocus.since >= 300;
     }, null, { polling: 50 });
 }
 
@@ -1953,7 +2318,7 @@ async function checkHtmlPreviewContainment(page, previewFrameRequests, revokedPr
             scriptRan: Boolean(window.__ran),
             parentAccess: check(() => window.parent.document.title),
             cookieAccess: check(() => document.cookie),
-            storageAccess: check(() => window.localStorage.getItem('drover.theme')),
+            storageAccess: check(() => window.localStorage.getItem('droverhand.theme')),
         };
     });
     assert.deepEqual(probe, {
@@ -2034,14 +2399,241 @@ async function typeSearch(page, box, words) {
     return await response;
 }
 
-// Exercises conversation search (empty state, clear, hit list, ArrowDown/ArrowUp) and verifies opening an older hit
-// scrolls its message into the viewport rather than remaining stuck at the conversation foot.
+// Exercises keyboard navigation across the picker's rendered windows and the actual answer request.
+async function checkCardResponse(page, width, theme, picker) {
+    const posted = () => page.waitForRequest(request => request.method() === 'POST'
+        && new URL(request.url()).pathname === `/api/spaces/${spaceId}/threads/${thread.id}/messages`);
+    if (picker) {
+        await page.getByRole('heading', { name: '[Sample report](https://example.test)', exact: true }).waitFor({ state: 'attached' });
+        const input = page.getByRole('textbox', { name: 'Your answer', exact: true });
+        await input.waitFor({ state: 'hidden' });
+        const firstChoice = page.getByRole('radio', { name: firstPickerChoice, exact: true });
+        await firstChoice.waitFor({ state: 'attached' });
+        assert.ok(await page.getByRole('radio').count() <= 30, 'Only the first window of choices is drawn.');
+        await firstChoice.press('End');
+        const otherChoice = page.getByRole('radio', { name: 'Something else', exact: true });
+        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Something else');
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        assert.equal(await otherChoice.evaluate(option => option === document.activeElement), true, 'Focus stays on the newly drawn option.');
+        assert.ok(await page.getByRole('radio').count() <= 30, 'The final window of choices is also bounded.');
+        await page.keyboard.press('Space');
+        await input.waitFor({ state: 'visible' });
+        await page.screenshot({ path: path.join(pictures, `card-picker-other-${width}-${theme}.png`) });
+        await input.press('Escape');
+        await input.waitFor({ state: 'hidden' });
+        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Something else');
+        await page.keyboard.press('ArrowUp');
+        await page.waitForFunction(label => document.activeElement?.getAttribute('aria-label') === label, lastPickerChoice);
+        const request = posted();
+        await page.getByRole('button', { name: 'Send answer', exact: true }).press('Enter');
+        const body = (await request).postDataJSON();
+        assert.equal(body.text ?? null, null);
+        assert.deepEqual(body.answer.choices, [pickerCard.choices.length - 1]);
+        assert.equal(body.answer.toolCallId, pickerCall);
+        await waitForShown(page, `You chose ${lastPickerChoice}.`);
+        await page.screenshot({ path: path.join(pictures, `card-picker-answered-${width}-${theme}.png`) });
+    } else {
+        const quick = page.getByRole('button', { name: 'Continue', exact: true });
+        const request = posted();
+        await quick.press('Enter');
+        const body = (await request).postDataJSON();
+        assert.equal(body.text ?? null, null);
+        assert.equal(body.answer.toolCallId, quickReplyCall);
+        assert.deepEqual(body.answer.choices, [0]);
+        await quick.waitFor({ state: 'hidden' });
+    }
+}
+
+async function checkCardForm(page, width, theme) {
+    const field = name => page.getByRole('textbox', { name, exact: true });
+    const send = page.getByRole('button', { name: 'Send answer', exact: true });
+    const day = field('Day');
+    await send.press('Enter');
+    await waitForShown(page, 'Day is needed.');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Day');
+
+    async function enter(field, text) {
+        await field.focus();
+        await page.keyboard.type(text);
+    }
+
+    await enter(day, '2026-12-12');
+    const people = field('People');
+    await enter(people, '9');
+    await waitForShown(page, 'People is between 2 and 8.');
+    await people.press('Backspace');
+    await enter(people, '6');
+
+    const other = field('Your answer');
+    await other.waitFor({ state: 'hidden' });
+    const room = page.getByRole('combobox', { name: 'Room', exact: true });
+    await room.press('Enter');
+    const chooseOther = page.getByRole('option', { name: 'Something else', exact: true });
+    await chooseOther.waitFor({ state: 'attached' });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.keyboard.press('End');
+    await chooseOther.press('Enter');
+    await room.and(page.getByRole('combobox', { expanded: false })).waitFor({ state: 'attached' });
+    await other.waitFor({ state: 'visible' });
+    await enter(other, 'Outside');
+    await page.waitForFunction(() => document.activeElement?.value === 'Outside');
+    await page.screenshot({ path: path.join(pictures, `card-form-alternative-${width}-${theme}.png`) });
+
+    const posted = page.waitForRequest(request => request.method() === 'POST'
+        && new URL(request.url()).pathname === `/api/spaces/${spaceId}/threads/${thread.id}/messages`);
+    const remarks = field('Remarks (optional)');
+    await remarks.focus();
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Remarks (optional)');
+    await page.keyboard.press('Enter');
+    const answer = (await posted).postDataJSON().answer;
+    assert.equal(answer.toolCallId, formCall);
+    assert.deepEqual(answer.values, { day: '2026-12-12', people: '6', room: 'Outside' });
+    assert.deepEqual(answer.otherFields, ['room']);
+    await waitForShown(page, 'You sent this form.');
+    await waitForShown(page, 'Room: Outside');
+    await page.screenshot({ path: path.join(pictures, `card-form-answered-${width}-${theme}.png`) });
+}
+
+async function checkCardDisplay(page, name, width, theme) {
+    if (name === 'conversation-table') {
+        const sort = page.getByRole('button', { name: 'Sort by Total', exact: true });
+        const totals = page.locator('[aria-label^="Total: "]');
+        await page.getByLabel('Total: 1000', { exact: true }).waitFor({ state: 'attached' });
+        assert.ok(await totals.count() <= 24, 'Only the current table page is drawn.');
+        await sort.press('Enter');
+        await sort.getByText('Sorted up', { exact: true }).waitFor({ state: 'attached' });
+        assert.equal(await totals.first().getAttribute('aria-label'), 'Total: 1');
+        await sort.press('Enter');
+        await sort.getByText('Sorted down', { exact: true }).waitFor({ state: 'attached' });
+        assert.equal(await totals.first().getAttribute('aria-label'), 'Total: 1000');
+        await sort.press('Enter');
+        await sort.getByText('Sorted down', { exact: true }).waitFor({ state: 'detached' });
+        await page.getByRole('button', { name: 'More rows', exact: true }).press('Enter');
+        await page.getByLabel('Total: 988', { exact: true }).waitFor({ state: 'attached' });
+        assert.equal(await page.getByLabel('Total: 1000', { exact: true }).count(), 0);
+        assert.ok(await totals.count() <= 24);
+    } else if (name === 'conversation-checklist') {
+        await waitForShown(page, 'Checklist item 1');
+        for (const [index, state] of ['Done', 'Doing', 'Failed', 'To do'].entries()) {
+            await page.getByRole('group', { name: `Checklist item ${index + 1}, ${state}`, exact: true })
+                .getByText(state, { exact: true }).waitFor({ state: 'attached' });
+        }
+        await page.getByRole('button', { name: 'More items', exact: true }).press('Enter');
+        await waitForShown(page, 'Checklist item 25');
+        assert.equal(await page.getByText('Checklist item 1', { exact: true }).count(), 0);
+    } else if (name === 'conversation-board') {
+        await waitForShown(page, 'Needs attention');
+        await page.getByRole('link', { name: 'Top product, shop.example', exact: true }).waitFor({ state: 'attached' });
+        await waitForShown(page, '(shop.example)');
+    } else {
+        await waitForShown(page, 'Read this fallback.');
+        await waitForShown(page, 'This version of DroverHand cannot show this card. Answer by writing a message.');
+        assert.equal(await page.getByRole('button', { name: 'Send answer', exact: true }).count(), 0);
+    }
+
+    await page.screenshot({ path: path.join(pictures, `card-display-${name}-${width}-${theme}.png`) });
+}
+
+async function checkConversationStatus(page, width, theme) {
+    const button = name => page.getByRole('button', { name, exact: typeof name === 'string' });
+    const model = name => button(`Model for this conversation, ${name}`);
+    const click = async target => {
+        await target.waitFor({ state: 'visible', timeout: 10000 });
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const bounds = await target.boundingBox();
+        assert(bounds, 'The control has pointer bounds.');
+        await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    };
+    const search = page.getByRole('textbox', { name: 'Search models', exact: true });
+    const capture = name => page.screenshot({ path: path.join(pictures, `${name}-${width}-${theme}.png`) });
+    await model('Sample default').waitFor({ state: 'visible', timeout: 15000 });
+    await button(/Usage for this reply, In 148,180, Out 33,921, USD 0.03/).waitFor({ state: 'visible' });
+    await capture('conversation-status');
+
+    const more = button('More options');
+    const attach = page.getByRole('menuitem', { name: 'Attach file', exact: true });
+    const composer = page.getByRole('textbox', { name: 'Message to Sample bot', exact: true });
+    const baseline = await composer.boundingBox();
+    await click(more);
+    await attach.waitFor({ state: 'visible' });
+    const anchorBounds = await more.boundingBox();
+    const menuBounds = await attach.boundingBox();
+    assert(menuBounds.y + menuBounds.height <= anchorBounds.y, 'Attach opens above the plus button.');
+    assert.deepEqual(await composer.boundingBox(), baseline, 'Opening message actions leaves the composer in place.');
+    await capture('conversation-status-actions');
+    await page.mouse.click(anchorBounds.x + anchorBounds.width / 2, anchorBounds.y - menuBounds.height - 50);
+    await attach.waitFor({ state: 'hidden' });
+
+    await click(more);
+    // Force the standard HTML picker, which the browser driver can supply a file to.
+    await page.evaluate(() => { window.showOpenFilePicker = undefined; });
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 10000 }), click(attach)]);
+    await attach.waitFor({ state: 'hidden' });
+    await chooser.setFiles({ name: 'sample-chooser.txt', mimeType: 'text/plain', buffer: Buffer.from('Sample attachment.') });
+    await waitForShown(page, '1 file ready to send.');
+    const remove = button('Remove sample-chooser.txt');
+    await remove.press('Space');
+    await remove.waitFor({ state: 'hidden' });
+
+    await click(model('Sample default'));
+    await search.waitFor({ state: 'visible' });
+    await page.getByRole('heading', { name: 'sample-provider', exact: true }).waitFor({ state: 'visible' });
+    await page.getByRole('heading', { name: 'another-provider', exact: true }).waitFor({ state: 'visible' });
+    await button("Use the bot's default").waitFor({ state: 'visible' });
+    await search.fill('no-such-model');
+    await waitForShown(page, 'No matching models. Try a different search.');
+    await capture('conversation-status-models-empty');
+    await search.fill('fast');
+    await click(button('Sample fast model'));
+    await search.waitFor({ state: 'hidden' });
+    await model('Sample fast model').waitFor({ state: 'visible' });
+
+    await model('Sample fast model').press('Enter');
+    await search.waitFor({ state: 'visible' });
+    await page.getByRole('heading', { name: 'Recent models', exact: true }).waitFor({ state: 'visible' });
+    await capture('conversation-status-models');
+    await page.keyboard.press('Escape');
+    await search.waitFor({ state: 'hidden' });
+
+    await click(model('Sample fast model'));
+    await search.waitFor({ state: 'visible' });
+    await click(page.getByRole('main').getByRole('heading', { name: 'Sample bot', exact: true }));
+    await search.waitFor({ state: 'hidden' });
+
+    if (width === 360) {
+        await click(page.getByRole('link', { name: 'Back to conversations', exact: true }));
+    }
+    const account = button(width === 360 ? 'Account for Sample person' : 'Sample person');
+    await click(account);
+    await click(page.getByRole('menuitem', { name: 'Appearance', exact: true }));
+    const setting = page.getByLabel('Show conversation status bar', { exact: true });
+    await setting.press('Space');
+    await page.waitForFunction(() => localStorage.getItem('droverhand.conversation.status-line') === 'off');
+    await capture('conversation-status-setting');
+    await click(page.getByRole('button', { name: 'Close', exact: true }));
+    if (width === 360) {
+        await click(page.getByRole('link', { name: 'Sample bot', exact: true }));
+    }
+    await model('Sample fast model').waitFor({ state: 'hidden' });
+    await click(more);
+    await click(page.getByRole('menuitem', { name: 'Model for this conversation', exact: true }));
+    await search.waitFor({ state: 'visible' });
+    await click(button("Use the bot's default"));
+    await search.waitFor({ state: 'hidden' });
+    await capture('conversation-status-hidden');
+}
+
 async function checkConversationSearch(page, width) {
-    const target = width === 360 ? '/' : `/talk/${botId}`;
-    await page.evaluate(url => { history.pushState(null, '', url); dispatchEvent(new PopStateEvent('popstate')); }, target);
+    if (width === 360) {
+        // A phone shows the crew before the conversation. Open that screen as a person would on a fresh tab.
+        await page.goto(`${origin}/`);
+        await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+    } else {
+        await page.evaluate(url => { history.pushState(null, '', url); dispatchEvent(new PopStateEvent('popstate')); }, `/talk/${botId}`);
+    }
 
     const searchBox = page.getByRole('textbox', { name: 'Search conversations', exact: true });
-    await searchBox.waitFor({ state: 'attached', timeout: 15000 });
+    await searchBox.waitFor({ state: 'visible', timeout: 15000 });
 
     const topMessage = page.getByText('The lighthouse keeper visits on Tuesdays.', { exact: true }).first();
     if (width === 1280) {
@@ -2099,6 +2691,102 @@ async function checkConversationSearch(page, width) {
     progress(`conversation-search ${width}`);
 }
 
+// Approving one of several waiting requests must leave the reader where they were and the focus near the answered
+// card, not on a control in the composer. The mock holds a conversation longer than the viewport with three calls
+// waiting: the first is answered with the pointer, the second from the keyboard, and one is left waiting below.
+async function checkApprovalKeepsPosition(page, width, theme) {
+    const approves = page.getByRole('button', { name: 'Approve', exact: true });
+    await approves.nth(2).waitFor({ state: 'attached', timeout: 20000 });
+    const click = async button => {
+        const bounds = await button.boundingBox();
+        assert.ok(bounds, 'The approval button has pointer bounds.');
+        await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    };
+
+    await approves.first().focus();
+    await page.waitForTimeout(600);
+    const scrollArea = await page.getByRole('region', { name: 'Conversation with Sample bot' }).boundingBox();
+    assert.ok(scrollArea, 'The conversation is laid out.');
+    const x = scrollArea.x + scrollArea.width / 2;
+    const y = scrollArea.y + scrollArea.height / 2;
+    await page.mouse.move(x, y);
+    for (let attempt = 0; attempt < 12; attempt++) {
+        const firstButton = await approves.first().boundingBox();
+        assert.ok(firstButton, 'The first approval is laid out.');
+        const distance = firstButton.y - (scrollArea.y + scrollArea.height * 0.6);
+        if (Math.abs(distance) <= 90) {
+            break;
+        }
+
+        await page.mouse.wheel(0, Math.max(-260, Math.min(260, distance)));
+        await page.waitForTimeout(350);
+    }
+    const anchor = await page.evaluate(() => {
+        const inView = [...document.querySelectorAll('[role="group"]')].find(node => {
+            const box = node.getBoundingClientRect();
+            return box.height > 0 && box.top >= 0 && box.bottom <= window.innerHeight && !node.textContent?.includes('Approve');
+        });
+        if (!inView) { return null; }
+        const box = inView.getBoundingClientRect();
+        return { id: inView.id, top: box.top };
+    });
+    assert.ok(anchor, 'a message of the conversation is in view above the waiting requests.');
+
+    const visible = await approves.first().boundingBox();
+    assert.ok(visible && visible.y >= scrollArea.y && visible.y + visible.height <= scrollArea.y + scrollArea.height,
+        'The first approval is visible in the conversation.');
+
+    const decided = () => page.waitForResponse(response => response.request().method() === 'POST'
+        && /\/tool-calls\/[^/]+\/decision$/.test(new URL(response.url()).pathname)
+        && response.ok(), { timeout: 15000 });
+
+    const answeredCard = command => page.getByRole('button', { name: new RegExp(command) });
+    const first = decided();
+    await click(approves.first());
+    await first;
+    await answeredCard('sample check 1').waitFor({ state: 'attached' });
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.includes('sample check 1'));
+    assert.equal(await approves.count(), 2, 'the other two requests still wait below the answered one.');
+
+    const afterPointer = await page.evaluate(id => document.getElementById(id)?.getBoundingClientRect().top ?? null, anchor.id);
+    assert.ok(afterPointer !== null, 'the message being read is still on the page after the card changed.');
+    assert.ok(Math.abs(afterPointer - anchor.top) <= 4,
+        `the message being read moved ${Math.abs(afterPointer - anchor.top)}px when the approval was sent.`);
+
+    const second = decided();
+    await approves.first().press('Enter');
+    await second;
+    await answeredCard('sample check 2').waitFor({ state: 'attached' });
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.includes('sample check 2'));
+    assert.equal(await approves.count(), 1, 'one request is still waiting below the two answered ones.');
+
+    const afterKeyboard = await page.evaluate(id => document.getElementById(id)?.getBoundingClientRect().top ?? null, anchor.id);
+    assert.ok(afterKeyboard !== null, 'the message being read is still on the page after the run events arrived.');
+    assert.ok(Math.abs(afterKeyboard - anchor.top) <= 4,
+        `the message being read moved ${Math.abs(afterKeyboard - anchor.top)}px when the run events arrived.`);
+
+    assert.equal(approvalDecisions.length, 2, 'each request was answered once.');
+    assert.deepEqual(approvalDecisions.map(decision => decision.toolCallId), approvalCallIds.slice(0, 2),
+        'the first two waiting calls were the ones answered.');
+    assert.ok(approvalDecisions.every(decision => decision.approved), 'both approvals were sent as approved.');
+
+    const seq = approvalInitialEvents.length + approvalAnswerEvents.length;
+    const finished = approvalCallIds.slice(0, 2).map((toolCallId, index) => approvalEvent(seq + index + 1, 'tool.completed', {
+        toolCallId, outcome: 'completed', isError: false, preview: '{}', durationMs: 200,
+    }));
+    approvalAnswerEvents.push(...finished);
+    approvalStreams.forEach(stream => sendApprovalEvents(stream, finished));
+    await page.waitForFunction(() => {
+        const active = document.activeElement;
+        return active?.getAttribute('aria-label')?.includes('Ran a command 2 times')
+            && active.getAttribute('aria-expanded') !== 'true';
+    });
+
+    approvalStreams.forEach(stream => stream.end());
+    process.stdout.write(`approval position ${width} ${theme}: passed\n`);
+    progress(`approval position ${width} ${theme}`);
+}
+
 /**
  * Captures each scene against a running server. A scene is
  * { name, path, title?, signedOut?, height?, hold?, fail?, steps?, nativeWait?, settle? }, where
@@ -2111,7 +2799,7 @@ async function checkConversationSearch(page, width) {
  * requests with 401 or 404 on purpose.
  */
 async function checkPhoneNavLayout(page, width) {
-    const nav = page.getByRole('navigation', { name: 'Drover', exact: true });
+    const nav = page.getByRole('navigation', { name: 'DroverHand', exact: true });
     await nav.waitFor({ state: 'visible', timeout: 5000 });
     const items = [
         nav.getByRole('link', { name: 'Chats', exact: true }),
@@ -2318,21 +3006,21 @@ async function selectNativeTextRange(field, start, end, direction) {
 }
 
 async function captureLive(origin, folder) {
-    const scenes = JSON.parse(await fs.readFile(process.env.DROVER_LIVE_SCENES, 'utf8'));
-    const only = process.env.DROVER_LIVE_ONLY?.split(',');
-    const themes = process.env.DROVER_LIVE_THEMES?.split(',') ?? ['dark', 'light'];
-    const widths = (process.env.DROVER_LIVE_WIDTHS?.split(',') ?? ['1280', '360']).map(Number);
-    const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+    const scenes = JSON.parse(await fs.readFile(process.env.DROVERHAND_LIVE_SCENES, 'utf8'));
+    const only = process.env.DROVERHAND_LIVE_ONLY?.split(',');
+    const themes = process.env.DROVERHAND_LIVE_THEMES?.split(',') ?? ['dark', 'light'];
+    const widths = (process.env.DROVERHAND_LIVE_WIDTHS?.split(',') ?? ['1280', '360']).map(Number);
+    const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}), args: ['--no-sandbox'] });
     const record = JSON.parse(await fs.readFile(path.join(folder, 'captures.json'), 'utf8').catch(() => '{}'));
     let signedIn;
     try {
-        if (process.env.DROVER_LIVE_EMAIL) {
+        if (process.env.DROVERHAND_LIVE_EMAIL) {
             const context = await browser.newContext();
             await context.request.get(`${origin}/api/antiforgery`);
             const token = (await context.cookies()).find(cookie => cookie.name === 'XSRF-TOKEN')?.value;
             const answer = await context.request.post(`${origin}/api/sign-in`, {
                 headers: { 'X-XSRF-TOKEN': decodeURIComponent(token ?? '') },
-                data: { email: process.env.DROVER_LIVE_EMAIL, password: process.env.DROVER_LIVE_PASSWORD },
+                data: { email: process.env.DROVERHAND_LIVE_EMAIL, password: process.env.DROVERHAND_LIVE_PASSWORD },
             });
             assert(answer.ok(), `Signing in answered ${answer.status()} ${await answer.text()}`);
             signedIn = await context.storageState();
@@ -2347,7 +3035,7 @@ async function captureLive(origin, folder) {
                         serviceWorkers: 'block',
                         ...(scene.signedOut || !signedIn ? {} : { storageState: signedIn }),
                     });
-                    await context.addInitScript(theme => localStorage.setItem('drover.theme', theme), theme);
+                    await context.addInitScript(theme => localStorage.setItem('droverhand.theme', theme), theme);
                     const page = await context.newPage();
                     const errors = [];
                     page.on('pageerror', error => errors.push(String(error)));
@@ -2368,7 +3056,7 @@ async function captureLive(origin, folder) {
                             await page.waitForFunction(title => document.title.startsWith(title), scene.title, { timeout: 15000 });
                         }
                         // The app starts and reads its data before it can be acted on.
-                        await page.waitForTimeout(scene.nativeWait ?? Number(process.env.DROVER_LIVE_NATIVE_WAIT ?? 1500));
+                        await page.waitForTimeout(scene.nativeWait ?? Number(process.env.DROVERHAND_LIVE_NATIVE_WAIT ?? 1500));
                         for (const step of scene.nativeSteps ?? scene.steps ?? []) {
                             await perform(page, step);
                         }
