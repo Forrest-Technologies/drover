@@ -416,7 +416,6 @@ const screens = [
     ['bot-editor', `/bots/${botId}`, 'Sample bot'],
     ['bot-editor-limits', `/bots/${botId}?section=limits`, 'Sample bot'],
     ['bot-editor-tools', `/bots/${botId}`, 'Sample bot'],
-    ['bot-editor-routines', `/bots/${botId}`, 'Sample bot'],
     ['bot-new', '/bots/new', 'New bot'],
     ['sandbox-terminal', `/bots/${botId}/sandbox?tab=terminal`, "Sample bot's sandbox"],
     ['conversation', `/talk/${botId}`, 'Sample bot'],
@@ -661,7 +660,7 @@ try {
                         acceptsBotRequests = route.request().postDataJSON().acceptsBotRequests;
                     }
                     body = { ...botDetail, acceptsBotRequests };
-                    if (current === 'bot-editor-tools' || current === 'bot-editor-routines') {
+                    if (current === 'bot-editor-scroll-tools' || current === 'bot-editor-scroll-routines') {
                         body.instructions = longBotInstructions;
                     }
                 }
@@ -955,7 +954,7 @@ try {
                     const sent = route.request().postDataJSON();
                     body = { ...sent, id: '0196f1a0-0000-7000-8000-000000000008', botId, ownerUserId: person.userId };
                 }
-                else if (address.endsWith('/schedules') && (current === 'quiet-routine' || current === 'bot-editor-routines')) {
+                else if (address.endsWith('/schedules') && (current === 'quiet-routine' || current === 'bot-editor-scroll-routines')) {
                     body = [{
                         id: '0196f1a0-0000-7000-8000-000000000007', botId, ownerUserId: person.userId,
                         cron: '0 9 * * *', timeZone: 'UTC', prompt: 'Sample check for overdue invoices.',
@@ -963,7 +962,8 @@ try {
                         lastRunAt: '2026-11-28T09:00:00Z', lastOutcome: 'silent',
                     }];
                 }
-                else if (address.endsWith(`/bots/${botId}/tools`) && current === 'bot-editor-tools') { body = editorTools; }
+                else if (address.endsWith(`/bots/${botId}/tools`)
+                    && (current === 'bot-editor-tools' || current === 'bot-editor-scroll-tools')) { body = editorTools; }
                 else if (address.endsWith(`/bots/${botId}/tools`)
                     || ['/rules', '/schedules'].some(suffix => address.endsWith(suffix))) { body = []; }
                 else if (address.endsWith('/status')) { body = { serverRowsShown: true, rows: [{ area: 'server', name: 'Sample database', state: 'ok', summary: 'Sample: working.', checkedAt: null }, { area: 'space', name: 'Sample model', state: 'problem', summary: 'Sample: not answering.', checkedAt: null }] }; }
@@ -1012,6 +1012,15 @@ try {
                 else { await route.fulfill({ status: 404, body: '' }); return; }
                 await route.fulfill({ json: body });
             });
+            current = 'bot-editor-scroll-tools';
+            const visibleTools = page.getByRole('group', { name: 'Every tool in Built in for Sample bot', exact: true });
+            await checkBotSectionKeepsPosition(page, 'Tools', 'Tools, 1 allowed · 1 ask first', visibleTools);
+            await page.screenshot({ path: path.join(pictures, `bot-editor-tools-first-open-${width}-${theme}.png`) });
+            current = 'bot-editor-scroll-routines';
+            const routineResult = page.getByText('and finished quietly', { exact: false });
+            await checkBotSectionKeepsPosition(page, 'Routines', 'Routines, 1 routine', routineResult);
+            await page.screenshot({ path: path.join(pictures, `bot-editor-routines-first-open-${width}-${theme}.png`) });
+            progress(`bot editor disclosure position ${width} ${theme}`);
             current = 'quiet-routine';
             await checkQuietRoutine(page, width, theme);
             await checkDailyReview(page, width, theme);
@@ -1033,8 +1042,7 @@ try {
                         && new URL(response.url()).pathname === `/api/spaces/${spaceId}/bots/${botId}/sandbox`)
                     : null;
                 const target = address;
-                if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'bot-editor-tools'
-                    || name === 'bot-editor-routines' || name === 'conversation-load-failed'
+                if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'conversation-load-failed'
                     || name === 'conversation-picker' || name === 'conversation-quick-replies'
                     || name === 'conversation-picker-answered-elsewhere' || name === 'conversation-approval' || name === 'conversation-form'
                     || Object.hasOwn(displayCalls, name)) {
@@ -1060,9 +1068,8 @@ try {
                     await page.getByLabel('Accept requests from other bots', { exact: true }).waitFor({ state: 'visible' });
                 }
                 if (name === 'bot-editor-tools') {
-                    const builtIn = page.getByRole('group', { name: 'Every tool in Built in for Sample bot', exact: true });
-                    await checkBotSectionKeepsPosition(page, 'Tools', 'Tools, 1 allowed · 1 ask first', builtIn);
-                    await page.screenshot({ path: path.join(pictures, `bot-editor-tools-first-open-${width}-${theme}.png`) });
+                    await page.getByRole('button', { name: 'Tools, 1 allowed · 1 ask first', exact: true }).dispatchEvent('click');
+                    await page.getByRole('group', { name: 'Every tool in Built in for Sample bot', exact: true }).waitFor({ state: 'attached' });
                     await page.getByRole('button', { name: 'Sample tools, 1 of 2 on', exact: true }).dispatchEvent('click');
                     const serverTools = page.getByRole('group', { name: 'Every tool in Sample tools for Sample bot', exact: true });
                     await serverTools.waitFor({ state: 'attached' });
@@ -1072,10 +1079,6 @@ try {
                     assert(await serverTools.getByRole('radio', { name: 'Ask', exact: true }).isEnabled());
                     assert(await serverTools.getByRole('radio', { name: 'Allow', exact: true }).isEnabled());
                     await serverTools.scrollIntoViewIfNeeded();
-                }
-                if (name === 'bot-editor-routines') {
-                    const result = page.getByText('and finished quietly', { exact: false });
-                    await checkBotSectionKeepsPosition(page, 'Routines', 'Routines, 1 routine', result);
                 }
                 if (name === 'sandbox-terminal') {
                     await page.getByRole('textbox', { name: 'Shell command', exact: true }).waitFor({ state: 'attached' });
@@ -2061,6 +2064,8 @@ async function showOnCanvas(page, element, bottomInset = 40) {
 }
 
 async function checkBotSectionKeepsPosition(page, title, summary, body) {
+    await page.goto(`${origin}/bots/${botId}`);
+    await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
     const closed = page.getByRole('button', { name: summary, exact: true });
     const before = await showOnCanvas(page, closed, page.viewportSize().height / 3);
     const offset = await closed.evaluate(button => button.closest('.uno-semantic-scroll-port')?.scrollTop);
