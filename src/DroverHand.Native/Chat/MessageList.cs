@@ -45,7 +45,7 @@ public sealed class MessageList : Grid
 
     private readonly LiveStrip live = new();
 
-    // Where the live strip stands once the bot has said something in this turn: at the live edge, after the newest message.
+    // Where the live strip stands while the bot works: at the live edge, after the newest message.
     private readonly Border liveRow = new();
 
     private readonly StackPanel thinkingFrom = new()
@@ -116,6 +116,7 @@ public sealed class MessageList : Grid
         column.Children.Add(newest);
         column.Children.Add(thinking);
         column.Children.Add(liveRow);
+        liveRow.Child = live;
         column.Children.Add(failure);
         column.Children.Add(problem);
         column.Children.Add(notice);
@@ -427,24 +428,13 @@ public sealed class MessageList : Grid
     }
 
     // A new failure gets a line of its own, so what a person opened on the last one does not carry over.
-    // While the bot thinks before its first words, the strip stands beside its head and name. Once it has said
-    // something, the strip stands at the live edge after its newest message, until the run ends.
+    // The strip stands at the live edge, after the newest message and the thinking bot's head, for as long as the run
+    // works. It never moves to another parent: an element taken out and put back while the run goes on would leave the
+    // page's accessible boxes behind where its buttons are drawn.
     private void ShowLive(MessageListViewModel list)
     {
-        var holder = list.ShowsThinking ? (Panel)thinkingFrom : null;
-        if (holder is not null && !ReferenceEquals(live.Parent, holder))
-        {
-            liveRow.Child = null;
-            holder.Children.Add(live);
-        }
-        else if (holder is null && !ReferenceEquals(live.Parent, liveRow))
-        {
-            thinkingFrom.Children.Remove(live);
-            liveRow.Child = live;
-        }
-
         live.Work = list.Live;
-        liveRow.Visibility = Shown(holder is null && list.Live.Shown);
+        liveRow.Visibility = Shown(list.Live.Shown);
     }
 
     private void ShowFailure(MessageListViewModel list)

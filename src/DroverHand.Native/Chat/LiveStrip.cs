@@ -1,7 +1,8 @@
 namespace DroverHand.Native.Chat;
 
 /// <summary>
-/// The live edge of a conversation while a bot works: the pieces of liveness the person chose, in one line. The trail
+/// The live edge of a conversation while a bot works: the pieces of liveness the person chose, in one line, under the
+/// newest message. The trail
 /// lays a tick for each step of the run, the ticker types what the bot is doing once each time that changes, and the
 /// live edge mark breathes while the bot thinks, names the tool while one runs, and stands lit while it writes. The
 /// strip is one element to assistive technology, named with the state in words and the steps so far, whichever pieces
@@ -100,7 +101,10 @@ public sealed class LiveStrip : StackPanel
     {
         var style = theme.Liveness;
         Visibility = work.Shown ? Visibility.Visible : Visibility.Collapsed;
-        AutomationProperties.SetName(this, work.AccessibleName);
+        if (AutomationProperties.GetName(this) != work.AccessibleName)
+        {
+            AutomationProperties.SetName(this, work.AccessibleName);
+        }
         if (!work.Shown)
         {
             trail.Marks = [];
