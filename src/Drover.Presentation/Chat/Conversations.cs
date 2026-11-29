@@ -77,6 +77,12 @@ public static class Conversations
         conversation.RemoveAll(message => message is { Text.Length: 0, Tools.Count: 0, Files.Count: 0, Reasoning: null, Sources.Count: 0 });
         var principals = shown.Where(message => message.RunPrincipalUserId is not null)
             .ToDictionary(message => message.Id.ToString(), message => message.RunPrincipalUserId);
+        var owners = reader is null
+            ? []
+            : shown.ToDictionary(
+                message => message.Id.ToString(),
+                message => message.Role is PersonRole ? message.AuthorUserId == reader.UserId : message.RunPrincipalUserId == reader.UserId);
+        conversation = [.. conversation.Select(message => owners.TryGetValue(message.Key, out var owned) ? message with { Owned = owned } : message)];
         MarkReplyEnds(conversation, run, entry => reader?.MayRead(principals.GetValueOrDefault(entry.Key)) ?? false);
 
         AddUnplaced(conversation, unplaced, run, handover);
@@ -95,13 +101,30 @@ public static class Conversations
         var lastReply = conversation.ToList().FindLastIndex(message => message is { FromPerson: false, Streaming: false, Text.Length: > 0 });
         var free = idle && !conversation.Any(message => message.Pending);
 
+        // A reply's words are rewritten at its last words, which are the run's last: the server changes that message.
+        var endsRun = conversation
+            .Select((message, index) => (message, index))
+            .Where(entry => !entry.message.FromPerson && entry.message.RunId is not null)
+            .GroupBy(entry => entry.message.RunId)
+            .ToDictionary(group => group.Key!.Value, group => group.Max(entry => entry.index));
+
         return
         [
-            .. conversation.Select((message, index) => message with
+            .. conversation.Select((message, index) =>
             {
-                MayEdit = free && index == lastAsked && Guid.TryParse(message.Key, out _),
-                MayRegenerate = free && index == lastReply && index > lastAsked && lastAsked >= 0 && Guid.TryParse(message.Key, out _),
-                Versions = message.Versions is { } versions && versions.Enabled != free ? versions with { Enabled = free } : message.Versions,
+                var stored = Guid.TryParse(message.Key, out _);
+                var endsReply = !message.FromPerson && (message.RunId is not { } runId || !endsRun.TryGetValue(runId, out var last) || last == index);
+                return message with
+                {
+                    MayEdit = free && index == lastAsked && stored,
+                    MayRegenerate = free && index == lastReply && index > lastAsked && lastAsked >= 0 && stored,
+                    MayResend = free && message is { FromPerson: true, Pending: false, Owned: true } && stored,
+                    MayAnother = free && message is { FromPerson: false, Streaming: false, Text.Length: > 0, Owned: true } && stored && conversation.Take(index).Any(before => before.FromPerson),
+                    MayChangeText = message.Owned && stored && message.Text.Length > 0
+                        && (message.FromPerson ? message.Pending : free && endsReply && !message.Streaming && !message.UnusableToolRequest),
+                    MayDelete = message.Owned && stored && !message.Streaming && (message.Pending || free),
+                    Versions = message.Versions is { } versions && versions.Enabled != free ? versions with { Enabled = free } : message.Versions,
+                };
             }),
         ];
     }
@@ -177,6 +200,7 @@ public static class Conversations
             SentBy = SentBy(message),
             Reasoning = fromPerson ? null : Reasoning(message),
             Model = fromPerson ? null : message.Model,
+            Edited = message.Edited,
             UnusableToolRequest = unusableToolRequest,
         };
         shown = files.Count == 0 ? shown : shown with { Files = files };

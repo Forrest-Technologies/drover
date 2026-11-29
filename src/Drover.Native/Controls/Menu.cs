@@ -94,6 +94,31 @@ public sealed class Menu : Grid
 
     #region Public Methods
 
+    /// <summary>True while the list is open.</summary>
+    public bool IsOpen => flyout.IsOpen;
+
+    /// <summary>
+    /// Opens the list where a right-click or a long press landed, in <paramref name="anchor"/>'s space, or at the
+    /// menu's button without a place. Closing it puts the focus back on the button, as choosing an action does.
+    /// </summary>
+    public void OpenAt(FrameworkElement anchor, Windows.Foundation.Point? place)
+    {
+        if (flyout.IsOpen)
+        {
+            return;
+        }
+
+        StyleList();
+        if (place is { } point)
+        {
+            flyout.ShowAt(anchor, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = point });
+        }
+        else
+        {
+            flyout.ShowAt(trigger);
+        }
+    }
+
     /// <summary>Puts the focus on the menu's button: where it belongs after something the menu opened has closed.</summary>
     public void ReturnFocusToTrigger() => trigger.TakeFocus();
 
@@ -122,6 +147,12 @@ public sealed class Menu : Grid
 
     private void OpenList()
     {
+        StyleList();
+        flyout.ShowAt(trigger);
+    }
+
+    private void StyleList()
+    {
         var presenter = new Style(typeof(FlyoutPresenter));
         presenter.Setters.Add(new Setter(Control.BackgroundProperty, Tokens.Brush(this, "DvBg2")));
         presenter.Setters.Add(new Setter(Control.BorderBrushProperty, Tokens.Brush(this, "DvLine")));
@@ -133,7 +164,6 @@ public sealed class Menu : Grid
         presenter.Setters.Add(new Setter(Control.IsTabStopProperty, false));
         flyout.FlyoutPresenterStyle = presenter;
         list.RequestedTheme = ActualTheme;
-        flyout.ShowAt(trigger);
     }
 
     // The menu closes and the focus goes back to its button first, so a dialog the action opens remembers the

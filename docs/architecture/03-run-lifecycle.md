@@ -72,7 +72,24 @@ Rules that hold for all three:
 - **The model reads the version shown.** History comes only from the messages shown (`MessageRepository.ListMessages`), so a run answering again sees the conversation up to the message it answers and nothing of the version left. The framework's session for the thread is discarded when the version changes; it is working state of the version left, and the next run starts from the messages ([14-agent-framework.md](14-agent-framework.md)). A conversation summary that covers any shelved message is dropped and written again later.
 - **Runs of an earlier version stay.** Their rows, logs, tool calls, and usage are untouched, so they stay in the run history, the activity view, and every usage figure. `MessageResponse.Versions` lists the ids of every version of a message's place, oldest first, when there is more than one.
 
-A position is unique among the messages shown, not among all of them: an edit takes the position of the message it edits, and another reply the positions of the one before it. The data model allows a new version at any message; the clients offer it at the last message and the last reply.
+A position is unique among the messages shown, not among all of them: an edit takes the position of the message it edits, and another reply the positions of the one before it. The data model allows a new version at any message, and the clients offer it at every message of the person's and every reply, from the message's menu, while nothing works on the conversation.
+
+### Deleting and changing a message
+
+A person has the same control over the messages on both sides of a conversation: the ones they wrote and the replies written for them.
+
+| Request | What happens |
+| --- | --- |
+| `DELETE .../threads/{threadId}/messages/{messageId}` | Deletes the message. For a reply it takes every shown message of the run that wrote it (its tool messages too), so no tool call is left without its result. Returns the ids taken out and `undoUntil` (ten minutes on), or null for an unsent message. |
+| `POST .../threads/{threadId}/messages/{messageId}/restore` | Puts back what that deletion took out. 204. |
+| `PUT .../threads/{threadId}/messages/{messageId}` | Rewrites the words of a reply in place (the text of the run's last reply message), or of a message of the person's own that is still pending. No new version and no run. `was`, when sent, must still be the text, or 409. The message then reads as edited (`MessageResponse.Edited`). |
+
+- **Who and when.** A person's message: its author. A reply: the person the run acted for. Anyone else gets 403, and 404 when they cannot read the thread. A delivered message only changes while nothing works on the thread (409 otherwise). An unsent (pending) message may be deleted or rewritten at any time; deleting it unsends it and cannot be undone, and 409 says a run took it first.
+- **A sent message is not rewritten in place.** Bot rules look at a person's message when a run takes it. Rewriting a sent one would hand later runs words no rule saw, so a sent message is edited and sent again instead (a new version, checked like any message).
+- **Deleting is not erasing.** `messages.deleted_at` is set together with `shelved_at`, so every query for the conversation shown, the model's history, search, export, and pending pickup already leaves the message out. The row, its run events, and usage stay, as for a shelved version, until the conversation is deleted. A deleted message stays a link in the chain: its children keep it as `parent_id`, and a version change walks through it without bringing it back.
+- **No gaps.** A message with no other version is spliced out: every message that follows it, in any version, moves up by the number of deleted messages before it, so shown positions still run from one without a gap (positions move through negative values so the unique index never sees two in one place). A message that has other versions is replaced by the newest of them, as showing another version does.
+- **What is dropped.** As for a new version, a summary that covers the position and the framework's session are dropped, and the next run starts from the messages shown. `threads.last_activity_at` is set to the moment of the change.
+- **Undo.** `restore` is for the person who may delete the message, within ten minutes (`UndoWindow`), and only while the thread is as the deletion left it: `last_activity_at` is still the moment of the deletion and no run works. Otherwise 409. Rewriting a reply is undone by writing the old words back with `was` set to the new ones.
 
 ## Project context on a run
 
