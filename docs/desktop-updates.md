@@ -60,7 +60,7 @@ with why.
 Each check removes, as far as it can, entries of the update folder last written more than 24 hours earlier, and any
 link it finds there, which is removed and never followed. It never removes an attempt of the same process whose
 download has not stopped, or the one that holds a verified package still shown to the person. Another running copy of
-Drover may be using a newer attempt, and no download or installer handoff lasts a day, so the age alone bounds what is
+DroverHand may be using a newer attempt, and no download or installer handoff lasts a day, so the age alone bounds what is
 left behind without a lock shared between copies.
 
 A check that resumes after a newer check began, after the checks setting changed, or after the app's update service
@@ -77,7 +77,7 @@ never handed to the installer.
 ## Threat model
 
 In scope: the release feed, its signature, the release list, and the package delivery endpoint, which may send anything
-of any size or take any time, and an attacker on the network between Drover and them. The signing key, the channel
+of any size or take any time, and an attacker on the network between DroverHand and them. The signing key, the channel
 filter, the version record, and the size and time limits above are the defenses against them.
 
 Out of scope: another process running as the same user. The update folder sits in that user's application data and is
@@ -94,23 +94,23 @@ that swaps names between a check and an open.
 5. Check that the new preview is offered. Choose Download and restart.
 6. Confirm the operating system installer opens and the relaunched app reports the new version.
 7. Change one byte in a downloaded package and serve that file under a test appcast with its original signature.
-   Confirm Drover reports that the package signature is invalid and does not open it.
+   Confirm DroverHand reports that the package signature is invalid and does not open it.
 8. Turn Check for desktop updates off, restart, and confirm no release request is made.
 
-Repeat the install step on Windows and macOS. On Linux, confirm the signature check and that Drover shows the checked
+Repeat the install step on Windows and macOS. On Linux, confirm the signature check and that DroverHand shows the checked
 local file instead of starting a privileged installer. Use only preview tags for this verification. Linux has no trusted
 privileged install yet, so it stays manual.
 
 ## What the install step does on each system
 
-Drover hands a package to the operating system installer only after its own signature check passes. The update library
-checks the file again, starts the installer, and only then asks Drover to close its window. A failed start leaves the
+DroverHand hands a package to the operating system installer only after its own signature check passes. The update library
+checks the file again, starts the installer, and only then asks DroverHand to close its window. A failed start leaves the
 window open and shows the problem. Two limits follow from the library, and neither has been run on a real machine yet:
 
-- On macOS the signed file is a disk image. The library opens it and closes Drover, and it does not relaunch for a disk
+- On macOS the signed file is a disk image. The library opens it and closes DroverHand, and it does not relaunch for a disk
   image, so the person drags the new app into place and opens it. This is an installer handoff, not an in-place update.
-- On Windows the signed file is an MSIX package. The library runs the file by path after Drover exits. If the machine
-  does not trust the package, the installer can fail after Drover has closed, and the relaunch step can start the old version.
+- On Windows the signed file is an MSIX package. The library runs the file by path after DroverHand exits. If the machine
+  does not trust the package, the installer can fail after DroverHand has closed, and the relaunch step can start the old version.
 
 The tests drive this decision through a recording installer: an install starts only for a verified package on Windows and
 macOS, a failed start leaves the window open, and the window closes only after the installer started.

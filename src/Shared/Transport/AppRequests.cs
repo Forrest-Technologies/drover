@@ -1,4 +1,4 @@
-namespace Drover.Transport;
+namespace DroverHand.Transport;
 
 public sealed class AppRequests : DelegatingHandler
 {
@@ -6,7 +6,7 @@ public sealed class AppRequests : DelegatingHandler
 
     private const string AntiforgeryCookie = "XSRF-TOKEN";
 
-    private const string SessionCookie = "__Host-Drover.Session";
+    private const string SessionCookie = "__Host-DroverHand.Session";
 
     internal const string AntiforgeryHeader = "X-XSRF-TOKEN";
 
@@ -47,38 +47,38 @@ public sealed class AppRequests : DelegatingHandler
 
     #region Properties
 
-    internal static Uri Placeholder { get; } = new("https://drover.invalid/");
+    internal static Uri Placeholder { get; } = new("https://droverhand.invalid/");
 
     #endregion
 
     #region Public Methods
 
-    public async Task<bool> IsDroverServer(Uri origin, CancellationToken cancellationToken)
+    public async Task<bool> IsDroverHandServer(Uri origin, CancellationToken cancellationToken)
     {
         await IssueToken(origin, cancellationToken);
         return ReadCookie(origin) is { Length: > 0 };
     }
 
     /// <summary>
-    /// Asks whether a Drover server answers at <paramref name="origin"/>. A connection that could not be made, because
+    /// Asks whether a DroverHand server answers at <paramref name="origin"/>. A connection that could not be made, because
     /// it was refused or dropped, is tried again after each wait in the backoff, and every retry is logged. An answer
-    /// that is not from a Drover server is never retried. The caller's token bounds the whole wait, so a server that
+    /// that is not from a DroverHand server is never retried. The caller's token bounds the whole wait, so a server that
     /// never answers still fails, with the last refusal thrown.
     /// </summary>
-    public async Task<bool> IsDroverServer(Uri origin, ILogger logger, CancellationToken cancellationToken)
+    public async Task<bool> IsDroverHandServer(Uri origin, ILogger logger, CancellationToken cancellationToken)
     {
         for (var attempt = 0; ; attempt++)
         {
             try
             {
-                return await IsDroverServer(origin, cancellationToken);
+                return await IsDroverHandServer(origin, cancellationToken);
             }
             catch (HttpRequestException exception) when (attempt < backoff.Count && IsConnectionFailure(exception)
                 && !cancellationToken.IsCancellationRequested)
             {
                 logger.LogWarning(
                     exception,
-                    "Attempt {Attempt} of {Attempts} to reach the Drover server failed; trying again in {DelayMilliseconds} ms",
+                    "Attempt {Attempt} of {Attempts} to reach the DroverHand server failed; trying again in {DelayMilliseconds} ms",
                     attempt + 1,
                     backoff.Count + 1,
                     backoff[attempt].TotalMilliseconds);
@@ -96,7 +96,7 @@ public sealed class AppRequests : DelegatingHandler
         if (server.Current is not { } origin || address.Host != Placeholder.Host
             || !address.AbsolutePath.StartsWith("/api/", StringComparison.Ordinal))
         {
-            throw new HttpRequestException("The request did not name an API on the selected Drover server.");
+            throw new HttpRequestException("The request did not name an API on the selected DroverHand server.");
         }
 
         var access = await session.GetAccess(origin, base.SendAsync, cancellationToken);
@@ -132,7 +132,7 @@ public sealed class AppRequests : DelegatingHandler
         if (server.Current is not { } origin || request.RequestUri is not { } address
             || !Placeholder.IsBaseOf(address) || !address.AbsolutePath.StartsWith("/api/", StringComparison.Ordinal))
         {
-            throw new HttpRequestException("The request did not name an API on the selected Drover server.");
+            throw new HttpRequestException("The request did not name an API on the selected DroverHand server.");
         }
 
         request.RequestUri = new(origin, address.PathAndQuery);
@@ -204,7 +204,7 @@ public sealed class AppRequests : DelegatingHandler
         if (response.StatusCode == HttpStatusCode.Unauthorized)
         {
             response.Dispose();
-            throw new HttpRequestException("Drover could not verify the renewed session.", null, HttpStatusCode.Unauthorized);
+            throw new HttpRequestException("DroverHand could not verify the renewed session.", null, HttpStatusCode.Unauthorized);
         }
 
         return response;
@@ -238,7 +238,7 @@ public sealed class AppRequests : DelegatingHandler
             token = ReadCookie(origin);
         }
 
-        return token ?? throw new HttpRequestException("Drover did not issue a request token.");
+        return token ?? throw new HttpRequestException("DroverHand did not issue a request token.");
     }
 
     private static bool IsConnectionFailure(HttpRequestException exception) =>
@@ -252,7 +252,7 @@ public sealed class AppRequests : DelegatingHandler
         using var response = await base.SendAsync(issue, cancellationToken);
         if (response.StatusCode != HttpStatusCode.NoContent)
         {
-            throw new HttpRequestException("The server did not answer with a Drover antiforgery token.");
+            throw new HttpRequestException("The server did not answer with a DroverHand antiforgery token.");
         }
     }
 

@@ -32,24 +32,24 @@ jobs:
         with:
           global-json-file: global.json
       - name: Restore
-        run: dotnet restore Drover.slnx
+        run: dotnet restore DroverHand.slnx
       # Local builds run Debug, which adds hot reload outputs that a Release build never makes (#916).
       - name: Debug build of the Web SDK test projects
         run: |
-          dotnet build tests/Drover.Server.Tests --no-restore -c Debug -warnaserror
-          dotnet build tests/Drover.Native.UITests --no-restore -c Debug -warnaserror
+          dotnet build tests/DroverHand.Server.Tests --no-restore -c Debug -warnaserror
+          dotnet build tests/DroverHand.Native.UITests --no-restore -c Debug -warnaserror
       - name: Build, warnings are errors
-        run: dotnet build Drover.slnx --no-restore -c Release -warnaserror
+        run: dotnet build DroverHand.slnx --no-restore -c Release -warnaserror
       - name: Format check
-        run: dotnet format Drover.slnx --no-restore --verify-no-changes
+        run: dotnet format DroverHand.slnx --no-restore --verify-no-changes
       - name: Test
-        run: dotnet test --solution Drover.slnx --no-build -c Release
+        run: dotnet test --solution DroverHand.slnx --no-build -c Release
       - name: Vulnerable packages
-        run: dotnet list Drover.slnx package --vulnerable --include-transitive
+        run: dotnet list DroverHand.slnx package --vulnerable --include-transitive
       - name: License check
         run: |
           dotnet tool restore
-          dotnet tool run nuget-license -- -i Drover.slnx -t -a licenses/allowed.json -mapping licenses/url-mappings.json -err
+          dotnet tool run nuget-license -- -i DroverHand.slnx -t -a licenses/allowed.json -mapping licenses/url-mappings.json -err
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -83,18 +83,18 @@ jobs:
       - name: Start, test, and stop PostgreSQL
         shell: bash
         run: |
-          export DROVER_PG_DIR="$RUNNER_TEMP/drover-dev-postgres"
-          export DROVER_PG_PORT=54329
+          export DROVERHAND_PG_DIR="$RUNNER_TEMP/droverhand-dev-postgres"
+          export DROVERHAND_PG_PORT=54329
           cleanup() {
             scripts/dev-postgres.sh stop
-            test ! -e "$DROVER_PG_DIR"
+            test ! -e "$DROVERHAND_PG_DIR"
           }
           trap cleanup EXIT
-          unset DROVER_TEST_POSTGRES
+          unset DROVERHAND_TEST_POSTGRES
           postgres_environment=$(scripts/dev-postgres.sh start)
           eval "$postgres_environment"
-          test -n "$DROVER_TEST_POSTGRES"
-          dotnet test --project tests/Drover.Data.Tests -- --filter-class '*ThreadReadTests'
+          test -n "$DROVERHAND_TEST_POSTGRES"
+          dotnet test --project tests/DroverHand.Data.Tests -- --filter-class '*ThreadReadTests'
 
   compose:
     name: Compose builds and starts within budget
@@ -108,7 +108,7 @@ jobs:
           persist-credentials: false
       - name: Validate compose files
         env:
-          DROVER_DOMAIN: drover.example.org
+          DROVERHAND_DOMAIN: droverhand.example.org
         run: |
           docker compose config --quiet
           docker compose --profile push config --quiet
@@ -134,9 +134,9 @@ jobs:
             test "$(wc -l < /proc/swaps)" = "1"
           fi
           start=$(date +%s)
-          docker buildx build --builder budget --load -t drover:local .
+          docker buildx build --builder budget --load -t droverhand:local .
           build_seconds=$(( $(date +%s) - start ))
-          image_bytes=$(docker image inspect drover:local --format '{{.Size}}')
+          image_bytes=$(docker image inspect droverhand:local --format '{{.Size}}')
           peak_bytes=$(cat "$cgroup/memory.peak")
           oom_kills=$(awk '$1 == "oom_kill" { print $2 }' "$cgroup/memory.events")
           test "$oom_kills" = "0"
@@ -151,13 +151,13 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Check the image default for uploaded files
         run: |
-          docker run --rm --network none --entrypoint sh drover:local -ec '
+          docker run --rm --network none --entrypoint sh droverhand:local -ec '
             test "$(id -u)" != 0
-            test "$Files__Path" = /var/lib/drover/files
+            test "$Files__Path" = /var/lib/droverhand/files
             probe="$(mktemp "$Files__Path/.probe.XXXXXXXX")"
             rm "$probe"
           '
-      - name: Scan the built Drover image with Grype
+      - name: Scan the built DroverHand image with Grype
         env:
           GRYPE_VERSION: "0.121.3"
           GRYPE_SHA256: "e9da18cc1429e786722e32161288103600efffd8e483c90761f90485bd1bec85"
@@ -167,12 +167,12 @@ jobs:
             "https://github.com/anchore/grype/releases/download/v${GRYPE_VERSION}/grype_${GRYPE_VERSION}_linux_amd64.tar.gz"
           echo "$GRYPE_SHA256  $archive" | sha256sum --check
           tar -xzf "$archive" -C "$RUNNER_TEMP" grype
-          "$RUNNER_TEMP/grype" docker:drover:local --only-fixed --fail-on high
+          "$RUNNER_TEMP/grype" docker:droverhand:local --only-fixed --fail-on high
       - name: Start and wait for health
         run: |
           docker compose up -d --wait --wait-timeout 180 --no-build
           curl --fail --silent --show-error http://localhost:8080/health/ready
-          curl --fail --silent --show-error http://localhost:8080/ | grep --quiet '<title>Drover</title>'
+          curl --fail --silent --show-error http://localhost:8080/ | grep --quiet '<title>DroverHand</title>'
       - name: Serve the browser client's entry point, deep link, and assets from the built image
         run: |
           curl --fail --silent --show-error http://localhost:8080/ --output "$RUNNER_TEMP/index.html"
@@ -189,19 +189,19 @@ jobs:
           curl --fail --silent --show-error http://localhost:8080/native/service-worker.js | grep --quiet 'registration.unregister()'
       - name: The server runs as a non-root user
         run: |
-          uid=$(docker compose exec -T drover id -u)
+          uid=$(docker compose exec -T droverhand id -u)
           echo "uid=${uid}"
           test "${uid}" != "0"
       - name: The server cannot write to its root filesystem
         run: |
-          if docker compose exec -T drover sh -c 'touch /app/probe' 2>/dev/null; then
-            echo "the root filesystem of drover is writable"
+          if docker compose exec -T droverhand sh -c 'touch /app/probe' 2>/dev/null; then
+            echo "the root filesystem of droverhand is writable"
             exit 1
           fi
-          docker compose exec -T drover sh -c 'touch /tmp/probe && rm /tmp/probe'
+          docker compose exec -T droverhand sh -c 'touch /tmp/probe && rm /tmp/probe'
       - name: The server can read only its application secret
         run: |
-          docker compose exec -T drover sh -c 'test -r /run/secrets/app_password && test ! -e /run/secrets/postgres_password && test ! -e /run/secrets/owner_password'
+          docker compose exec -T droverhand sh -c 'test -r /run/secrets/app_password && test ! -e /run/secrets/postgres_password && test ! -e /run/secrets/owner_password'
       - name: Secrets and native sign-in survive container replacement
         run: |
           read_hashes() { docker compose run --rm --no-deps --entrypoint sha256sum database-init /run/secrets/postgres_password /run/secrets/owner_password /run/secrets/app_password; }

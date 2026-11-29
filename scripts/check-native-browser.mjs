@@ -1,9 +1,9 @@
-// Smoke-test the trimmed publish under the server's exact CSP, served at the root as Drover's server serves it. Build
-// Drover.Presentation.Tests first for its Playwright runtime, or name another copy of the same Playwright version in
-// DROVER_PLAYWRIGHT.
+// Smoke-test the trimmed publish under the server's exact CSP, served at the root as DroverHand's server serves it. Build
+// DroverHand.Presentation.Tests first for its Playwright runtime, or name another copy of the same Playwright version in
+// DROVERHAND_PLAYWRIGHT.
 //
-// With DROVER_LIVE_ORIGIN set to a running Drover server, it instead captures each scene of the JSON file
-// DROVER_LIVE_SCENES against that server's real data, signed in as DROVER_LIVE_EMAIL / DROVER_LIVE_PASSWORD when given:
+// With DROVERHAND_LIVE_ORIGIN set to a running DroverHand server, it instead captures each scene of the JSON file
+// DROVERHAND_LIVE_SCENES against that server's real data, signed in as DROVERHAND_LIVE_EMAIL / DROVERHAND_LIVE_PASSWORD when given:
 // <scene>-<width>-<theme>.png under the folder in argv[2]. See captureLive at the end of this file.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -15,17 +15,17 @@ const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
 const published = path.resolve(process.argv[2] ?? 'artifacts/native/wwwroot');
 const pictures = path.resolve(process.argv[3] ?? 'artifacts/native-smoke');
 const webRoot = published;
-const { chromium } = await import(process.env.DROVER_PLAYWRIGHT ?? path.join(repository, 'tests/Drover.Presentation.Tests/bin/Release/net11.0/.playwright/package/index.mjs'));
-if (process.env.DROVER_LIVE_ORIGIN) {
-    await captureLive(process.env.DROVER_LIVE_ORIGIN, published);
+const { chromium } = await import(process.env.DROVERHAND_PLAYWRIGHT ?? path.join(repository, 'tests/DroverHand.Presentation.Tests/bin/Release/net11.0/.playwright/package/index.mjs'));
+if (process.env.DROVERHAND_LIVE_ORIGIN) {
+    await captureLive(process.env.DROVERHAND_LIVE_ORIGIN, published);
     process.exit(0);
 }
 const previewOrigin = 'https://preview.other.test';
-const headersSource = await fs.readFile(path.join(repository, 'src/Drover.Server/Security/SecurityHeaders.cs'), 'utf8');
+const headersSource = await fs.readFile(path.join(repository, 'src/DroverHand.Server/Security/SecurityHeaders.cs'), 'utf8');
 const policyDefinition = headersSource.match(/private const string ContentSecurityPolicy =([\s\S]*?);\r?\n/)[1];
 const policy = `${[...policyDefinition.matchAll(/"([^"\n]*)"/g)].map(match => match[1]).join('')}; frame-src ${previewOrigin}`;
 assert(policy.includes("script-src 'self' 'wasm-unsafe-eval'"));
-const previewEndpointsSource = await fs.readFile(path.join(repository, 'src/Drover.Server/Files/PreviewFileEndpoints.cs'), 'utf8');
+const previewEndpointsSource = await fs.readFile(path.join(repository, 'src/DroverHand.Server/Files/PreviewFileEndpoints.cs'), 'utf8');
 const previewPolicyBlock = previewEndpointsSource.match(/private static readonly string previewPolicy = string\.Join\(' ',([\s\S]*?)\);/)[1];
 const previewBasePolicy = [...previewPolicyBlock.matchAll(/"([^"\n]*)"/g)].map(match => match[1]).join(' ');
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.manifest': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ttf': 'font/ttf' };
@@ -347,7 +347,7 @@ const editorTools = [
     editorTool('03', 'sample_lookup', 'Sample lookup', 'write', 'ask', true),
     editorTool('04', 'sample_update', 'Sample update', 'write', 'off', true),
 ];
-const cardFixture = JSON.parse(await fs.readFile(path.join(repository, 'tests/Drover.Presentation.Tests/Fixtures/agent-cards.messages.json'), 'utf8'));
+const cardFixture = JSON.parse(await fs.readFile(path.join(repository, 'tests/DroverHand.Presentation.Tests/Fixtures/agent-cards.messages.json'), 'utf8'));
 const pickerCall = cardFixture[0].parts[2].toolCallId;
 const quickReplyCall = cardFixture[0].parts[1].toolCallId;
 const formCall = cardFixture[0].parts[3].toolCallId;
@@ -404,8 +404,8 @@ const cardConversation = (id, result) => cardFixture.slice(0, 2).map(message => 
         .map(part => result && part.kind === 'tool_result' ? { ...part, result } : part),
 }));
 const screens = [
-    ['sign-in', '/sign-in', 'Sign in to Drover', 'Sign in'],
-    ['account', '/setup', 'Set up Drover', 'Create your account'],
+    ['sign-in', '/sign-in', 'Sign in to DroverHand', 'Sign in'],
+    ['account', '/setup', 'Set up DroverHand', 'Create your account'],
     ['connect-model', '/setup/model', 'Connect a model'],
     ['connect-model-few-kinds', '/setup/model', 'Connect a model'],
     ['connect-model-many-kinds', '/setup/model', 'Connect a model'],
@@ -425,7 +425,7 @@ const screens = [
     ['conversation-picker-answered-elsewhere', `/talk/${botId}`, 'Sample bot'],
     ['conversation-quick-replies', `/talk/${botId}`, 'Sample bot'],
     ['conversation-load-failed', `/talk/${botId}`, 'Sample bot'],
-    ['share-empty', '/share', 'Share to Drover'],
+    ['share-empty', '/share', 'Share to DroverHand'],
     ['models', '/models', 'Model connections'],
     ['status', '/status', 'Status'],
     ['tools-empty', '/tools', 'Tool connections'],
@@ -465,7 +465,7 @@ const nativeProjectScreens = [
     ['projects-failed', '/projects', 'Projects', 'Projects'],
     ['projects', '/projects', 'Projects', 'Projects'],
     ['project-loading', `/projects/${projectId}`, 'Project', 'Project'],
-    ['project-failed', `/projects/${projectId}`, 'Project', 'Drover could not load the project'],
+    ['project-failed', `/projects/${projectId}`, 'Project', 'DroverHand could not load the project'],
     ['project-missing', `/projects/${projectId}`, 'Project', 'Project not found'],
     ['project', `/projects/${projectId}`, 'Project', 'Weekly'],
     // The Voice page, with nothing connected and with a model for each of its three rows. They stand before the
@@ -483,7 +483,7 @@ try {
             const context = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
             await context.addInitScript(theme => {
                 if (window === window.top) {
-                    localStorage.setItem('drover.theme', theme);
+                    localStorage.setItem('droverhand.theme', theme);
                 }
             }, theme);
             const page = await context.newPage();
@@ -1115,7 +1115,7 @@ try {
                     await page.getByRole('button', { name: 'Approve', exact: true }).first().waitFor({ state: 'attached', timeout: 20000 });
                 }
                 if (name === 'share-empty') {
-                    await page.getByText('Nothing is waiting to be shared. Share text or a file to Drover from another app.', { exact: true })
+                    await page.getByText('Nothing is waiting to be shared. Share text or a file to DroverHand from another app.', { exact: true })
                         .waitFor({ state: 'attached' });
                 }
                 if (name === 'usage') {
@@ -1144,7 +1144,7 @@ try {
                     await page.getByRole('heading', { name: 'No project yet', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
                 }
                 if (name === 'projects-failed') {
-                    await page.getByRole('heading', { name: 'Drover could not load the projects', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
+                    await page.getByRole('heading', { name: 'DroverHand could not load the projects', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
                     await page.getByRole('button', { name: 'Try again', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
                 }
                 if (name === 'projects') {
@@ -1171,7 +1171,7 @@ try {
                         'a project reads before it edits, so no field is on the page');
                 }
                 if (name === 'conversation-load-failed') {
-                    await page.getByRole('heading', { name: 'Drover could not load this conversation', exact: true })
+                    await page.getByRole('heading', { name: 'DroverHand could not load this conversation', exact: true })
                         .waitFor({ state: 'attached', timeout: 5000 });
                     await page.getByRole('button', { name: 'Try again', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
                     assert.equal(await page.getByText('No messages yet.', { exact: false }).count(), 0,
@@ -1705,7 +1705,7 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
         }
         assert.equal(uploadedFiles.length, count, message);
     };
-    const held = () => page.evaluate(() => globalThis.droverPaste.held());
+    const held = () => page.evaluate(() => globalThis.droverhandPaste.held());
     // The platform reads a drag from the document's drag events by where the pointer is, so the events carry the point.
     const holdOver = (files, text) => page.evaluate(({ files, text }) => {
         // A drop made by script has no file-system handle behind its item; the platform then reads the file itself.
@@ -1720,12 +1720,12 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
         }
         const point = { clientX: Math.round(innerWidth * 0.6), clientY: Math.round(innerHeight * 0.25) };
         const target = document.elementFromPoint(point.clientX, point.clientY) ?? document.body;
-        globalThis.droverCheckDrag = { dataTransfer, point, target };
+        globalThis.droverhandCheckDrag = { dataTransfer, point, target };
     }, { files, text });
     // The platform ignores a dragleave while the pointer is still over the window, so leaving carries a point at its
     // edge, as a person's drag out of the window does.
     const dragEvent = type => page.evaluate(type => {
-        const { dataTransfer, point, target } = globalThis.droverCheckDrag;
+        const { dataTransfer, point, target } = globalThis.droverhandCheckDrag;
         const at = type === 'dragleave' ? { clientX: 0, clientY: 0 } : point;
         const destination = target.isConnected ? target : document.body;
         destination.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true, ...at }));
@@ -1775,7 +1775,7 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
             calls++;
             return calls === 2 ? Promise.reject(new Error('Sample read failure')) : reading.call(this);
         };
-        globalThis.droverCheckRead = () => { Blob.prototype.arrayBuffer = reading; };
+        globalThis.droverhandCheckRead = () => { Blob.prototype.arrayBuffer = reading; };
     });
     await field.focus();
     assert.equal(await paste([
@@ -1783,7 +1783,7 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
         { name: 'second.png', bytes: png, lastModified: longAgo },
     ]), true);
     await pasteFailed.first().waitFor({ state: 'attached', timeout: 10000 });
-    await page.evaluate(() => globalThis.droverCheckRead());
+    await page.evaluate(() => globalThis.droverhandCheckRead());
     assert.equal(await held(), 0, 'A paste that failed holds no bytes.');
     await page.getByRole('button', { name: 'Dismiss', exact: true }).first().dispatchEvent('click');
     await pasteFailed.first().waitFor({ state: 'detached', timeout: 5000 });
@@ -1818,11 +1818,11 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
     await holdOver([{ name: 'cancelled.png', bytes: png }]);
     await dragUntilShown('Files held over the message list before a cancelled drag show the drop line.');
     await page.evaluate(() => {
-        const { dataTransfer, point, target } = globalThis.droverCheckDrag;
+        const { dataTransfer, point, target } = globalThis.droverhandCheckDrag;
         const destination = target.isConnected ? target : document.body;
         destination.dispatchEvent(new DragEvent('dragleave', { dataTransfer, bubbles: true, cancelable: true, ...point }));
     });
-    const dragPoint = await page.evaluate(() => globalThis.droverCheckDrag.point);
+    const dragPoint = await page.evaluate(() => globalThis.droverhandCheckDrag.point);
     await page.mouse.move(dragPoint.clientX, dragPoint.clientY);
     await page.mouse.move(dragPoint.clientX + 8, dragPoint.clientY + 8);
     await waitDropLineGone('A cancelled drag left the drop line on screen');
@@ -1862,12 +1862,12 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
     await page.waitForFunction(() => {
         const now = performance.now();
         if (document.activeElement?.getAttribute('aria-label') !== 'Message to Sample bot') {
-            window.droverFieldFocusSince = undefined;
+            window.droverhandFieldFocusSince = undefined;
             return false;
         }
 
-        window.droverFieldFocusSince ??= now;
-        return now - window.droverFieldFocusSince >= 300;
+        window.droverhandFieldFocusSince ??= now;
+        return now - window.droverhandFieldFocusSince >= 300;
     }, null, { polling: 50, timeout: 5000 }).catch(async cause => {
         const focused = await page.evaluate(() =>
             document.activeElement?.getAttribute('aria-label') || document.activeElement?.tagName);
@@ -1917,7 +1917,7 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
             await gate;
             return reading.call(this);
         };
-        globalThis.droverCheckRead = () => {
+        globalThis.droverhandCheckRead = () => {
             Blob.prototype.arrayBuffer = reading;
             open();
         };
@@ -1926,7 +1926,7 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
     await field.focus();
     assert.equal(await paste([{ name: 'held.png', bytes: png, lastModified: longAgo }]), true);
     await page.keyboard.press('Tab');
-    await page.evaluate(() => globalThis.droverCheckRead());
+    await page.evaluate(() => globalThis.droverhandCheckRead());
     await uploadsAre(before + 1, 'A paste read after the cursor left its field still goes to that conversation.');
     assert.equal(uploadedFiles[before].name, 'held.png');
     const heldChip = page.getByRole('button', { name: 'Remove held.png', exact: true });
@@ -2163,7 +2163,7 @@ async function checkFieldHints(page, name) {
         assert.equal(await field.getAttribute('autocomplete'), autofill, `${name}: ${label} is not named ${autofill}`);
     }
     if (name === 'account') {
-        // FieldLimits.DisplayName in src/Drover.Contracts/FieldLimits.cs.
+        // FieldLimits.DisplayName in src/DroverHand.Contracts/FieldLimits.cs.
         const limit = 200;
         const field = page.getByLabel('Your name', { exact: true });
         const words = await page.evaluate(() => document.body.innerText);
@@ -2181,11 +2181,11 @@ async function checkFieldHints(page, name) {
 async function focusSettled(page) {
     await page.waitForFunction(() => {
         const now = performance.now();
-        if (window.droverFocus?.element !== document.activeElement) {
-            window.droverFocus = { element: document.activeElement, since: now };
+        if (window.droverhandFocus?.element !== document.activeElement) {
+            window.droverhandFocus = { element: document.activeElement, since: now };
         }
 
-        return now - window.droverFocus.since >= 300;
+        return now - window.droverhandFocus.since >= 300;
     }, null, { polling: 50 });
 }
 
@@ -2318,7 +2318,7 @@ async function checkHtmlPreviewContainment(page, previewFrameRequests, revokedPr
             scriptRan: Boolean(window.__ran),
             parentAccess: check(() => window.parent.document.title),
             cookieAccess: check(() => document.cookie),
-            storageAccess: check(() => window.localStorage.getItem('drover.theme')),
+            storageAccess: check(() => window.localStorage.getItem('droverhand.theme')),
         };
     });
     assert.deepEqual(probe, {
@@ -2527,7 +2527,7 @@ async function checkCardDisplay(page, name, width, theme) {
         await waitForShown(page, '(shop.example)');
     } else {
         await waitForShown(page, 'Read this fallback.');
-        await waitForShown(page, 'This version of Drover cannot show this card. Answer by writing a message.');
+        await waitForShown(page, 'This version of DroverHand cannot show this card. Answer by writing a message.');
         assert.equal(await page.getByRole('button', { name: 'Send answer', exact: true }).count(), 0);
     }
 
@@ -2608,7 +2608,7 @@ async function checkConversationStatus(page, width, theme) {
     await click(page.getByRole('menuitem', { name: 'Appearance', exact: true }));
     const setting = page.getByLabel('Show conversation status bar', { exact: true });
     await setting.press('Space');
-    await page.waitForFunction(() => localStorage.getItem('drover.conversation.status-line') === 'off');
+    await page.waitForFunction(() => localStorage.getItem('droverhand.conversation.status-line') === 'off');
     await capture('conversation-status-setting');
     await click(page.getByRole('button', { name: 'Close', exact: true }));
     if (width === 360) {
@@ -2799,7 +2799,7 @@ async function checkApprovalKeepsPosition(page, width, theme) {
  * requests with 401 or 404 on purpose.
  */
 async function checkPhoneNavLayout(page, width) {
-    const nav = page.getByRole('navigation', { name: 'Drover', exact: true });
+    const nav = page.getByRole('navigation', { name: 'DroverHand', exact: true });
     await nav.waitFor({ state: 'visible', timeout: 5000 });
     const items = [
         nav.getByRole('link', { name: 'Chats', exact: true }),
@@ -3006,21 +3006,21 @@ async function selectNativeTextRange(field, start, end, direction) {
 }
 
 async function captureLive(origin, folder) {
-    const scenes = JSON.parse(await fs.readFile(process.env.DROVER_LIVE_SCENES, 'utf8'));
-    const only = process.env.DROVER_LIVE_ONLY?.split(',');
-    const themes = process.env.DROVER_LIVE_THEMES?.split(',') ?? ['dark', 'light'];
-    const widths = (process.env.DROVER_LIVE_WIDTHS?.split(',') ?? ['1280', '360']).map(Number);
+    const scenes = JSON.parse(await fs.readFile(process.env.DROVERHAND_LIVE_SCENES, 'utf8'));
+    const only = process.env.DROVERHAND_LIVE_ONLY?.split(',');
+    const themes = process.env.DROVERHAND_LIVE_THEMES?.split(',') ?? ['dark', 'light'];
+    const widths = (process.env.DROVERHAND_LIVE_WIDTHS?.split(',') ?? ['1280', '360']).map(Number);
     const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}), args: ['--no-sandbox'] });
     const record = JSON.parse(await fs.readFile(path.join(folder, 'captures.json'), 'utf8').catch(() => '{}'));
     let signedIn;
     try {
-        if (process.env.DROVER_LIVE_EMAIL) {
+        if (process.env.DROVERHAND_LIVE_EMAIL) {
             const context = await browser.newContext();
             await context.request.get(`${origin}/api/antiforgery`);
             const token = (await context.cookies()).find(cookie => cookie.name === 'XSRF-TOKEN')?.value;
             const answer = await context.request.post(`${origin}/api/sign-in`, {
                 headers: { 'X-XSRF-TOKEN': decodeURIComponent(token ?? '') },
-                data: { email: process.env.DROVER_LIVE_EMAIL, password: process.env.DROVER_LIVE_PASSWORD },
+                data: { email: process.env.DROVERHAND_LIVE_EMAIL, password: process.env.DROVERHAND_LIVE_PASSWORD },
             });
             assert(answer.ok(), `Signing in answered ${answer.status()} ${await answer.text()}`);
             signedIn = await context.storageState();
@@ -3035,7 +3035,7 @@ async function captureLive(origin, folder) {
                         serviceWorkers: 'block',
                         ...(scene.signedOut || !signedIn ? {} : { storageState: signedIn }),
                     });
-                    await context.addInitScript(theme => localStorage.setItem('drover.theme', theme), theme);
+                    await context.addInitScript(theme => localStorage.setItem('droverhand.theme', theme), theme);
                     const page = await context.newPage();
                     const errors = [];
                     page.on('pageerror', error => errors.push(String(error)));
@@ -3056,7 +3056,7 @@ async function captureLive(origin, folder) {
                             await page.waitForFunction(title => document.title.startsWith(title), scene.title, { timeout: 15000 });
                         }
                         // The app starts and reads its data before it can be acted on.
-                        await page.waitForTimeout(scene.nativeWait ?? Number(process.env.DROVER_LIVE_NATIVE_WAIT ?? 1500));
+                        await page.waitForTimeout(scene.nativeWait ?? Number(process.env.DROVERHAND_LIVE_NATIVE_WAIT ?? 1500));
                         for (const step of scene.nativeSteps ?? scene.steps ?? []) {
                             await perform(page, step);
                         }

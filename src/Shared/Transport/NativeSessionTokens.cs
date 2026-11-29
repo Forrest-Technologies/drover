@@ -1,4 +1,4 @@
-namespace Drover.Transport;
+namespace DroverHand.Transport;
 
 internal sealed record NativeSessionTokens(string AccessToken, string RefreshToken, long ExpiresIn)
 {

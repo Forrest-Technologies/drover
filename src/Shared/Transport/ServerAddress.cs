@@ -1,10 +1,10 @@
-namespace Drover.Transport;
+namespace DroverHand.Transport;
 
 public sealed class ServerAddress
 {
     #region Private Fields
 
-    private const string Preference = "drover.server";
+    private const string Preference = "droverhand.server";
 
     #endregion
 
