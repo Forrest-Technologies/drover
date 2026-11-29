@@ -16,7 +16,7 @@ Every work screen and every pane that reads from the server uses the same three 
 Loading                         Failed                              Loaded
 +---------------------------+   +-------------------------------+   +-------------+
 |                           |   |                               |   |             |
-|  Loading the conversation.|   |  Drover could not load this   |   |  (content)  |
+|  Loading the conversation.|   |  DroverHand could not load this   |   |  (content)  |
 |                           |   |  conversation                 |   |             |
 |                           |   |  {failure sentence}           |   |             |
 |                           |   |        [ Try again ]*         |   |             |
@@ -30,7 +30,7 @@ Loading                         Failed                              Loaded
 
 | Where | Loading | Failed title | Issue |
 | --- | --- | --- | --- |
-| A conversation | `Loading the conversation.` | `Drover could not load this conversation` | #555 |
+| A conversation | `Loading the conversation.` | `DroverHand could not load this conversation` | #555 |
 | A side chat that is gone (404) | | `This side chat is not here` (unchanged) | #555 |
 | Any work screen opened with the server unreachable | the screen's own loading line | `The server did not answer` with `Try again` (the session gate, unchanged) | #569 |
 | Sign in, Create account, opened with the server unreachable | | the screen's own `StatusNote` (`Danger`) with the failure sentence, and `Try again` beside it | #569 |
@@ -44,14 +44,14 @@ What had arrived stays on screen, drawn at rest. Under it, in place of the old d
 ```text
 | ...the part of the reply that arrived                          |
 |                                                                |
-| (!) Drover lost track of this reply. {failure sentence}        |
+| (!) DroverHand lost track of this reply. {failure sentence}        |
 |                                            [ Check again ]     |
 ```
 
 | State | Line (`StatusNote`, `Danger`) | Button (`Quiet`) |
 | --- | --- | --- |
-| Lost, a reply | `Drover lost track of this reply. {failure sentence}` | `Check again` |
-| Lost, handed work | `Drover lost track of this work. {failure sentence}` | `Check again` |
+| Lost, a reply | `DroverHand lost track of this reply. {failure sentence}` | `Check again` |
+| Lost, handed work | `DroverHand lost track of this work. {failure sentence}` | `Check again` |
 | Checking | `Checking how it ended.` (`Info`) | `Check again`, disabled |
 | Check failed | the Lost line with the new failure sentence | `Check again` |
 | Recovered | the line is removed. The reply continues or shows as it ended | |
@@ -199,7 +199,7 @@ The `Draft` badge in the crew (#554) is always shown while a draft exists.
 
 ## Acceptance checks
 
-- [ ] No screen shows an empty-state sentence while it is loading or after it failed to load (`tests/Drover.Presentation.Tests`, one case per view model in #569's table).
+- [ ] No screen shows an empty-state sentence while it is loading or after it failed to load (`tests/DroverHand.Presentation.Tests`, one case per view model in #569's table).
 - [ ] Every sentence in this file appears in the client exactly as written. A test compares the strings for sections 2, 3, 5, 6 and 10.
 - [ ] With the server stopped, every route in `Screens.Table` opens to a failed state with a working `Try again` (the check build of #569).
 - [ ] A lost reply keeps its text on screen and `Check again` keeps focus through a failed check.

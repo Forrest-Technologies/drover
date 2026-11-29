@@ -80,12 +80,12 @@ The planned **Conversation** group on the Settings screen (#600) will also hold 
 
 | Setting (stored name) | Location | Control and label | Default |
 | --- | --- | --- | --- |
-| `drover.conversation.status-line` | Appearance | `Switch`: `Show conversation status bar` | On |
-| `drover.conversation.status-line.model` | Settings, Conversation, under the switch above, shown when it is on | `Switch`: `Model` | On |
-| `drover.conversation.status-line.time` | the same | `Switch`: `Time and model calls` | On |
-| `drover.conversation.status-line.usage` | the same | `Switch`: `Tokens and cost` | On |
-| `drover.conversation.work` | Settings, Conversation | `Select`: `A bot's work in the conversation`, with `One line per reply`, `Every step`, `Nothing` | `One line per reply` |
-| `drover.conversation.times` | Settings, Conversation | `Switch`: `Show the time on messages` | Off |
+| `droverhand.conversation.status-line` | Appearance | `Switch`: `Show conversation status bar` | On |
+| `droverhand.conversation.status-line.model` | Settings, Conversation, under the switch above, shown when it is on | `Switch`: `Model` | On |
+| `droverhand.conversation.status-line.time` | the same | `Switch`: `Time and model calls` | On |
+| `droverhand.conversation.status-line.usage` | the same | `Switch`: `Tokens and cost` | On |
+| `droverhand.conversation.work` | Settings, Conversation | `Select`: `A bot's work in the conversation`, with `One line per reply`, `Every step`, `Nothing` | `One line per reply` |
+| `droverhand.conversation.times` | Settings, Conversation | `Switch`: `Show the time on messages` | Off |
 
 ## Layout at each width
 
@@ -103,7 +103,7 @@ and pages long result lists. The popups use the same theme tokens as the convers
 
 - [ ] No model name, token count, cost or elapsed time is drawn between or under messages, in any setting.
 - [ ] With the status line off, the composer has the same height and focus order as today.
-- [ ] Each row of the Settings table exists with its exact label, default and stored name (`tests/Drover.Presentation.Tests`, one case per row).
+- [ ] Each row of the Settings table exists with its exact label, default and stored name (`tests/DroverHand.Presentation.Tests`, one case per row).
 - [ ] The line is one line at 360 px with a 60 character model name.
 - [ ] Nothing in the line animates, and the elapsed time is not announced.
 - [ ] A card that waits for the person shows in full under every value of `A bot's work in the conversation`.

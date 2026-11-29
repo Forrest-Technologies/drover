@@ -1,4 +1,4 @@
-namespace Drover.App.Platforms.Android;
+namespace DroverHand.App.Platforms.Android;
 
 internal static class UnifiedPushTransport
 {

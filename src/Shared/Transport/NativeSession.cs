@@ -1,4 +1,4 @@
-namespace Drover.Transport;
+namespace DroverHand.Transport;
 
 public sealed class NativeSession(ISecureStorage storage, TimeProvider time, ILogger<NativeSession> logger) : IDisposable
 {
@@ -64,11 +64,11 @@ public sealed class NativeSession(ISecureStorage storage, TimeProvider time, ILo
 
             if (!response.IsSuccessStatusCode)
             {
-                throw new HttpRequestException("Drover could not restore the sign-in.", null, response.StatusCode);
+                throw new HttpRequestException("DroverHand could not restore the sign-in.", null, response.StatusCode);
             }
 
             return await Save(origin, response, cancellationToken)
-                ?? throw new HttpRequestException("Drover did not issue a usable native session.");
+                ?? throw new HttpRequestException("DroverHand did not issue a usable native session.");
         }
         finally
         {
@@ -93,7 +93,7 @@ public sealed class NativeSession(ISecureStorage storage, TimeProvider time, ILo
         }
         catch (Exception exception) when (exception is HttpRequestException or JsonException)
         {
-            logger.LogWarning("Drover could not save a native session after sign-in");
+            logger.LogWarning("DroverHand could not save a native session after sign-in");
             return false;
         }
         finally
@@ -137,7 +137,7 @@ public sealed class NativeSession(ISecureStorage storage, TimeProvider time, ILo
         }
         catch (Exception)
         {
-            logger.LogWarning("The platform could not store the Drover session");
+            logger.LogWarning("The platform could not store the DroverHand session");
         }
 
         loadedOrigin = origin;
@@ -154,8 +154,8 @@ public sealed class NativeSession(ISecureStorage storage, TimeProvider time, ILo
         }
         catch (Exception)
         {
-            logger.LogWarning("The platform could not read the saved Drover session");
-            throw new HttpRequestException("The device could not read the saved Drover session.");
+            logger.LogWarning("The platform could not read the saved DroverHand session");
+            throw new HttpRequestException("The device could not read the saved DroverHand session.");
         }
     }
 
@@ -173,11 +173,11 @@ public sealed class NativeSession(ISecureStorage storage, TimeProvider time, ILo
         }
         catch (Exception)
         {
-            logger.LogWarning("The platform could not remove the saved Drover session");
+            logger.LogWarning("The platform could not remove the saved DroverHand session");
         }
     }
 
-    private static string Key(Uri origin) => $"drover.native.refresh:{origin.AbsoluteUri}";
+    private static string Key(Uri origin) => $"droverhand.native.refresh:{origin.AbsoluteUri}";
 
     private sealed record Access(string Token, DateTimeOffset ExpiresAt)
     {

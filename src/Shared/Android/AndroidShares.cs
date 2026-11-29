@@ -1,7 +1,7 @@
-namespace Drover.App.Platforms.Android;
+namespace DroverHand.App.Platforms.Android;
 
 /// <summary>
-/// Takes what another app shares to Drover: words, files, or both. The files are copied into the app's cache at
+/// Takes what another app shares to DroverHand: words, files, or both. The files are copied into the app's cache at
 /// once, while Android still lets this app read them, and nothing leaves the phone until the person has chosen a
 /// conversation and sent the draft.
 /// </summary>
@@ -32,7 +32,7 @@ public sealed class AndroidShares(ShareInbox inbox, IncomingNavigation navigatio
         }
         catch (Exception exception) when (exception is Java.Lang.Exception or IOException or UnauthorizedAccessException)
         {
-            logger.LogWarning(exception, "Drover could not take what another app shared");
+            logger.LogWarning(exception, "DroverHand could not take what another app shared");
         }
     }
 

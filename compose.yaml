@@ -1,11 +1,11 @@
 # docker compose up --build
-# Builds Drover from source and starts it at http://localhost:8080. No file to edit, no secret to type.
-name: drover
+# Builds DroverHand from source and starts it at http://localhost:8080. No file to edit, no secret to type.
+name: droverhand
 
 x-postgres-image: &postgres-image pgvector/pgvector:0.8.2-pg17-bookworm@sha256:feb68f4f15446397d8cac7f4fe48fe4586de83160d1fc48b46283312d1a33966
 
 services:
-  # Runs once. Creates each database password on the drover-secrets volume if it is not there yet, then exits.
+  # Runs once. Creates each database password on the droverhand-secrets volume if it is not there yet, then exits.
   # Later starts find the files and change nothing, so `down` then `up` keeps the same secrets.
   init:
     image: *postgres-image
@@ -37,8 +37,8 @@ services:
         chown 1654:1654 /app-secrets/app_password
         chmod 0400 /app-secrets/app_password
     volumes:
-      - drover-secrets:/secrets
-      - drover-app-secrets:/app-secrets
+      - droverhand-secrets:/secrets
+      - droverhand-app-secrets:/app-secrets
 
   db:
     image: *postgres-image
@@ -54,8 +54,8 @@ services:
     environment:
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
     volumes:
-      - drover-db:/var/lib/postgresql/data
-      - drover-secrets:/run/secrets:ro
+      - droverhand-db:/var/lib/postgresql/data
+      - droverhand-secrets:/run/secrets:ro
     depends_on:
       init:
         condition: service_completed_successfully
@@ -68,9 +68,9 @@ services:
       start_period: 10s
 
   database-init:
-    build: &drover-build
+    build: &droverhand-build
       context: .
-    image: drover:local
+    image: droverhand:local
     user: "0:0"
     restart: "no"
     read_only: true
@@ -87,14 +87,14 @@ services:
       Database__OwnerPasswordFile: /run/secrets/owner_password
       Database__AppPasswordFile: /run/secrets/app_password
     volumes:
-      - drover-secrets:/run/secrets:ro
+      - droverhand-secrets:/run/secrets:ro
     depends_on:
       db:
         condition: service_healthy
 
-  drover:
-    build: *drover-build
-    image: drover:local
+  droverhand:
+    build: *droverhand-build
+    image: droverhand:local
     # The image's own non-root user. It owns the key ring and files volumes and the copy of the app password.
     user: "1654:1654"
     restart: unless-stopped
@@ -109,19 +109,23 @@ services:
     environment:
       Database__Host: db
       Database__AppPasswordFile: /run/secrets/app_password
-      DataProtection__KeyPath: /var/lib/drover/keys
+      DataProtection__KeyPath: /var/lib/droverhand/keys
       # Files people attach to messages. Back this volume up with the database.
-      Files__Path: /var/lib/drover/files
-      # The address people open Drover at. Tool server sign-ins need it. Empty is fine on this machine alone.
-      DROVER_PUBLIC_URL: ${DROVER_PUBLIC_URL:-}
+      Files__Path: /var/lib/droverhand/files
+      # The address people open DroverHand at. Tool server sign-ins need it. Empty is fine on this machine alone.
+      DROVERHAND_PUBLIC_URL: ${DROVERHAND_PUBLIC_URL:-}
       # Sandboxes at E2B (optional): put E2B_API_KEY=... in .env beside this file. Held in memory only.
-      Drover__Sandbox__E2B__ApiKey: ${E2B_API_KEY:-}
+      DroverHand__Sandbox__E2B__ApiKey: ${E2B_API_KEY:-}
+      # External memory (optional). Configure in .env or leave the provider empty.
+      DroverHand__Memory__Provider: ${DROVERHAND_MEMORY_PROVIDER:-}
+      DroverHand__Memory__Honcho__BaseUrl: ${DROVERHAND_HONCHO_BASE_URL:-}
+      DroverHand__Memory__Honcho__ApiKey: ${DROVERHAND_HONCHO_API_KEY:-}
       # Web search (optional): the address of a SearXNG instance with JSON output on (search.formats lists json).
-      # Drover__WebSearch__SearXng__BaseUrl: http://searxng:8080/
+      # DroverHand__WebSearch__SearXng__BaseUrl: http://searxng:8080/
     volumes:
-      - drover-app-secrets:/run/secrets:ro
-      - drover-keys:/var/lib/drover/keys
-      - drover-files:/var/lib/drover/files
+      - droverhand-app-secrets:/run/secrets:ro
+      - droverhand-keys:/var/lib/droverhand/keys
+      - droverhand-files:/var/lib/droverhand/files
     depends_on:
       database-init:
         condition: service_completed_successfully
@@ -142,7 +146,7 @@ services:
       start_period: 20s
 
   # Optional: a self-hosted notification server for phones, started with `docker compose --profile push up`.
-  # Drover does not send to it yet; push arrives in Phase 1 (docs/architecture/13-deployment-and-push.md).
+  # DroverHand does not send to it yet; push arrives in Phase 1 (docs/architecture/13-deployment-and-push.md).
   ntfy:
     profiles: [push]
     image: binwiederhier/ntfy:v2.14.0@sha256:5a051798d14138c3ecb12c038652558ab6a077e1aceeb867c151cbf5fa8451ef
@@ -158,12 +162,12 @@ services:
     ports:
       - "127.0.0.1:2586:2586"
     volumes:
-      - drover-ntfy:/var/cache/ntfy
+      - droverhand-ntfy:/var/cache/ntfy
 
 volumes:
-  drover-db:
-  drover-secrets:
-  drover-app-secrets:
-  drover-keys:
-  drover-files:
-  drover-ntfy:
+  droverhand-db:
+  droverhand-secrets:
+  droverhand-app-secrets:
+  droverhand-keys:
+  droverhand-files:
+  droverhand-ntfy:

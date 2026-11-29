@@ -1,4 +1,4 @@
-namespace Drover.App.Platforms.Android;
+namespace DroverHand.App.Platforms.Android;
 
 [BroadcastReceiver(Exported = true)]
 [IntentFilter([UnifiedPushTransport.NewEndpoint, UnifiedPushTransport.Unregistered, UnifiedPushTransport.Message, UnifiedPushTransport.RegistrationFailed, UnifiedPushTransport.TemporarilyUnavailable])]
@@ -48,7 +48,7 @@ internal static class NotificationReceivers
         }
         catch (Exception)
         {
-            services?.GetService<ILogger<UnifiedPushReceiver>>()?.LogWarning("Drover could not process a notification");
+            services?.GetService<ILogger<UnifiedPushReceiver>>()?.LogWarning("DroverHand could not process a notification");
         }
         finally
         {

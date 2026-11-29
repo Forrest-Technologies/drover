@@ -6,7 +6,7 @@
 
 ## Context
 
-The owner will host Drover for other people. One user must never read another's data even when application code has a bug.
+The owner will host DroverHand for other people. One user must never read another's data even when application code has a bug.
 
 ## Decision
 

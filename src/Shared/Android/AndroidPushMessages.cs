@@ -1,7 +1,7 @@
-namespace Drover.App.Platforms.Android;
+namespace DroverHand.App.Platforms.Android;
 
 internal sealed class AndroidPushMessages(
-    DroverApi api, AndroidPushRegistration registration, ILogger<AndroidPushMessages> logger)
+    DroverHandApi api, AndroidPushRegistration registration, ILogger<AndroidPushMessages> logger)
 {
     #region Public Methods
 
@@ -47,9 +47,9 @@ internal sealed class AndroidPushMessages(
                 cancellationToken: cancellationToken);
             sent = response.Message;
         }
-        catch (Exception exception) when (exception is HttpRequestException or DroverApiException or OperationCanceledException)
+        catch (Exception exception) when (exception is HttpRequestException or DroverHandApiException or OperationCanceledException)
         {
-            logger.LogWarning("Drover could not confirm a notification reply");
+            logger.LogWarning("DroverHand could not confirm a notification reply");
         }
 
         await registration.WhileRegistered(target.User, target.Registration,
