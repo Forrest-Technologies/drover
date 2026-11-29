@@ -2,8 +2,8 @@ namespace Drover.Native.Chat;
 
 /// <summary>
 /// A tool call: a compact card in the bot's turn. Closed, it reads what the bot did, its arguments on one line, and
-/// its state in words. Its frame carries the state: a line traveling around it while the tool runs, then a still top line in
-/// green or red once it has ended. A call that waits for a person is a question with its two answers instead.
+/// its state in words. Its frame carries the state: its edge is the theme's own color while the tool runs, then green or red
+/// once it has ended, following the frame's own corners. A call that waits for a person is a question with its two answers instead.
 /// </summary>
 public sealed class ToolCallCard : Grid
 {
@@ -20,7 +20,6 @@ public sealed class ToolCallCard : Grid
 
     private readonly Badge state = new() { Wraps = true };
 
-    private readonly Border endedEdge = new() { IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Top };
 
     private readonly StackPanel body = new() { Spacing = Tokens.Number("DvSpace4") };
 
@@ -159,12 +158,6 @@ public sealed class ToolCallCard : Grid
         section.Body = body;
         section.RegisterPropertyChangedCallback(Disclosure.OpenProperty, (_, _) => model.Open = section.Open);
 
-        // The still line of a tool that has ended lies on the frame's top edge, past its cut corner.
-        endedEdge.Height = Tokens.Number("DvFocusWidth");
-        endedEdge.Margin = new(Tokens.Number("DvCut"), 0, 0, 0);
-        var framed = new Grid();
-        framed.Children.Add(section);
-        framed.Children.Add(endedEdge);
 
         under.FontSize = Tokens.Number("DvText13");
         under.LineHeight = Tokens.Number("DvLine13");
@@ -177,7 +170,7 @@ public sealed class ToolCallCard : Grid
         note.Children.Add(noteLine);
         note.Children.Add(forgetProblem);
 
-        card.Children.Add(framed);
+        card.Children.Add(section);
         card.Children.Add(underBox);
         card.Children.Add(note);
     }
@@ -312,8 +305,7 @@ public sealed class ToolCallCard : Grid
         state.Text = model.Card.State;
         state.Kind = model.StateKind;
 
-        endedEdge.Visibility = model.EndedEdge is null ? Visibility.Collapsed : Visibility.Visible;
-        endedEdge.Background = model.EndedEdge is { } edge ? Tokens.Brush(this, edge) : null;
+        section.Edge = model.EndedEdge;
 
         if (model.Open && (!ReferenceEquals(drawn, model.Card) || !drawnOpen))
         {
