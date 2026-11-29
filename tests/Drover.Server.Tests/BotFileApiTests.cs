@@ -84,8 +84,8 @@ public sealed class BotFileApiTests(PostgresServer postgres) : ServerTestBase(po
     }
 
     [Theory]
-    [InlineData("\"version\": 1,", "\"version\": 1, \"grants\": [\"everything\"],", "This is not a bot file Drover can read.")]
-    [InlineData("\"version\": 1,", "\"version\": 1, \"sandboxPolicy\": \"own\",", "This is not a bot file Drover can read.")]
+    [InlineData("\"version\": 1,", "\"version\": 1, \"grants\": [\"everything\"],", "This is not a bot file DroverHand can read.")]
+    [InlineData("\"version\": 1,", "\"version\": 1, \"sandboxPolicy\": \"own\",", "This is not a bot file DroverHand can read.")]
     [InlineData("\"version\": 1,", "\"version\": 2,", "This bot file is written in version 2 of the format. This server reads version 1.")]
     [InlineData("\"version\": 1,", "\"version\": 1, \"contents\": [],", "This is an extension file, not a bot file. Import it on the Extensions screen.")]
     public async Task A_file_that_is_refused_adds_nothing_and_says_why(string from, string to, string problem)

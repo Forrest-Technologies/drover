@@ -27,7 +27,7 @@ public sealed class AccountMenu : Grid
 
     private bool refreshingUpdates;
 
-    private readonly Dialog about = new() { Title = "About Drover" };
+    private readonly Dialog about = new() { Title = "About DroverHand" };
 
     #endregion
 
@@ -142,7 +142,7 @@ public sealed class AccountMenu : Grid
             menu.Items.Add(Item("Status", () => model.Open(Addresses.Status)));
         }
 
-        menu.Items.Add(Item("About Drover", model.OpenAbout));
+        menu.Items.Add(Item("About DroverHand", model.OpenAbout));
         menu.Items.Add(Item("Sign out", () => _ = model.SignOut()));
     }
 

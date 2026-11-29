@@ -35,7 +35,7 @@ public sealed class OpenRouterSignInOptions
     public Uri ApiAddress { get; set; } = new("https://openrouter.ai/api/v1/");
 
     /// <summary>The label the provider prefills for the key it creates, so the person can tell it from their others.</summary>
-    public string KeyLabel { get; set; } = "Drover";
+    public string KeyLabel { get; set; } = "DroverHand";
 
     #endregion
 }

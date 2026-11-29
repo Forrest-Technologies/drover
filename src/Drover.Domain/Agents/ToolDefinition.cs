@@ -30,7 +30,7 @@ public sealed record ToolDefinition
     public bool IsDelegation { get; init; }
 
     /// <summary>
-    /// A built-in tool that Drover knows has the same effect run twice as once (<c>sandbox.share_file</c> finds the
+    /// A built-in tool that DroverHand knows has the same effect run twice as once (<c>sandbox.share_file</c> finds the
     /// file it already shared). Never set for a tool server's tool.
     /// </summary>
     public bool IsIdempotent { get; init; }
@@ -45,7 +45,7 @@ public sealed record ToolDefinition
         IsDelegation || (IsIdempotent && !DefinedByServer) || (Sensitivity is ToolSensitivity.Read && !DefinedByServer);
 
     /// <summary>
-    /// The tool comes from a tool server, so "it only reads" is the server's claim and not something Drover knows.
+    /// The tool comes from a tool server, so "it only reads" is the server's claim and not something DroverHand knows.
     /// Such a call is never repeated on the strength of that claim.
     /// </summary>
     public bool DefinedByServer { get; init; }

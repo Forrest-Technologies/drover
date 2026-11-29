@@ -46,18 +46,18 @@ cat > "$app/Contents/Info.plist" <<EOF
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleDisplayName</key><string>Drover</string>
+  <key>CFBundleDisplayName</key><string>DroverHand</string>
   <key>CFBundleExecutable</key><string>Drover.Native</string>
   <key>CFBundleIconFile</key><string>drover.png</string>
   <key>CFBundleIdentifier</key><string>com.forresttechnologies.drover.client</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-  <key>CFBundleName</key><string>Drover</string>
+  <key>CFBundleName</key><string>DroverHand</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$short_version</string>
   <key>CFBundleVersion</key><string>$bundle_version</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSMicrophoneUsageDescription</key><string>Drover uses the microphone when you record a message or call a bot.</string>
+  <key>NSMicrophoneUsageDescription</key><string>DroverHand uses the microphone when you record a message or call a bot.</string>
 </dict>
 </plist>
 EOF
@@ -88,5 +88,5 @@ fi
 
 mkdir -p "$output_dir"
 dmg="$output_dir/drover-macos-$architecture-$version-$status.dmg"
-hdiutil create -quiet -volname Drover -srcfolder "$app" -ov -format UDZO "$dmg"
+hdiutil create -quiet -volname DroverHand -srcfolder "$app" -ov -format UDZO "$dmg"
 printf '%s\n' "$dmg"

@@ -157,10 +157,10 @@ public static class StatusEndpoints
         address switch
         {
             null => Row(Server, "Public address", Warning,
-                $"Not set. Tool servers that need a sign-in cannot be connected until {PublicAddress.Variable} names the address people open Drover at."),
+                $"Not set. Tool servers that need a sign-in cannot be connected until {PublicAddress.Variable} names the address people open DroverHand at."),
             { Scheme: "http", IsLoopback: false } => Row(Server, "Public address", Warning,
                 $"{address.GetLeftPart(UriPartial.Authority)} uses plain HTTP. Put HTTPS in front before other people sign in over the network."),
-            _ => Row(Server, "Public address", Ok, $"People open Drover at {address.GetLeftPart(UriPartial.Authority)}."),
+            _ => Row(Server, "Public address", Ok, $"People open DroverHand at {address.GetLeftPart(UriPartial.Authority)}."),
         };
 
     private static StatusRow Notifications(PushAvailability push) =>

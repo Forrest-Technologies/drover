@@ -204,7 +204,7 @@ public sealed class FileComponentTests : IDisposable
 
         await card.ShowAll();
 
-        card.Problem.Should().Contain("Drover could not load the rest of log.txt.");
+        card.Problem.Should().Contain("DroverHand could not load the rest of log.txt.");
         card.CanShowAll.Should().BeTrue();
         card.ShowAllName.Should().Be("Show all of log.txt");
     }
@@ -343,7 +343,7 @@ public sealed class FileComponentTests : IDisposable
         await card.Preview();
 
         card.PreviewAddress.Should().BeNull();
-        card.PreviewProblem.Should().Be("Drover could not preview report.html. Download is still available.");
+        card.PreviewProblem.Should().Be("DroverHand could not preview report.html. Download is still available.");
         revoked.Should().Be("hidden");
     }
 
@@ -399,7 +399,7 @@ public sealed class FileComponentTests : IDisposable
     {
         var panel = new FilesPanelViewModel { State = FilesPanelState.Failed, BotName = "Marshal", Problem = "The server did not answer." };
 
-        FilesPanelViewModel.FailedTitle.Should().Be("Drover could not load the files");
+        FilesPanelViewModel.FailedTitle.Should().Be("DroverHand could not load the files");
         FilesPanelViewModel.TryAgain.Should().Be("Try again");
         panel.FailedCause.Should().Be("The server did not answer.");
         new FilesPanelViewModel { State = FilesPanelState.Failed }.FailedCause.Should().Be("The server did not answer.", "a failure always says something");

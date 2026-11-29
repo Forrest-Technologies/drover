@@ -16,7 +16,7 @@ public sealed class TalkPage : Screen
 
     #region Properties
 
-    public override string Title => live?.Model.PageName ?? "Drover";
+    public override string Title => live?.Model.PageName ?? "DroverHand";
 
     /// <summary>A moment named after the hash, or a held request named in the query, changes nothing but what the workspace is told.</summary>
     protected override bool StaysOpenWhenQueryChanges => true;

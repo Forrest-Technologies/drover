@@ -26,7 +26,7 @@ public sealed class DesktopSignInReturnTests
         listener.Address.Should().MatchRegex(@"^http://127\.0\.0\.1:\d+$", "the server takes only this exact form");
         answer.Should().StartWith("HTTP/1.1 200 OK\r\n");
         (await arrived.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)).Should().Be(ticket);
-        answer.Should().Contain("Return to Drover").And.NotContain(ticket, "the page repeats nothing from the address");
+        answer.Should().Contain("Return to DroverHand").And.NotContain(ticket, "the page repeats nothing from the address");
         answer.Should().Contain("\r\nReferrer-Policy: no-referrer\r\n").And.Contain("\r\nContent-Security-Policy: default-src 'none'\r\n");
     }
 

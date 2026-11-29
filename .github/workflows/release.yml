@@ -591,13 +591,13 @@ jobs:
           windows=$(find packages -name '*.msix' -print -quit)
           macos=$(find packages -name '*.dmg' -print -quit)
           dotnet tool run netsparkle-generate-appcast -- --single-file "$linux" --file-version "$VERSION" \
-            --os linux --base-url "$base" --product-name Drover --appcast-output-directory update-feed \
+            --os linux --base-url "$base" --product-name DroverHand --appcast-output-directory update-feed \
             --output-file-name "$prefix-linux" "${channel_args[@]}"
           dotnet tool run netsparkle-generate-appcast -- --single-file "$windows" --file-version "$VERSION" \
-            --os windows --base-url "$base" --product-name Drover --appcast-output-directory update-feed \
+            --os windows --base-url "$base" --product-name DroverHand --appcast-output-directory update-feed \
             --output-file-name "$prefix-windows" "${channel_args[@]}"
           dotnet tool run netsparkle-generate-appcast -- --single-file "$macos" --file-version "$VERSION" \
-            --os macos --base-url "$base" --product-name Drover --appcast-output-directory update-feed \
+            --os macos --base-url "$base" --product-name DroverHand --appcast-output-directory update-feed \
             --output-file-name "$prefix-macos" "${channel_args[@]}"
           for feed in update-feed/*.xml; do
             verification=$(dotnet tool run netsparkle-generate-appcast -- --verify "$feed" \

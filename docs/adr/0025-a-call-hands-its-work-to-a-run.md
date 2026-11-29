@@ -2,7 +2,7 @@
 
 - Status: Proposed in its pull request
 - Date: 2026-11-27
-- Source: [issue 1063](https://github.com/Forrest-Technologies/drover/issues/1063), [03-run-lifecycle.md](../architecture/03-run-lifecycle.md#live-calls)
+- Source: [issue 1063](https://github.com/Forrest-Technologies/droverhand/issues/1063), [03-run-lifecycle.md](../architecture/03-run-lifecycle.md#live-calls)
 
 ## Context
 
@@ -11,7 +11,7 @@ the bot's own model, no tools, no bot rules, no usage record. That was the hones
 answers in one step.
 
 A second kind of speech model only holds the conversation. It listens and speaks at the same time, and hands every
-request of substance to a backend the application runs. The question is what that backend is in Drover.
+request of substance to a backend the application runs. The question is what that backend is in DroverHand.
 
 ## Decision
 

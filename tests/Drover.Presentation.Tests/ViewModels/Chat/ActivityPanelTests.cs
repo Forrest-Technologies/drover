@@ -290,7 +290,7 @@ public sealed class ActivityPanelTests : IDisposable
 
         var page = Open();
         await ChatBench.Eventually(() => page.State.Should().Be(ActivityPanelState.Failed));
-        ActivityPanelViewModel.FailedTitle.Should().Be("Drover could not load this run");
+        ActivityPanelViewModel.FailedTitle.Should().Be("DroverHand could not load this run");
 
         var events = Server.Stream($"{space}/runs/{root}/events");
         foreach (var stored in log.Take(5))

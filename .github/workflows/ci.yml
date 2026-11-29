@@ -157,7 +157,7 @@ jobs:
             probe="$(mktemp "$Files__Path/.probe.XXXXXXXX")"
             rm "$probe"
           '
-      - name: Scan the built Drover image with Grype
+      - name: Scan the built DroverHand image with Grype
         env:
           GRYPE_VERSION: "0.121.3"
           GRYPE_SHA256: "e9da18cc1429e786722e32161288103600efffd8e483c90761f90485bd1bec85"
@@ -172,7 +172,7 @@ jobs:
         run: |
           docker compose up -d --wait --wait-timeout 180 --no-build
           curl --fail --silent --show-error http://localhost:8080/health/ready
-          curl --fail --silent --show-error http://localhost:8080/ | grep --quiet '<title>Drover</title>'
+          curl --fail --silent --show-error http://localhost:8080/ | grep --quiet '<title>DroverHand</title>'
       - name: Serve the browser client's entry point, deep link, and assets from the built image
         run: |
           curl --fail --silent --show-error http://localhost:8080/ --output "$RUNNER_TEMP/index.html"

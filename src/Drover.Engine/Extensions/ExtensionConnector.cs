@@ -57,7 +57,7 @@ public sealed class ExtensionConnector(
 
         if (ToolConnectionService.FindAddressProblem(recipe.Name, url) is { } addressProblem)
         {
-            return new(null, $"With these settings the address is not one Drover can connect to. {addressProblem}");
+            return new(null, $"With these settings the address is not one DroverHand can connect to. {addressProblem}");
         }
 
         if (ExtensionPackages.IsLocal(new Uri(url)) && !request.AcceptLocalAddress)

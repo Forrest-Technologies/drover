@@ -41,7 +41,7 @@ public sealed class UsagePage : Screen
 
     #region Properties
 
-    public override string Title => "Usage · Drover";
+    public override string Title => "Usage · DroverHand";
 
     /// <summary>Choosing a bot or a period changes the query only, so the page stays and its view model knows what changed.</summary>
     protected override bool StaysOpenWhenQueryChanges => true;
@@ -76,7 +76,7 @@ public sealed class UsagePage : Screen
 
         if (model.LoadProblem is { } problem)
         {
-            body.Add(Failed("Drover could not load usage", problem, model.Load));
+            body.Add(Failed("DroverHand could not load usage", problem, model.Load));
         }
         else if (model.Crew is null)
         {
@@ -117,7 +117,7 @@ public sealed class UsagePage : Screen
         content.Children.Add(title);
         if (model.RunsProblem is { } problem)
         {
-            content.Children.Add(Failed("Drover could not list the runs", problem, model.LoadRuns));
+            content.Children.Add(Failed("DroverHand could not list the runs", problem, model.LoadRuns));
         }
         else if (model.Runs is not { } runs)
         {

@@ -14,7 +14,7 @@ public sealed class NotFoundPage : Screen
 
     #region Properties
 
-    public override string Title => "Not found - Drover";
+    public override string Title => "Not found - DroverHand";
 
     #endregion
 }

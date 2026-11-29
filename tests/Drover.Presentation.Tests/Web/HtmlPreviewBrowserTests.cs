@@ -61,7 +61,7 @@ public sealed class HtmlPreviewBrowserTests : IAsyncLifetime
         var frame = page.Frames.Single(candidate => candidate != page.MainFrame);
         await frame.Locator("#preview-heading").WaitForAsync();
         (await frame.Locator("#preview-heading").InnerTextAsync()).Should().Be("Hostile preview");
-        (await page.TitleAsync()).Should().Be("Drover app");
+        (await page.TitleAsync()).Should().Be("DroverHand app");
 
         var request = previewRequests.Should().ContainSingle().Subject;
         request.PathAndQuery.Should().Be("/preview/file?grant=one");
@@ -189,7 +189,7 @@ public sealed class HtmlPreviewBrowserTests : IAsyncLifetime
                 http.Response.Headers.ContentSecurityPolicy = $"{appBasePolicy}; frame-src {PreviewOrigin}";
                 http.Response.Headers["Referrer-Policy"] = "no-referrer";
                 http.Response.Headers["X-Content-Type-Options"] = "nosniff";
-                return Results.Content("<!DOCTYPE html><title>Drover app</title><div id=\"host\"></div>", "text/html");
+                return Results.Content("<!DOCTYPE html><title>DroverHand app</title><div id=\"host\"></div>", "text/html");
             });
             app.MapGet("/no-preview-origin", (HttpContext http) =>
             {
@@ -197,7 +197,7 @@ public sealed class HtmlPreviewBrowserTests : IAsyncLifetime
                 http.Response.Headers.ContentSecurityPolicy = $"{appBasePolicy}; frame-src 'none'";
                 http.Response.Headers["Referrer-Policy"] = "no-referrer";
                 http.Response.Headers["X-Content-Type-Options"] = "nosniff";
-                return Results.Content("<!DOCTYPE html><title>Drover app</title><div id=\"host\"></div>", "text/html");
+                return Results.Content("<!DOCTYPE html><title>DroverHand app</title><div id=\"host\"></div>", "text/html");
             });
         });
 

@@ -1742,7 +1742,7 @@ public sealed class SandboxBroker(
             SandboxFailure.RateLimited => $"The sandbox provider is limiting requests. Try again {wait}.",
             SandboxFailure.RetryLater => $"The sandbox provider cannot do this right now. Try again {wait}.",
             SandboxFailure.Unauthorized =>
-                "The sandbox refused Drover's access to it, so nothing was done. Turning the sandbox off and starting a new one clears this. The server's operator can find the details in its log.",
+                "The sandbox refused DroverHand's access to it, so nothing was done. Turning the sandbox off and starting a new one clears this. The server's operator can find the details in its log.",
             SandboxFailure.HandleMismatch =>
                 "The provider's record of this sandbox does not match this bot, so nothing was done. The server's operator can find the details in its log.",
             SandboxFailure.TooLarge => "That is more than the sandbox accepts.",

@@ -63,7 +63,7 @@ public sealed class ModelSignInFlowTests : IDisposable
         listener.Current!.Bring("code=sample-code&state=sample");
         await running;
 
-        ready.Should().Be("Uses your own Sample account. Drover does not charge for it.");
+        ready.Should().Be("Uses your own Sample account. DroverHand does not charge for it.");
         flow.Sentence.Should().Be("Signed in as sam@example.test. Your bots can use your Sample account.");
     }
 
@@ -78,7 +78,7 @@ public sealed class ModelSignInFlowTests : IDisposable
         model.Named.ShowsAddress.Should().BeFalse();
         model.SignIn.Stage.Should().Be(ModelSignInStage.Ready);
         model.SignIn.ActionWords.Should().Be("Continue with Sample");
-        model.SignIn.PlanLine.Should().Be("Uses your own Sample plan. Drover does not charge for it.");
+        model.SignIn.PlanLine.Should().Be("Uses your own Sample plan. DroverHand does not charge for it.");
         model.SignIn.Sentence.Should().BeNull();
     }
 
@@ -184,7 +184,7 @@ public sealed class ModelSignInFlowTests : IDisposable
         await model.ActOnSignIn(Open);
 
         model.SignIn.Stage.Should().Be(ModelSignInStage.CannotListen);
-        model.SignIn.Sentence.Should().Be("Drover could not listen for the sign-in on this device. Close other apps that are signing in and try again.");
+        model.SignIn.Sentence.Should().Be("DroverHand could not listen for the sign-in on this device. Close other apps that are signing in and try again.");
         model.SignIn.ActionWords.Should().Be("Try again");
         server.Sent("POST", $"{space}/sign-in").Should().BeEmpty();
     }

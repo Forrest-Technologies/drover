@@ -8,7 +8,7 @@ Download the x64 MSIX. Open the file and choose **Install**. Windows verifies a 
 
 ## macOS
 
-Download the DMG for the architecture named in its filename. Open it, then open Drover. A production package is signed, notarized, and stapled. An unsigned dry-run package is for pipeline review and macOS will block its normal installation.
+Download the DMG for the architecture named in its filename. Open it, then open DroverHand. A production package is signed, notarized, and stapled. An unsigned dry-run package is for pipeline review and macOS will block its normal installation.
 
 ## Linux
 
@@ -27,8 +27,8 @@ Each package has a GitHub artifact attestation from the release workflow on the 
 
 ```bash
 gh attestation verify drover-windows-x64-1.2.3-signed.msix \
-  --repo Forrest-Technologies/drover \
-  --signer-workflow Forrest-Technologies/drover/.github/workflows/release.yml \
+  --repo Forrest-Technologies/droverhand \
+  --signer-workflow Forrest-Technologies/droverhand/.github/workflows/release.yml \
   --source-ref refs/tags/v1.2.3
 ```
 
@@ -57,7 +57,7 @@ The Windows certificate subject must be `CN=Forrest Technologies`, which matches
 
 The `release` environment allows deployment only from version tags, and a required reviewer must approve access. Pull request jobs and manual dry runs do not enter it. If a platform's complete secret set is missing on a protected tag, that platform publishes an artifact whose filename says `unsigned`. A partial secret set fails the job.
 
-Recorded from `GET /repos/Forrest-Technologies/drover/environments/release` and its deployment branch policies on 2026-11-19. The required reviewer is unchanged. `can_admins_bypass` remains true.
+Recorded from `GET /repos/Forrest-Technologies/droverhand/environments/release` and its deployment branch policies on 2026-11-19. The required reviewer is unchanged. `can_admins_bypass` remains true.
 
 ```json
 {

@@ -823,7 +823,7 @@ public sealed class BotService(
 
     /// <summary>
     /// A model that reads the screen for the bot must be one of this space's, and one the catalog says reads images:
-    /// a model that cannot would describe nothing, and one Drover knows nothing about is not trusted to.
+    /// a model that cannot would describe nothing, and one DroverHand knows nothing about is not trusted to.
     /// </summary>
     private async Task<string?> FindScreenReaderProblem(ScreenReader? reader, CancellationToken cancellationToken)
     {
@@ -845,7 +845,7 @@ public sealed class BotService(
         var model = reader.Model.Trim();
         return await connections.FindCatalogEntry(reader.ModelConnectionId, model, cancellationToken) switch
         {
-            null => $"Drover does not know whether {model} can read images, so it cannot read the screen. Choose a model its connection lists as reading images.",
+            null => $"DroverHand does not know whether {model} can read images, so it cannot read the screen. Choose a model its connection lists as reading images.",
             { EffectiveCapabilities.Vision: false } known => $"{known.DisplayName} cannot read images, so it cannot read the screen. Choose a model that can.",
             _ => null,
         };

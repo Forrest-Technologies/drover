@@ -14,7 +14,7 @@ internal static class UpdateReads
     /// <summary>The most the preview release list may be, in bytes.</summary>
     public const long ReleaseListLimit = 8 * 1024 * 1024;
 
-    public const string TooLargeProblem = "The release information is larger than Drover accepts.";
+    public const string TooLargeProblem = "The release information is larger than DroverHand accepts.";
 
     public const string TooSlowProblem = "The release information took too long to arrive.";
 
@@ -97,7 +97,7 @@ internal sealed class BoundedFeedDownloader(HttpClient client, long limit, TimeS
 
     /// <summary>The update library calls only the asynchronous read, so a blocking read is never offered.</summary>
     public string DownloadAndGetAppCastData(string url) =>
-        throw new NotSupportedException("Drover reads the update feed only asynchronously.");
+        throw new NotSupportedException("DroverHand reads the update feed only asynchronously.");
 
     public async Task<string> DownloadAndGetAppCastDataAsync(string url)
     {

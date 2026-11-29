@@ -22,7 +22,7 @@ public sealed class NamedProviders(DroverApi api, ILogger logger)
 
     public const string CompatibleKind = "openai_compatible";
 
-    public const string FailedTitle = "Drover could not load the providers";
+    public const string FailedTitle = "DroverHand could not load the providers";
 
     public const string NoneTitle = "This server offers no model provider";
 
@@ -37,7 +37,7 @@ public sealed class NamedProviders(DroverApi api, ILogger logger)
 
     public const string ChangeAddressWords = "Change address";
 
-    public const string ReachWords = "Drover's server must be able to reach this address.";
+    public const string ReachWords = "DroverHand's server must be able to reach this address.";
 
     public const string AddressMissingWords = "Enter the base address.";
 

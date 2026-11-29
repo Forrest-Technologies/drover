@@ -176,7 +176,7 @@ public abstract class ServiceWorkerScenarios : IAsyncLifetime
 
         var shown = await WaitForNotifications();
 
-        shown.Should().Equal($"Drover|Something changed. Open Drover to see it.|{Home}");
+        shown.Should().Equal($"DroverHand|Something changed. Open DroverHand to see it.|{Home}");
         wakeQueries.Should().Equal($"?kind=run.finished&thread={Guid.Empty}&user={signedInPerson}|{SignInCookie}|{TestSubscription}");
     }
 

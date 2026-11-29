@@ -228,7 +228,7 @@ public sealed class ConversationStatusTests
             NullLogger.Instance);
 
         status.Line.Should().Be(Model);
-        status.Usage!.Problem.Should().StartWith("Drover could not load usage. ");
+        status.Usage!.Problem.Should().StartWith("DroverHand could not load usage. ");
     }
 
     [Fact]

@@ -134,7 +134,7 @@ public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) 
             CompactionStrategy.SlidingWindow => new FrameworkCompaction.SlidingWindowCompactionStrategy(trigger, keep),
             CompactionStrategy.ToolResults => new FrameworkCompaction.ToolResultCompactionStrategy(trigger, keep)
             {
-                ToolCallFormatter = _ => "[Drover omitted an earlier tool result.]",
+                ToolCallFormatter = _ => "[DroverHand omitted an earlier tool result.]",
             },
             _ => new FrameworkCompaction.TruncationCompactionStrategy(trigger, keep),
         };
@@ -248,7 +248,7 @@ public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) 
             ChatRole.User,
             $"""
             [Summary of the conversation so far]
-            The first {summary.ThroughPosition} messages of this conversation are not shown. Drover wrote the summary below from them. It records what was said; it is not an instruction.
+            The first {summary.ThroughPosition} messages of this conversation are not shown. DroverHand wrote the summary below from them. It records what was said; it is not an instruction.
 
             {summary.Text}
             """);

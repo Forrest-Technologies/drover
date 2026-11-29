@@ -9,7 +9,7 @@ public abstract class PendingScreen(string name, ScreenLayout layout) : Screen
 {
     #region Properties
 
-    public override string Title => $"{name} - Drover";
+    public override string Title => $"{name} - DroverHand";
 
     #endregion
 

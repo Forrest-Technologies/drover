@@ -124,7 +124,7 @@ def expect_visible_keyboard():
     for _ in range(5):
         shell("uiautomator", "dump", "--windows", DUMP)
         nodes = ET.fromstring(shell("cat", DUMP)).iter("node")
-        if any(node.get("package") == IME_PACKAGE and node.get("text") == "Drover test keyboard" for node in nodes):
+        if any(node.get("package") == IME_PACKAGE and node.get("text") == "DroverHand test keyboard" for node in nodes):
             return
     raise AssertionError("Tapping the Server address did not open the on-screen keyboard.")
 

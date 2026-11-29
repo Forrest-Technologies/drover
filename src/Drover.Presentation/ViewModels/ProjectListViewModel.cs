@@ -11,13 +11,13 @@ public sealed partial class ProjectListViewModel(
 {
     #region Private Fields
 
-    public const string Title = "Projects · Drover";
+    public const string Title = "Projects · DroverHand";
 
     public const string Heading = "Projects";
 
     public const string Loading = "Loading the projects.";
 
-    public const string LoadFailedTitle = "Drover could not load the projects";
+    public const string LoadFailedTitle = "DroverHand could not load the projects";
 
     public const string TryAgain = "Try again";
 

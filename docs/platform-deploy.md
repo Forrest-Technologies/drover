@@ -1,7 +1,7 @@
 # Running on a platform that builds the image
 
 Some servers run apps through a platform: it builds the app from the repository's `Dockerfile`, starts one container
-per app, and serves it behind its own HTTPS proxy. Drover runs there without `docker compose`, but the platform must be
+per app, and serves it behind its own HTTPS proxy. DroverHand runs there without `docker compose`, but the platform must be
 told to do the things the compose files do for you. This page lists them. The compose path
 ([architecture/13-deployment-and-push.md](architecture/13-deployment-and-push.md)) is unchanged and still the simplest.
 
@@ -18,7 +18,7 @@ image:
 | --- | --- | --- |
 | Database | The PostgreSQL image `compose.yaml` pins (`pgvector/pgvector`, PostgreSQL 17, by digest) | Always |
 | Initialization (stricter path only) | Built from the `Dockerfile`, command `--initialize-database` | Once at install, and once before each upgrade starts |
-| Drover | Built from the `Dockerfile`, no command | Always |
+| DroverHand | Built from the `Dockerfile`, no command | Always |
 
 There are two ways to apply migrations. Choose one.
 
@@ -51,9 +51,9 @@ build. Moving a database to another image later means a dump and restore, so sta
 
 ### Encryption to the database
 
-By default Drover uses TLS to PostgreSQL when the database offers it, without checking its certificate
+By default DroverHand uses TLS to PostgreSQL when the database offers it, without checking its certificate
 (`Database__SslMode=Prefer`). That keeps out someone who only listens, not someone who can pretend to be the database.
-It is enough when the database and Drover share a private network no other app joins. Otherwise set the same value on
+It is enough when the database and DroverHand share a private network no other app joins. Otherwise set the same value on
 both the one-off initialization and the serving app:
 
 | `Database__SslMode` | Means |
@@ -67,7 +67,7 @@ image has no setting to trust it, so use `Require` there.
 ## 2. Passwords
 
 Make two more long random passwords: one for the migration owner and one for the application. Store all three in the
-platform's secret settings. Drover reads each password either as a value or as a file:
+platform's secret settings. DroverHand reads each password either as a value or as a file:
 
 | Password | Value | File |
 | --- | --- | --- |
@@ -109,7 +109,7 @@ Run the image with no command and only these variables. This table is the strict
 | `Drover__Policy__Rules__AllowMigrationCredentialInServer` | `false` |
 | `DataProtection__KeyPath` | `/var/lib/drover/keys` |
 | `Files__Path` | `/var/lib/drover/files` |
-| `DROVER_PUBLIC_URL` | The HTTPS address people open Drover at, such as `https://drover.example.org` |
+| `DROVER_PUBLIC_URL` | The HTTPS address people open DroverHand at, such as `https://drover.example.org` |
 | `Drover__Proxy__TrustedAddresses__0` | The platform proxy's network, see below |
 
 Do not give it `Database__Password`, `Database__OwnerPassword` or their file forms. These step around the rules that
@@ -153,7 +153,7 @@ On first start with no accounts, the server logs a one-time setup code. Open the
 ## 5. The proxy
 
 The platform's proxy ends HTTPS and passes the request on, saying in `X-Forwarded-For` and `X-Forwarded-Proto` who
-the client is and that the request came over HTTPS. Drover believes those headers only from an address you name, so
+the client is and that the request came over HTTPS. DroverHand believes those headers only from an address you name, so
 nobody else can claim to be someone they are not. Without it, every person shares the proxy's address for the sign-in
 limit, and the server thinks every request came over plain HTTP.
 
@@ -166,7 +166,7 @@ Every address in a trusted range can claim to be any client and to have used HTT
 a broken or hostile app there can make its requests look as if they came from anyone, and get past the sign-in limit.
 In order of preference:
 
-1. Put the proxy and Drover on a network no other app joins, and name that network.
+1. Put the proxy and DroverHand on a network no other app joins, and name that network.
 2. If the proxy's address does not change, name that one address.
 3. Only otherwise, name the narrowest range that holds the proxy, knowing that every app in it is trusted as much.
 
@@ -176,8 +176,8 @@ plain decimal form (`010.0.0.0/8`), and says why.
 
 ### More than one proxy in front
 
-Drover believes one proxy: the one that reaches it. If another proxy sits in front of the platform's, such as a content
-network, Drover sees the outer proxy's address as the client. Every person then shares one sign-in allowance (by default
+DroverHand believes one proxy: the one that reaches it. If another proxy sits in front of the platform's, such as a content
+network, DroverHand sees the outer proxy's address as the client. Every person then shares one sign-in allowance (by default
 10 sign-in attempts a minute), so anyone making attempts can keep everyone else, the owner included, from signing in.
 This is not supported yet. Until it is, let people reach the platform's proxy directly, with nothing in front of it.
 

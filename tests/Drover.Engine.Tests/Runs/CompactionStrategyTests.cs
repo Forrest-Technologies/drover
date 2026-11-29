@@ -52,7 +52,7 @@ public sealed class CompactionStrategyTests(PostgresServer postgres)
             run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
         }
 
-        script.Requests[^1].Should().Contain(message => message.Summary.Contains("[Drover omitted an earlier tool result.]"));
+        script.Requests[^1].Should().Contain(message => message.Summary.Contains("[DroverHand omitted an earlier tool result.]"));
         script.Requests[^1].Should().Contain(message => message.Summary == "Look it up");
         (await world.ReadMessages(thread)).SelectMany(message => message.Parts).Should().ContainSingle(part => part is ToolResultPart);
     }

@@ -21,13 +21,13 @@ internal static class UpdatePackageTrust
 
     #region Public Methods
 
-    public const string DownloadPrefix = "https://github.com/Forrest-Technologies/drover/releases/download/";
+    public const string DownloadPrefix = "https://github.com/Forrest-Technologies/droverhand/releases/download/";
 
     public const string FeedProblem = "The signed release feed could not be verified.";
 
     public const string SignatureProblem = "The downloaded update did not have a valid signature.";
 
-    public const string TooLargeProblem = "The downloaded update is larger than Drover accepts.";
+    public const string TooLargeProblem = "The downloaded update is larger than DroverHand accepts.";
 
     /// <summary>
     /// The most a downloaded package may be, in bytes. The signature is checked over the whole package, so it is held
@@ -35,11 +35,11 @@ internal static class UpdatePackageTrust
     /// </summary>
     public const long PackageLimit = 512L * 1024 * 1024;
 
-    public const string UnrecordedProblem = "Drover could not record this update, so it is not offered. Try again.";
+    public const string UnrecordedProblem = "DroverHand could not record this update, so it is not offered. Try again.";
 
     public const string StaleProblem = "This signed feed is older than one this installation has already verified.";
 
-    public const string LinkProblem = "The downloaded update is a link, so Drover does not read it.";
+    public const string LinkProblem = "The downloaded update is a link, so DroverHand does not read it.";
 
     public const string TimeoutProblem = "The update download took too long and did not stop cleanly.";
 
@@ -49,7 +49,7 @@ internal static class UpdatePackageTrust
 
     public const string RemovalProblem = "The stopped update download's attempt directory could not be removed.";
 
-    public const string SettingProblem = "Drover could not save the update setting.";
+    public const string SettingProblem = "DroverHand could not save the update setting.";
 
     /// <summary>The start of the name of each download attempt's own directory.</summary>
     public const string AttemptPrefix = "attempt-";
@@ -255,7 +255,7 @@ internal static class UpdatePackageTrust
     /// <summary>The problem shown for a failed check or install: why data was refused, or a general reason.</summary>
     public static string ProblemFor(Exception exception) => exception is InvalidDataException
         ? exception.Message
-        : "Drover could not check or install the update. Try again when this device is online.";
+        : "DroverHand could not check or install the update. Try again when this device is online.";
 
     /// <summary>
     /// The state after the checks setting could not be saved. A download or install in progress is left as it is;
@@ -969,7 +969,7 @@ internal sealed class BoundedFileVerifier(NetSparkleUpdater.Interfaces.ISignatur
         {
             if (value != inner.SecurityMode)
             {
-                throw new NotSupportedException("Drover checks update signatures only in strict mode.");
+                throw new NotSupportedException("DroverHand checks update signatures only in strict mode.");
             }
         }
     }

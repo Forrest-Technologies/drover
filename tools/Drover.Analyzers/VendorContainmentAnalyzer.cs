@@ -26,7 +26,7 @@ public sealed class VendorContainmentAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor rule = new(
         DiagnosticIds.VendorContainment,
         "A vendor namespace may be referenced only by the project that wraps it",
-        "'{0}' belongs to vendor namespace '{1}', which only {2} may reference. Use Drover's own interface for it, "
+        "'{0}' belongs to vendor namespace '{1}', which only {2} may reference. Use DroverHand's own interface for it, "
             + "and keep the vendor type inside its project (AGENTS.md section 4).",
         "Drover.Architecture",
         DiagnosticSeverity.Error,

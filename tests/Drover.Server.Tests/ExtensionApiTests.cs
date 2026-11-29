@@ -129,7 +129,7 @@ public sealed class ExtensionApiTests(PostgresServer postgres) : ServerTestBase(
         var fog = await client.Post($"{Space(alice.SpaceId)}/extensions", new ExtensionText(unreadable));
 
         preview.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await Title(preview)).Should().StartWith("This is not an extension file Drover can read.");
+        (await Title(preview)).Should().StartWith("This is not an extension file DroverHand can read.");
         import.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await Title(bot)).Should().StartWith("This extension holds a bot, and an extension no longer adds one.");
         (await Title(skill)).Should().Be("This extension holds a part of the kind \"skill\", which this server does not know. Nothing was added.");

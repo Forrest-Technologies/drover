@@ -36,13 +36,13 @@ public static class CardStates
 
     public const string Skipped = "You skipped this question.";
 
-    public const string NotShown = "This version of Drover cannot show this card. Answer by writing a message.";
+    public const string NotShown = "This version of DroverHand cannot show this card. Answer by writing a message.";
 
     #endregion
 
     #region Public Methods
 
-    public static string Failed(string reason) => $"Drover could not send your answer. {reason}";
+    public static string Failed(string reason) => $"DroverHand could not send your answer. {reason}";
 
     /// <summary>Processes the visible conversation from newest to oldest, keeping newer answers as it goes.</summary>
     internal static void Apply(List<ChatMessage> messages, IReadOnlyList<MessageView> stored, CardReader? reader)

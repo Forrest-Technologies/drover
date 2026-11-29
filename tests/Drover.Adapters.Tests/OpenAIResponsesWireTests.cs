@@ -39,7 +39,7 @@ public sealed class OpenAIResponsesWireTests
         wire.Requests.Should().HaveCount(3);
         wire.Requests.Select(request => request.Json.GetProperty("store").GetBoolean()).Should().AllBeEquivalentTo(false);
         wire.Requests.Select(request => Names(request)).Should().AllSatisfy(names =>
-            names.Should().NotContain(["previous_response_id", "conversation"], "Drover sends the whole history every time"));
+            names.Should().NotContain(["previous_response_id", "conversation"], "DroverHand sends the whole history every time"));
     }
 
     [Fact]

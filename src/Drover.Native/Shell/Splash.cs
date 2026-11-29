@@ -8,7 +8,7 @@ public sealed class Splash : Grid
 {
     #region Private Fields
 
-    private const string Starting = "Drover is starting";
+    private const string Starting = "DroverHand is starting";
 
     #endregion
 
