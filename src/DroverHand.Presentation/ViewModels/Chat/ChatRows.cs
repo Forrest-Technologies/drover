@@ -29,6 +29,16 @@ public enum FooterPart
     Versions,
 }
 
+/// <summary>An action on a message, in the order the message's menu lists them.</summary>
+public enum MessageAction
+{
+    Copy,
+    EditText,
+    EditResend,
+    AnotherReply,
+    Delete,
+}
+
 /// <summary>Which card stands for a tool call in a conversation.</summary>
 public enum ToolCardShape
 {
@@ -286,8 +296,105 @@ public static class ChatRows
     public static string VersionName(VersionSwitch versions, bool fromPerson) =>
         $"{(fromPerson ? "Your message" : "Reply")}, version {versions.Number} of {versions.Count}";
 
+    /// <summary>Opens the menu of a message's actions, by its button, a right-click, a long press, or Shift+F10.</summary>
+    public static string MoreName(ChatMessage message, string botName) =>
+        message.FromPerson ? "More actions for your message" : $"More actions for {botName}'s reply";
+
+    public const string CopyMessageLabel = "Copy";
+
+    public const string EditTextLabel = "Edit text only";
+
+    public const string EditResendLabel = "Edit and resend";
+
+    public const string SaveTextLabel = "Save text";
+
+    public const string DeleteMessageLabel = "Delete message";
+
+    public const string DeleteReplyLabel = "Delete reply";
+
+    public const string UndoLabel = "Undo";
+
+    public const string MessageDeleted = "Message deleted";
+
+    public const string ReplyDeleted = "Reply deleted";
+
+    public const string TextChanged = "Text changed";
+
+    /// <summary>What an action is called in the menu of a message, or on the message's editor.</summary>
+    public static string ActionLabel(MessageAction action, ChatMessage message) => action switch
+    {
+        MessageAction.Copy => message.FromPerson ? CopyMessageLabel : FooterCopyLabel,
+        MessageAction.EditText => EditTextLabel,
+        MessageAction.EditResend => EditResendLabel,
+        MessageAction.AnotherReply => RegenerateLabel,
+        _ => message.FromPerson ? DeleteMessageLabel : DeleteReplyLabel,
+    };
+
+    private const string FooterCopyLabel = "Copy reply";
+
+    /// <summary>
+    /// What a message's menu holds, in order. A person's message and a bot's reply have the same set: copy, change the
+    /// words in place, write it again (a person's edits and sends, a reply is answered again), and delete. An action
+    /// that is not allowed now is left out, never shown disabled. A message that still arrives can only be copied.
+    /// The ability to act at all comes from the screen: <paramref name="canResend"/>, <paramref name="canAnother"/>,
+    /// <paramref name="canDelete"/> and <paramref name="canChange"/> say whether it can ask the server.
+    /// </summary>
+    public static IReadOnlyList<MessageAction> MessageActions(ChatMessage message, bool canResend, bool canAnother, bool canDelete, bool canChange)
+    {
+        List<MessageAction> actions = [];
+
+        if (message.Text.Length > 0 && !message.UnusableToolRequest)
+        {
+            actions.Add(MessageAction.Copy);
+        }
+
+        if (message.Streaming)
+        {
+            return actions;
+        }
+
+        if (canChange && message.MayChangeText)
+        {
+            actions.Add(MessageAction.EditText);
+        }
+
+        if (canResend && message.MayResend)
+        {
+            actions.Add(MessageAction.EditResend);
+        }
+
+        if (canAnother && message.MayAnother)
+        {
+            actions.Add(MessageAction.AnotherReply);
+        }
+
+        if (canDelete && message.MayDelete)
+        {
+            actions.Add(MessageAction.Delete);
+        }
+
+        return actions;
+    }
+
+    /// <summary>
+    /// The button that opens the menu stands in the line under a message only where the message shows that line:
+    /// under a person's message that is the last one, one with versions, or one still waiting to be sent. Any other
+    /// message opens its menu by a right-click, a long press or Shift+F10.
+    /// </summary>
+    public static bool ShowsMoreButton(ChatMessage message, IReadOnlyList<MessageAction> actions) =>
+        actions.Any(action => action is not MessageAction.Copy)
+        && (!message.FromPerson || message.MayEdit || message.Versions is not null || message.Pending);
+
     /// <summary>The field an edit is written in, named for whose message it changes.</summary>
     public static string EditFieldName(string botName) => $"Edit your message to {botName}";
+
+    /// <summary>The field the words of a message are rewritten in place in.</summary>
+    public static string EditTextFieldName(ChatMessage message, string botName) =>
+        message.FromPerson ? $"Edit your message to {botName}" : $"Edit {botName}'s reply";
+
+    /// <summary>Said under that field: nothing is answered again, and the message says it was edited.</summary>
+    public static string EditTextHint(ChatMessage message, string botName) =>
+        message.FromPerson ? "The message is sent as it reads now." : $"{botName} does not answer again. The reply says it was edited.";
 
     /// <summary>Said under the field: the edit takes the message's place and is answered again; nothing is lost.</summary>
     public static string EditHint(string botName) => $"{botName} answers the edit. The earlier version stays one step back.";

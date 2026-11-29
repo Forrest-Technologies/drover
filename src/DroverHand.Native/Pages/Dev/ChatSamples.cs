@@ -295,7 +295,7 @@ internal static class ChatSamples
     {
         List<ChatMessage> messages =
         [
-            new(sampleEdited.ToString(), true, "A sample question, edited.") { Versions = new(2, 2, sampleQuestion, null), MayEdit = true },
+            new(sampleEdited.ToString(), true, "A sample question, edited.") { Versions = new(2, 2, sampleQuestion, null), MayEdit = true, MayResend = true, MayDelete = true },
             new(sampleThirdReply.ToString(), false, "A sample answer, the third one asked for.")
             {
                 RunId = sampleRun,
@@ -303,6 +303,9 @@ internal static class ChatSamples
                 Model = "sample-model",
                 Versions = new(3, 3, sampleSecondReply, null),
                 MayRegenerate = true,
+                MayAnother = true,
+                MayChangeText = true,
+                MayDelete = true,
             },
         ];
 
@@ -315,6 +318,8 @@ internal static class ChatSamples
             OnShowVersion = _ => Task.CompletedTask,
             OnRegenerate = _ => Task.CompletedTask,
             OnEdit = (_, _) => Task.CompletedTask,
+            OnDelete = _ => Task.CompletedTask,
+            OnChangeText = (_, _) => Task.CompletedTask,
         };
         list.Update();
         return list;

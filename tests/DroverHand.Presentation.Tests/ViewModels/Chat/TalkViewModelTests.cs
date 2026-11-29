@@ -2575,6 +2575,74 @@ public sealed class TalkViewModelTests : WorkspaceTest
     }
 
     [Fact]
+    public async Task Deleting_a_reply_asks_the_server_reads_the_conversation_again_and_offers_undo_until_the_window_ends()
+    {
+        var question = Said("user", "Sample question") with { AuthorUserId = Person.UserId };
+        var reply = Said("assistant", "Sample answer") with { Id = replyId, RunId = failedRunId, RunPrincipalUserId = Person.UserId };
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", new[] { question, reply });
+        var until = DateTimeOffset.UtcNow.AddMinutes(10);
+        Server.Answer("DELETE", $"{Space}/threads/{threadId}/messages/{replyId}", new DeletedMessagesResponse([replyId], until));
+        Server.Answer("POST", $"{Space}/threads/{threadId}/messages/{replyId}/restore", HttpStatusCode.NoContent);
+        await Go($"/talk/{botId}");
+        await Until(() => MainPane.Messages.Should().HaveCount(2));
+        MainPane.Messages[1].Should().Match<ChatMessage>(message => message.MayDelete && message.MayChangeText && message.MayAnother);
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", new[] { question });
+
+        await Do(() => MainPane.List.Delete(replyId));
+
+        await Until(() => MainPane.Messages.Should().ContainSingle());
+        Server.Sent("DELETE", $"{Space}/threads/{threadId}/messages/{replyId}").Should().ContainSingle();
+        var toast = Toasts.Toasts.Should().ContainSingle().Subject;
+        toast.Message.Should().Be(ChatRows.ReplyDeleted);
+        toast.Action.Should().Match<ToastAction>(action => action.Label == ChatRows.UndoLabel && action.Until == until);
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", new[] { question, reply });
+
+        await Do(() => toast.Action!.Run());
+
+        await Until(() => MainPane.Messages.Should().HaveCount(2));
+        Server.Sent("POST", $"{Space}/threads/{threadId}/messages/{replyId}/restore").Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_refused_delete_says_why_and_leaves_the_conversation()
+    {
+        var question = Said("user", "Sample question") with { Id = replyId, AuthorUserId = Person.UserId };
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", new[] { question });
+        Server.Answer("DELETE", $"{Space}/threads/{threadId}/messages/{replyId}", new { title = "The bot is still working in this conversation. Wait for it to finish, or stop it." }, HttpStatusCode.Conflict);
+        await Go($"/talk/{botId}");
+        await Until(() => MainPane.Messages.Should().ContainSingle());
+
+        await Do(() => MainPane.List.Delete(replyId));
+
+        await Until(() => Toasts.Toasts.Should().ContainSingle(toast => toast.Kind == ToastKind.Error && toast.Message.Contains("not deleted")));
+        MainPane.Messages.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Rewriting_a_replys_words_sends_the_new_text_and_the_toast_puts_the_old_words_back_only_while_they_stand()
+    {
+        var question = Said("user", "Sample question") with { AuthorUserId = Person.UserId };
+        var reply = Said("assistant", "Sample answer") with { Id = replyId, RunId = failedRunId, RunPrincipalUserId = Person.UserId };
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", new[] { question, reply });
+        Server.Answer("PUT", $"{Space}/threads/{threadId}/messages/{replyId}", reply with { Edited = true });
+        await Go($"/talk/{botId}");
+        await Until(() => MainPane.Messages.Should().HaveCount(2));
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", new[] { question, reply with { Parts = [new("text") { Text = "Better answer" }], Edited = true } });
+
+        await Do(() => MainPane.List.ChangeText(replyId, "  Better answer  "));
+
+        await Until(() => MainPane.Messages[1].Should().Match<ChatMessage>(message => message.Text == "Better answer" && message.Edited));
+        Server.Sent("PUT", $"{Space}/threads/{threadId}/messages/{replyId}").Should().ContainSingle().Which.Should().Contain("\"Better answer\"").And.Contain("\"was\":null");
+        var toast = Toasts.Toasts.Should().ContainSingle().Subject;
+        toast.Message.Should().Be(ChatRows.TextChanged);
+
+        await Do(() => toast.Action!.Run());
+
+        Server.Sent("PUT", $"{Space}/threads/{threadId}/messages/{replyId}").Should().HaveCount(2)
+            .And.Subject.Last().Should().Contain("\"Sample answer\"").And.Contain("\"was\":\"Better answer\"", "the old words go back only while the new ones are still there");
+    }
+
+    [Fact]
     public async Task Showing_another_version_asks_the_server_and_shows_the_conversation_it_now_holds()
     {
         var question = Said("user", "Sample question");

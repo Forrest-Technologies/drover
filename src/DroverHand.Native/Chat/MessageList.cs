@@ -417,6 +417,8 @@ public sealed class MessageList : Grid
             ShowVersion = list.OnShowVersion is null ? null : list.ShowVersion,
             Regenerate = list.OnRegenerate is null ? null : list.Regenerate,
             Edit = list.OnEdit is null ? null : list.Edit,
+            Delete = list.OnDelete is null ? null : list.Delete,
+            ChangeText = list.OnChangeText is null ? null : list.ChangeText,
             Answered = answered,
         };
 

@@ -151,7 +151,7 @@ public sealed partial class RunService
             var thread = await threads.GetThreadForUpdate(threadId, cancellationToken);
             var version = thread is null ? null : await messages.FindMessage(messageId, cancellationToken);
 
-            if (thread is null || version is not { Position: { } position } || version.ThreadId != thread.Id)
+            if (thread is null || version is not { Position: { }, DeletedAt: null } || version.ThreadId != thread.Id)
             {
                 return new VersionChange(VersionOutcome.NotFound);
             }
@@ -166,7 +166,7 @@ public sealed partial class RunService
                 return new VersionChange(VersionOutcome.Shown, version);
             }
 
-            var parent = version.ParentId is { } parentId ? await messages.FindMessage(parentId, cancellationToken) : null;
+            var parent = version.ParentId is { } parentId ? await FindShownAncestor(parentId, cancellationToken) : null;
 
             if (parent is { ShelvedAt: not null })
             {
@@ -178,7 +178,7 @@ public sealed partial class RunService
                 return new VersionChange(VersionOutcome.Busy);
             }
 
-            await LeaveVersion(thread, position, cancellationToken);
+            await LeaveVersion(thread, version.Position!.Value, cancellationToken);
             await messages.Restore(thread.Id, version.Id, cancellationToken);
             await work.Commit(cancellationToken);
         }
@@ -222,8 +222,18 @@ public sealed partial class RunService
     private async Task LeaveVersion(ChatThread thread, int position, CancellationToken cancellationToken)
     {
         await messages.Shelve(thread.Id, position, time.GetUtcNow(), cancellationToken);
-        await sessions.DeleteSession(thread.Id, thread.BotId, cancellationToken);
         thread.LastActivityAt = time.GetUtcNow();
+        await ForgetDerivedState(thread, position, cancellationToken);
+    }
+
+    /// <summary>
+    /// Drops what was worked out from the conversation as it was: a summary that covers any message from
+    /// <paramref name="position"/> on, and the framework's session, which is working state of that conversation. The
+    /// next run starts from the messages shown.
+    /// </summary>
+    private async Task ForgetDerivedState(ChatThread thread, int position, CancellationToken cancellationToken)
+    {
+        await sessions.DeleteSession(thread.Id, thread.BotId, cancellationToken);
 
         if (thread.SummaryThroughPosition >= position)
         {
@@ -231,6 +241,19 @@ public sealed partial class RunService
             thread.SummaryThroughPosition = null;
             thread.SummaryUpdatedAt = null;
         }
+    }
+
+    /// <summary>The nearest message before this one that was not deleted: a deleted message is only a link in the chain.</summary>
+    private async Task<Message?> FindShownAncestor(Guid id, CancellationToken cancellationToken)
+    {
+        var found = await messages.FindMessage(id, cancellationToken);
+
+        while (found is { DeletedAt: not null, ParentId: { } parentId })
+        {
+            found = await messages.FindMessage(parentId, cancellationToken);
+        }
+
+        return found is { DeletedAt: not null } ? null : found;
     }
 
     /// <summary>Tells the workers and the person's screens about a run a new version started.</summary>
