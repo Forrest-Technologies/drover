@@ -43,7 +43,7 @@ def verify_session(access_token, user_id):
 
 
 def main():
-    logs = subprocess.check_output(["docker", "compose", "logs", "--no-color", "droverhand"], text=True)
+    logs = subprocess.check_output(["docker", "compose", "logs", "--no-color", "drover"], text=True)
     code = re.search(r"enter the setup code ([A-Z2-9]{4}(?:-[A-Z2-9]{4}){2})", logs)
     if not code:
         raise SystemExit("First-run setup code was missing from the Compose test server")

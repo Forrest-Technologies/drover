@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/droverhand.svg" width="72" height="72" alt="The DroverHand mark: a cut-corner bot head with a lit visor" />
+  <img src="docs/drover.svg" width="72" height="72" alt="The Drover mark: a cut-corner bot head with a lit visor" />
 </p>
 
-<h1 align="center">DroverHand</h1>
+<h1 align="center">Drover</h1>
 
 <p align="center"><strong>A crew of AI bots you run on your own server.</strong></p>
 
@@ -13,7 +13,7 @@
 </p>
 
 > [!NOTE]
-> DroverHand is early and a work in progress. Screens change from week to week, some features are half built, and you will find bugs. Issues, fixes, and pull requests are welcome. See [Contributing](#contributing).
+> Drover is early and a work in progress. Screens change from week to week, some features are half built, and you will find bugs. Issues, fixes, and pull requests are welcome. See [Contributing](#contributing).
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
@@ -24,22 +24,22 @@
   <a href="docs/self-hosting.md">Self-hosting guide</a>
 </p>
 
-DroverHand runs AI bots on a machine you control. You give each bot a model, instructions, the tools it may use, and a place under another bot. You talk to them from a browser or an Android phone. They can call MCP tool servers, read the web, keep notes about you, run on a schedule, and pass work to the bots below them. If you add a sandbox provider key, a bot also gets a machine of its own to run commands on.
+Drover runs AI bots on a machine you control. You give each bot a model, instructions, the tools it may use, and a place under another bot. You talk to them from a browser or an Android phone. They can call MCP tool servers, read the web, keep notes about you, run on a schedule, and pass work to the bots below them. If you add a sandbox provider key, a bot also gets a machine of its own to run commands on.
 
-The server holds the permissions. A bot can only call a tool you granted it, and DroverHand checks the grant again each time the bot calls it.
+The server holds the permissions. A bot can only call a tool you granted it, and Drover checks the grant again each time the bot calls it.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/conversation-light.png" />
-    <img src="docs/images/readme/conversation-dark.png" width="900" alt="DroverHand in a browser with a sample conversation. The status bar below the message field shows the current model and the latest reply's input and output tokens." />
+    <img src="docs/images/readme/conversation-dark.png" width="900" alt="Drover in a browser with a sample conversation. The status bar below the message field shows the current model and the latest reply's input and output tokens." />
   </picture>
 </p>
 
 ## The idea
 
-We wanted an assistant we could change. Hosted assistants decide which tools you can connect, how long they keep your data, and what a bot is allowed to do. With DroverHand you decide those things, and the code is Apache 2.0, so you can read it and change it.
+We wanted an assistant we could change. Hosted assistants decide which tools you can connect, how long they keep your data, and what a bot is allowed to do. With Drover you decide those things, and the code is Apache 2.0, so you can read it and change it.
 
-We keep the defaults strict around other people's data and your keys. Network access starts open so a model on your own network works on day one, and one setting closes it. We add new tools and protocols as they prove useful, each behind an interface DroverHand owns, so swapping a provider means changing one project.
+We keep the defaults strict around other people's data and your keys. Network access starts open so a model on your own network works on day one, and one setting closes it. We add new tools and protocols as they prove useful, each behind an interface Drover owns, so swapping a provider means changing one project.
 
 ## Features
 
@@ -57,13 +57,13 @@ Each bot gets a character drawn from a set of parts (head, visor, top, mark, til
 
 Replies stream in, and each tool call shows its arguments, output, and result as it happens. Approving a request leaves the conversation where you were reading and puts the focus on the card that answered, so the other requests stay in view. You can edit an earlier message, regenerate a reply, open a side chat next to the main one, and read a running summary. One bot turn now reads as one unit with a compact ledger of its work. Each piece of work is one row that opens to the call when a person wants the detail. A theme sets the colors, type, density, shape and motion they are drawn in, including the corners, the yard, the live states and the characters. The default, Front Office, is neutral and round, with both sides of a conversation in bubbles; Night Yard, the first look, is still one choice away. Each comes in dark, light and black, and a person can turn their own accent color. A signed-in person's theme, mode and accent follow their account across devices; offline choices stay on the device and sync after the server is reachable. Every theme is checked when the app builds for contrast, hues, bounds, touch targets and ink. Code, tables, differences, logs and bytes in a message are drawn from what they hold. Lines can wrap, and a block can open full screen. Past 400 lines or 64 KiB a block shows the start until you ask for the rest.
 
-Search covers your conversations, and you can save one as Markdown or JSON. Attach files and pictures; DroverHand reads PDF and office documents as text for the model. Large pictures get a static preview of at most 480 pixels on the long edge, and Download still gives the original. You can paste a picture or drop files anywhere on a conversation; a refusal says why in one sentence. The first 100 files are taken, and a pasted picture is bounded to 64 MiB and 32 million pixels. Projects group conversations around shared files. If you set up a second domain for previews, HTML a bot writes opens there, away from your session cookies.
+Search covers your conversations, and you can save one as Markdown or JSON. Attach files and pictures; Drover reads PDF and office documents as text for the model. Large pictures get a static preview of at most 480 pixels on the long edge, and Download still gives the original. You can paste a picture or drop files anywhere on a conversation; a refusal says why in one sentence. The first 100 files are taken, and a pasted picture is bounded to 64 MiB and 32 million pixels. Projects group conversations around shared files. If you set up a second domain for previews, HTML a bot writes opens there, away from your session cookies.
 
-If a conversation could not be read, the failure says so and offers Try again. Its message field stays visible but disabled, and assistive technology hears that it will be available once the conversation has loaded. The description leaves when a retry succeeds. If a model returns a completed reply containing raw tool-call protocol markup instead of a structured tool call, whether the envelope is whole or cut off before its closing tags, DroverHand shows it as an unusable tool request in the message list and in a handoff card's answer without running any command. The original response stays behind a closed disclosure for inspection, copy, export, and activity, and Try again is offered where the reply can be written again.
+If a conversation could not be read, the failure says so and offers Try again. Its message field stays visible but disabled, and assistive technology hears that it will be available once the conversation has loaded. The description leaves when a retry succeeds. If a model returns a completed reply containing raw tool-call protocol markup instead of a structured tool call, whether the envelope is whole or cut off before its closing tags, Drover shows it as an unusable tool request in the message list and in a handoff card's answer without running any command. The original response stays behind a closed disclosure for inspection, copy, export, and activity, and Try again is offered where the reply can be written again.
 
 ### Tools
 
-You can add any MCP server with no auth, a header (stored encrypted), or a sign-in. If a server changes a tool's definition, DroverHand marks that tool's grants for review.
+You can add any MCP server with no auth, a header (stored encrypted), or a sign-in. If a server changes a tool's definition, Drover marks that tool's grants for review.
 
 Built in: current time, reading a web page, web search through a search service you point it at, memory notes, image creation through the bot's model, handoffs, and the crew tools.
 
@@ -86,7 +86,7 @@ Use the built-in hosted provider, or any server that speaks the chat completions
 The web app is the same client code as the Android app, compiled to WebAssembly and served by the server at `/`. You can install it from the browser and turn on notifications. Every work screen starts with one header that names the screen, takes you back with one labelled button, and holds its icon actions. Going back names where it goes: Back to conversations or Back to bots. A thing that is gone reads as not found, as in Bot not found or Conversation not found. Setup and empty states say the next step in plain words, as in Create your first bot, A bot needs a model and Choose a bot. Conversations, search, usage and memory name what they show, as in Search messages and Loading usage. Pressable controls take their smallest height from the pointer, so a phone gives them 44 px and a desktop 32 px, and a screen shows at most one primary action at rest. Projects and Bots draw each thing to open with a card: an icon, the name as a link, one line of facts, and a place for its state or actions. Extensions use the same card frame for their name and what they hold, with their tool server, themes, rules and worded actions beneath it. Model and tool connections use that card too: the name, one line of facts and a state badge, with their actions in a More menu. Adding a connection or importing an extension opens a sheet from the header, and replacing a key or a header opens a dialog. A project opens to read its instructions, conversations and files. A new project is made from a dialog, and its name and instructions are changed in a sheet that opens on request, so neither project screen holds an open form.
 
 The Android preview is a signed APK on the [releases page](https://github.com/Forrest-Technologies/drover/releases)
-for Android 7 or later. You can share text, links, pictures, and documents into DroverHand from other apps, and a share
+for Android 7 or later. You can share text, links, pictures, and documents into Drover from other apps, and a share
 opened on a cold start still reaches the share screen. A share is cleared when a session or a server changes.
 Notifications go through a push distributor you choose. The [Android guide](docs/android-preview.md) has the setup.
 
@@ -98,20 +98,20 @@ lock screen, turn on **Show message text on the lock screen** under **Notificati
 
 ## Security
 
-We wrote DroverHand so that a bug in feature code shouldn't leak one person's data to another, and a prompt shouldn't be able to give a bot more than you granted.
+We wrote Drover so that a bug in feature code shouldn't leak one person's data to another, and a prompt shouldn't be able to give a bot more than you granted.
 
-| Concern | What DroverHand does |
+| Concern | What Drover does |
 | --- | --- |
 | Isolation between people | Each row belongs to a space or a person, and PostgreSQL row-level security enforces that. The app's database role can't bypass the policies, and a test fails CI if a table has no policy. |
-| What a bot may do | DroverHand only sends a model the tools its bot is granted. A child bot can't have more than its parent. The tool gate reads the grant again when the call happens. |
+| What a bot may do | Drover only sends a model the tools its bot is granted. A child bot can't have more than its parent. The tool gate reads the grant again when the call happens. |
 | Approval | Set a grant to Ask and the run waits for a person to approve or deny the call. |
 | Rules | Rules run when a message arrives, before and after a tool call, and before a reply. They match on the tool, its kind, text, built-in patterns (email addresses, card numbers, keys), time of day, or how big the run has grown. |
-| Untrusted text | DroverHand treats tool results, web pages, and tool descriptions as data. They can't change a grant. |
-| Secrets | DroverHand encrypts model keys, tool headers, and sign-ins with a key ring on your server, and no endpoint returns them. It scrubs known secrets and common token shapes from tool arguments and results before storing them. |
+| Untrusted text | Drover treats tool results, web pages, and tool descriptions as data. They can't change a grant. |
+| Secrets | Drover encrypts model keys, tool headers, and sign-ins with a key ring on your server, and no endpoint returns them. It scrubs known secrets and common token shapes from tool arguments and results before storing them. |
 | Server policy | The operator sets limits for private network access, sandbox network and size, schedules, file sizes, handoff budgets, and open registration. The self-hosted default is loose, for one trusted operator. A stricter preset locks the rules. A space or a bot can tighten a limit but not loosen it. |
 | Audit | The audit log records changes to bots, projects, extensions, and spaces, with the person who made them, or the bot and the person it acted for. |
 | Web | Content Security Policy, HSTS, no framing, antiforgery tokens, and a sign-in rate limit. |
-| Containers | Read-only, all capabilities dropped, `no-new-privileges`. Compose generates the database passwords on first start. DroverHand listens on localhost until you put HTTPS in front of it. |
+| Containers | Read-only, all capabilities dropped, `no-new-privileges`. Compose generates the database passwords on first start. Drover listens on localhost until you put HTTPS in front of it. |
 | Supply chain | Pull requests run CodeQL, secret scanning, dependency and license checks, and workflow and Dockerfile linters. Actions are pinned to commit SHAs, and pull request code doesn't run on self-hosted runners. |
 
 The design notes behind this table are in [docs/architecture](docs/architecture/README.md); start with [tenancy and permissions](docs/architecture/04-tenancy-and-permissions.md) and [auth and secrets](docs/architecture/08-auth-and-secrets.md). [SECURITY.md](SECURITY.md) explains how to report a vulnerability in private.
@@ -148,20 +148,20 @@ You need Docker with Compose. The image builds from source on your machine; CI b
 
 ```sh
 git clone https://github.com/Forrest-Technologies/drover.git
-cd droverhand
+cd drover
 docker compose up --build
 ```
 
 The log prints a one-time setup code. Open [localhost:8080/setup](http://localhost:8080/setup), enter the code, create your account, and connect a model. Compose generates the database passwords and keeps them in Docker volumes.
 
-**Connect a model.** Pick the built-in provider and paste a key, or choose Compatible endpoint and give the base address of a server that speaks the chat completions API (the key is optional there). Test connection tells you whether it worked. DroverHand stores the key encrypted and won't show it again.
+**Connect a model.** Pick the built-in provider and paste a key, or choose Compatible endpoint and give the base address of a server that speaks the chat completions API (the key is optional there). Test connection tells you whether it worked. Drover stores the key encrypted and won't show it again.
 
-**Connect a tool server.** In Tool connections (`/tools`), add the server's MCP address and choose how DroverHand identifies itself: nothing, a header, or a sign-in. Then grant its tools to a bot in the bot editor (`/bots`).
+**Connect a tool server.** In Tool connections (`/tools`), add the server's MCP address and choose how Drover identifies itself: nothing, a header, or a sign-in. Then grant its tools to a bot in the bot editor (`/bots`).
 
-**Reach it from another device.** Point a domain at the machine, open ports 80 and 443, and start DroverHand behind the bundled HTTPS proxy:
+**Reach it from another device.** Point a domain at the machine, open ports 80 and 443, and start Drover behind the bundled HTTPS proxy:
 
 ```sh
-DROVERHAND_DOMAIN=droverhand.example.org docker compose -f compose.yaml -f compose.proxy.yaml up --build
+DROVER_DOMAIN=drover.example.org docker compose -f compose.yaml -f compose.proxy.yaml up --build
 ```
 
 To upgrade, check out a newer commit and run the same command; migrations run before the server starts. `docker compose down` keeps your data, and `docker compose down --volumes` deletes it.
@@ -174,15 +174,15 @@ The [self-hosting guide](docs/self-hosting.md) covers sandboxes, web search, HTM
 <summary>Build and test from source with the .NET 11 SDK</summary>
 
 ```sh
-dotnet build DroverHand.slnx -warnaserror
-dotnet test --solution DroverHand.slnx
-dotnet publish src/DroverHand.Native -f net11.0-browserwasm -p:DroverHandNativeTargetFrameworks=net11.0-browserwasm -c Release -o artifacts/native
-NativeClient__Path=artifacts/native/wwwroot dotnet run --project src/DroverHand.Server
+dotnet build Drover.slnx -warnaserror
+dotnet test --solution Drover.slnx
+dotnet publish src/Drover.Native -f net11.0-browserwasm -p:DroverNativeTargetFrameworks=net11.0-browserwasm -c Release -o artifacts/native
+NativeClient__Path=artifacts/native/wwwroot dotnet run --project src/Drover.Server
 ```
 
 The server serves the browser client from the folder in `NativeClient__Path`. Publishing it needs the `wasm-tools` workload. The other client targets are in [the native client guide](docs/architecture/18-native-client.md).
 
-The service worker and file preview tests in `DroverHand.Presentation.Tests` drive a real browser. They look first at `DROVERHAND_TEST_CHROMIUM` and `PLAYWRIGHT_CHROMIUM_EXECUTABLE` when set, then at the usual Chrome, Chromium and Edge paths for this system, then at the newest Chromium in Playwright's download folder. If none is there the failure lists everything tried and the three ways to fix it. To install the Playwright browser, run `pwsh tests/DroverHand.Presentation.Tests/bin/Debug/net11.0/playwright.ps1 install chromium`.
+The service worker and file preview tests in `Drover.Presentation.Tests` drive a real browser. They look first at `DROVER_TEST_CHROMIUM` and `PLAYWRIGHT_CHROMIUM_EXECUTABLE` when set, then at the usual Chrome, Chromium and Edge paths for this system, then at the newest Chromium in Playwright's download folder. If none is there the failure lists everything tried and the three ways to fix it. To install the Playwright browser, run `pwsh tests/Drover.Presentation.Tests/bin/Debug/net11.0/playwright.ps1 install chromium`.
 
 </details>
 
@@ -195,7 +195,7 @@ flowchart LR
         android["Android app"]
     end
 
-    subgraph server["DroverHand server: .NET"]
+    subgraph server["Drover server: .NET"]
         api["API, sign-in,<br/>live event streams"]
         engine["Engine<br/>runs, tool gate,<br/>grants, rules, handoffs"]
         agents["Bot runtime<br/>Microsoft Agent Framework"]
@@ -222,9 +222,9 @@ flowchart LR
     engine --> search
 ```
 
-DroverHand builds on Microsoft Agent Framework (the `Microsoft.Agents.AI` packages) and uses as much of it as it can instead of writing its own agent loop. Each bot runs as a framework agent. DroverHand plugs its own parts into the framework's extension points: a PostgreSQL chat history provider and session store, context providers for memory notes and project instructions, middleware that checks each tool call against the bot's grants, and the framework's approval requests for tools set to Ask. All framework code lives in one project, `DroverHand.Agents`, so a framework update touches one place. [The agent framework notes](docs/architecture/14-agent-framework.md) list what DroverHand uses and why.
+Drover builds on Microsoft Agent Framework (the `Microsoft.Agents.AI` packages) and uses as much of it as it can instead of writing its own agent loop. Each bot runs as a framework agent. Drover plugs its own parts into the framework's extension points: a PostgreSQL chat history provider and session store, context providers for memory notes and project instructions, middleware that checks each tool call against the bot's grants, and the framework's approval requests for tools set to Ask. All framework code lives in one project, `Drover.Agents`, so a framework update touches one place. [The agent framework notes](docs/architecture/14-agent-framework.md) list what Drover uses and why.
 
-A run is a job on the server with a stored event log. The apps send what you asked for and draw what the server reports, so a dropped connection picks up where it left off. Permissions sit outside the model: grants narrow down the bot tree and DroverHand checks them when a call happens, so a prompt injection reaches no further than the bot's grants. Isolation sits in the database, where each transaction carries its identity and a missing identity returns no rows. Model, tool, sandbox, memory, search, push, file, and secret providers each sit behind an interface with its own adapter project.
+A run is a job on the server with a stored event log. The apps send what you asked for and draw what the server reports, so a dropped connection picks up where it left off. Permissions sit outside the model: grants narrow down the bot tree and Drover checks them when a call happens, so a prompt injection reaches no further than the bot's grants. Isolation sits in the database, where each transaction carries its identity and a missing identity returns no rows. Model, tool, sandbox, memory, search, push, file, and secret providers each sit behind an interface with its own adapter project.
 
 More detail: [solution layout](docs/architecture/01-solution-layout.md), [run lifecycle](docs/architecture/03-run-lifecycle.md), [MCP](docs/architecture/06-mcp.md), [sandboxes](docs/architecture/07-sandbox.md), [native client](docs/architecture/18-native-client.md), and the [decision records](docs/adr/README.md).
 

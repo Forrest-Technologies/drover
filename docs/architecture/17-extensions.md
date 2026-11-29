@@ -4,7 +4,7 @@ An extension is one file of data that adds things a space can pick up: a tool se
 
 Built and tested: version 2 of the file format and its strict reader; the preview; the import; the list of what is installed with what each holds; removing an extension; a tool server connected from the extension's row with the extension's settings filled in; themes offered to the space's members on the Appearance choices, checked on the server and again on the device; rules offered as starters where a bot's rules are edited; a bot written down as a bot file and imported on the Bots screen.
 
-Not built yet: skills as a kind of part (DroverHand has no skills yet, [issue 153](https://github.com/Forrest-Technologies/drover/issues/153)); turning an extension off without removing it; updating one in place; pinning a sign-in service and its scopes for a server that is signed in to; a space default theme ([issue 782](https://github.com/Forrest-Technologies/drover/issues/782)).
+Not built yet: skills as a kind of part (Drover has no skills yet, [issue 153](https://github.com/Forrest-Technologies/drover/issues/153)); turning an extension off without removing it; updating one in place; pinning a sign-in service and its scopes for a server that is signed in to; a space default theme ([issue 782](https://github.com/Forrest-Technologies/drover/issues/782)).
 
 ## The one rule
 
@@ -17,7 +17,7 @@ Not built yet: skills as a kind of part (DroverHand has no skills yet, [issue 15
 | A rule | An owner or admin adds it to a bot under the bot's Rules, through the bot's ordinary rule route. |
 | A setting | An owner or admin fills it in when connecting the tool server. |
 
-Nothing in a file runs inside DroverHand. The one thing an extension leads to that executes is its tool server, outside DroverHand, behind the tool gate and the grants every tool connection is behind ([04-tenancy-and-permissions.md](04-tenancy-and-permissions.md)).
+Nothing in a file runs inside Drover. The one thing an extension leads to that executes is its tool server, outside Drover, behind the tool gate and the grants every tool connection is behind ([04-tenancy-and-permissions.md](04-tenancy-and-permissions.md)).
 
 ## The file
 
@@ -67,18 +67,18 @@ The theme above is cut short to fit: a real one is a whole theme file.
 | `settings` | The options a person fills in, at most 20. See "Settings". |
 | `contents` | What the extension adds. Each part has a `kind`: `mcp_connection` (at most one), `theme` (at most 8), `rule` (at most 20). |
 
-The types are `ExtensionPackage`, `ExtensionSetting`, `ConnectionRecipe`, `ThemePart`, and `RuleTemplate` in `DroverHand.Contracts.Extensions`.
+The types are `ExtensionPackage`, `ExtensionSetting`, `ConnectionRecipe`, `ThemePart`, and `RuleTemplate` in `Drover.Contracts.Extensions`.
 
 ### Why the reader is strict
 
-`ExtensionPackages.Read` (in `DroverHand.Engine`) refuses the whole file for any field it does not know and any part whose kind it does not know. Skipping what is not understood would add something other than what the file says: a file written for a later version, with a part this server ignores, would install as half of itself with nobody told. The refusal is a sentence that names the unknown kind, or where in the file the trouble is. A part of the kind `bot` is refused with where a bot goes: the Bots screen.
+`ExtensionPackages.Read` (in `Drover.Engine`) refuses the whole file for any field it does not know and any part whose kind it does not know. Skipping what is not understood would add something other than what the file says: a file written for a later version, with a part this server ignores, would install as half of itself with nobody told. The refusal is a sentence that names the unknown kind, or where in the file the trouble is. A part of the kind `bot` is refused with where a bot goes: the Bots screen.
 
 Field names are matched exactly, a number must be a number, a part must name its kind, and nesting is limited to 16 levels.
 
 Each kind is also held to the checker its own feature has, so a file cannot bring in what a person could not make by hand:
 
 - A **tool server** to `ToolConnectionService.FindAddressProblem`: http or https, no user name or password, nothing after the path. Its fields are `name`, `url`, `auth` (`none`, `header`, or `oauth`), `headerName` exactly when `auth` is `header`, `headerTemplate`, and `suggestedTools`. There is no field for a client secret, a grant, or how far the server's results are trusted.
-- A **theme** to `ThemeGates.CheckFile`, the checker every theme passes ([09-design-direction.md](09-design-direction.md#themes)): the closed theme format, which has no place for an address or a font file, and every contrast and size bound. It is at most 32 KB, and its id may not be one of DroverHand's own (`ThemeIds.Reserved`). The checker lives in `DroverHand.Contracts.Themes`, so the server and the device run the same one.
+- A **theme** to `ThemeGates.CheckFile`, the checker every theme passes ([09-design-direction.md](09-design-direction.md#themes)): the closed theme format, which has no place for an address or a font file, and every contrast and size bound. It is at most 32 KB, and its id may not be one of Drover's own (`ThemeIds.Reserved`). The checker lives in `Drover.Contracts.Themes`, so the server and the device run the same one.
 - A **rule** to `RuleValidator`, through `RuleService.FindProblem`: the words of a bot's rule and its limits. A rule has `name`, `checkpoint`, `effect`, and `conditions`, and no field for a bot, for being on, or for a place among other rules.
 
 A new kind is added the same way: a reader that refuses what it does not know, and the checker of the feature it belongs to.
@@ -114,7 +114,7 @@ Preview, import, connect, and remove are for an owner or admin. Any member may r
 
 ## A tool server
 
-1. **The review** shows where calls would go (the host, as the largest text in its block), the full address, how DroverHand signs in, the settings to fill in, and the suggested tools with the reason for each. Where the address holds a setting, the host is shown as the file writes it and the review says the full address is known when the person connects.
+1. **The review** shows where calls would go (the host, as the largest text in its block), the full address, how Drover signs in, the settings to fill in, and the suggested tools with the reason for each. Where the address holds a setting, the host is shown as the file writes it and the review says the full address is known when the person connects.
 2. **Connect.** `POST /api/spaces/{spaceId}/extensions/{id}/connection`, for an owner or admin, with a value for each setting. The address is the file's with the settings filled in; the request has no field for one. `ExtensionConnector` checks each value against its setting's type, fills them in, and holds the result to `FindAddressProblem` again, so a setting cannot make an address a person could not add by hand. It makes the connection through `ToolConnectionService.Create`, the path a connection added by hand takes, so the same address rules, `AllowToolConnections`, vault, and catalog apply, and the server's results are untrusted. It then asks the server for its tools, holding no tenant scope across that wait.
 3. **A local address needs a yes.** An address that is not https, is a loopback or private address, has no dot in its name, or sits under a suffix kept for private use (`ExtensionPackages.IsLocal`) is refused unless the request says `acceptLocalAddress`. The check is made on the address with its settings filled in. The screen shows one switch for it, never on for the person. A file must not quietly aim a server at its own network; a person who runs a tool server on their own network says so once.
 4. **What is kept.** The values of the settings that are not secret are written on the row, so the row shows where calls go and the form starts with them if the server is connected again. A secret is used once, for the header, and is never kept with the extension or returned.
@@ -130,9 +130,9 @@ A sign-in connection (`oauth`) is made the same way, and each person signs in on
 
 `GET /api/spaces/{spaceId}/themes` answers with the theme files of the space's installed extensions, each with the name of the extension it came from. It is read from the kept files (`ExtensionService.ListThemes`): there is no table of themes, so removing an extension takes its themes with it.
 
-The device does not take the server's check on trust. `ThemeModel.Offer` runs `ThemeGates.CheckFile` on each file and offers only those that pass and take none of DroverHand's own ids. The Appearance choices list them under "From this space's extensions", each with its extension's name. Choosing one is the same choice as any theme: it applies at once, is kept on the device, and follows the person's account ([18-native-client.md](18-native-client.md)).
+The device does not take the server's check on trust. `ThemeModel.Offer` runs `ThemeGates.CheckFile` on each file and offers only those that pass and take none of Drover's own ids. The Appearance choices list them under "From this space's extensions", each with its extension's name. Choosing one is the same choice as any theme: it applies at once, is kept on the device, and follows the person's account ([18-native-client.md](18-native-client.md)).
 
-- The file of the theme in use is kept on the device (`droverhand.theme.file`), so the next start draws it before the server answers. It is checked again when it is read back.
+- The file of the theme in use is kept on the device (`drover.theme.file`), so the next start draws it before the server answers. It is checked again when it is read back.
 - Once the space has answered, a theme it no longer offers is no longer drawn: the app goes back to the default look, and the person's stored choice is left as it is.
 - A theme is offered in the space that imported its extension. A person in another space sees the default look there.
 - What the space offers is read when a person signs in, before their account's choice is applied, and again each time the Appearance choices open.
@@ -141,7 +141,7 @@ No theme can change an invariant of the design, because the theme format has no 
 
 ## Rules
 
-The rules of the space's installed extensions come with `GET /api/spaces/{spaceId}/extensions`, each as the body a bot's rule is added with. The bot editor lists them among the starters under Rules, named for the extension (`RuleStarters.From`), after the starters DroverHand has. Adding one sends it to `POST .../bots/{botId}/rules`, the route a rule written by hand takes, so `RuleService.Create` applies every limit, including whether this server takes a written pattern (`AllowWrittenRulePatterns`). The rule is then the bot's own: it can be changed, switched off, or removed there, and it stays when the extension is removed.
+The rules of the space's installed extensions come with `GET /api/spaces/{spaceId}/extensions`, each as the body a bot's rule is added with. The bot editor lists them among the starters under Rules, named for the extension (`RuleStarters.From`), after the starters Drover has. Adding one sends it to `POST .../bots/{botId}/rules`, the route a rule written by hand takes, so `RuleService.Create` applies every limit, including whether this server takes a written pattern (`AllowWrittenRulePatterns`). The rule is then the bot's own: it can be changed, switched off, or removed there, and it stays when the extension is removed.
 
 ## What is kept
 
@@ -167,7 +167,7 @@ A bot is shared as a file of its own. It is not an extension: sharing a bot is s
 }
 ```
 
-Those are all of its fields (`BotFile` in `DroverHand.Contracts.Bots`). A bot's sandbox, limits, schedules, memory settings, picture, rules, and grants are not part of the format, so a file cannot set them. `BotFileReader.Read` is as strict as the extension reader, and tells an extension file apart to say where it goes.
+Those are all of its fields (`BotFile` in `Drover.Contracts.Bots`). A bot's sandbox, limits, schedules, memory settings, picture, rules, and grants are not part of the format, so a file cannot set them. `BotFileReader.Read` is as strict as the extension reader, and tells an extension file apart to say where it goes.
 
 - **Save as a file.** The bot's menu in its settings asks `GET /api/spaces/{spaceId}/bots/{botId}/export` for the bot as a file and hands it to the device to save as `{handle}.bot.json`: the system's save dialog on a device, a download in a browser.
 - **Import a bot.** The Bots screen takes a file or pasted text. `POST /api/spaces/{spaceId}/bots/import/preview` answers with the bot's name, what it is for, its model, and its instructions in full. `POST /api/spaces/{spaceId}/bots/import` sends the same text again and makes the bot through `BotService.Create`, the path a person's own new bot takes, so every limit on making a bot applies ([16-deployment-policies.md](16-deployment-policies.md), `MaxBotsPerSpace`). The bot's settings then open.

@@ -1,4 +1,4 @@
-# DroverHand architecture
+# Drover architecture
 
 Status: proposal for owner review. Written 2026-11-11. Facts marked "verified" were checked against primary sources on that date; see [Verified facts](#verified-facts).
 
@@ -19,7 +19,7 @@ This document answers the architecture handoff. It is split into one file per ha
 | 11 | [11-phase-0-plan.md](11-phase-0-plan.md) | Ordered Phase 0 build plan |
 | 12 | [12-risks.md](12-risks.md) | Risks and least-sure decisions |
 | 13 | [13-deployment-and-push.md](13-deployment-and-push.md) | Compose deployment, first run, push notifications |
-| 14 | [14-agent-framework.md](14-agent-framework.md) | What DroverHand uses from the agent framework, and how it stays current |
+| 14 | [14-agent-framework.md](14-agent-framework.md) | What Drover uses from the agent framework, and how it stays current |
 | 15 | [15-model-providers.md](15-model-providers.md) | Model connections: Venice first-party, compatible endpoints, subscription sign-in |
 | 16 | [16-deployment-policies.md](16-deployment-policies.md) | Deployment policy: self-hosted by default, a hosted preset that locks the server into compliance |
 | 17 | [17-extensions.md](17-extensions.md) | Extensions: one file of data that adds a tool server, themes, rules, and its own settings for a space to pick up, read by a person before anything is added. Bot files: a bot shared as a file of its own |
@@ -33,13 +33,13 @@ Files that already sit at their final paths: [`/AGENTS.md`](../../AGENTS.md), [`
 ```
  Web (WebAssembly, PWA)      Desktop: Linux, macOS, Windows      Android      [iOS: switched off]
           \                              |                          |          /
-           +---- DroverHand.Native (Uno, Skia) + DroverHand.Presentation + DroverHand.Client ----+
+           +---- Drover.Native (Uno, Skia) + Drover.Presentation + Drover.Client ----+
                                          |
                          HTTPS: JSON API + Server-Sent Events
                                          |
- +-------------------------------- DroverHand.Server ---------------------------------+
+ +-------------------------------- Drover.Server ---------------------------------+
  |  API endpoints | SSE streams | auth | run workers | scheduler | status         |
- |                              DroverHand.Engine                                     |
+ |                              Drover.Engine                                     |
  |   run loop, tool gate, grants, hierarchy, delegation, MCP connections          |
  |        |              |               |              |            |            |
  |  IAgentRuntime   IToolSource   ISandboxProvider  IPushChannel  ISecretVault ...|
@@ -52,7 +52,7 @@ Files that already sit at their final paths: [`/AGENTS.md`](../../AGENTS.md), [`
 
 Five decisions carry most of the weight:
 
-1. **The agent framework runs the agent; DroverHand governs it.** DroverHand builds on Microsoft Agent Framework fully: sessions, history, compaction, context providers, skills, workflows, orchestration, approval. DroverHand adds what the framework does not have: tenant isolation, per-bot grants down a hierarchy, the run as a durable job, and the event log clients resume from. All framework code sits in one project, and conversation content stays in DroverHand's own schema, so a weekly framework update cannot reach the rest of the code or the data.
+1. **The agent framework runs the agent; Drover governs it.** Drover builds on Microsoft Agent Framework fully: sessions, history, compaction, context providers, skills, workflows, orchestration, approval. Drover adds what the framework does not have: tenant isolation, per-bot grants down a hierarchy, the run as a durable job, and the event log clients resume from. All framework code sits in one project, and conversation content stays in Drover's own schema, so a weekly framework update cannot reach the rest of the code or the data.
 2. **One data path for every client.** One native client draws the interface on every target, the browser included, and talks to the server through the same typed client over JSON and SSE. No screen has a server-only code path. The Blazor web client and the Android shell that came first were retired on 2026-11-20 ([18-native-client.md](18-native-client.md)); what they decided here stands.
 3. **Isolation between users lives in PostgreSQL.** Every user has a personal space. A shared space is a group, and inside it a row belongs to one user or to the group. The app role cannot bypass row-level security, identity is set per transaction, and a missing setting returns zero rows. A catalog-driven test fails the build when a table has no policy.
 4. **Permissions are enforced outside the model.** A tool with no grant is never sent to the model. Grants narrow down the bot tree and are resolved at call time, so a prompt injection can only reach what the bot was already allowed to do.
@@ -65,7 +65,7 @@ None are blocking. Four need the owner's eye:
 | Decision in the brief | Finding | Proposal |
 | --- | --- | --- |
 | MCP OAuth "just works" | The official C# SDK's OAuth client awaits one in-process callback and has no begin/complete split (verified in source at 2.4.0). A pending sign-in is lost on restart and needs routing help across instances. | Use the SDK with a small bridge now; see [06-mcp.md](06-mcp.md). Accept "click connect again after a restart". |
-| E2B first sandbox adapter | No official .NET SDK exists. The one community package is small. | DroverHand owns a thin client in the adapter project, generated from E2B's published OpenAPI and proto files. See [07-sandbox.md](07-sandbox.md). |
+| E2B first sandbox adapter | No official .NET SDK exists. The one community package is small. | Drover owns a thin client in the adapter project, generated from E2B's published OpenAPI and proto files. See [07-sandbox.md](07-sandbox.md). |
 | Phase split | Phase 0 ships an "ask" grant effect but puts approval prompts in Phase 2. | Move the plain approval prompt into Phase 0. See [11-phase-0-plan.md](11-phase-0-plan.md). |
 | Android push through UnifiedPush | No .NET binding exists for the Android connector. No better open option was found. | Keep UnifiedPush, implement its small protocol directly in C#, and add a zero-setup fallback that needs no account. One Web Push adapter on the server covers all of it. |
 
@@ -83,12 +83,12 @@ None are blocking. Four need the owner's eye:
 
 Subscription sign-in by provider, as verified:
 
-| Provider | Third-party use of a consumer plan | DroverHand |
+| Provider | Third-party use of a consumer plan | Drover |
 | --- | --- | --- |
 | OpenAI | Permitted for open source and locally hosted apps, including a user's own remote machine; a paid or remotely hosted app needs separate admission | Sign-in for self-hosted servers; key-only on the hosted service until admitted |
 | OpenRouter | Permitted, OAuth issues a user-owned key | Sign-in supported |
 | Hugging Face | Permitted, OAuth with an inference scope | Sign-in supported |
-| GitHub Copilot | Personal plans sign in through a GitHub OAuth app or GitHub App the operator registers ([ADR 0029](../adr/0029-copilot-registered-oauth-model-client.md)); chat is a DroverHand model client, not the Copilot SDK agent | Sign-in on self-hosted servers after the operator sets the app; hosted preset refuses personal plans |
+| GitHub Copilot | Personal plans sign in through a GitHub OAuth app or GitHub App the operator registers ([ADR 0029](../adr/0029-copilot-registered-oauth-model-client.md)); chat is a Drover model client, not the Copilot SDK agent | Sign-in on self-hosted servers after the operator sets the app; hosted preset refuses personal plans |
 | Venice | Key only; no sign-in exists | First-party key connection |
 | Anthropic, Google | Prohibited for third-party apps | Key-only |
 | Others | No public mechanism or unclear | Key-only |
@@ -97,7 +97,7 @@ Subscription sign-in by provider, as verified:
 
 | Topic | Finding (2026-11-11) |
 | --- | --- |
-| .NET | .NET 11 shipped 2026-11-10. DroverHand targets `net11.0` and tracks the newest generally available .NET ([ADR 0013](../adr/0013-track-the-newest-generally-available-dotnet.md); its MAUI condition no longer applies since the Android shell was retired). |
+| .NET | .NET 11 shipped 2026-11-10. Drover targets `net11.0` and tracks the newest generally available .NET ([ADR 0013](../adr/0013-track-the-newest-generally-available-dotnet.md); its MAUI condition no longer applies since the Android shell was retired). |
 | EF Core on PostgreSQL | EF Core 11.0.0 with `Npgsql.EntityFrameworkCore.PostgreSQL` 11.0.0, running on `net11.0` (data and isolation tests, and `dotnet ef migrations has-pending-model-changes`, pass). EF Core moves with its provider. |
 | `.slnx` | Default for `dotnet new sln` since the .NET 10 SDK. Supported by Visual Studio 17.14, C# Dev Kit, CodeQL (CLI 2.24.0), and Dependabot discovery. Tested here with `dotnet build` and `dotnet format` on SDK 11.0.100. |
 | Microsoft Agent Framework | GA since 2026-04-03, now 1.28.0, MIT. Weekly releases with breaking changes. Read in source: pluggable session store, history provider, checkpoint store, and skills source; function middleware; approval content; orchestration builders; harness capabilities. No PostgreSQL stores are built in. The durable extension targets a cloud scheduler. |

@@ -1,6 +1,6 @@
-# DroverHand C# Style Guide
+# Drover C# Style Guide
 
-This guide is binding for all C# in this repository. The build enforces most of it through `.editorconfig`, `BannedSymbols.txt`, and `tools/DroverHand.Analyzers`. When a tool and this guide disagree, the tool's configuration is wrong.
+This guide is binding for all C# in this repository. The build enforces most of it through `.editorconfig`, `BannedSymbols.txt`, and `tools/Drover.Analyzers`. When a tool and this guide disagree, the tool's configuration is wrong.
 
 ---
 
@@ -19,7 +19,7 @@ This guide is binding for all C# in this repository. The build enforces most of 
 Always lean toward bleeding-edge C# syntax. When a newer, cleaner way exists, use it.
 
 - **Nullable reference types**: Enabled everywhere (`<Nullable>enable</Nullable>`). Zero nullable warnings in committed code.
-- **File-scoped namespaces**: Always. `namespace DroverHand.Engine.Runs;`, never the braced block form.
+- **File-scoped namespaces**: Always. `namespace Drover.Engine.Runs;`, never the braced block form.
 - **Primary constructors**: Preferred for DI-heavy classes. Parameters are used directly, with no field assignment needed.
 - **Target-typed `new`**: Use `new()` whenever the type is clear from context.
 - **Collection expressions**: `[]` for empty, `[..source]` for spreads, `["a", "b"]` for literals. Never `new List<T>()`.
@@ -38,7 +38,7 @@ Always lean toward bleeding-edge C# syntax. When a newer, cleaner way exists, us
 
 | Symbol | Convention | Example |
 |---|---|---|
-| Namespace | PascalCase, mirrors folder hierarchy, starts with `DroverHand.` | `DroverHand.Engine.Runs` |
+| Namespace | PascalCase, mirrors folder hierarchy, starts with `Drover.` | `Drover.Engine.Runs` |
 | Class / Struct / Record | PascalCase | `RunWorker` |
 | Interface | `I` + PascalCase | `ISandboxProvider` |
 | Enum type + members | PascalCase | `GrantEffect.Allow` |
@@ -54,7 +54,7 @@ Always lean toward bleeding-edge C# syntax. When a newer, cleaner way exists, us
 Never suffix method names with `Async`. The `Task` return type is sufficient signal. Two exceptions:
 
 - Both a synchronous and an asynchronous version of the same method exist in the same type.
-- The method overrides or implements a member declared outside DroverHand, such as an EF Core interceptor or a framework interface. It keeps the external name because it must.
+- The method overrides or implements a member declared outside Drover, such as an EF Core interceptor or a framework interface. It keeps the external name because it must.
 
 ```csharp
 // ✅
@@ -230,7 +230,7 @@ public class ThreadService
 
 ### Layers
 
-- **Repositories** store and retrieve. They live in `DroverHand.Data`, one concrete class per aggregate, and are the only code that touches `DroverHandDbContext`.
+- **Repositories** store and retrieve. They live in `Drover.Data`, one concrete class per aggregate, and are the only code that touches `DroverDbContext`.
 - **Services** hold business logic. They call repositories and never build queries themselves.
 - A repository method is named for what it returns (`GetThread`, `ListThreadsForBot`), returns entities or records, and never returns `IQueryable`.
 
@@ -455,9 +455,9 @@ Never catch and swallow. Always log and rethrow, or log and handle with intent.
 Run these. They check most of the list below for you.
 
 ```bash
-dotnet build DroverHand.slnx -warnaserror
-dotnet format DroverHand.slnx --verify-no-changes
-dotnet test --solution DroverHand.slnx
+dotnet build Drover.slnx -warnaserror
+dotnet format Drover.slnx --verify-no-changes
+dotnet test --solution Drover.slnx
 ```
 
 - [ ] No nullable warnings

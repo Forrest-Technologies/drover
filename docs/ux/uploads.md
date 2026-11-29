@@ -133,4 +133,4 @@ This spec adds no optional element. Upload progress is part of uploading a file 
 - [ ] With a screen reader, a large upload is announced at most five times before Ready.
 - [ ] Cancel and Remove never leave focus on nothing.
 - [ ] A long file name keeps its extension visible at 360 px.
-- [ ] `tests/DroverHand.Presentation.Tests`: one test per row of the states table asserts line 2 and the button names.
+- [ ] `tests/Drover.Presentation.Tests`: one test per row of the states table asserts line 2 and the button names.

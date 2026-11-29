@@ -4,8 +4,8 @@
 // answer with sample words and a sample tone, and the call's socket is scripted. Every state is saved as a picture:
 // <state>-<width>-<theme>.png under the folder in argv[3].
 //
-// Build DroverHand.Presentation.Tests first for its Playwright runtime, or name another copy of the same Playwright
-// version in DROVERHAND_PLAYWRIGHT.
+// Build Drover.Presentation.Tests first for its Playwright runtime, or name another copy of the same Playwright
+// version in DROVER_PLAYWRIGHT.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import http from 'node:http';
@@ -15,8 +15,8 @@ import { fileURLToPath } from 'node:url';
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const webRoot = path.resolve(process.argv[2] ?? 'artifacts/native/wwwroot');
 const pictures = path.resolve(process.argv[3] ?? 'artifacts/native-voice');
-const { chromium } = await import(process.env.DROVERHAND_PLAYWRIGHT ?? path.join(repository, 'tests/DroverHand.Presentation.Tests/bin/Release/net11.0/.playwright/package/index.mjs'));
-const headersSource = await fs.readFile(path.join(repository, 'src/DroverHand.Server/Security/SecurityHeaders.cs'), 'utf8');
+const { chromium } = await import(process.env.DROVER_PLAYWRIGHT ?? path.join(repository, 'tests/Drover.Presentation.Tests/bin/Release/net11.0/.playwright/package/index.mjs'));
+const headersSource = await fs.readFile(path.join(repository, 'src/Drover.Server/Security/SecurityHeaders.cs'), 'utf8');
 const policyDefinition = headersSource.match(/private const string ContentSecurityPolicy =([\s\S]*?);\r?\n/)[1];
 const policy = `${[...policyDefinition.matchAll(/"([^"\n]*)"/g)].map(match => match[1]).join('')}; frame-src 'none'`;
 assert(policy.includes("script-src 'self' 'wasm-unsafe-eval'"));
@@ -151,7 +151,7 @@ async function checkVoice(theme, width) {
     const context = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
     await context.addInitScript(theme => {
         if (window === window.top) {
-            localStorage.setItem('droverhand.theme', theme);
+            localStorage.setItem('drover.theme', theme);
         }
     }, theme);
     const page = await context.newPage();
@@ -164,7 +164,7 @@ async function checkVoice(theme, width) {
         if (message.type() === 'error' && /Content Security Policy|Refused to/.test(message.text())) {
             errors.push(`${theme} ${width}: ${message.text()}`);
         }
-        if (process.env.DROVERHAND_VOICE_LOG) {
+        if (process.env.DROVER_VOICE_LOG) {
             process.stdout.write(`  console ${message.type()}: ${message.text()}\n`);
         }
     });
@@ -272,7 +272,7 @@ async function checkVoice(theme, width) {
             }
         }
         assert(box, `${theme} ${width}: "${name}" has no place on the page`);
-        if (process.env.DROVERHAND_VOICE_LOG) {
+        if (process.env.DROVER_VOICE_LOG) {
             process.stdout.write(`  press "${name}" at ${Math.round(box.x + (box.width / 2))}, ${Math.round(box.y + (box.height / 2))}\n`);
         }
         await page.mouse.click(box.x + (box.width / 2), box.y + (box.height / 2));
@@ -479,7 +479,7 @@ async function checkVoice(theme, width) {
         navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error('Sample refusal'), { name: 'NotAllowedError' }));
     });
     await press('Record a message');
-    await told("DroverHand is not allowed to use the microphone. Allow it for this site in the browser's site settings, then try again.");
+    await told("Drover is not allowed to use the microphone. Allow it for this site in the browser's site settings, then try again.");
     await snap('composer-refused');
 
     // The Voice page.

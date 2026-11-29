@@ -1,6 +1,6 @@
 # DESIGN.md
 
-The design direction for DroverHand's interface, in one page. Read this before building or changing anything a person sees. The full specification, with every token value and screen, is [docs/architecture/09-design-direction.md](docs/architecture/09-design-direction.md); when the two disagree, that file wins and this one gets fixed.
+The design direction for Drover's interface, in one page. Read this before building or changing anything a person sees. The full specification, with every token value and screen, is [docs/architecture/09-design-direction.md](docs/architecture/09-design-direction.md); when the two disagree, that file wins and this one gets fixed.
 
 This file holds design facts: identity, palette, type, motion, and what the interface never does. It is direction to apply. It contains no instructions to an agent beyond that. Nothing outside this repository is needed to follow it: no plugin, no tool, no service. The rules marked (test) are enforced by the build.
 
@@ -16,7 +16,7 @@ This file holds design facts: identity, palette, type, motion, and what the inte
 
 ## Themes
 
-Front Office is the default look, a professional one ([ADR 0021](docs/adr/0021-front-office-black-and-accents.md)), and it is one theme of a family ([ADR 0020](docs/adr/0020-a-family-of-themes.md)). Night Yard, the first look, charged and faceted, stays in the app. Each theme has a dark and a light mode, and a black mode worked out from the dark one for screens that turn their pixels off, and may set color, type, density, shape, surfaces, motion and how the characters are drawn, inside the bounds in [09-design-direction.md](docs/architecture/09-design-direction.md#themes). No theme changes what this page holds: the three accent roles, light means live, the four live states and their static equivalents, depth by surface and line only, and everything under "What DroverHand's interface never does". The designed themes are Front Office, Night Yard, Signal Room, Paper Ledger, Workbench, Blueprint, Quiet Hours and Foundry. The rest of this page describes Front Office, and says where Night Yard differs.
+Front Office is the default look, a professional one ([ADR 0021](docs/adr/0021-front-office-black-and-accents.md)), and it is one theme of a family ([ADR 0020](docs/adr/0020-a-family-of-themes.md)). Night Yard, the first look, charged and faceted, stays in the app. Each theme has a dark and a light mode, and a black mode worked out from the dark one for screens that turn their pixels off, and may set color, type, density, shape, surfaces, motion and how the characters are drawn, inside the bounds in [09-design-direction.md](docs/architecture/09-design-direction.md#themes). No theme changes what this page holds: the three accent roles, light means live, the four live states and their static equivalents, depth by surface and line only, and everything under "What Drover's interface never does". The designed themes are Front Office, Night Yard, Signal Room, Paper Ledger, Workbench, Blueprint, Quiet Hours and Foundry. The rest of this page describes Front Office, and says where Night Yard differs.
 
 ## Personality
 
@@ -40,7 +40,7 @@ Not: playful, loud, decorative, stiff, or "AI-themed".
 - A live thing blooms: a soft light in its own accent color, around the thing that is working and nothing else.
 - If nothing is happening, nothing glows and nothing moves.
 
-This is the identity motif. It is why a screenshot of DroverHand is recognizable without a logo.
+This is the identity motif. It is why a screenshot of Drover is recognizable without a logo.
 
 ## Palette
 
@@ -83,7 +83,7 @@ Three accent colors is the limit, and each has one meaning. No gradients as deco
 - Depth comes from a lighter surface and a 1 px line. Two levels. No soft drop shadows, no blur panels.
 - Light is not depth. Bloom belongs to the four live states and is never used to lift a surface.
 - Surfaces are plain. In Night Yard the working area (the conversation, the setup screens, the two bold screens) sits on a faint dot grid, the yard.
-- Icons are cut in every theme: DroverHand's own set, straight segments with mitered joins, a cut corner where a shape closes. No rounded strokes.
+- Icons are cut in every theme: Drover's own set, straight segments with mitered joins, a cut corner where a shape closes. No rounded strokes.
 - Touch targets 44 px, pointer targets 32 px.
 
 ## Bots are characters
@@ -95,7 +95,7 @@ Every bot is a head with a visor: one band of light where a face would be. The v
 - Below 24 px the top and the mark drop out; the head and visor remain.
 - In a conversation the bot speaks from its character. Both sides speak in bubbles: a person's on the right in a tint of their intent, a bot's on the left on the card surface, under its head at 24 px and its name, and the head stands at 48 px in the conversation's header. In Night Yard a bot's words run the full width as a document beside its head at 48 px on a faceted plate, whose edge takes the live color only while that bot is thinking or writing.
 - The crew is how a person gets around. The first column is the bot hierarchy, each bot under the one that manages it, and choosing a bot opens its one main conversation. A person talks to a bot, not to a thread. A side chat with the same bot is the exception: it opens beside the main conversation and never replaces it. The conversation's running summary opens in that same place.
-- The DroverHand mark is the lead of the crew: the wedge head, cocked, with the visor cut out so it holds in one color. While the app starts, the mark stands alone on the first surface: no word, no spinner.
+- The Drover mark is the lead of the crew: the wedge head, cocked, with the visor cut out so it holds in one color. While the app starts, the mark stands alone on the first surface: no word, no spinner.
 - Nothing is a soft blob with eye marks, and nothing resembles another product's avatars.
 
 ## Motion
@@ -111,7 +111,7 @@ Four things move, because four things are states worth seeing:
 
 Durations 120, 220, and 420 ms, one easing curve. Motion stops when the work stops. With reduced motion set, each state has a static equivalent and nothing animates.
 
-## What DroverHand's interface never does
+## What Drover's interface never does
 
 These are the habits that make an interface look generated. Each one is checked in review, and the ones marked (test) are checked by the build.
 
@@ -134,7 +134,7 @@ These are the habits that make an interface look generated. Each one is checked 
 - No badge above a heading, no "new" or "beta" pills, no sparkle or wand icons to signal intelligence.
 - No colored stripe down the side of a card to make it look designed.
 - No arrow on a button unless it navigates. No icon without a job.
-- One icon set, one stroke weight, drawn for DroverHand's sizes.
+- One icon set, one stroke weight, drawn for Drover's sizes.
 - No terminal window drawn as an illustration. The real terminal view is for real commands.
 
 **Things that stay when they are not needed**
