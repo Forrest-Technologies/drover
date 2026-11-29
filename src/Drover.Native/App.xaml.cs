@@ -114,7 +114,7 @@ public partial class App : Application
             FieldInputCheck.ArmFromEnvironment();
 #endif
             PlatformShell.ReadDevice();
-            MainWindow = new Window { Title = "Drover" };
+            MainWindow = new Window { Title = "DroverHand" };
             MainWindow.Activated += (_, activated) =>
                 IsActive = activated.WindowActivationState is not WindowActivationState.Deactivated;
 #if DROVER_TIMELINE_FOCUS_CHECK

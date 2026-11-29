@@ -241,8 +241,8 @@ internal sealed class DesktopSignInReturn : IDisposable
 
     private static byte[] Reply(bool returned) =>
         returned
-            ? Page("200 OK", "Return to Drover", "Go back to the Drover app. It is finishing the sign-in, and you can close this tab.")
-            : Page("404 Not Found", "Nothing here", "This address only brings a sign-in back into the Drover app.");
+            ? Page("200 OK", "Return to DroverHand", "Go back to the DroverHand app. It is finishing the sign-in, and you can close this tab.")
+            : Page("404 Not Found", "Nothing here", "This address only brings a sign-in back into the DroverHand app.");
 
     // A page that loads nothing and sends no referrer, so what is in the address goes nowhere else.
     internal static byte[] Page(string status, string title, string words)

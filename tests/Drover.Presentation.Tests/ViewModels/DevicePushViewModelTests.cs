@@ -322,7 +322,7 @@ public sealed class DevicePushViewModelTests : IDisposable
 
         control.ShowsTest.Should().BeTrue();
         control.Problem.Should().BeNull();
-        control.TestNotice.Should().Be("The distributor accepted the test. Look for a Drover notification on this device.");
+        control.TestNotice.Should().Be("The distributor accepted the test. Look for a DroverHand notification on this device.");
         await control.Settings!.OpenBatterySettings();
         phone.BatterySettingsOpened.Should().Be(1);
     }

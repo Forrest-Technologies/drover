@@ -9,6 +9,9 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 {
     #region Private Fields
 
+    // Events that arrive within this long of each other are shown as one change.
+    private static readonly TimeSpan catchUpWindow = TimeSpan.FromMilliseconds(60);
+
     private readonly DroverApi api;
 
     private readonly SessionState session;
@@ -131,7 +134,10 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         List.OnShowVersion = messageId => Rendered(ShowVersion(messageId));
         List.OnRegenerate = replyId => Rendered(Regenerate(replyId));
         List.OnEdit = (messageId, text) => Rendered(Edit(messageId, text));
+        List.OnDelete = messageId => Rendered(Delete(messageId));
+        List.OnChangeText = (messageId, text) => Rendered(ChangeText(messageId, text));
         List.Decide = Decide;
+        List.SendCard = SendCard;
         List.Forget = Forget;
         List.ReadWhole = ReadWhole;
         List.LoadUsage = runId => api.GetRunUsage(SpaceId, runId);
@@ -222,7 +228,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
     /// <summary>What stands in for a conversation that could not be read, with the way to try again.</summary>
     public EmptyNotice LoadFailedNotice =>
-        new("Drover could not load this conversation", loadProblem!, "Try again", null);
+        new("DroverHand could not load this conversation", loadProblem!, "Try again", null);
 
     /// <summary>Said, politely, while the conversation is read.</summary>
     public static string LoadingHint => "Loading the conversation.";
@@ -596,24 +602,32 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         Changed();
     }
 
-    private async Task<bool> Send(string text)
+    private async Task<bool> Send(string text) => await PostMessage(text, null) is null;
+
+    private Task<string?> SendCard(CardAnswer answer) => ReadOnly || thread is null || sending
+        ? Task.FromResult<string?>("Wait until this conversation is ready, then try again.")
+        : PostMessage(null, answer);
+
+    private async Task<string?> PostMessage(string? text, CardAnswer? answer)
     {
         sending = true;
         (problem, notice) = (null, null);
-        var delivered = false;
+        string? refusal = null;
         var enteredTimeline = false;
         try
         {
             await timelineGate.WaitAsync(left);
             enteredTimeline = true;
             thread = await OpenThread();
-            var fileIds = inFlight = draft.FileIds;
-            var sent = await api.SendMessage(SpaceId, thread.Id, text, fileIds: fileIds);
+            var fileIds = inFlight = answer is null ? draft.FileIds : [];
+            var sent = answer is null
+                ? await api.SendMessage(SpaceId, thread.Id, text!, fileIds: fileIds)
+                : await api.SendMessage(SpaceId, thread.Id, answer);
 
             // Only the files that went: one attached while the message was on its way stays for the next.
             draft.Sent(fileIds);
             stored = [.. stored, sent.Message];
-            var title = thread.Title ?? (thread.IsMain || text.Length == 0 ? null : text);
+            var title = thread.Title ?? (thread.IsMain || string.IsNullOrEmpty(text) ? null : text);
             thread = thread with { Title = title, ActiveRunId = sent.Run.Id };
             await ThreadChanged(thread);
             if (run is not { IsActive: true } || run.RunId != sent.Run.Id)
@@ -624,16 +638,29 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
             await ReportBusy();
 
             ShowNewest();
-            delivered = true;
         }
         catch (OperationCanceledException) when (left.IsCancellationRequested)
         {
             logger.LogDebug("Stopped sending to thread {ThreadId}", thread?.Id);
+            refusal = "This conversation is no longer open.";
+        }
+        catch (DroverApiException exception) when (answer is not null && exception.StatusCode is HttpStatusCode.Conflict)
+        {
+            logger.LogInformation(exception, "Card {ToolCallId} changed before its answer was sent", answer.ToolCallId);
+            refusal = Failures.Sentence(exception);
+            if (thread is { } current)
+            {
+                await ReadCardAnswer(current.Id);
+            }
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
             logger.LogWarning(exception, "A request to the server failed in the {Screen}", nameof(ConversationViewModel));
-            problem = $"Your message was not sent. {Failures.Sentence(exception)} It is back in the message field.";
+            refusal = Failures.Sentence(exception);
+            if (answer is null)
+            {
+                problem = $"Your message was not sent. {refusal} It is back in the message field.";
+            }
         }
         finally
         {
@@ -647,7 +674,25 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         }
 
         await TakeReportedChanges();
-        return delivered;
+        return refusal;
+    }
+
+    // A second device may have answered before its notification reached this conversation.
+    private async Task ReadCardAnswer(Guid threadId)
+    {
+        try
+        {
+            stored = await api.ListMessages(SpaceId, threadId, left);
+            Changed();
+        }
+        catch (OperationCanceledException) when (left.IsCancellationRequested)
+        {
+            logger.LogDebug("Stopped reading the answer to a card in thread {ThreadId}", threadId);
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(exception, "The answer to a card in thread {ThreadId} could not be read", threadId);
+        }
     }
 
     // The first message of a new side chat makes its thread, and the address follows.
@@ -881,6 +926,107 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         }
 
         await TakeReportedChanges();
+    }
+
+    // A deleted message leaves the conversation, which is read again; a toast offers to put it back for a while.
+    private async Task Delete(Guid messageId)
+    {
+        var fromPerson = Messages.FirstOrDefault(message => message.Key == messageId.ToString())?.FromPerson ?? true;
+        var deleted = await Change(
+            current => api.DeleteMessage(SpaceId, current.Id, messageId),
+            "The message was not deleted.");
+
+        if (deleted is null)
+        {
+            return;
+        }
+
+        toasts.Show(
+            fromPerson ? ChatRows.MessageDeleted : ChatRows.ReplyDeleted,
+            ToastKind.Info,
+            deleted.UndoUntil is { } until
+                ? new ToastAction(ChatRows.UndoLabel, () => Rendered(PutBack(messageId)), $"{ChatRows.UndoLabel}: {(fromPerson ? ChatRows.MessageDeleted : ChatRows.ReplyDeleted).ToLowerInvariant()}", until)
+                : null);
+    }
+
+    private async Task PutBack(Guid messageId) =>
+        await Change<object?>(
+            async current =>
+            {
+                await api.RestoreMessage(SpaceId, current.Id, messageId);
+                return null;
+            },
+            "It could not be put back.",
+            ok: true);
+
+    // The words of a message are rewritten in place; a toast offers to put the old words back while they still are.
+    private async Task ChangeText(Guid messageId, string text)
+    {
+        var before = Messages.FirstOrDefault(message => message.Key == messageId.ToString())?.Text;
+        var changed = await Change(
+            current => api.ChangeMessage(SpaceId, current.Id, messageId, text, null),
+            "The text was not changed.");
+
+        if (changed is null || before is null)
+        {
+            return;
+        }
+
+        toasts.Show(
+            ChatRows.TextChanged,
+            ToastKind.Info,
+            new ToastAction(
+                ChatRows.UndoLabel,
+                () => Rendered(Change(current => api.ChangeMessage(SpaceId, current.Id, messageId, before, text), "The old text could not be put back.")),
+                $"{ChatRows.UndoLabel}: {ChatRows.TextChanged.ToLowerInvariant()}"));
+    }
+
+    // Asks the server for a change to the conversation's messages and reads the conversation again, as showing
+    // another version does. Returns what the server answered, or null when it refused, which the screen says.
+    private async Task<TResult?> Change<TResult>(Func<ThreadSummary, Task<TResult>> ask, string notDone, bool ok = false)
+        where TResult : class?
+    {
+        if (changing || thread is null)
+        {
+            return null;
+        }
+
+        changing = true;
+        problem = null;
+        var enteredTimeline = false;
+        TResult? answer = null;
+        try
+        {
+            await timelineGate.WaitAsync(left);
+            enteredTimeline = true;
+            answer = await ask(thread);
+            var said = api.ListMessages(SpaceId, thread.Id);
+            var tools = LoadToolHistory(thread.Id, null);
+            await Task.WhenAll(said, tools);
+            (stored, history, run) = (await said, await tools, run is { IsActive: true } ? run : null);
+        }
+        catch (OperationCanceledException) when (left.IsCancellationRequested)
+        {
+            logger.LogDebug("Stopped changing thread {ThreadId}", thread?.Id);
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(exception, "A request to the server failed in the {Screen}", nameof(ConversationViewModel));
+            answer = null;
+            toasts.Show($"{notDone} {Failures.Sentence(exception, "Check that the server is running.")}", ToastKind.Error);
+        }
+        finally
+        {
+            if (enteredTimeline)
+            {
+                timelineGate.Release();
+            }
+
+            changing = false;
+        }
+
+        await TakeReportedChanges();
+        return answer;
     }
 
     // The server shows the other version with what followed it; the conversation is read again to show it.
@@ -1137,9 +1283,9 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         var tree = RunView.Start(rootRunId);
         try
         {
-            await foreach (var change in api.WatchRun(SpaceId, rootRunId, dropped: ConnectionDropped, connected: ConnectionRestored, cancellationToken: cancellationToken))
+            await foreach (var batch in api.WatchRun(SpaceId, rootRunId, dropped: ConnectionDropped, connected: ConnectionRestored, cancellationToken: cancellationToken).Batched(catchUpWindow, cancellationToken))
             {
-                tree = RunReducer.Apply(tree, change);
+                tree = batch.Aggregate(tree, RunReducer.Apply);
                 (run, reconnecting) = (tree.Find(runId) ?? run, null);
                 Changed();
 
@@ -1161,7 +1307,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
             logger.LogWarning(exception, "A request to the server failed in the {Screen}", nameof(ConversationViewModel));
-            (reconnecting, problem) = (null, $"Drover lost track of this work. {Failures.Sentence(exception)} Reload the page to see how it ended.");
+            (reconnecting, problem) = (null, $"DroverHand lost track of this work. {Failures.Sentence(exception)} Reload the page to see how it ended.");
         }
 
         Changed();
@@ -1184,16 +1330,17 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         watch = null;
     }
 
-    // Reads the run's events as they happen and shows each change. The reader reconnects by itself and never
+    // Reads the run's events as they happen and shows what arrived together as one change, so a run picked up again after
+    // the app was away lands where it is now instead of replaying step by step. The reader reconnects by itself and never
     // repeats or skips an event, so the text on screen is exactly what the bot has said so far.
     private async Task WatchUntilDone(Guid threadId, Guid runId, CancellationToken cancellationToken)
     {
         var view = RunView.Start(runId);
         try
         {
-            await foreach (var change in api.WatchRun(SpaceId, runId, dropped: ConnectionDropped, connected: ConnectionRestored, cancellationToken: cancellationToken))
+            await foreach (var batch in api.WatchRun(SpaceId, runId, dropped: ConnectionDropped, connected: ConnectionRestored, cancellationToken: cancellationToken).Batched(catchUpWindow, cancellationToken))
             {
-                view = RunReducer.Apply(view, change);
+                view = batch.Aggregate(view, RunReducer.Apply);
                 (run, reconnecting, notice) = (view, null, view.Notice());
                 await ReportBusy();
                 await ReportHandoffs();
@@ -1230,7 +1377,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
             logger.LogWarning(exception, "A request to the server failed in the {Screen}", nameof(ConversationViewModel));
-            (run, reconnecting, problem) = (null, null, $"Drover lost track of this reply. {Failures.Sentence(exception)} Reload the page to see how it ended.");
+            (run, reconnecting, problem) = (null, null, $"DroverHand lost track of this reply. {Failures.Sentence(exception)} Reload the page to see how it ended.");
         }
 
         await ReportBusy();
@@ -1353,7 +1500,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
                 parameters.WorkAddress,
                 BotId: Bot.Id,
                 LimitsAddress: CanEditBot ? Addresses.BotLimits : null),
-            Reader)
+            Reader,
+            session.Current is { } person ? new CardReader(person.UserId, ReadOnly, thread?.IsShared is true) : null)
         .OfferingVersions(idle: !ReadOnly && !loading && !LoadFailed && !sending && !changing && !Working && thread is not null)
         .InTurns();
 
@@ -1430,7 +1578,6 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         Composer.BotName = Bot.Name;
         Composer.ModelConnectionName = parameters.ModelConnectionName;
         Composer.Running = Working;
-        Composer.Waiting = Waiting;
         Composer.Disabled = loading || LoadFailed;
         Composer.FieldDescription = LoadFailed ? FieldUnavailableHint : string.Empty;
         Composer.TakesFiles = AcceptsFiles;

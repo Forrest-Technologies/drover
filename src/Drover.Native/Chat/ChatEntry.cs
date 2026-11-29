@@ -19,6 +19,8 @@ public sealed record ChatEntryParameters(string BotName, int BotHue)
     /// <summary>Sends a person's answer to a tool call that waits for one. Returns why it failed, or nothing.</summary>
     public Func<Guid, bool, Task<string?>>? Decide { get; init; }
 
+    public Func<CardAnswer, Task<string?>>? SendCard { get; init; }
+
     /// <summary>Removes a note the bot saved, from its card, while it still says the given text.</summary>
     public Func<Guid, string, Task<ForgetOutcome>>? Forget { get; init; }
 
@@ -46,6 +48,15 @@ public sealed record ChatEntryParameters(string BotName, int BotHue)
     /// <summary>Sends an edit of a person's message, by its id. Without it, no message offers an edit.</summary>
     public Func<Guid, string, Task>? Edit { get; init; }
 
+    /// <summary>Deletes a message, by its id, with the rest of its reply. Without it, no message offers a delete.</summary>
+    public Func<Guid, Task>? Delete { get; init; }
+
+    /// <summary>Rewrites the words of a message in place, by its id. Without it, no message offers that.</summary>
+    public Func<Guid, string, Task>? ChangeText { get; init; }
+
+    /// <summary>The calls a person answered here. Their ledger rows open to take the answer's place, and stay open.</summary>
+    public IReadOnlySet<Guid> Answered { get; init; } = ImmutableHashSet<Guid>.Empty;
+
     #endregion
 }
 
@@ -63,6 +74,13 @@ public sealed class ChatEntry : ContentControl
 {
     #region Private Fields
 
+    private enum Editing
+    {
+        None,
+        Resend,
+        Text,
+    }
+
     private const double BubbleShare = 0.85;
 
     private readonly Border ring = new();
@@ -73,7 +91,6 @@ public sealed class ChatEntry : ContentControl
 
     private readonly TextBlock name = Styles.Text(null, "DvTextMono");
 
-    private readonly TextBlock writing = Styles.Text("Writing", "DvTextMono");
 
     private readonly Link run = new() { Text = "Show activity", MinHeight = Targets.Minimum };
 
@@ -117,7 +134,14 @@ public sealed class ChatEntry : ContentControl
 
     private readonly Button cancelEdit = new() { Kind = ButtonKind.Quiet, Content = ChatRows.CancelEditLabel };
 
-    private bool editing;
+    // The menu of what a message can be asked to do. A right-click, a long press and Shift+F10 open it too.
+    private readonly Menu more = new() { TriggerIcon = IconName.More, ShowTriggerLabel = false };
+
+    private IReadOnlyList<MessageAction> menuActions = [];
+
+    private bool menuFromPerson;
+
+    private Editing editing;
 
     private ChatEntryShape? shape;
 
@@ -183,10 +207,9 @@ public sealed class ChatEntry : ContentControl
         sentBy.HorizontalAlignment = pending.HorizontalAlignment = HorizontalAlignment.Right;
         sentBy.TextAlignment = TextAlignment.Right;
 
-        name.FontWeight = writing.FontWeight = (Windows.UI.Text.FontWeight)Tokens.Dictionary["DvWeightBody"];
-        name.VerticalAlignment = writing.VerticalAlignment = VerticalAlignment.Center;
+        name.FontWeight = (Windows.UI.Text.FontWeight)Tokens.Dictionary["DvWeightBody"];
+        name.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetAccessibilityView(name, AccessibilityView.Raw);
-        AutomationProperties.SetAccessibilityView(writing, AccessibilityView.Raw);
         run.FontWeight = (Windows.UI.Text.FontWeight)Tokens.Dictionary["DvWeightBody"];
         run.HorizontalAlignment = HorizontalAlignment.Right;
 
@@ -213,6 +236,8 @@ public sealed class ChatEntry : ContentControl
         footer.UsageClosed += () => DispatcherQueue.TryEnqueue(ShowFocus);
         Tapped += Pressed;
         KeyDown += KeyPressed;
+        RightTapped += RightPressed;
+        Holding += Held;
         SizeChanged += (_, _) => Fit();
         words.LinkPressed += LinkPressed;
         this.WhenShownOrRethemed(Paint);
@@ -308,18 +333,24 @@ public sealed class ChatEntry : ContentControl
     private FrameworkElement Lay(ChatEntryShape wanted, bool bubbles)
     {
         Detach(words, unusableReply, reasoning, ledger, ledgerAfter, sources, tools, files, footer, versions, editor);
-        Detach(bubble, reply, sentBy, pending, plate, head, name, writing, run);
+        Detach(bubble, reply, sentBy, pending, plate, head, name, run);
         fromRow = null;
         words.HorizontalAlignment = HorizontalAlignment.Stretch;
 
         return wanted switch
         {
-            ChatEntryShape.Person => Column(HorizontalAlignment.Right, bubble, editor, sentBy, files, pending, versions),
+            ChatEntryShape.Person => PersonColumn(),
             ChatEntryShape.Tools => Column(HorizontalAlignment.Stretch, tools, sources, files, versions),
-            ChatEntryShape.Compact => Column(HorizontalAlignment.Stretch, reasoning, ledger, words, unusableReply, ledgerAfter, sources, tools, files),
+            ChatEntryShape.Compact => Column(HorizontalAlignment.Stretch, reasoning, ledger, words, editor, unusableReply, ledgerAfter, sources, tools, files),
             ChatEntryShape.Continued => Continued(bubbles),
             _ => bubbles ? SpokenInBubbles() : Spoken(),
         };
+    }
+
+    private StackPanel PersonColumn()
+    {
+        versions.HoldMore(more);
+        return Column(HorizontalAlignment.Right, bubble, editor, sentBy, files, pending, versions);
     }
 
     // Words further on in a turn hang under its head, in line with its words: the work done since the words before,
@@ -328,18 +359,19 @@ public sealed class ChatEntry : ContentControl
     private StackPanel Continued(bool bubbles)
     {
         footer.Hold(versions);
+        footer.HoldMore(more);
         if (!bubbles)
         {
-            return Column(HorizontalAlignment.Stretch, ledger, words, unusableReply, ledgerAfter, sources, tools, files, footer);
+            return Column(HorizontalAlignment.Stretch, ledger, words, editor, unusableReply, ledgerAfter, sources, tools, files, footer);
         }
 
-        var column = Column(HorizontalAlignment.Stretch, ledger, InBubble(), unusableReply, ledgerAfter, sources, tools, files, footer);
+        var column = Column(HorizontalAlignment.Stretch, ledger, InBubble(), editor, unusableReply, ledgerAfter, sources, tools, files, footer);
         reply.HorizontalAlignment = HorizontalAlignment.Left;
         return column;
     }
 
-    // Who speaks, on one line: the bot's head where the theme sets it there, its name, that it is writing, and, at the
-    // line's end, the way to what happened.
+    // Who speaks, on one line: the bot's head where the theme sets it there, its name, and, at the line's end, the way
+    // to what happened. What the bot is doing is said at the live edge of the conversation.
     private Grid From(bool withHead)
     {
         // A surface no one sees, so a press between the name and the link is a press on this line.
@@ -348,7 +380,7 @@ public sealed class ChatEntry : ContentControl
             ColumnSpacing = Tokens.Number("DvSpace2"),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
         };
-        FrameworkElement[] parts = withHead ? [head, name, writing, run] : [name, writing, run];
+        FrameworkElement[] parts = withHead ? [head, name, run] : [name, run];
         foreach (var part in parts)
         {
             var width = ReferenceEquals(part, run) ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
@@ -380,9 +412,10 @@ public sealed class ChatEntry : ContentControl
         head.Size = (int)Tokens.Number("DvAvatar24");
         head.VerticalAlignment = VerticalAlignment.Center;
         footer.Hold(versions);
+        footer.HoldMore(more);
         var from = From(withHead: true);
         var side = HorizontalAlignment.Stretch;
-        var body = Column(side, from, reasoning, ledger, InBubble(), unusableReply, ledgerAfter, sources, tools, files, footer);
+        var body = Column(side, from, reasoning, ledger, InBubble(), editor, unusableReply, ledgerAfter, sources, tools, files, footer);
         reply.HorizontalAlignment = HorizontalAlignment.Left;
         return body;
     }
@@ -397,7 +430,8 @@ public sealed class ChatEntry : ContentControl
 
         // A reply's versions and the way to another reply stand on its footer's one line, after copy.
         footer.Hold(versions);
-        var body = Column(HorizontalAlignment.Stretch, from, reasoning, ledger, words, unusableReply, ledgerAfter, sources, tools, files, footer);
+        footer.HoldMore(more);
+        var body = Column(HorizontalAlignment.Stretch, from, reasoning, ledger, words, editor, unusableReply, ledgerAfter, sources, tools, files, footer);
         body.Padding = new(0, Tokens.Number("DvSpace1"), 0, 0);
 
         var row = new Grid { ColumnSpacing = Tokens.Number("DvSpace3") };
@@ -480,11 +514,17 @@ public sealed class ChatEntry : ContentControl
     private void Describe(ChatMessage message, ChatEntryParameters parameters)
     {
         said.Text = message.Text;
-        editing = editing && message.MayEdit;
-        bubble.Visibility = Shown(message.FromPerson && message.Text.Length > 0 && !editing);
-        editor.Visibility = Shown(editing);
-        edit.Label = ChatRows.EditFieldName(parameters.BotName);
-        edit.Hint = ChatRows.EditHint(parameters.BotName);
+        editing = editing switch
+        {
+            Editing.Resend when message.MayResend || message.MayEdit => Editing.Resend,
+            Editing.Text when message.MayChangeText => Editing.Text,
+            _ => Editing.None,
+        };
+        bubble.Visibility = Shown(message.FromPerson && message.Text.Length > 0 && editing is Editing.None);
+        editor.Visibility = Shown(editing is not Editing.None);
+        edit.Label = editing is Editing.Text ? ChatRows.EditTextFieldName(message, parameters.BotName) : ChatRows.EditFieldName(parameters.BotName);
+        edit.Hint = editing is Editing.Text ? ChatRows.EditTextHint(message, parameters.BotName) : ChatRows.EditHint(parameters.BotName);
+        sendEdit.Content = editing is Editing.Text ? ChatRows.SaveTextLabel : ChatRows.SendEditLabel;
         sentBy.Text = message.SentBy ?? string.Empty;
         sentBy.Visibility = Shown(message.SentBy is not null);
         pending.Text = ChatRows.Pending(parameters.BotName);
@@ -499,8 +539,6 @@ public sealed class ChatEntry : ContentControl
             _ => AvatarState.Rest,
         };
         name.Text = parameters.BotName;
-        writing.Text = ChatRows.Arriving(message);
-        writing.Visibility = Shown(message.Streaming);
         run.Address = parameters.RunAddress is { } address && message.ActivityRunId is { } activityRunId ? address(activityRunId) : null;
         leads = run.Address is not null && shape is ChatEntryShape.Bot;
 
@@ -512,7 +550,7 @@ public sealed class ChatEntry : ContentControl
             words.Text = message.Text;
         }
 
-        words.Visibility = reply.Visibility = Shown(message.Text.Length > 0 && !unusable);
+        words.Visibility = reply.Visibility = Shown(message.Text.Length > 0 && !unusable && !(editing is Editing.Text && !message.FromPerson));
         unusableReply.Visibility = Shown(unusable);
         if (unusable)
         {
@@ -547,12 +585,112 @@ public sealed class ChatEntry : ContentControl
         files.Visibility = Shown(message.Files.Count > 0);
 
         ShowUsage(message, parameters);
+        ShowMenu(message, parameters);
         ShowVersions(message, parameters);
         ShowFooter(message, parameters);
 
         reveals = ChatRows.RevealsActions(message, newest, hasFooter, leads);
         pinned = pinned && reveals;
+        IsTabStop = moment || reveals || menuActions.Count > 0;
         ShowActions();
+    }
+
+    // What the message can be asked to do: its menu. The button stands in the line under the message where it shows
+    // one, and a right-click, a long press or Shift+F10 opens the same menu on any message.
+    private void ShowMenu(ChatMessage message, ChatEntryParameters parameters)
+    {
+        var actions = ChatRows.MessageActions(
+            message,
+            parameters.Edit is not null,
+            parameters.Regenerate is not null,
+            parameters.Delete is not null,
+            parameters.ChangeText is not null);
+
+        // Work handed to another bot is read-only here: its messages belong to another conversation.
+        if (parameters.Compact)
+        {
+            actions = [];
+        }
+
+        if (!actions.SequenceEqual(menuActions) || message.FromPerson != menuFromPerson)
+        {
+            (menuActions, menuFromPerson) = (actions, message.FromPerson);
+            more.Items.Clear();
+
+            foreach (var action in actions)
+            {
+                var item = new MenuItem { Content = ChatRows.ActionLabel(action, message), HorizontalContentAlignment = HorizontalAlignment.Left };
+                item.Selected += async (_, _) => await Choose(action);
+                more.Items.Add(item);
+            }
+        }
+
+        more.Label = ChatRows.MoreName(message, parameters.BotName);
+
+        // A reply's button ends its footer, so a message with no footer has none; the menu still opens by gesture.
+        var inRow = message.FromPerson
+            || ChatRows.FooterParts(message, parameters.Regenerate is not null, parameters.ShowVersion is not null, parameters.LoadUsage is not null).Count > 0;
+        more.Visibility = Shown(inRow && ChatRows.ShowsMoreButton(message, actions));
+    }
+
+    private async Task Choose(MessageAction action)
+    {
+        if (shown is not { } message || with is not { } parameters || !Guid.TryParse(message.Key, out var id))
+        {
+            return;
+        }
+
+        switch (action)
+        {
+            case MessageAction.Copy:
+                Clipboards.Write<ChatEntry>(message.Text);
+                break;
+            case MessageAction.EditText:
+                Edit(Editing.Text);
+                break;
+            case MessageAction.EditResend:
+                Edit(Editing.Resend);
+                break;
+            case MessageAction.AnotherReply:
+                await (parameters.Regenerate?.Invoke(id) ?? Task.CompletedTask);
+                break;
+            default:
+                await (parameters.Delete?.Invoke(id) ?? Task.CompletedTask);
+                break;
+        }
+    }
+
+    // A right-click, and a long press that arrives as one, open the menu where it landed. Text a person is selecting
+    // keeps the platform's own menu.
+    private void RightPressed(object sender, RightTappedRoutedEventArgs press)
+    {
+        if (press.Handled || HasSelection(press.OriginalSource) || !OpenMenu(press.GetPosition(this)))
+        {
+            return;
+        }
+
+        press.Handled = true;
+    }
+
+    private void Held(object sender, HoldingRoutedEventArgs press)
+    {
+        if (press.Handled || press.HoldingState is not Microsoft.UI.Input.HoldingState.Started || HasSelection(press.OriginalSource) || !OpenMenu(press.GetPosition(this)))
+        {
+            return;
+        }
+
+        press.Handled = true;
+    }
+
+    private bool OpenMenu(Windows.Foundation.Point? place)
+    {
+        if (menuActions.Count == 0 || (editing is not Editing.None))
+        {
+            return false;
+        }
+
+        more.OpenAtPoint(this, place);
+        return true;
     }
 
     // The footer is for a finished reply: copy, the usage of the reply, another reply, and its versions.
@@ -627,7 +765,7 @@ public sealed class ChatEntry : ContentControl
         versions.OffersReplyAction = shape is not (ChatEntryShape.Bot or ChatEntryShape.Continued);
         versions.OnAct = (message.FromPerson ? parameters.Edit is not null : parameters.Regenerate is not null) ? () => Act() : null;
         versions.Show(message);
-        versions.Visibility = Shown(versions.HasAny && !editing);
+        versions.Visibility = Shown(versions.HasAny && editing is Editing.None);
     }
 
     // A person's message opens its edit in place of its words; a reply asks for another at once.
@@ -644,7 +782,17 @@ public sealed class ChatEntry : ContentControl
             return;
         }
 
-        editing = true;
+        Edit(Editing.Resend);
+    }
+
+    private void Edit(Editing kind)
+    {
+        if (shown is not { } message || with is not { } parameters)
+        {
+            return;
+        }
+
+        editing = kind;
         edit.Value = message.Text;
         Describe(message, parameters);
         Pieces.FocusWhenShown(edit, edit.TakeFocus);
@@ -652,13 +800,21 @@ public sealed class ChatEntry : ContentControl
 
     private async Task SendEdit()
     {
-        if (shown is not { } message || with?.Edit is not { } send || !Guid.TryParse(message.Key, out var id) || string.IsNullOrWhiteSpace(edit.Value))
+        if (shown is not { } message || !Guid.TryParse(message.Key, out var id) || string.IsNullOrWhiteSpace(edit.Value))
         {
             return;
         }
 
-        editing = false;
-        Describe(message, with);
+        var kind = editing;
+        var send = kind is Editing.Text ? with?.ChangeText : with?.Edit;
+
+        if (send is null)
+        {
+            return;
+        }
+
+        editing = Editing.None;
+        Describe(message, with!);
         await send(id, edit.Value);
     }
 
@@ -669,9 +825,9 @@ public sealed class ChatEntry : ContentControl
             return;
         }
 
-        editing = false;
+        editing = Editing.None;
         Describe(message, with);
-        Pieces.FocusWhenShown(versions, versions.TakeFocus);
+        Pieces.FocusWhenShown(more.IsLoaded ? more : versions, more.IsLoaded ? more.ReturnFocusToTrigger : versions.TakeFocus);
     }
 
     // One view model for a run, kept while the reply is of that run: its words arrive again with the model that wrote
@@ -695,6 +851,7 @@ public sealed class ChatEntry : ContentControl
     {
         ToolCardShape.Delegation => new DelegationCard(),
         ToolCardShape.Takeover => new TakeoverCall(),
+        ToolCardShape.Card => new CardCall(tool),
         _ => new ToolCallCard(),
     };
 
@@ -710,6 +867,10 @@ public sealed class ChatEntry : ContentControl
                 call.Takeover = takeover;
                 call.BotName = parameters.BotName;
                 call.Takeovers = takeovers;
+                break;
+            case CardCall cardCall:
+                cardCall.Send = parameters.SendCard;
+                cardCall.Show(tool, parameters.BotName);
                 break;
             case ToolCallCard plain:
                 plain.Card = tool;
@@ -763,7 +924,6 @@ public sealed class ChatEntry : ContentControl
         bubble.Fill = Tokens.Brush(this, "DvBubble");
         bubble.Edge = bubbles ? bubble.Fill : null;
         reply.Fill = reply.Edge = Tokens.Brush(this, "DvBg2");
-        writing.Foreground = Tokens.Brush(this, "DvIon");
         name.Foreground = Tokens.Brush(this, "DvText3");
     }
 
@@ -831,6 +991,15 @@ public sealed class ChatEntry : ContentControl
     // Enter or Space on the reply itself does what a press does, so its actions stay once the focus moves on.
     private void KeyPressed(object sender, KeyRoutedEventArgs key)
     {
+        var contextKey = key.Key is VirtualKey.Application
+            || (key.Key is VirtualKey.F10 && Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down));
+
+        if (contextKey && ReferenceEquals(key.OriginalSource, this) && OpenMenu(null))
+        {
+            key.Handled = true;
+            return;
+        }
+
         if (reveals && ReferenceEquals(key.OriginalSource, this) && key.Key is VirtualKey.Enter or VirtualKey.Space)
         {
             key.Handled = true;

@@ -7,11 +7,11 @@ public static class Failures
 {
     #region Properties
 
-    public const string Unreachable = "Drover could not reach its server.";
+    public const string Unreachable = "DroverHand could not reach its server.";
 
-    public const string TooSlow = "Drover's server did not answer in time.";
+    public const string TooSlow = "DroverHand's server did not answer in time.";
 
-    public const string Unreadable = "Drover's server sent an answer this page could not read.";
+    public const string Unreadable = "DroverHand's server sent an answer this page could not read.";
 
     #endregion
 

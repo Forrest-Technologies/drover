@@ -22,7 +22,7 @@ One short file per decision that would be expensive to reverse or that an agent 
 | [0005](0005-grants-narrow-down-the-tree.md) | Tool grants are per bot and per tool, narrow down the bot tree, and are enforced outside the model | Accepted |
 | [0006](0006-credentials-belong-to-users-or-spaces.md) | Tool and model credentials belong to a user or a space, never to a bot | Accepted |
 | [0007](0007-mcp-both-generations-stateless-preferred.md) | Support both MCP protocol generations and prefer stateless | Accepted |
-| [0008](0008-own-ui-components.md) | Drover's own UI components on plain CSS tokens | Accepted |
+| [0008](0008-own-ui-components.md) | DroverHand's own UI components on plain CSS tokens | Accepted |
 | [0009](0009-build-from-source-no-images.md) | Deploy with compose files that build from source; publish no images | Accepted |
 | [0010](0010-issues-are-the-source-of-truth.md) | GitHub Issues are the source of truth for work | Accepted |
 | [0011](0011-repositories-and-services.md) | Repositories store and retrieve; services hold business logic | Accepted |
@@ -35,11 +35,12 @@ One short file per decision that would be expensive to reverse or that an agent 
 | [0019](0019-rooms-are-the-leads-conversation.md) | A room is the lead's conversation | Accepted |
 | [0020](0020-a-family-of-themes.md) | The look is a family of themes, with Night Yard as the default | Proposed in its pull request; superseded in part by 0021 |
 | [0021](0021-front-office-black-and-accents.md) | Front Office is the default, every theme has a black mode, and a person chooses their accent | Proposed in its pull request; superseded in part by 0022 |
-| [0022](0022-live-line-goes-around-the-frame-in-the-accent.md) | The line of live work goes around its frame, in the person's accent | Proposed in its pull request |
+| [0022](0022-live-line-goes-around-the-frame-in-the-accent.md) | The line of live work goes around its frame, in the person's accent | Proposed in its pull request; superseded by 0030 |
 | [0023](0023-extensions-add-what-a-space-can-pick-up.md) | An extension adds what a space can pick up; a bot is shared as its own file | Proposed in its pull request |
 | [0024](0024-providers-are-compiled-in-adapters.md) | Providers are compiled-in adapters, never loaded at run time | Proposed in its pull request |
 | [0025](0025-a-call-hands-its-work-to-a-run.md) | A live call hands its work to a run: the bot answers, the voice speaks | Proposed in its pull request |
 | [0026](0026-a-decision-model-may-judge-a-rule.md) | A decision model may judge a rule written as a sentence, and the judgment only narrows | Proposed in its pull request |
 | [0027](0027-bot-messages-return-replies.md) | Bots can request replies within a space | Accepted |
 | [0028](0028-admins-grant-connected-tools-directly.md) | Space admins can grant connected tools directly | Accepted |
-| [0029](0029-copilot-registered-oauth-model-client.md) | Copilot sign-in uses a registered GitHub OAuth app; chat stays a Drover model client | Proposed in its pull request |
+| [0029](0029-copilot-registered-oauth-model-client.md) | Copilot sign-in uses a registered GitHub OAuth app; chat stays a DroverHand model client | Proposed in its pull request |
+| [0030](0030-liveness-is-a-trail-a-ticker-and-a-live-edge.md) | A working bot shows its work as a trail, a ticker and a live edge, as a person chooses | Proposed in its pull request; supersedes 0022 |

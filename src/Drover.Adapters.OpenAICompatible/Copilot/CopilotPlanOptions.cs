@@ -12,7 +12,7 @@ public sealed class CopilotPlanOptions
 
     public const string Section = "Drover:Models:SignIn:copilot_signin";
 
-    public const string UserAgent = "Drover";
+    public const string UserAgent = "DroverHand";
 
     #endregion
 

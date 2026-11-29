@@ -29,7 +29,7 @@ public sealed class ConversationCardsTests
     [InlineData("""{"kind":"replies","replies":["Yes"]}""", "Quick replies need 2 to 4")]
     [InlineData("""{"kind":"choices","choices":["Morning"]}""", "A choices card needs 2 to 8")]
     [InlineData("""{"kind":"choices","choices":["Morning","MORNING"]}""", "Each choice must be different.")]
-    [InlineData("""{"kind":"choices","choices":["Morning","Something Else"]}""", "Drover adds it")]
+    [InlineData("""{"kind":"choices","choices":["Morning","Something Else"]}""", "DroverHand adds it")]
     [InlineData("""{"kind":"form","fields":[{"name":"x","label":"Password","type":"text"}]}""", "cannot ask for a credential")]
     [InlineData("""{"kind":"form","fields":[{"name":"x","label":"Date","type":"choice","options":["One"]}]}""", "A choice field needs")]
     [InlineData("""{"kind":"form","fields":[{"name":"x","label":"Day","type":"date"},{"name":"x","label":"Day","type":"date"}]}""", "each with its own name")]

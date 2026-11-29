@@ -157,7 +157,7 @@ public sealed class ProjectListViewModelTests : ViewModelTest
         await list.Open();
 
         list.State.Should().Be(ProjectListState.Failed);
-        ProjectListViewModel.LoadFailedTitle.Should().Be("Drover could not load the projects");
+        ProjectListViewModel.LoadFailedTitle.Should().Be("DroverHand could not load the projects");
         list.LoadProblem.Should().Be("Only a member of the space can read its projects.");
     }
 

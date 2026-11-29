@@ -18,7 +18,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261128160351_DailyBotReview";
+    public override string LastMigrationId => "20261129152856_LivenessStyle";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -270,6 +270,14 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(40)")
                     .HasDefaultValue("theme")
                     .HasColumnName("accent");
+
+                b.Property<string>("Liveness")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasDefaultValue("trail-ticker")
+                    .HasColumnName("liveness");
 
                 b.Property<string>("Mode")
                     .IsRequired()
@@ -1009,6 +1017,58 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("ck_files_project_audience", "project_id IS NULL OR (message_id IS NULL AND audience_user_id = sys.everyone())");
 
                         t.HasCheckConstraint("ck_files_size", "size >= 0");
+                    });
+            });
+
+        modelBuilder.Entity("Drover.Domain.Memory.MemoryForgetRequest", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset?>("AttemptedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("attempted_at");
+
+                b.Property<Guid?>("BotId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("bot_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at")
+                    .HasDefaultValueSql("now()");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("kind");
+
+                b.Property<Guid>("PersonId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("person_id");
+
+                b.Property<Guid>("SpaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("space_id");
+
+                b.Property<Guid?>("ThreadId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("thread_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_memory_forget_requests");
+
+                b.HasIndex("SpaceId", "AttemptedAt", "CreatedAt", "Id")
+                    .HasDatabaseName("ix_memory_forget_requests_space_id_attempted_at_created_at_id");
+
+                b.ToTable("memory_forget_requests", t =>
+                    {
+                        t.HasCheckConstraint("ck_memory_forget_requests_kind", "kind IN ('conversation', 'person')");
+
+                        t.HasCheckConstraint("ck_memory_forget_requests_scope", "(kind = 'conversation' AND bot_id IS NOT NULL AND thread_id IS NOT NULL) OR (kind = 'person' AND bot_id IS NULL AND thread_id IS NULL)");
                     });
             });
 
@@ -2590,6 +2650,14 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("created_at")
                     .HasDefaultValueSql("now()");
 
+                b.Property<DateTimeOffset?>("DeletedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("deleted_at");
+
+                b.Property<DateTimeOffset?>("EditedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("edited_at");
+
                 b.Property<string>("Model")
                     .HasMaxLength(200)
                     .HasColumnType("character varying(200)")
@@ -2679,6 +2747,8 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("messages", t =>
                     {
+                        t.HasCheckConstraint("ck_messages_deleted", "deleted_at IS NULL OR shelved_at IS NOT NULL");
+
                         t.HasCheckConstraint("ck_messages_role", "role IN ('system', 'user', 'assistant', 'tool')");
                     });
             });

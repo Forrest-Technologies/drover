@@ -41,7 +41,7 @@ public static class OverlaySamples
         error.Click += (_, _) => toasts.Show("The sample connection could not be reached. Check the address.", ToastKind.Error);
 
         // The real About dialog of the account menu. It shows this build's own version and platform.
-        var about = new Dialog { Title = "About Drover" };
+        var about = new Dialog { Title = "About DroverHand" };
         var openAbout = new Button { Content = "Open About" };
         openAbout.Click += (_, _) =>
         {

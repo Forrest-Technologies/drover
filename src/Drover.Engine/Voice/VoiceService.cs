@@ -119,7 +119,7 @@ public sealed class VoiceService(
 
     /// <summary>
     /// The voices a model offers. A null <paramref name="connectionId"/> asks the server's own speech service. A
-    /// model marked for live calls answers with the voices Drover knows; any other asks the provider.
+    /// model marked for live calls answers with the voices DroverHand knows; any other asks the provider.
     /// </summary>
     public async Task<VoiceOutcome<IReadOnlyList<VoiceOption>>> ListVoices(
         Guid spaceId,

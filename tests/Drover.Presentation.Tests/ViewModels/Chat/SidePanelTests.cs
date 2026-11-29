@@ -80,7 +80,7 @@ public sealed class SidePanelTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true, SummaryPanelState.NoneYet, "No summary yet. Drover writes one when this conversation is long enough to need it, and rewrites it as the conversation goes on.")]
+    [InlineData(true, SummaryPanelState.NoneYet, "No summary yet. DroverHand writes one when this conversation is long enough to need it, and rewrites it as the conversation goes on.")]
     [InlineData(false, SummaryPanelState.ServerWritesNone, "This server does not write summaries. Its operator has them turned off.")]
     public async Task A_conversation_with_no_summary_says_why(bool serverWrites, SummaryPanelState state, string hint)
     {
@@ -112,7 +112,7 @@ public sealed class SidePanelTests : IDisposable
 
         await panel.ParametersSet();
         panel.State.Should().Be(SummaryPanelState.Failed);
-        SummaryPanelViewModel.FailedTitle.Should().Be("Drover could not load the summary");
+        SummaryPanelViewModel.FailedTitle.Should().Be("DroverHand could not load the summary");
         panel.Problem.Should().NotBeNullOrWhiteSpace();
 
         bench.Server.Answer("GET", summary, new ConversationSummary("A sample summary.", 3, null));
@@ -219,7 +219,7 @@ public sealed class SidePanelTests : IDisposable
 
         await panel.Open();
         panel.State.Should().Be(ScreenPanelState.Failed);
-        (panel.EmptyTitle, panel.EmptyAction, panel.EmptyHref).Should().Be(("Drover could not load the screen", "Try again", null));
+        (panel.EmptyTitle, panel.EmptyAction, panel.EmptyHref).Should().Be(("DroverHand could not load the screen", "Try again", null));
 
         bench.Server.Answer("GET", sandbox, new BotSandboxStatus(true, true, "running", null, true, false, true));
         time.Advance(TimeSpan.FromSeconds(10));

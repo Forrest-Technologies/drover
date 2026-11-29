@@ -124,7 +124,7 @@ internal sealed class SystemOneClient(SystemOneKind kind, HttpClient http, Uri a
             : null;
 
     private static ModelProviderException NotThisApi() =>
-        new(ModelFailure.Rejected, "The server answered, but not in the decision model API Drover speaks. Check the address.");
+        new(ModelFailure.Rejected, "The server answered, but not in the decision model API DroverHand speaks. Check the address.");
 
     private static ModelProviderException TooLarge() =>
         new(ModelFailure.Rejected, "The decision model's answer is larger than any answer to these questions can be, so it was refused.");

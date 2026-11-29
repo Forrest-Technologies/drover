@@ -124,9 +124,40 @@ public sealed class Menu : Grid
     internal void OpenAt(Pressable anchor)
     {
         opener = anchor;
+        StyleList(anchor);
+        flyout.ShowAt(anchor);
+    }
+
+    /// <summary>True while the list is open.</summary>
+    public bool IsOpen => flyout.IsOpen;
+
+    /// <summary>
+    /// Opens the list where a right-click or a long press landed, in <paramref name="anchor"/>'s space, or at the
+    /// menu's button when there is no place (the keyboard). Closing it puts the focus back on the button.
+    /// </summary>
+    public void OpenAtPoint(FrameworkElement anchor, Windows.Foundation.Point? place)
+    {
+        if (flyout.IsOpen)
+        {
+            return;
+        }
+
+        if (place is not { } point)
+        {
+            OpenAt(trigger);
+            return;
+        }
+
+        opener = trigger;
+        StyleList(anchor);
+        flyout.ShowAt(anchor, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = point });
+    }
+
+    private void StyleList(FrameworkElement source)
+    {
         var presenter = new Style(typeof(FlyoutPresenter));
-        presenter.Setters.Add(new Setter(Control.BackgroundProperty, Tokens.Brush(anchor, "DvBg2")));
-        presenter.Setters.Add(new Setter(Control.BorderBrushProperty, Tokens.Brush(anchor, "DvLine")));
+        presenter.Setters.Add(new Setter(Control.BackgroundProperty, Tokens.Brush(source, "DvBg2")));
+        presenter.Setters.Add(new Setter(Control.BorderBrushProperty, Tokens.Brush(source, "DvLine")));
         presenter.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(Tokens.Number("DvBorder"))));
         presenter.Setters.Add(new Setter(Control.CornerRadiusProperty, new CornerRadius(Tokens.Number("DvRadiusCard"))));
         presenter.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(Tokens.Number("DvSpace1"))));
@@ -134,8 +165,7 @@ public sealed class Menu : Grid
         presenter.Setters.Add(new Setter(MinHeightProperty, 0d));
         presenter.Setters.Add(new Setter(Control.IsTabStopProperty, false));
         flyout.FlyoutPresenterStyle = presenter;
-        list.RequestedTheme = anchor.ActualTheme;
-        flyout.ShowAt(anchor);
+        list.RequestedTheme = source.ActualTheme;
     }
 
     #endregion

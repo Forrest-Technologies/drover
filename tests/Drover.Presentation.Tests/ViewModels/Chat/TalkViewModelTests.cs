@@ -70,7 +70,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
         await Go("/");
 
         await Until(() => MainPane.LoadFailed.Should().BeTrue());
-        MainPane.LoadFailedNotice.Cause.Should().Be("Drover could not reach its server.");
+        MainPane.LoadFailedNotice.Cause.Should().Be("DroverHand could not reach its server.");
         MainPane.List.Problem.Should().BeNull("the failure is the pane's state, not a line under the messages");
     }
 
@@ -107,7 +107,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
     {
         Server.Answer("GET", $"{Space}/bots", HttpStatusCode.InternalServerError);
         await Go("/");
-        await Until(() => Talk.Notice!.Title.Should().Be("Drover could not load this space"));
+        await Until(() => Talk.Notice!.Title.Should().Be("DroverHand could not load this space"));
         Talk.Notice!.ActionHref.Should().BeNull("the action tries again here");
 
         Server.Answer("GET", $"{Space}/bots", new[] { Marshal });
@@ -127,7 +127,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
         TalkViewModel.LoadingHint.Should().Be("Loading your space.");
         Server.Answer("GET", $"{Space}/bots", HttpStatusCode.InternalServerError);
         bots.SetResult();
-        await Until(() => Talk.Notice!.Title.Should().Be("Drover could not load this space"));
+        await Until(() => Talk.Notice!.Title.Should().Be("DroverHand could not load this space"));
         Talk.At.Should().Be("main");
 
         Server.Answer("GET", $"{Space}/bots", new[] { Marshal });
@@ -144,9 +144,9 @@ public sealed class TalkViewModelTests : WorkspaceTest
 
         await Go("/");
 
-        await Until(() => Talk.PageName.Should().Be("Drover"));
+        await Until(() => Talk.PageName.Should().Be("DroverHand"));
         bots.SetResult();
-        await Until(() => Talk.PageName.Should().Be("Marshal · Drover"));
+        await Until(() => Talk.PageName.Should().Be("Marshal · DroverHand"));
     }
 
     #endregion
@@ -165,7 +165,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
         await Until(() => CrewNames().Should().Equal("Marshal, waiting for you", "Sample helper, paused, new"));
         CrewWords().Should().Equal("Waiting for you", "New");
         AttentionWords.Kind(Talk.ForYou[botId]).Should().Be(BadgeKind.Warn, "waiting has the attention color as well as the word");
-        await Until(() => Talk.PageName.Should().Be("(1) Marshal · Drover"));
+        await Until(() => Talk.PageName.Should().Be("(1) Marshal · DroverHand"));
         Server.Sent("PUT", $"{Space}/threads/{threadId}/seen").Should().BeEmpty("on the start page a phone shows the crew: nothing was opened");
     }
 
@@ -586,7 +586,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
         await Go($"/talk/{botId}");
 
         await Until(() => MainPane.LoadFailed.Should().BeTrue());
-        MainPane.LoadFailedNotice.Title.Should().Be("Drover could not load this conversation");
+        MainPane.LoadFailedNotice.Title.Should().Be("DroverHand could not load this conversation");
         MainPane.LoadFailedNotice.Cause.Should().Be("The server failed to answer. Try again, and check the server log if it keeps happening.");
         MainPane.LoadFailedNotice.ActionLabel.Should().Be("Try again");
         MainPane.LoadFailedNotice.ActionHref.Should().BeNull("the action is here, not a link away");
@@ -669,9 +669,9 @@ public sealed class TalkViewModelTests : WorkspaceTest
         Server.TimeOut("GET", $"{Space}/threads/{threadId}/messages");
         await Do(MainPane.Reload);
 
-        await Until(() => MainPane.LoadFailedNotice.Cause.Should().Be("Drover's server did not answer in time."));
+        await Until(() => MainPane.LoadFailedNotice.Cause.Should().Be("DroverHand's server did not answer in time."));
         MainPane.LoadFailedNotice.Cause.Should().NotBe(first.Cause);
-        MainPane.LoadFailedNotice.Title.Should().Be("Drover could not load this conversation");
+        MainPane.LoadFailedNotice.Title.Should().Be("DroverHand could not load this conversation");
         MainPane.LoadFailedNotice.ActionLabel.Should().Be("Try again");
         MainPane.Composer.Disabled.Should().BeTrue();
     }
@@ -689,7 +689,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
 
         await Until(() => Talk.WorkPane!.LoadFailed.Should().BeTrue());
         var work = Talk.WorkPane!;
-        work.LoadFailedNotice.Title.Should().Be("Drover could not load this conversation");
+        work.LoadFailedNotice.Title.Should().Be("DroverHand could not load this conversation");
         work.ReadOnly.Should().BeTrue();
         Server.Sent("GET", $"{Space}/threads/{workThread}/messages").Should().ContainSingle();
     }
@@ -1160,7 +1160,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
         Talk.SideTitle.Should().Be("Summary");
         Talk.CloseRailName.Should().Be("Close the summary");
         Talk.Side.Should().Be(SideView.Summary);
-        Talk.PageName.Should().Be("Summary · Marshal · Drover");
+        Talk.PageName.Should().Be("Summary · Marshal · DroverHand");
         await Until(() => MainPane.Messages.Should().HaveCount(2, "the main conversation stays beside it"));
     }
 
@@ -1557,7 +1557,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
         MainPane.Messages[^1].Should().Match<ChatMessage>(message => message.FromPerson && message.Text == "Another sample question");
         (MainPane.Composer.ShowsStop, MainPane.Composer.ShowsSend).Should().Be((true, false));
         MainPane.Composer.Text.Should().BeEmpty();
-        MainPane.Composer.IsWorking.Should().BeTrue("the line travels around the composer");
+        MainPane.List.Live.Edge.Should().Be(LiveEdge.Thinking, "the live edge of the conversation shows the bot at work");
         shown.Should().Be(1, "the person sees what they wrote, wherever they had scrolled to");
         await Until(() => ChatRows.CrewRowName(Marshal, Talk.WorkingBots, Talk.ForYou).Should().Be("Marshal, thinking"));
         Talk.MainBusy.Should().BeTrue("the head in the header is lit");
@@ -1785,7 +1785,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
         await Until(() => Status(MainPane).Should().Equal("3 bytes"));
         await Send(() => MainPane, "Another sample question");
 
-        await Until(() => MainPane.List.Problem.Should().Be("Your message was not sent. Drover could not reach its server. It is back in the message field."));
+        await Until(() => MainPane.List.Problem.Should().Be("Your message was not sent. DroverHand could not reach its server. It is back in the message field."));
         MainPane.Composer.Text.Should().Be("Another sample question");
         MainPane.Composer.Attachments.Should().ContainSingle().Which.Should().Match<AttachmentItem>(item => item.Name == "notes.txt" && item.Phase == UploadPhase.Ready);
         MainPane.Composer.CanSend.Should().BeTrue("one press of Send tries the same message with the same files");
@@ -1800,7 +1800,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
 
         await Send(() => MainPane, "Another sample question");
 
-        await Until(() => MainPane.List.Problem.Should().Be("Your message was not sent. Drover's server did not answer in time. It is back in the message field."));
+        await Until(() => MainPane.List.Problem.Should().Be("Your message was not sent. DroverHand's server did not answer in time. It is back in the message field."));
         MainPane.Composer.Text.Should().Be("Another sample question");
         MainPane.Messages.Should().HaveCount(2);
     }
@@ -2572,6 +2572,74 @@ public sealed class TalkViewModelTests : WorkspaceTest
         await Until(() => MainPane.Composer.ShowsStop.Should().BeTrue());
         Server.Sent("POST", $"{Space}/threads/{threadId}/messages/{question.Id}/edit").Single().Should().Contain("\"Sample question, edited\"", "the edit is sent trimmed");
         MainPane.Messages.Single().Versions.Should().Be(new VersionSwitch(2, 2, question.Id, null, Enabled: false));
+    }
+
+    [Fact]
+    public async Task Deleting_a_reply_asks_the_server_reads_the_conversation_again_and_offers_undo_until_the_window_ends()
+    {
+        var question = Said("user", "Sample question") with { AuthorUserId = Person.UserId };
+        var reply = Said("assistant", "Sample answer") with { Id = replyId, RunId = failedRunId, RunPrincipalUserId = Person.UserId };
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", new[] { question, reply });
+        var until = DateTimeOffset.UtcNow.AddMinutes(10);
+        Server.Answer("DELETE", $"{Space}/threads/{threadId}/messages/{replyId}", new DeletedMessagesResponse([replyId], until));
+        Server.Answer("POST", $"{Space}/threads/{threadId}/messages/{replyId}/restore", HttpStatusCode.NoContent);
+        await Go($"/talk/{botId}");
+        await Until(() => MainPane.Messages.Should().HaveCount(2));
+        MainPane.Messages[1].Should().Match<ChatMessage>(message => message.MayDelete && message.MayChangeText && message.MayAnother);
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", new[] { question });
+
+        await Do(() => MainPane.List.Delete(replyId));
+
+        await Until(() => MainPane.Messages.Should().ContainSingle());
+        Server.Sent("DELETE", $"{Space}/threads/{threadId}/messages/{replyId}").Should().ContainSingle();
+        var toast = Toasts.Toasts.Should().ContainSingle().Subject;
+        toast.Message.Should().Be(ChatRows.ReplyDeleted);
+        toast.Action.Should().Match<ToastAction>(action => action.Label == ChatRows.UndoLabel && action.Until == until);
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", new[] { question, reply });
+
+        await Do(() => toast.Action!.Run());
+
+        await Until(() => MainPane.Messages.Should().HaveCount(2));
+        Server.Sent("POST", $"{Space}/threads/{threadId}/messages/{replyId}/restore").Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_refused_delete_says_why_and_leaves_the_conversation()
+    {
+        var question = Said("user", "Sample question") with { Id = replyId, AuthorUserId = Person.UserId };
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", new[] { question });
+        Server.Answer("DELETE", $"{Space}/threads/{threadId}/messages/{replyId}", new { title = "The bot is still working in this conversation. Wait for it to finish, or stop it." }, HttpStatusCode.Conflict);
+        await Go($"/talk/{botId}");
+        await Until(() => MainPane.Messages.Should().ContainSingle());
+
+        await Do(() => MainPane.List.Delete(replyId));
+
+        await Until(() => Toasts.Toasts.Should().ContainSingle(toast => toast.Kind == ToastKind.Error && toast.Message.Contains("not deleted")));
+        MainPane.Messages.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Rewriting_a_replys_words_sends_the_new_text_and_the_toast_puts_the_old_words_back_only_while_they_stand()
+    {
+        var question = Said("user", "Sample question") with { AuthorUserId = Person.UserId };
+        var reply = Said("assistant", "Sample answer") with { Id = replyId, RunId = failedRunId, RunPrincipalUserId = Person.UserId };
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", new[] { question, reply });
+        Server.Answer("PUT", $"{Space}/threads/{threadId}/messages/{replyId}", reply with { Edited = true });
+        await Go($"/talk/{botId}");
+        await Until(() => MainPane.Messages.Should().HaveCount(2));
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", new[] { question, reply with { Parts = [new("text") { Text = "Better answer" }], Edited = true } });
+
+        await Do(() => MainPane.List.ChangeText(replyId, "  Better answer  "));
+
+        await Until(() => MainPane.Messages[1].Should().Match<ChatMessage>(message => message.Text == "Better answer" && message.Edited));
+        Server.Sent("PUT", $"{Space}/threads/{threadId}/messages/{replyId}").Should().ContainSingle().Which.Should().Contain("\"Better answer\"").And.Contain("\"was\":null");
+        var toast = Toasts.Toasts.Should().ContainSingle().Subject;
+        toast.Message.Should().Be(ChatRows.TextChanged);
+
+        await Do(() => toast.Action!.Run());
+
+        Server.Sent("PUT", $"{Space}/threads/{threadId}/messages/{replyId}").Should().HaveCount(2)
+            .And.Subject.Last().Should().Contain("\"Sample answer\"").And.Contain("\"was\":\"Better answer\"", "the old words go back only while the new ones are still there");
     }
 
     [Fact]

@@ -3,8 +3,8 @@ namespace Drover.Native.UITests;
 /// <summary>
 /// The manual proof of the Android basics, on the one emulator adb sees: the app installed on it is the build made
 /// for the checks, and it talks to the test server of this run. This class sends a message by touch with the keyboard
-/// open, chooses a picture in the system's file picker, drags over the sandbox picture, and asks the server
-/// what reached it. Each of the four things prints one pass or fail line. Everything a failure needs is kept in the
+/// open, rotates the open conversation, chooses a picture in the system's file picker, drags over the sandbox
+/// picture, and asks the server what reached it. Each step prints one pass or fail line. A failure keeps the
 /// artifacts folder: a screenshot, the device log, the last screen the harness read, and a recording of the run.
 /// </summary>
 internal sealed class AndroidProof(ILogger logger, string artifacts)
@@ -14,6 +14,8 @@ internal sealed class AndroidProof(ILogger logger, string artifacts)
     private const string DeviceRecording = "/sdcard/drover-proof.mp4";
 
     private const string DeviceScreen = "/sdcard/drover-proof-ui.xml";
+
+    private const int StepCount = 5;
 
     private static readonly TimeSpan patience = TimeSpan.FromMinutes(6);
 
@@ -31,6 +33,8 @@ internal sealed class AndroidProof(ILogger logger, string artifacts)
 
     private string lastScreen = string.Empty;
 
+    private (bool Passed, string Detail) rotation = (false, "the app never reached the conversation");
+
     #endregion
 
     #region Properties
@@ -42,7 +46,7 @@ internal sealed class AndroidProof(ILogger logger, string artifacts)
 
     #region Public Methods
 
-    /// <summary>Runs the proof and says whether every one of its four things held.</summary>
+    /// <summary>Runs the proof and says whether every step passed.</summary>
     public async Task<bool> Run(
         CheckAccount account,
         MemorySandboxProvider sandbox,
@@ -84,7 +88,7 @@ internal sealed class AndroidProof(ILogger logger, string artifacts)
         await File.WriteAllLinesAsync(
             Path.Combine(artifacts, "proof-summary.md"),
             verdicts.Select(verdict => $"- {(verdict.Passed ? "PASS" : "FAIL")} {verdict.Step}: {verdict.Detail}"));
-        return verdicts.Count is 4 && verdicts.All(verdict => verdict.Passed);
+        return verdicts.Count is StepCount && verdicts.All(verdict => verdict.Passed);
     }
 
     #endregion
@@ -114,6 +118,12 @@ internal sealed class AndroidProof(ILogger logger, string artifacts)
             if (!sendAttempted && lines.Contains("ui-check wait: touch Send with the keyboard open"))
             {
                 sendAttempted = true;
+                rotation = await RotateConversation(serial);
+                if (!rotation.Passed)
+                {
+                    return lines;
+                }
+
                 await SendWithKeyboard(serial);
             }
             else if (!picked && lines.Any(line => line.StartsWith("ui-check wait: choose", StringComparison.Ordinal)))
@@ -136,6 +146,121 @@ internal sealed class AndroidProof(ILogger logger, string artifacts)
 
         logger.LogError("The app did not finish its steps in {Minutes} minutes", patience.TotalMinutes);
         return lines;
+    }
+
+    private async Task<(bool Passed, string Detail)> RotateConversation(string serial)
+    {
+        var autoRotate = await ReadRotationSetting(serial, "accelerometer_rotation");
+        var userRotation = await ReadRotationSetting(serial, "user_rotation");
+        var composerId = $"{AndroidApp.Package}:id/ComposerField";
+        var messageListId = $"{AndroidApp.Package}:id/MessageList";
+        var draft = (await Screen(serial)).FirstOrDefault(node => node.Id == composerId)?.Text;
+        if (string.IsNullOrWhiteSpace(draft))
+        {
+            return (false, "the open conversation had no draft before rotation");
+        }
+
+        try
+        {
+            (int Orientation, string Name)[] phases =
+            [
+                (0, "portrait-start"), (1, "landscape-first"), (0, "portrait-first"),
+                (1, "landscape-second"), (0, "portrait-second"),
+            ];
+            foreach (var (orientation, name) in phases)
+            {
+                await AndroidApp.Adb(serial, "shell", "cmd", "window", "user-rotation", "lock", $"{orientation}");
+                var watch = Stopwatch.StartNew();
+                var rendered = false;
+                while (watch.Elapsed < TimeSpan.FromSeconds(8))
+                {
+                    var nodes = await Screen(serial);
+                    if (nodes.Any(node => node.Id == composerId && node.Text == draft)
+                        && nodes.Any(node => node.Id == messageListId)
+                        && await ConversationFrameIsPainted(serial, landscape: orientation is 1))
+                    {
+                        rendered = true;
+                        break;
+                    }
+
+                    await Task.Delay(poll);
+                }
+
+                await Keep($"{name} screenshot", async () =>
+                {
+                    await using var image = File.Create(Path.Combine(artifacts, $"rotation-{name}.png"));
+                    await Capture(serial, image, png: true);
+                });
+                if (!rendered)
+                {
+                    return (false, $"{name} did not show a painted conversation and its original draft");
+                }
+            }
+
+            return (true, "the conversation and draft stayed visible through two round trips");
+        }
+        finally
+        {
+            await RestoreRotationSetting(serial, "user_rotation", userRotation);
+            await RestoreRotationSetting(serial, "accelerometer_rotation", autoRotate);
+        }
+    }
+
+    private static async Task<string> ReadRotationSetting(string serial, string key) =>
+        (await AndroidApp.Adb(serial, "shell", "settings", "get", "system", key)).Trim();
+
+    private static async Task RestoreRotationSetting(string serial, string key, string value)
+    {
+        string[] command = value is "null" ? ["delete", "system", key] : ["put", "system", key, value];
+        await AndroidApp.Adb(serial, ["shell", "settings", .. command]);
+    }
+
+    private static async Task<bool> ConversationFrameIsPainted(string serial, bool landscape)
+    {
+        using var raw = new MemoryStream();
+        await Capture(serial, raw, png: false);
+        return PaintedInOrientation(raw.GetBuffer().AsSpan(0, (int)raw.Length), landscape);
+    }
+
+    private static bool PaintedInOrientation(ReadOnlySpan<byte> frame, bool landscape)
+    {
+        const int HeaderBytes = 16;
+        const int Rgba8888 = 1;
+        if (frame.Length < HeaderBytes)
+        {
+            return false;
+        }
+
+        var width = BinaryPrimitives.ReadInt32LittleEndian(frame);
+        var height = BinaryPrimitives.ReadInt32LittleEndian(frame[4..]);
+        var pixelFormat = BinaryPrimitives.ReadInt32LittleEndian(frame[8..]);
+        if (width <= 0 || height <= 0 || (width > height) != landscape || pixelFormat is not Rgba8888
+            || frame.Length != HeaderBytes + (long)width * height * 4)
+        {
+            return false;
+        }
+
+        // The proof uses the default dark theme, whose backgrounds are lighter than a cleared surface.
+        // Sample across the app, skipping the system bars, so a few painted controls cannot hide a black region.
+        for (var row = 2; row <= 10; row++)
+        {
+            var painted = 0;
+            for (var column = 2; column <= 10; column++)
+            {
+                var offset = HeaderBytes + ((height * row / 12) * width + width * column / 12) * 4;
+                if (frame[offset] >= 8 || frame[offset + 1] >= 8 || frame[offset + 2] >= 8)
+                {
+                    painted++;
+                }
+            }
+
+            if (painted < 8)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private async Task SendWithKeyboard(string serial)
@@ -322,6 +447,7 @@ internal sealed class AndroidProof(ILogger logger, string artifacts)
             4,
             "drag: a finger drag on the sandbox picture reaches the sandbox as a down, moves and an up",
             JudgeDrag([.. PointerEvents.Of(sandbox.Commands)], InApp(lines, 4)));
+        Say(5, "rotation: the conversation and its draft remain visible", rotation);
     }
 
     private static async Task<(bool Passed, string Detail)> JudgeUpload(
@@ -395,11 +521,12 @@ internal sealed class AndroidProof(ILogger logger, string artifacts)
 
     private void Say(int number, string what, (bool Passed, string Detail) verdict)
     {
-        verdicts.Add(($"{number}/4 {what}", verdict.Passed, verdict.Detail));
+        verdicts.Add(($"{number}/{StepCount} {what}", verdict.Passed, verdict.Detail));
         logger.LogInformation(
-            "PROOF {Verdict} {Number}/4 {What}: {Detail}",
+            "PROOF {Verdict} {Number}/{StepCount} {What}: {Detail}",
             verdict.Passed ? "PASS" : "FAIL",
             number,
+            StepCount,
             what,
             verdict.Detail);
     }
@@ -440,6 +567,26 @@ internal sealed class AndroidProof(ILogger logger, string artifacts)
             $"{(node.Left + node.Right) / 2}",
             $"{(node.Top + node.Bottom) / 2}");
 
+    private static async Task Capture(string serial, Stream destination, bool png)
+    {
+        var start = new ProcessStartInfo("adb") { RedirectStandardOutput = true };
+        string[] arguments = png
+            ? ["-s", serial, "exec-out", "screencap", "-p"]
+            : ["-s", serial, "exec-out", "screencap"];
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using var app = Process.Start(start) ?? throw new InvalidOperationException("adb did not start.");
+        await app.StandardOutput.BaseStream.CopyToAsync(destination);
+        await app.WaitForExitAsync();
+        if (app.ExitCode is not 0)
+        {
+            throw new InvalidOperationException($"adb screencap exited with {app.ExitCode}.");
+        }
+    }
+
     private static Process StartRecording(string serial)
     {
         var start = new ProcessStartInfo("adb") { RedirectStandardOutput = true, RedirectStandardError = true };
@@ -463,19 +610,8 @@ internal sealed class AndroidProof(ILogger logger, string artifacts)
     {
         await Keep("the final screenshot", async () =>
         {
-            var shot = new ProcessStartInfo("adb") { RedirectStandardOutput = true };
-
-            string[] arguments = ["-s", serial, "exec-out", "screencap", "-p"];
-
-            foreach (var argument in arguments)
-            {
-                shot.ArgumentList.Add(argument);
-            }
-
-            using var screencap = Process.Start(shot) ?? throw new InvalidOperationException("adb did not start.");
             await using var file = File.Create(Path.Combine(artifacts, "final-screen.png"));
-            await screencap.StandardOutput.BaseStream.CopyToAsync(file);
-            await screencap.WaitForExitAsync();
+            await Capture(serial, file, png: true);
         });
         await Keep("the device log", async () =>
         {

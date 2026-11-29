@@ -1857,7 +1857,7 @@ public sealed class BotEditorViewModelTests : ViewModelTest
         var starter = part.Starters[^1];
         await part.AddStarter(starter);
 
-        part.Starters.Should().HaveCount(RuleStarters.For("UTC").Count + 1, "Drover's own starters come first, then what the space's extensions offer");
+        part.Starters.Should().HaveCount(RuleStarters.For("UTC").Count + 1, "DroverHand's own starters come first, then what the space's extensions offer");
         part.Starters.Should().BeSameAs(part.Starters, "the screen draws its buttons once");
         starter.Label.Should().Be("Sample: ask before writing (from Sample studio)");
         Server.Sent("POST", $"{space}/bots/{botId}/rules").Should().ContainSingle().Which.Should().Contain("\"name\":\"Sample: ask before writing\"");
@@ -1915,7 +1915,7 @@ public sealed class BotEditorViewModelTests : ViewModelTest
         await editor.Open(botId, null);
 
         editor.State.Should().Be(BotEditorState.Failed);
-        BotEditorViewModel.LoadFailedTitle.Should().Be("Drover could not load this bot");
+        BotEditorViewModel.LoadFailedTitle.Should().Be("DroverHand could not load this bot");
         BotEditorViewModel.TryAgain.Should().Be("Try again");
 
         Server.Answer("GET", $"{bot}/definition", Marshal);

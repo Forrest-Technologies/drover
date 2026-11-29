@@ -89,7 +89,7 @@ public static class ConversationExportFiles
     {
         var name = new string([.. botName.Where(letter => char.IsLetterOrDigit(letter) || letter is ' ' or '-' or '_')]).Trim();
         var extension = format is ExportFormats.Json ? "json" : "md";
-        return $"{(name.Length > 0 ? name : "Drover")} conversation {exportedAt.UtcDateTime:yyyy-MM-dd}.{extension}";
+        return $"{(name.Length > 0 ? name : "DroverHand")} conversation {exportedAt.UtcDateTime:yyyy-MM-dd}.{extension}";
     }
 
     internal static Utf8JsonWriter CreateJsonWriter(Stream destination) =>

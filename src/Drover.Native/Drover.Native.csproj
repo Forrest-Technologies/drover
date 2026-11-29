@@ -15,7 +15,7 @@
     <UnoSingleProject>true</UnoSingleProject>
     <RootNamespace>Drover.Native</RootNamespace>
 
-    <ApplicationTitle>Drover</ApplicationTitle>
+    <ApplicationTitle>DroverHand</ApplicationTitle>
     <ApplicationId>com.forresttechnologies.drover.client</ApplicationId>
     <!-- The checks build installs beside the regular app, so clearing it cannot erase a signed-in copy. -->
     <ApplicationId Condition="'$(DroverUiChecks)' == 'true'">com.forresttechnologies.drover.checks</ApplicationId>
@@ -25,7 +25,7 @@
          assembly. CA1016 asks for one, so it stays on. -->
     <GenerateAssemblyVersionAttribute>true</GenerateAssemblyVersionAttribute>
     <ApplicationPublisher>Drover</ApplicationPublisher>
-    <Description>Drover, a self-hosted platform for running your own crew of bots.</Description>
+    <Description>DroverHand, a self-hosted platform for running your own crew of bots.</Description>
 
     <!-- Only the open source parts of the platform. The design tools and the app inspection server are
          development-time products with their own terms, so neither is referenced, in any configuration. -->
@@ -179,7 +179,7 @@
   </ItemGroup>
 
   <!-- The page names its files relative to the folder it is served from, so an address deep in the app still finds
-       them. Drover's server serves a published build at the root, as the development host does. -->
+       them. DroverHand's server serves a published build at the root, as the development host does. -->
   <Target Name="DroverIndexHtml"
           BeforeTargets="GenerateUnoWasmAssets"
           Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'browserwasm'">
@@ -232,7 +232,7 @@
   <!-- Push with no distributor app installed: an embedded distributor over the phone's own platform push service. It
        needs no project or key of Drover's: it hands the app a standard Web Push endpoint, which the server signs for
        with its own VAPID key as it does for every device. The library ships an optional relay for apps that pass no
-       VAPID key; Drover passes its own, so the relay is never used and the distributor talks to the platform push
+       VAPID key; DroverHand passes its own, so the relay is never used and the distributor talks to the platform push
        service directly. Apache-2.0, no proprietary library; its Kotlin runtime and
        coroutines already come with the platform's Android packages. DroverEmbeddedPush=false leaves it out, for a
        build that must not use that service; such a build needs a distributor app. The build's check of its Java
@@ -328,7 +328,7 @@
 
   <!-- The SDK adds two packages to every app that are not open source: its packaging helper, under an end-user
        agreement that forbids passing it on, and its account settings tool, which states no license. Neither is
-       needed to build, run, or publish Drover, and Drover's license rule admits neither, so both are taken out
+       needed to build, run, or publish Drover, and DroverHand's license rule admits neither, so both are taken out
        of the package list before it is read. -->
   <Target Name="DropPackagesThatAreNotOpenSource" AfterTargets="UnoImplicitPackages">
     <ItemGroup>

@@ -1,4 +1,4 @@
-# Drover C# Style Guide
+# DroverHand C# Style Guide
 
 This guide is binding for all C# in this repository. The build enforces most of it through `.editorconfig`, `BannedSymbols.txt`, and `tools/Drover.Analyzers`. When a tool and this guide disagree, the tool's configuration is wrong.
 
@@ -38,7 +38,7 @@ Always lean toward bleeding-edge C# syntax. When a newer, cleaner way exists, us
 
 | Symbol | Convention | Example |
 |---|---|---|
-| Namespace | PascalCase, mirrors folder hierarchy, starts with `Drover.` | `Drover.Engine.Runs` |
+| Namespace | PascalCase, mirrors folder hierarchy, starts with `DroverHand.` | `Drover.Engine.Runs` |
 | Class / Struct / Record | PascalCase | `RunWorker` |
 | Interface | `I` + PascalCase | `ISandboxProvider` |
 | Enum type + members | PascalCase | `GrantEffect.Allow` |
@@ -54,7 +54,7 @@ Always lean toward bleeding-edge C# syntax. When a newer, cleaner way exists, us
 Never suffix method names with `Async`. The `Task` return type is sufficient signal. Two exceptions:
 
 - Both a synchronous and an asynchronous version of the same method exist in the same type.
-- The method overrides or implements a member declared outside Drover, such as an EF Core interceptor or a framework interface. It keeps the external name because it must.
+- The method overrides or implements a member declared outside DroverHand, such as an EF Core interceptor or a framework interface. It keeps the external name because it must.
 
 ```csharp
 // ✅

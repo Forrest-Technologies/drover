@@ -57,7 +57,7 @@ public sealed partial class BotSandboxViewModel(
 
     public static string LoadingNote => "Loading the sandbox.";
 
-    public static string LoadFailedTitle => "Drover could not load this sandbox";
+    public static string LoadFailedTitle => "DroverHand could not load this sandbox";
 
     public static string NotPermittedTitle => "You cannot use this sandbox";
 
@@ -154,7 +154,7 @@ public sealed partial class BotSandboxViewModel(
         _ => BotSandboxContent.Sandbox,
     };
 
-    public string PageTitle => Bot is null ? "Sandbox · Drover" : $"{Bot.Name}'s sandbox · Drover";
+    public string PageTitle => Bot is null ? "Sandbox · DroverHand" : $"{Bot.Name}'s sandbox · DroverHand";
 
     /// <summary>The words of the link back to the bot.</summary>
     public string BackLabel => $"Back to {Bot?.Name ?? "Bot"}";

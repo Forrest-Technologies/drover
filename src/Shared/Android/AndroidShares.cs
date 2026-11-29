@@ -32,7 +32,7 @@ public sealed class AndroidShares(ShareInbox inbox, IncomingNavigation navigatio
         }
         catch (Exception exception) when (exception is Java.Lang.Exception or IOException or UnauthorizedAccessException)
         {
-            logger.LogWarning(exception, "Drover could not take what another app shared");
+            logger.LogWarning(exception, "DroverHand could not take what another app shared");
         }
     }
 

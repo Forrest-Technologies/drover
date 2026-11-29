@@ -19,7 +19,7 @@ Phase 0 ends when the owner chats with a bot, with MCP tools, through a compose 
 
 The steps below are numbered in dependency order, but they are not one queue. Three choices get a running deployment into the owner's hands early and keep several coding agents busy at once.
 
-**1. Stood up from the first day.** Step 1b puts a compose deployment of the skeleton server in place right after step 1. From then on `docker compose up --build` always gives a running Drover at whatever stage `main` has reached, CI builds the image under the memory budget on every pull request, and step 15 becomes hardening instead of a first attempt.
+**1. Stood up from the first day.** Step 1b puts a compose deployment of the skeleton server in place right after step 1. From then on `docker compose up --build` always gives a running DroverHand at whatever stage `main` has reached, CI builds the image under the memory budget on every pull request, and step 15 becomes hardening instead of a first attempt.
 
 **2. Lanes that run in parallel.** After step 1, four lanes do not wait on each other:
 
@@ -79,7 +79,7 @@ Lanes join at step 9 (run engine), which needs 6, 7, and 8. From there the path 
 - Steps 1 to 6 produce no visible product. They are the part that cannot be added later without rework, and the part coding agents most need in place before they write features.
 - Step 7 is the hinge. The design leans on the framework's storage and approval extension points; this step proves them before anything is built on them. Do not start step 9 with a failing proof.
 - Steps 8 and 7 are independent and can be done in either order.
-- Step 13 is the largest. If it runs long, ship no-auth and header first and OAuth as a follow-up issue; the owner can use Drover daily with header-auth servers meanwhile.
+- Step 13 is the largest. If it runs long, ship no-auth and header first and OAuth as a follow-up issue; the owner can use DroverHand daily with header-auth servers meanwhile.
 - From step 11 on, the owner can use the product locally every day, before the compose deployment exists.
 
 ## What Phase 0 leaves out, on purpose

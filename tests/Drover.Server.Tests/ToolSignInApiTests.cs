@@ -334,7 +334,7 @@ public sealed class ToolSignInApiTests(PostgresServer postgres) : ToolServerTest
         var again = await PostFor<ToolSignInFinish>(admin, "/api/tool-sign-ins/finish", new FinishToolSignInRequest(ticket));
         var after = Summary(await (await admin.Get($"{space}/tool-connections")).Content.ReadAsStringAsync(Token), id).SignIn;
 
-        unknownApp.Step.Should().Be("failed", "a browser is sent only into Drover's own apps");
+        unknownApp.Step.Should().Be("failed", "a browser is sent only into DroverHand's own apps");
         page.StatusCode.Should().Be(HttpStatusCode.OK);
         page.Content.Headers.ContentType!.MediaType.Should().Be("text/html");
         words.Should().Contain($"{appAddress}?ticket=").And.NotContain(answer.Code, "nothing the tool server sent goes into the app's address");
@@ -397,7 +397,7 @@ public sealed class ToolSignInApiTests(PostgresServer postgres) : ToolServerTest
 
         var start = await PostFor<ToolSignInStart>(admin, $"{space}/tool-connections/{created.Connection.Id}/sign-in", new BeginToolSignInRequest(returnTo));
 
-        start.Step.Should().Be("failed", "a browser is sent back only into Drover's own apps and clients");
+        start.Step.Should().Be("failed", "a browser is sent back only into DroverHand's own apps and clients");
         start.AuthorizationUrl.Should().BeNull();
         start.Problem.Should().Be("This server does not know where the sign-in should return to.");
     }

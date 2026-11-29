@@ -1,8 +1,8 @@
 namespace Drover.Presentation.ViewModels;
 
 /// <summary>
-/// The appearance choices the account menu opens: the theme, the mode, and the accent, each with the one in use
-/// marked. A choice applies at once and the choices stay open, so a person can try one after another. Colors always
+/// The appearance choices the account menu opens: the theme, the mode, the accent, and how a working bot shows it
+/// works, each with the one in use marked. A choice applies at once and the choices stay open, so a person can try one after another. Colors always
 /// change at once. Shapes, sizes and type need the open screen made again, which would drop what a person typed
 /// there and has not saved or sent, so while the screen holds such work they wait until it is left.
 /// </summary>
@@ -123,6 +123,12 @@ public sealed partial class AppearanceViewModel : ObservableObject, IDisposable
             ReferenceEquals(theme.Chosen.WithAccent(accent.Id), theme.Theme))),
     ];
 
+    /// <summary>The ways a working bot may show it works, the default first.</summary>
+    public IReadOnlyList<LivenessOption> LivenessChoices =>
+    [
+        .. LivenessStyle.All.Select(style => new LivenessOption(style.Id, style.Name, style.Detail, style == theme.Liveness)),
+    ];
+
     #endregion
 
     #region Public Methods
@@ -153,6 +159,13 @@ public sealed partial class AppearanceViewModel : ObservableObject, IDisposable
     public void ChooseAccent(string accentId)
     {
         theme.ChooseAccent(accentId);
+        ChoiceChanged();
+    }
+
+    [RelayCommand]
+    public void ChooseLiveness(string livenessId)
+    {
+        theme.ChooseLiveness(livenessId);
         ChoiceChanged();
     }
 
@@ -199,6 +212,7 @@ public sealed partial class AppearanceViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(Looks));
         OnPropertyChanged(nameof(OfferedLooks));
         OnPropertyChanged(nameof(AccentChoices));
+        OnPropertyChanged(nameof(LivenessChoices));
     }
 
     private void ChoiceChanged()
@@ -404,13 +418,13 @@ public sealed partial class AppearanceViewModel : ObservableObject, IDisposable
             syncRunning = false;
             if (failed && !disposed && session.Current is not null)
             {
-                SyncNote = "Saved on this device. Drover could not save it to your account.";
+                SyncNote = "Saved on this device. DroverHand could not save it to your account.";
             }
         }
     }
 
     private static AppearanceSetting ToSetting(ThemeChoice choice) =>
-        new(choice.ThemeId, choice.Mode.ToString().ToLowerInvariant(), choice.Accent);
+        new(choice.ThemeId, choice.Mode.ToString().ToLowerInvariant(), choice.Accent, choice.Liveness);
 
     #endregion
 }

@@ -16,7 +16,7 @@ public sealed partial class AppearanceService(
         var kept = await appearances.GetAppearance(cancellationToken);
         await work.Commit(cancellationToken);
 
-        return kept is null ? null : new(kept.ThemeId, kept.Mode, kept.Accent);
+        return kept is null ? null : new(kept.ThemeId, kept.Mode, kept.Accent, kept.Liveness);
     }
 
     public async Task<bool> Set(Guid userId, AppearanceSetting setting, CancellationToken cancellationToken)
@@ -35,6 +35,7 @@ public sealed partial class AppearanceService(
                 ThemeId = setting.ThemeId,
                 Mode = setting.Mode,
                 Accent = setting.Accent,
+                Liveness = setting.Liveness,
                 UpdatedAt = time.GetUtcNow(),
             },
             cancellationToken);
@@ -49,7 +50,7 @@ public sealed partial class AppearanceService(
         Dictionary<string, string[]> errors = [];
         if (setting is null)
         {
-            errors[nameof(AppearanceSetting.ThemeId)] = ["Choose a theme, mode, and accent."];
+            errors[nameof(AppearanceSetting.ThemeId)] = ["Choose a theme, mode, accent, and liveness."];
             return errors;
         }
 
@@ -68,6 +69,12 @@ public sealed partial class AppearanceService(
             || !AppearanceSetting.Accents.Contains(accent))
         {
             errors[nameof(AppearanceSetting.Accent)] = ["Choose a supported accent."];
+        }
+
+        if (setting.Liveness is not { Length: > 0 and <= AppearanceSetting.MaxLivenessLength } liveness
+            || !AppearanceSetting.Livenesses.Contains(liveness))
+        {
+            errors[nameof(AppearanceSetting.Liveness)] = ["Choose a supported liveness."];
         }
 
         return errors;

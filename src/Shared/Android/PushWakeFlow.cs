@@ -76,7 +76,7 @@ internal sealed class PushWakeFlow(DroverApi api, ILogger logger)
         {
             // The type only: nothing the exception says may carry a name or a word of what the person is told.
             logger.LogWarning(
-                "Drover could not read what a notification is about; the failure was {Failure}",
+                "DroverHand could not read what a notification is about; the failure was {Failure}",
                 exception.GetType().Name);
 
             if (!WasRefused(exception) && await belongsToThisDevice())

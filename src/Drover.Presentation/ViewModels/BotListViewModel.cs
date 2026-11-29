@@ -49,11 +49,11 @@ public sealed partial class BotListViewModel(
 
     #region Properties
 
-    public static string Title => "Bots · Drover";
+    public static string Title => "Bots · DroverHand";
 
     public static string Heading => "Bots";
 
-    public static string LoadFailedTitle => "Drover could not load the bots";
+    public static string LoadFailedTitle => "DroverHand could not load the bots";
 
     public static string TryAgain => "Try again";
 

@@ -16,7 +16,7 @@ internal sealed class BotAutomation(
         if (tenant is not { SpaceId: { } spaceId, UserId: { } userId }
             || await accounts.FindRole(spaceId, userId, cancellationToken) is not (MembershipRole.Owner or MembershipRole.Admin))
         {
-            throw new BuiltinToolException("Drover lets bots manage routines and rules for a space owner or admin.");
+            throw new BuiltinToolException("DroverHand lets bots manage routines and rules for a space owner or admin.");
         }
 
         if (writes)

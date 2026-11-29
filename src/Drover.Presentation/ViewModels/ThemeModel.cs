@@ -52,6 +52,9 @@ public sealed partial class ThemeModel(IDeviceSettings settings, ILogger<ThemeMo
     /// <summary>The themes the space's extensions offer that passed every check on this device.</summary>
     public IReadOnlyList<OfferedTheme> Offered { get; private set; } = [];
 
+    /// <summary>How a working bot shows it works, as the choice names it.</summary>
+    public LivenessStyle Liveness => LivenessStyle.Of(Choice.Liveness);
+
     /// <summary>True when the choice is the black mode, which the dark mode of the window is then drawn in.</summary>
     public bool IsBlack => Choice.Mode is ThemeMode.Black;
 
@@ -109,7 +112,7 @@ public sealed partial class ThemeModel(IDeviceSettings settings, ILogger<ThemeMo
             ? setting.Accent
             : Accents.ThemeId;
 
-        Choose(new ThemeChoice(chosen.Id, mode, accent));
+        Choose(new ThemeChoice(chosen.Id, mode, accent, LivenessStyle.Of(setting.Liveness).Id));
     }
 
     /// <summary>Takes another mode of the theme in use.</summary>
@@ -117,6 +120,9 @@ public sealed partial class ThemeModel(IDeviceSettings settings, ILogger<ThemeMo
 
     /// <summary>Takes another accent for the theme in use.</summary>
     public void ChooseAccent(string accentId) => Choose(Choice with { Accent = accentId });
+
+    /// <summary>Takes another way for a working bot to show it works.</summary>
+    public void ChooseLiveness(string livenessId) => Choose(Choice with { Liveness = LivenessStyle.Of(livenessId).Id });
 
     /// <summary>Takes another theme, in the mode in use and in the theme's own color.</summary>
     public void ChooseTheme(string themeId) => Choose(Choice with { ThemeId = themeId, Accent = Accents.ThemeId });

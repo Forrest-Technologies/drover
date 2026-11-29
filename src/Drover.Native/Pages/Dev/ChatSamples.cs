@@ -106,7 +106,7 @@ internal static class ChatSamples
         [
             Wide(new FailureLine { Cause = FailureCause.ModelUnreachable, BotName = "Sample lead bot", Reported = "sample_error: A sample report from the server." }),
         ]),
-        new("Composer", "Enter sends. While a bot works, Stop stands where Send was and a line travels around the composer.", () =>
+        new("Composer", "Enter sends. While a bot works, Stop stands where Send was.", () =>
         [
             Wide(new Composer { Model = new() { BotName = "Sample lead bot" } }),
             Wide(new Composer { Model = new() { BotName = "Sample lead bot", Running = true } }),
@@ -167,6 +167,29 @@ internal static class ChatSamples
         return Sample(messages, thinking: true);
     }
 
+    /// <summary>
+    /// A sample turn at work: the bot reasoned, said a few words, one sample tool finished and a second one runs, so the
+    /// live edge shows a trail, the tool in words, and its chip.
+    /// </summary>
+    public static MessageListViewModel Working()
+    {
+        List<ChatMessage> messages =
+        [
+            new("sample-working-question", true, "A sample question that needs a tool."),
+            new("sample-working-answer", false, "A sample first answer, before the tools.")
+            {
+                RunId = sampleStrongerRun,
+                Reasoning = "A sample of reasoning.",
+                Tools = [SampleTool(ToolPhase.Done, "Ran sample_tool"), SampleTool(ToolPhase.Running, "Running sample_tool")],
+            },
+        ];
+
+        var list = Sample(messages);
+        list.Working = true;
+        list.Update();
+        return list;
+    }
+
     /// <summary>A sample turn of two messages after an older reply that holds a link.</summary>
     public static MessageListViewModel Turn()
     {
@@ -225,6 +248,9 @@ internal static class ChatSamples
         list.Update();
         return list;
     }
+
+    private static ToolCard SampleTool(ToolPhase phase, string label) =>
+        new(Guid.CreateVersion7(), phase, label, "run sample_tool", "sample", "{}", true, null, null, []) { Tool = "sample.tool" };
 
     private static Task<RunUsageDetail> SampleUsage(Guid runId) =>
         Task.FromResult(new RunUsageDetail(runId, "USD", new(0.02m, 1_040, 200), null));
@@ -295,7 +321,7 @@ internal static class ChatSamples
     {
         List<ChatMessage> messages =
         [
-            new(sampleEdited.ToString(), true, "A sample question, edited.") { Versions = new(2, 2, sampleQuestion, null), MayEdit = true },
+            new(sampleEdited.ToString(), true, "A sample question, edited.") { Versions = new(2, 2, sampleQuestion, null), MayEdit = true, MayResend = true, MayDelete = true },
             new(sampleThirdReply.ToString(), false, "A sample answer, the third one asked for.")
             {
                 RunId = sampleRun,
@@ -303,6 +329,9 @@ internal static class ChatSamples
                 Model = "sample-model",
                 Versions = new(3, 3, sampleSecondReply, null),
                 MayRegenerate = true,
+                MayAnother = true,
+                MayChangeText = true,
+                MayDelete = true,
             },
         ];
 
@@ -315,6 +344,8 @@ internal static class ChatSamples
             OnShowVersion = _ => Task.CompletedTask,
             OnRegenerate = _ => Task.CompletedTask,
             OnEdit = (_, _) => Task.CompletedTask,
+            OnDelete = _ => Task.CompletedTask,
+            OnChangeText = (_, _) => Task.CompletedTask,
         };
         list.Update();
         return list;

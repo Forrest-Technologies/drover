@@ -41,7 +41,7 @@ public static class DatabaseStartup
             || string.IsNullOrWhiteSpace(connection.Host)
             || string.IsNullOrWhiteSpace(connection.Database) || string.IsNullOrWhiteSpace(connection.Password))
         {
-            throw new InvalidOperationException("Drover requires a complete database connection permitted by the deployment policy.");
+            throw new InvalidOperationException("DroverHand requires a complete database connection permitted by the deployment policy.");
         }
 
         return connection.ConnectionString;

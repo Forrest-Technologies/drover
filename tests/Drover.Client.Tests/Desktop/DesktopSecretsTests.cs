@@ -67,7 +67,7 @@ public sealed class DesktopSecretsTests
         (await secrets.GetAsync(Key)).Should().BeNull();
 
         log.Warnings.Should().ContainSingle()
-            .Which.Should().Be("Drover cannot use a credential store on this computer, so the sign-in lasts until the app closes");
+            .Which.Should().Be("DroverHand cannot use a credential store on this computer, so the sign-in lasts until the app closes");
         (await new DesktopSecrets(NoStore, new RecordedLog()).GetAsync(Key)).Should().BeNull();
     }
 

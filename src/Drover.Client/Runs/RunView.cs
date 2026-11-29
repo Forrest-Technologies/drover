@@ -81,6 +81,12 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
     /// <summary>The model that wrote a stored reply, when the server kept it.</summary>
     public string? Model { get; init; }
 
+    /// <summary>True when a person rewrote the words of the stored message in place.</summary>
+    public bool Edited { get; init; }
+
+    /// <summary>The person who wrote a stored message of a person's.</summary>
+    public Guid? AuthorUserId { get; init; }
+
     /// <summary>
     /// Every version of the message's place, oldest first, this one among them, when there is more than one: the
     /// person edited it, or asked for another reply.
@@ -91,7 +97,7 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
         new(
             stored.Id,
             stored.Role,
-            [.. stored.Parts.Select(part => new PartView(part.Kind, part.Text, part.ToolCallId, part.ToolName, part.Arguments, part.Result, part.IsError, part.File, part.Url))],
+            [.. stored.Parts.Select(part => new PartView(part.Kind, part.Text, part.ToolCallId, part.ToolName, part.Arguments, part.Result, part.IsError, part.File, part.Url, part.Answer))],
             IsStreaming: false,
             Step: null)
         {
@@ -102,6 +108,8 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
             RunId = stored.RunId,
             RunPrincipalUserId = stored.RunPrincipalUserId,
             Model = stored.Model,
+            Edited = stored.Edited,
+            AuthorUserId = stored.AuthorUserId,
             Versions = stored.Versions,
         };
 }
@@ -121,7 +129,8 @@ public sealed record PartView(
     string? Result = null,
     bool IsError = false,
     FileResponse? File = null,
-    string? Url = null);
+    string? Url = null,
+    CardAnswer? Answer = null);
 
 
 /// <summary>

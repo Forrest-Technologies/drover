@@ -6,7 +6,7 @@ Wording follows the [copy guide](copy-guide.md).
 
 **The screen's job:** find out who changed what, and when.
 
-Reached from the account menu, item `Audit log`, after `Status`. Owners and admins of the space only. Address `/audit`. Window title `Audit log · Drover`.
+Reached from the account menu, item `Audit log`, after `Status`. Owners and admins of the space only. Address `/audit`. Window title `Audit log · DroverHand`.
 
 ## Layout
 
@@ -56,7 +56,7 @@ Row sentences come from `HistoryWords`, the same words a bot's history uses, so 
 | State | Words |
 | --- | --- |
 | Loading | `Loading the audit log.` |
-| Failed | `EmptyState`: title `Drover could not load the audit log`, cause `{failure sentence}`, action `Try again` |
+| Failed | `EmptyState`: title `DroverHand could not load the audit log`, cause `{failure sentence}`, action `Try again` |
 | Nothing has happened yet | `Nothing has been changed in this space yet.` |
 | Filtered to nothing | `No change matches these filters.` with the action `Clear the filters` |
 | Not permitted (a member opens the address) | `EmptyState`: title `The audit log is for owners and admins`, cause `An owner or admin of the space can read its audit log.`, no action |

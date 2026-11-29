@@ -45,7 +45,7 @@ public static class ChatPieceSamples
     [
         new(
             "Tool call",
-            "Closed, a card reads what the bot did, its arguments on one line, and its state in words. A line travels around it only while the tool runs, then its top edge lies still in the result's color. A call that waits is a question with two answers.",
+            "Closed, a card reads what the bot did, its arguments on one line, and its state in words. Its edge is the theme's own color while the tool runs; a success seen as it happens turns it green for a moment, and a failure stays red. A call that waits is a question with two answers.",
             ToolCalls),
         new(
             "Work passing between bots",
@@ -55,6 +55,7 @@ public static class ChatPieceSamples
             "A bot asks for a person at its screen",
             "Three moments, one card: the ask, the person holding the screen, and the answer given. Nothing moves while it waits.",
             Takeovers),
+        new("Cards from a bot", "Sample cards bots can send in a conversation.", AgentCards),
         new("File", "A picture keeps its shape while it loads, a text file shows its first lines, and every file has the same way to get it.", Files),
         new("Files panel", "The files a person and a bot exchanged, newest first. The filter appears only when files came from both sides.", FilesPanels),
         new("Memory panel", "What a bot remembers about the person reading. Each note says where it came from and is changed in place.", MemoryPanels),
@@ -63,6 +64,127 @@ public static class ChatPieceSamples
         new("Screen panel", "The panel around a bot's screen: every state with no screen to show, and the sandbox's state above one that is. Here a labeled box stands where the screen is drawn.", () => PanelSamples.Screens()),
         new("Activity panel", "A run as a timeline, read from its stream. This sample run waits for a person, so nothing in it moves.", () => PanelSamples.Activities()),
     ];
+
+    #endregion
+
+    #region Agent Cards
+
+    private static IEnumerable<UIElement> AgentCards()
+    {
+        var picker = new ChoicesSpec(["Sales", "Returns", "Stock"], false)
+        {
+            Title = "Which sample report should I start with?",
+            Fallback = "Sample report options",
+        };
+        var replies = new RepliesSpec(["Continue", "Pause"])
+        {
+            Title = "Sample quick replies",
+            Fallback = "Continue or Pause",
+        };
+        var callId = Guid.Parse("00000000-0000-7000-8000-000000000315");
+        var answer = new CardAnswer(callId, Choices: [1]);
+        var chosen = CardStates.ChosenWords(picker, answer);
+        var failed = new CardStatus(CardState.Failed, CardStates.Failed("The connection was interrupted."));
+        var form = new FormSpec(
+            [
+                new("day", "Day", "date", true, null, null, null),
+                new("people", "People", "number", true, 2, 8, null),
+                new("room", "Room", "choice", false, null, null, ["Small room", "Large room"]),
+            ])
+        {
+            Title = "Book the sample meeting room",
+            Fallback = "Day, People and Room",
+        };
+        var longForm = form with
+        {
+            Title = "A sample form with 20 fields",
+            Fields = [.. Enumerable.Range(1, 20).Select(index => new CardField($"field{index}", $"Field {index}", "text", false, null, null, null))],
+        };
+        var formAnswer = new CardAnswer(callId, Values: new Dictionary<string, string>
+        {
+            ["day"] = "2026-12-12",
+            ["people"] = "6",
+            ["room"] = "Large room",
+        });
+        var checklist = new ChecklistSpec(
+            [
+                new("Copy the files", "done"),
+                new("Check the totals", "doing"),
+                new("Send the summary", "to_do"),
+                new("Fetch the receipts", "failed"),
+            ])
+        {
+            Title = "Moving the sample reports",
+            Fallback = "Copy the files, check the totals, and send the summary.",
+        };
+        var table = new TableSpec(["Orders", "Product", "Period", "Region"], [["12", "Blue mug", "Today", "North"], ["3", "Red bowl", "Yesterday", "South"]])
+        {
+            Title = "Sample order totals",
+            Fallback = "Blue mug: 12. Red bowl: 3.",
+        };
+        var board = new BoardSpec(
+            [new("1,240", "Orders", null), new("USD 18,300", "Takings", null), new("37", "Returns", null), new("4", "Late parcels", "attention")],
+            [new("Payments", "ok"), new("Shipping", "attention")],
+            [new("Top product", "Blue mug", "https://shop.example/"), new("Slowest day", "Tuesday", null)])
+        {
+            Title = "How the sample shop did",
+            Fallback = "1,240 orders, USD 18,300 in takings, 37 returns, and 4 late parcels.",
+        };
+        var newer = new CardSpec
+        {
+            Title = "A sample card from a newer version",
+            Fallback = "Read this plain text fallback.",
+        };
+        return
+        [
+            Wide(SampleCard(replies, new(CardState.Waiting, CardStates.Waiting), callId)),
+            Wide(SampleCard(replies, new(CardState.Sending, CardStates.Sending), callId)),
+            Wide(SampleCard(replies, failed, callId)),
+            Wide(SampleCard(picker, new(CardState.Waiting, CardStates.Waiting), callId)),
+            Wide(SampleCard(picker, new(CardState.Sending, CardStates.Sending), callId)),
+            Wide(SampleCard(picker, new(CardState.Answered, chosen, answer), callId)),
+            Wide(SampleCard(picker, new(CardState.AnsweredElsewhere, chosen, answer), callId)),
+            Wide(SampleCard(picker, new(CardState.AnsweredBySomeoneElse, CardStates.ChosenWords(picker, answer, "Sam"), answer), callId)),
+            Wide(SampleCard(picker, new(CardState.Closed, CardStates.Closed), callId)),
+            Wide(SampleCard(picker, failed, callId)),
+            Wide(SampleCard(picker, new(CardState.ReadOnly, "Only Sam can answer this."), callId)),
+            Wide(SampleCard(form, new(CardState.Waiting, CardStates.Waiting), callId)),
+            Wide(SampleCard(form, new(CardState.Sending, CardStates.Sending), callId)),
+            Wide(SampleCard(form, new(CardState.Answered, CardStates.ChosenWords(form, formAnswer), formAnswer), callId)),
+            Wide(SampleCard(form, new(CardState.AnsweredElsewhere, CardStates.ChosenWords(form, formAnswer), formAnswer), callId)),
+            Wide(SampleCard(form, new(CardState.AnsweredBySomeoneElse, CardStates.ChosenWords(form, formAnswer, "Sam"), formAnswer), callId)),
+            Wide(SampleCard(form, new(CardState.Closed, CardStates.Closed), callId)),
+            Wide(SampleCard(form, failed, callId)),
+            Wide(SampleCard(form, new(CardState.ReadOnly, "Only Sam can answer this."), callId)),
+            Wide(SampleCard(longForm, new(CardState.Waiting, CardStates.Waiting), callId)),
+            Wide(SampleCard(checklist, new(CardState.Waiting), callId)),
+            Wide(SampleCard(table, new(CardState.Waiting), callId)),
+            Wide(SampleCard(board, new(CardState.Waiting), callId)),
+            Wide(SampleCard(newer, new(CardState.NotShown, CardStates.NotShown), callId)),
+            Wide(SampleCard(checklist with
+            {
+                Title = "A sample checklist with 200 items",
+                Items = [.. Enumerable.Range(1, 200).Select(index => new CardItem($"Item {index}", "to_do"))],
+            }, new(CardState.Waiting), callId)),
+            Wide(SampleCard(table with
+            {
+                Title = "A sample table with 1,000 rows",
+                Rows = [.. Enumerable.Range(1, 1000).Select(index => new[] { index.ToString(System.Globalization.CultureInfo.InvariantCulture), "Blue mug", "Today", "North" })],
+            }, new(CardState.Waiting), callId)),
+        ];
+    }
+
+    private static CardCall SampleCard(CardSpec spec, CardStatus status, Guid callId)
+    {
+        var tool = new ToolCallView(callId, "conversation_show", "Show a card", "{}", "allow", "completed").ToCard() with
+        {
+            Card = spec,
+            CardStatus = status,
+        };
+        var card = new CardCall(tool) { Send = _ => Task.FromResult<string?>("This sample does not send a message.") };
+        card.Show(tool, SampleBot);
+        return card;
+    }
 
     #endregion
 

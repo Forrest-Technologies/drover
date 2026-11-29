@@ -108,7 +108,7 @@ public sealed class MemoryRailTests : IDisposable
         var (rail, panel) = await Open();
 
         rail.State.Should().Be(MemoryPanelState.Failed);
-        MemoryPanelViewModel.FailedTitle.Should().Be("Drover could not load the notes");
+        MemoryPanelViewModel.FailedTitle.Should().Be("DroverHand could not load the notes");
         panel.FailedCause.Should().NotBeNullOrWhiteSpace();
 
         bench.Server.Answer("GET", memory, Notes);

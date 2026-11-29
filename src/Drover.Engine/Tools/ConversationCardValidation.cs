@@ -266,7 +266,7 @@ internal static partial class ConversationCardValidation
     {
         if (list.Contains("Something else", StringComparer.OrdinalIgnoreCase))
         {
-            throw new BuiltinToolException("Do not add \"Something else\". Drover adds it to every set of choices.");
+            throw new BuiltinToolException("Do not add \"Something else\". DroverHand adds it to every set of choices.");
         }
 
         if (list.Distinct(StringComparer.OrdinalIgnoreCase).Count() != list.Count)

@@ -95,7 +95,7 @@ internal static class ExtensionReview
         var facts = new StackPanel { Spacing = Tokens.Number("DvSpace3") };
         facts.Children.Add(Parts.Fact("Called", Parts.Body(connection.Name)));
         facts.Children.Add(Parts.Fact("Full address", Parts.Machine(connection.Url, "DvText12", "DvText3")));
-        facts.Children.Add(Parts.Fact("How Drover signs in to this server", Parts.Body(ExtensionWords.Auth(connection.Auth, connection.HeaderName, connection.AsksForHeader))));
+        facts.Children.Add(Parts.Fact("How DroverHand signs in to this server", Parts.Body(ExtensionWords.Auth(connection.Auth, connection.HeaderName, connection.AsksForHeader))));
 
         if (settings.Count > 0)
         {

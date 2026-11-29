@@ -202,7 +202,7 @@ One table drawing for a markdown table, a table a program printed, and a bot's t
 
 - Only `http`, `https` and `mailto` become links, as today.
 - A link whose visible text looks like a web address but whose real address has another host shows the real host after it, in `text-3`: `docs.example.org (goes to other.example)`. Its accessible description is the real address.
-- A link opens outside the app. Nothing a bot wrote navigates inside Drover.
+- A link opens outside the app. Nothing a bot wrote navigates inside DroverHand.
 
 ### 2.13 Long values and long text
 

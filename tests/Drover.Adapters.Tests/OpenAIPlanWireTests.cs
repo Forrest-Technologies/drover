@@ -153,7 +153,7 @@ public sealed class OpenAIPlanWireTests
             model.Pricing.InputPerMillion.Should().BeNull();
             model.Pricing.OutputPerMillion.Should().BeNull();
             model.Capabilities.ImageGeneration.Should().BeFalse("the plan has no image generation");
-            model.Capabilities.WebSearch.Should().BeFalse("the plan has no hosted tools Drover would use");
+            model.Capabilities.WebSearch.Should().BeFalse("the plan has no hosted tools DroverHand would use");
             model.Capabilities.SpeechToText.Should().BeFalse("the plan takes no audio input");
             model.Capabilities.TextToSpeech.Should().BeFalse();
             model.Capabilities.RealtimeVoice.Should().BeFalse();

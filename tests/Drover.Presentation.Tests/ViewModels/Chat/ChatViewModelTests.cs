@@ -279,7 +279,6 @@ public sealed class ChatViewModelTests : IDisposable
         var composer = Composer(running: true, onCancel: () => stopped++);
 
         (composer.ShowsStop, composer.ShowsSend).Should().Be((true, false));
-        composer.IsWorking.Should().BeTrue();
         await composer.Cancel();
 
         stopped.Should().Be(1);
@@ -297,17 +296,6 @@ public sealed class ChatViewModelTests : IDisposable
 
         sent.Should().Equal("Use the shorter name");
         (composer.ShowsStop, composer.ShowsSend).Should().Be((true, false));
-    }
-
-    [Fact]
-    public void While_the_run_waits_for_a_person_the_line_along_the_top_rests()
-    {
-        var composer = Composer(running: true);
-
-        composer.Waiting = true;
-
-        composer.IsWorking.Should().BeFalse();
-        composer.ShowsStop.Should().BeTrue();
     }
 
     [Fact]

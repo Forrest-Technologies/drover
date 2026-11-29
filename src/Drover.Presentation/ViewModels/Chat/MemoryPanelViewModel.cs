@@ -179,7 +179,7 @@ public sealed class MemoryPanelViewModel : ObservableObject
 
     #region Fixed Words
 
-    public const string FailedTitle = "Drover could not load the notes";
+    public const string FailedTitle = "DroverHand could not load the notes";
 
     public const string TryAgain = "Try again";
 
