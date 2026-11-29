@@ -177,7 +177,7 @@ def check_edits():
 
     ime_edit("--ei", "select", "14")
     shell("input", "keyevent", "KEYCODE_DEL")
-    expect("https://drove.example.org")
+    expect("https://drovehand.example.org")
     ime_edit("--es", "text", "r")
     expect("https://droverhand.example.org")
     print("Android server-address editing passed with hardware keys, composing text, and committed text.")
