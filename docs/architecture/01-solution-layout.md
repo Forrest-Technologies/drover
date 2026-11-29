@@ -28,6 +28,7 @@ DroverHand.slnx
     DroverHand.Adapters.Mcp              IToolSource over the MCP C# SDK
     DroverHand.Adapters.E2B              ISandboxProvider over E2B's HTTP API
     DroverHand.Adapters.WebPush          IPushChannel for browsers and UnifiedPush
+    DroverHand.Adapters.Honcho          IMemoryProvider over the Honcho v3 API
     DroverHand.Adapters.SearXng          IWebSearch over an operator's own SearXNG instance
     DroverHand.Adapters.SystemOne        IDecisionModelProvider for the state-and-questions API, five kinds, plain HTTP
     DroverHand.Adapters.LocalFiles       IFileStore on a volume

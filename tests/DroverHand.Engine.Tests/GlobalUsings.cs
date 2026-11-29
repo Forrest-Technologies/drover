@@ -23,6 +23,7 @@ global using AwesomeAssertions;
 global using DroverHand.Adapters.Conformance.Agents;
 global using DroverHand.Adapters.DataProtection;
 global using DroverHand.Adapters.E2B;
+global using DroverHand.Adapters.Honcho;
 global using DroverHand.Agents;
 global using DroverHand.Agents.History;
 global using DroverHand.Agents.Runtime;

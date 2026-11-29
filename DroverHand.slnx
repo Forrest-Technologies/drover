@@ -6,6 +6,7 @@
     <Project Path="src/DroverHand.Adapters.LocalFiles/DroverHand.Adapters.LocalFiles.csproj" />
     <Project Path="src/DroverHand.Adapters.Mcp/DroverHand.Adapters.Mcp.csproj" />
     <Project Path="src/DroverHand.Adapters.OpenAICompatible/DroverHand.Adapters.OpenAICompatible.csproj" />
+    <Project Path="src/DroverHand.Adapters.Honcho/DroverHand.Adapters.Honcho.csproj" />
     <Project Path="src/DroverHand.Adapters.SearXng/DroverHand.Adapters.SearXng.csproj" />
     <Project Path="src/DroverHand.Adapters.Gemini/DroverHand.Adapters.Gemini.csproj" />
     <Project Path="src/DroverHand.Adapters.SystemOne/DroverHand.Adapters.SystemOne.csproj" />

@@ -18,6 +18,7 @@
     <ProjectReference Include="..\..\src\DroverHand.Adapters.DataProtection\DroverHand.Adapters.DataProtection.csproj" />
     <!-- The explicit live test drives a real run against E2B. -->
     <ProjectReference Include="..\..\src\DroverHand.Adapters.E2B\DroverHand.Adapters.E2B.csproj" />
+    <ProjectReference Include="..\..\src\DroverHand.Adapters.Honcho\DroverHand.Adapters.Honcho.csproj" />
     <ProjectReference Include="..\DroverHand.Adapters.Conformance\DroverHand.Adapters.Conformance.csproj" />
   </ItemGroup>
 

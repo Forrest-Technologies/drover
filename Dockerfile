@@ -27,6 +27,7 @@ COPY src/DroverHand.Adapters.DataProtection/DroverHand.Adapters.DataProtection.c
 COPY src/DroverHand.Adapters.LocalFiles/DroverHand.Adapters.LocalFiles.csproj src/DroverHand.Adapters.LocalFiles/
 COPY src/DroverHand.Adapters.Mcp/DroverHand.Adapters.Mcp.csproj src/DroverHand.Adapters.Mcp/
 COPY src/DroverHand.Adapters.OpenAICompatible/DroverHand.Adapters.OpenAICompatible.csproj src/DroverHand.Adapters.OpenAICompatible/
+COPY src/DroverHand.Adapters.Honcho/DroverHand.Adapters.Honcho.csproj src/DroverHand.Adapters.Honcho/
 COPY src/DroverHand.Adapters.SearXng/DroverHand.Adapters.SearXng.csproj src/DroverHand.Adapters.SearXng/
 COPY src/DroverHand.Adapters.SystemOne/DroverHand.Adapters.SystemOne.csproj src/DroverHand.Adapters.SystemOne/
 COPY src/DroverHand.Adapters.Venice/DroverHand.Adapters.Venice.csproj src/DroverHand.Adapters.Venice/

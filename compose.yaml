@@ -116,6 +116,10 @@ services:
       DROVERHAND_PUBLIC_URL: ${DROVERHAND_PUBLIC_URL:-}
       # Sandboxes at E2B (optional): put E2B_API_KEY=... in .env beside this file. Held in memory only.
       DroverHand__Sandbox__E2B__ApiKey: ${E2B_API_KEY:-}
+      # External memory (optional). Configure in .env or leave the provider empty.
+      DroverHand__Memory__Provider: ${DROVERHAND_MEMORY_PROVIDER:-}
+      DroverHand__Memory__Honcho__BaseUrl: ${DROVERHAND_HONCHO_BASE_URL:-}
+      DroverHand__Memory__Honcho__ApiKey: ${DROVERHAND_HONCHO_API_KEY:-}
       # Web search (optional): the address of a SearXNG instance with JSON output on (search.formats lists json).
       # DroverHand__WebSearch__SearXng__BaseUrl: http://searxng:8080/
     volumes:

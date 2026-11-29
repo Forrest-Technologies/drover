@@ -25,6 +25,7 @@
     <ProjectReference Include="..\DroverHand.Adapters.DataProtection\DroverHand.Adapters.DataProtection.csproj" />
     <ProjectReference Include="..\DroverHand.Adapters.E2B\DroverHand.Adapters.E2B.csproj" />
     <ProjectReference Include="..\DroverHand.Adapters.WebPush\DroverHand.Adapters.WebPush.csproj" />
+    <ProjectReference Include="..\DroverHand.Adapters.Honcho\DroverHand.Adapters.Honcho.csproj" />
     <ProjectReference Include="..\DroverHand.Adapters.SearXng\DroverHand.Adapters.SearXng.csproj" />
     <ProjectReference Include="..\DroverHand.Adapters.SystemOne\DroverHand.Adapters.SystemOne.csproj" />
   </ItemGroup>

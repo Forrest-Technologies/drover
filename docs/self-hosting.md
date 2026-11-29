@@ -145,6 +145,26 @@ Eligible Google AI Pro and Ultra plans include monthly Google Cloud developer cr
 3. In DroverHand, open **Models → Add a model connection**. Select **Google Gemini**, enter a connection name, paste the key, and choose **Add connection**.
 4. Open **More** on the saved connection and choose **Test connection**.
 
+## Memory service
+
+Honcho can learn from a bot's private conversations and bring relevant facts into later conversations with that bot. Enable **Memory** on the bot and configure Honcho on the DroverHand server. The hosted deployment policy disables external memory services.
+
+1. Use Honcho Cloud or [run Honcho](https://honcho.dev/docs/v3/documentation/introduction/overview) on an address reachable from the DroverHand server. For self-hosting, use Honcho v3.6.2 or later, with session allowlists on the representation endpoint. If authentication is enabled, use a key that can create and delete DroverHand's workspaces.
+2. For Docker Compose, set these variables in the deployment's `.env` and recreate the DroverHand server container. Use the URL as seen by the container. If both services run in Docker, this can be a service address on a shared network.
+3. For other installations, set the corresponding .NET environment variables and restart the server.
+
+| Docker Compose | Server environment variable | Value |
+| --- | --- | --- |
+| `DROVERHAND_MEMORY_PROVIDER` | `DroverHand__Memory__Provider` | `honcho` |
+| `DROVERHAND_HONCHO_BASE_URL` | `DroverHand__Memory__Honcho__BaseUrl` | The server URL, for example `https://api.honcho.dev`, without `/v3`. |
+| `DROVERHAND_HONCHO_API_KEY` | `DroverHand__Memory__Honcho__ApiKey` | The Honcho key. Leave this empty for a self-hosted instance with authentication disabled. |
+
+Honcho receives the latest user message as a search query. After a qualifying run, it receives the user message and the bot's final reply. DroverHand withholds the reply from tainted runs and excludes attachments, tool calls, tool results, and approval answers. Honcho processes the text using the models configured on that instance. DroverHand uses separate Honcho workspaces for each person in each DroverHand space. Recall uses the bot's own perspective and facts from up to 1,000 of its most recently active private conversations with that person. Honcho may take time to derive facts after receiving a message.
+
+The engine's conversation deletion and member removal hooks ask Honcho to forget the corresponding data. Honcho accepts deletion before it finishes physical cleanup. To remove data directly as an operator, [delete the session or workspace in Honcho](https://honcho.dev/docs/v3/documentation/features/advanced/deleting-data). A workspace belongs to one person in one DroverHand space. Turning off bot memory stops future recall and writes for that bot.
+
+The default DroverHand recall and write budgets are five seconds each. The individual HTTP requests also have a separate timeout (`DroverHand:Memory:Honcho:RequestTimeoutSeconds`, default 10 seconds) and JSON response limit (`DroverHand:Memory:Honcho:MaxResponseBytes`, default 1 MiB). A provider failure leaves the bot able to reply.
+
 ## Backup
 
 Back up four volumes together. Compose prefixes volume names with the project name, so list them first:

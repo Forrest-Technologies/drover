@@ -23,6 +23,7 @@ global using DroverHand.Adapters.Anthropic;
 global using DroverHand.Adapters.DataProtection;
 global using DroverHand.Adapters.E2B;
 global using DroverHand.Adapters.Gemini;
+global using DroverHand.Adapters.Honcho;
 global using DroverHand.Adapters.LocalFiles;
 global using DroverHand.Adapters.Mcp;
 global using DroverHand.Adapters.OpenAICompatible;

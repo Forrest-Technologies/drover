@@ -20,6 +20,7 @@ All live in `DroverHand.Domain`. Each has a conformance suite in `DroverHand.Ada
 | `IMemoryStore` | Store and recall long-term memory for a bot | PostgreSQL with `pgvector` (Phase 1) | |
 | `IEmbeddingProvider` | Text to vector | Venice and compatible endpoints, through `IEmbeddingGenerator` (Phase 1) | |
 | `IDecisionModel`, `IDecisionModelProvider` | Ask a decision model typed questions about a state and get probabilities, to judge a rule written as a sentence ([03-run-lifecycle.md](03-run-lifecycle.md#rules)) | `DroverHand.Adapters.SystemOne`: the state-and-questions API that TypeSafe, Cloudflare Workers AI, OpenRouter, Microsoft Foundry, and other servers serve ([15-model-providers.md](15-model-providers.md#decision-models)) | A provider whose API is another contract, such as OpenAI's Decisions API, as a second adapter |
+| `IMemoryProvider` | Learn from eligible private conversations and recall facts in later runs | `DroverHand.Adapters.Honcho` over the Honcho v3 API | A provider that passes the memory conformance suite |
 | `IWebSearch` | Search the web, for the `web.search` tool | `DroverHand.Adapters.SearXng`: the operator's own SearXNG instance through its JSON search API, which a self-hoster runs without an account or a key | Venice's search endpoint; any provider with a plain HTTP API and operator key |
 | `ISpeechToText`, `ITextToSpeech`, `IRealtimeVoice` | Write down a recording, read text aloud, and hold a live call with a speech-to-speech model ([15-model-providers.md](15-model-providers.md#voice)) | `DroverHand.Adapters.OpenAICompatible`, for any endpoint that speaks the compatible audio and realtime protocols, with `HttpClient` and `ClientWebSocket` and no added package; the same adapter on its own client serves the server's own speech service | Venice's speech endpoints |
 | `IPushChannel` | Deliver a wake-up to one subscription | Web Push, which also serves UnifiedPush | Apple relay, Google |
@@ -98,6 +99,8 @@ Phase 1 and 2 additions, already checked:
 | OpenIddict | Apache-2.0 | Kévin Chalet, active | Only if DroverHand must act as an OAuth server for third-party clients | Direct if adopted |
 
 No library is used for E2B or for Apple's push service. Neither has an official or well-adopted .NET client, and both are small HTTP APIs. DroverHand owns those clients inside their adapter projects. See [07-sandbox.md](07-sandbox.md) and [13-deployment-and-push.md](13-deployment-and-push.md).
+
+`DroverHand.Adapters.Honcho` uses the ASP.NET Core shared framework for the HTTP client factory, options, and a bounded session provisioning cache. Its Honcho v3 requests use `System.Text.Json` without a vendor SDK.
 
 `DroverHand.Adapters.SearXng` adds no package either. It uses `System.Net.Http`, `System.Text.Json`, and the client factory that arrives with `Microsoft.Extensions.Http.Resilience`, and it is the only project that knows SearXNG's request and answer shapes.
 

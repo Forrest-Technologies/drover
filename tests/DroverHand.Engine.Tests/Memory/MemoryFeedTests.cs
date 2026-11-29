@@ -247,6 +247,42 @@ public sealed class MemoryFeedTests(PostgresServer postgres)
     #region Recall, Timeout, And Policy
 
     [Fact]
+    public async Task An_oversize_honcho_response_does_not_interrupt_a_reply()
+    {
+        var queries = new ConcurrentQueue<string>();
+        await using var world = await RunWorld.Create(
+            postgres,
+            new ScriptedModel([new TextOutput("Still answered.")]),
+            everyHost: services =>
+            {
+                services.Configure<MemoryOptions>(options => options.Provider = HonchoMemoryProvider.ProviderKind);
+                services.AddHonchoMemory(options =>
+                {
+                    options.BaseUrl = "https://honcho.example.test";
+                    options.MaxResponseBytes = 128;
+                }).ConfigurePrimaryHttpMessageHandler(() => new OversizeHonchoHandler(queries));
+            });
+        await TurnMemoryOn(world);
+        var host = world.StartHost();
+        var thread = await world.NewThread();
+        var otherPrivateThread = await world.NewThread();
+        var deletedThread = await world.NewThread();
+        (await DeleteThread(host, world.SpaceId, world.UserId, deletedThread)).Should().BeTrue();
+
+        var runId = await world.Post(thread, "Continue if memory is down.", through: host);
+        var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
+
+        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
+        var unavailable = (await world.ReadEvents(runId))
+            .Where(stored => stored.Type == RunEventTypes.MemoryServiceUnavailable).ToList();
+        unavailable.Should().ContainSingle();
+        RunWorld.Data<MemoryServiceUnavailable>(unavailable[0]).Provider.Should().Be("honcho");
+        using var query = JsonDocument.Parse(queries.Should().ContainSingle().Subject);
+        query.RootElement.GetProperty("filters").GetProperty("session_id").EnumerateArray()
+            .Select(id => id.GetString()).Should().BeEquivalentTo([thread.ToString("N"), otherPrivateThread.ToString("N")]);
+    }
+
+    [Fact]
     public async Task A_hanging_provider_times_out_and_emits_one_memory_service_unavailable_event()
     {
         var memory = new FakeMemoryProvider
@@ -680,7 +716,9 @@ public sealed class MemoryFeedTests(PostgresServer postgres)
 
         // Now the late Remember finishes and writes into the provider; post-remember reconciliation must re-forget it.
         releaseConversationRemember.TrySetResult();
-        await WaitFor(() => memory.ForgottenConversations.Count(scope => scope.ThreadId == threadId) >= 2);
+        await WaitFor(async () =>
+            memory.ForgottenConversations.Count(scope => scope.ThreadId == threadId) >= 2
+            && !await world.Read(db => db.MemoryForgetRequests.AsNoTracking().AnyAsync(RunWorld.Token)));
         var conversationScope = new MemoryScope(world.SpaceId, world.BotId, world.UserId, threadId);
         var recalledAfterDelete = await memory.Recall(conversationScope, new MemoryRecallRequest("Anything?", 4000), RunWorld.Token);
         string.Join("\n", recalledAfterDelete?.Facts ?? []).Should().NotContain("77b1");
@@ -711,7 +749,9 @@ public sealed class MemoryFeedTests(PostgresServer postgres)
 
         // Now the late Remember finishes; post-remember reconciliation must re-forget the removed person.
         releasePersonRemember.TrySetResult();
-        await WaitFor(() => memory.ForgottenPeople.Count(scope => scope.PersonId == member && scope.SpaceId == world.SpaceId) >= 2);
+        await WaitFor(async () =>
+            memory.ForgottenPeople.Count(scope => scope.PersonId == member && scope.SpaceId == world.SpaceId) >= 2
+            && !await world.Read(db => db.MemoryForgetRequests.AsNoTracking().AnyAsync(RunWorld.Token)));
         var memberScope = new MemoryScope(world.SpaceId, world.BotId, member, memberThreadId);
         var recalledAfterRemoval = await memory.Recall(memberScope, new MemoryRecallRequest("Anything?", 4000), RunWorld.Token);
         string.Join("\n", recalledAfterRemoval?.Facts ?? []).Should().NotContain("88c2");
@@ -767,15 +807,17 @@ public sealed class MemoryFeedTests(PostgresServer postgres)
         return await scope.ServiceProvider.GetRequiredService<AccountService>().RemoveMember(spaceId, actorUserId, memberUserId, RunWorld.Token);
     }
 
-    private static async Task WaitFor(Func<bool> condition)
+    private static Task WaitFor(Func<bool> condition) => WaitFor(() => Task.FromResult(condition()));
+
+    private static async Task WaitFor(Func<Task<bool>> condition)
     {
         var watch = Stopwatch.StartNew();
 
-        while (!condition())
+        while (!await condition())
         {
             if (watch.Elapsed > TimeSpan.FromSeconds(10))
             {
-                throw new TimeoutException("Timed out waiting for the memory provider call.");
+                throw new TimeoutException("Timed out waiting for the memory operation to complete.");
             }
 
             await Task.Delay(50, RunWorld.Token);
@@ -796,4 +838,29 @@ public sealed class MemoryFeedTests(PostgresServer postgres)
     }
 
     #endregion
+
+    #region Types
+
+    private sealed class OversizeHonchoHandler(ConcurrentQueue<string> queries) : HttpMessageHandler
+    {
+        #region Interface Implementations
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            if (request.RequestUri?.AbsolutePath.EndsWith("/representation", StringComparison.Ordinal) is true
+                && request.Content is { } content)
+            {
+                queries.Enqueue(await content.ReadAsStringAsync(cancellationToken));
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(new string('x', 256)) };
+        }
+
+        #endregion
+    }
+
+    #endregion
+
 }

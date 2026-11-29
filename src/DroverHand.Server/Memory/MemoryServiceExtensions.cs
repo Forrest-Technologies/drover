@@ -32,6 +32,16 @@ public static class MemoryServiceExtensions
             return services;
         }
 
+        var providerKind = configuration[$"{MemoryOptions.Section}:{nameof(MemoryOptions.Provider)}"]?.Trim();
+        if (string.Equals(providerKind, HonchoMemoryProvider.ProviderKind, StringComparison.OrdinalIgnoreCase))
+        {
+            var section = configuration.GetSection(HonchoOptions.Section);
+            services.TryAddTransient<OperatorAddressHandler>();
+            services.AddHonchoMemory(options => section.Bind(options))
+                .ConfigurePrimaryHttpMessageHandler(OutboundHttp.CreateOperatorHandler)
+                .AddHttpMessageHandler<OperatorAddressHandler>();
+        }
+
         services.AddHostedService<MemoryForgetSweeper>();
         return services;
     }
