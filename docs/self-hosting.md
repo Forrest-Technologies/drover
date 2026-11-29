@@ -149,7 +149,7 @@ Eligible Google AI Pro and Ultra plans include monthly Google Cloud developer cr
 
 Honcho can learn from a bot's private conversations and bring relevant facts into later conversations with that bot. Enable **Memory** on the bot and configure Honcho on the Drover server. The hosted deployment policy disables external memory services.
 
-1. Use Honcho Cloud or [run Honcho](https://honcho.dev/docs/v3/documentation/introduction/overview) on an address reachable from the Drover server. Use a Honcho server that supports the v3.7 session allowlist on the representation endpoint. If authentication is enabled, use a key that can create and delete Drover's workspaces.
+1. Use Honcho Cloud or [run Honcho](https://honcho.dev/docs/v3/documentation/introduction/overview) on an address reachable from the Drover server. For self-hosting, use Honcho v3.6.2 or later, with session allowlists on the representation endpoint. If authentication is enabled, use a key that can create and delete Drover's workspaces.
 2. For Docker Compose, set these variables in the deployment's `.env` and recreate the Drover server container. Use the URL as seen by the container. If both services run in Docker, this can be a service address on a shared network.
 3. For other installations, set the corresponding .NET environment variables and restart the server.
 
