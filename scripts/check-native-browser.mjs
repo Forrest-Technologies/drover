@@ -2031,12 +2031,21 @@ async function clickOnCanvas(page, element) {
 
 async function checkBotSectionState(page) {
     const name = /^Model(?:,|$)/;
-    const collapsed = page.getByRole('button', { name, expanded: false });
-    const expanded = page.getByRole('button', { name, expanded: true });
-    await clickOnCanvas(page, collapsed);
-    await expanded.waitFor({ state: 'attached' });
+    const cdp = await page.context().newCDPSession(page);
+    const checkExpanded = async expected => {
+        const button = page.getByRole('button', { name, expanded: expected });
+        await button.waitFor({ state: 'attached' });
+        const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+        const header = nodes.find(node => node.role?.value === 'button' && name.test(node.name?.value));
+        const expanded = header?.properties?.find(property => property.name === 'expanded');
+        assert.equal(expanded?.value.value, expected, 'Chromium exposes the disclosure state to assistive technology.');
+        return button;
+    };
+    await clickOnCanvas(page, await checkExpanded(false));
+    const expanded = await checkExpanded(true);
     await expanded.press('Enter');
-    await collapsed.waitFor({ state: 'attached' });
+    await checkExpanded(false);
+    await cdp.detach();
 }
 
 async function showOnCanvas(page, element) {
