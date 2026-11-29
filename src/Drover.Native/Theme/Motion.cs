@@ -159,6 +159,34 @@ public static class Motion
         storyboard.Begin();
     }
 
+    /// <summary>
+    /// A tool succeeded as a person watched: the brush holds its color for half a breath, then eases back to the color
+    /// at rest over the other half, once. It is at rest at once with reduced motion.
+    /// </summary>
+    public static void Settle(SolidColorBrush brush, Color rest)
+    {
+        if (IsReduced)
+        {
+            brush.Color = rest;
+            return;
+        }
+
+        var half = TimeSpan.FromMilliseconds(Tokens.Number("DvDurBreath") / 2);
+        var settle = new ColorAnimationUsingKeyFrames();
+        settle.KeyFrames.Add(new DiscreteColorKeyFrame { KeyTime = half, Value = brush.Color });
+        settle.KeyFrames.Add(new EasingColorKeyFrame
+        {
+            KeyTime = half + half,
+            Value = rest,
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+        });
+        Storyboard.SetTarget(settle, brush);
+        Storyboard.SetTargetProperty(settle, nameof(SolidColorBrush.Color));
+        var storyboard = new Storyboard();
+        storyboard.Children.Add(settle);
+        storyboard.Begin();
+    }
+
     /// <summary>The work ended, so the motion ends with it and the element is left as it is at rest.</summary>
     public static void Rest(UIElement element)
     {

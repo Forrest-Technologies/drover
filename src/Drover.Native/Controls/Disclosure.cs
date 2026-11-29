@@ -122,6 +122,9 @@ public sealed class Disclosure : Grid
         set => SetValue(RunningProperty, value);
     }
 
+    // The edge's color when nothing marks it.
+    private string Resting => Open ? "DvText3" : "DvLine";
+
     /// <summary>Whether the section is open. It can be bound both ways.</summary>
     public bool Open
     {
@@ -164,6 +167,17 @@ public sealed class Disclosure : Grid
     /// <summary>Puts the focus on the control that opens the section.</summary>
     public void TakeFocus() => toggle.TakeFocus();
 
+    /// <summary>
+    /// Marks the edge with a color for a moment, then lets it settle back to the edge at rest: how a tool ended, seen as
+    /// it happens. Any later change to the section draws the edge at rest at once.
+    /// </summary>
+    public void Settle(string colorKey)
+    {
+        var brush = new SolidColorBrush(Tokens.Color(this, colorKey));
+        frame.Edge = brush;
+        Motion.Settle(brush, Tokens.Color(this, Resting));
+    }
+
     #endregion
 
     #region Private Methods
@@ -184,7 +198,7 @@ public sealed class Disclosure : Grid
         body.Content = Open ? Body : null;
         body.Visibility = Open ? Visibility.Visible : Visibility.Collapsed;
         frame.Role = FacetRole.Frame;
-        frame.Edge = Tokens.Brush(this, Running ? "DvEmber" : Edge ?? (Open ? "DvText3" : "DvLine"));
+        frame.Edge = Tokens.Brush(this, Running ? "DvEmber" : Edge ?? Resting);
 
         // Read out as one control: the title, then the summary, and whether it is open.
         AutomationProperties.SetName(toggle, !Open && Summary is not null ? $"{Title}, {Summary}" : Title);

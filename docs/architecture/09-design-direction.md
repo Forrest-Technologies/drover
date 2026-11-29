@@ -259,7 +259,7 @@ A new theme is a new file in that folder that passes the checks. A theme that sh
    | --- | --- |
    | Bot thinking | A slow breath of light across the bot's visor. No bouncing dots. |
    | Text streaming | Text appears as it arrives. The last few characters fade in over 120 ms so chunks do not flicker. No typewriter effect that delays text already received. |
-   | Tool running | The tool card's edge lies still in `ember`, the theme's own color, and its tick on the trail at the live edge of the conversation is lit the same way ([ADR 0030](../adr/0030-liveness-is-a-trail-a-ticker-and-a-live-edge.md)). Both turn green or red when the tool finishes. The bot's visor sweeps while the tool runs. |
+   | Tool running | The tool card's edge lies still in `ember`, the theme's own color, and its tick on the trail at the live edge of the conversation is lit the same way ([ADR 0030](../adr/0030-liveness-is-a-trail-a-ticker-and-a-live-edge.md)). When the tool finishes, a success turns the edge green for a moment and it settles back to rest over one breath; a failure stays red. Under reduced motion a success is at rest at once. The bot's visor sweeps while the tool runs. |
    | Delegation | A violet pulse travels the connector from parent to child in the tree and in the activity rail, once, when the handoff happens, and back when the result returns. |
 
 2. **Nothing loops unless something is in progress.** When the work stops, the motion stops.

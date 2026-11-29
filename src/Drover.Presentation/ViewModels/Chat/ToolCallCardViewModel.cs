@@ -114,11 +114,14 @@ public sealed class ToolCallCardViewModel : ObservableObject
     /// <summary>The first line a finished command printed, under the card while it is closed.</summary>
     public string? PreviewLine => Card.CommandError is null && !Open ? OutputPreview : null;
 
+    /// <summary>The color a success marks the frame's edge with, for a moment.</summary>
+    public const string SucceededEdge = "DvOk";
+
     /// <summary>The frame's edge once the tool has ended, as a color token: green, red, or the color of an outcome nobody knows.</summary>
     public string? EndedEdge => Card.Phase switch
     {
         _ when Card.IsLive => null,
-        ToolPhase.Done => "DvOk",
+        ToolPhase.Done => SucceededEdge,
         ToolPhase.Failed => "DvDanger",
         ToolPhase.Interrupted => "DvWarn",
         _ => null,

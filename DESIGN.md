@@ -106,7 +106,7 @@ Four things move, because four things are states worth seeing:
 | --- | --- |
 | A bot is thinking | A slow breath of light across its visor |
 | Text is streaming | New characters fade in over 120 ms |
-| A tool is running | Its card's edge lies still in the theme's own color, then turns green or red. Its tick on the trail is lit the same way ([ADR 0030](docs/adr/0030-liveness-is-a-trail-a-ticker-and-a-live-edge.md)) |
+| A tool is running | Its card's edge lies still in the theme's own color. A success seen as it happens turns the edge green for a moment, then it settles back to rest; a failure stays red. Its tick on the trail is lit the same way ([ADR 0030](docs/adr/0030-liveness-is-a-trail-a-ticker-and-a-live-edge.md)) |
 | Work passes between bots | One pulse along the connector, out and back |
 
 Durations 120, 220, and 420 ms, one easing curve. Motion stops when the work stops. With reduced motion set, each state has a static equivalent and nothing animates.

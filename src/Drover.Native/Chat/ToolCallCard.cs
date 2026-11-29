@@ -2,8 +2,8 @@ namespace Drover.Native.Chat;
 
 /// <summary>
 /// A tool call: a compact card in the bot's turn. Closed, it reads what the bot did, its arguments on one line, and
-/// its state in words. Its frame carries the state: its edge is the theme's own color while the tool runs, then green or red
-/// once it has ended, following the frame's own corners. A call that waits for a person is a question with its two answers instead.
+/// its state in words. Its frame carries the state: its edge is the theme's own color while the tool runs. A success seen as it
+/// happens turns the edge green for a moment, then it settles back to rest; a failure stays red. A call that waits for a person is a question with its two answers instead.
 /// </summary>
 public sealed class ToolCallCard : Grid
 {
@@ -57,6 +57,9 @@ public sealed class ToolCallCard : Grid
     private ToolCard? drawn;
 
     private bool drawnOpen;
+
+    // True while the card last showed its tool running, so a success seen as it happens is marked once.
+    private bool drawnRunning;
 
     #endregion
 
@@ -305,7 +308,15 @@ public sealed class ToolCallCard : Grid
         state.Text = model.Card.State;
         state.Kind = model.StateKind;
 
-        section.Edge = model.EndedEdge;
+        // A success is marked for a moment as it happens, then the edge settles back to rest. A failure stays marked.
+        var succeeded = model.EndedEdge is ToolCallCardViewModel.SucceededEdge;
+        section.Edge = succeeded ? null : model.EndedEdge;
+        if (succeeded && drawnRunning)
+        {
+            section.Settle(ToolCallCardViewModel.SucceededEdge);
+        }
+
+        drawnRunning = model.Running;
 
         if (model.Open && (!ReferenceEquals(drawn, model.Card) || !drawnOpen))
         {

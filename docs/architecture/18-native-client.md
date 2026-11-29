@@ -314,7 +314,7 @@ Native only, because the web does these in CSS:
 | `LiveTrail` | The trail at the live edge: one tick per step of the run, a new tick laid once over 220 ms. At most `LiveWork.MostMarks` ticks |
 | `LiveLight` | Live states: thinking (breathes), writing (lit, still), work passing between bots (one pulse), with bloom |
 | `LiveStrip` (chat) | The live edge of a conversation: the trail, the ticker and the live edge mark the person chose (`LivenessStyle`), from `MessageListViewModel.Live` ([ADR 0030](../adr/0030-liveness-is-a-trail-a-ticker-and-a-live-edge.md)). One element to assistive technology, named with the state and the steps so far |
-| `Motion` | `Breathe`, `Arrive`, `Pulse`, `FadeIn`, `Type`, `Rest`, `Duration`. With reduced motion each leaves its element still |
+| `Motion` | `Breathe`, `Arrive`, `Pulse`, `FadeIn`, `Type`, `Settle`, `Rest`, `Duration`. With reduced motion each leaves its element still |
 
 ### Rules a control follows
 

@@ -30,8 +30,10 @@ A person chooses one of six styles in Appearance, kept with their account like t
 ticker (the default), Ticker, Live edge and ticker, Trail, Live edge, All three. The trail and the live edge together
 without the ticker are not offered: two marks with no words.
 
-A running tool's card, disclosure, ledger and timeline node take a still `ember` edge while it runs, then the green or
-red they had. The composer shows only Stop in place of Send.
+A running tool's card, disclosure, ledger and timeline node take a still `ember` edge while it runs. When a person
+watches a tool card's tool succeed, its edge turns green, holds for half a breath and eases back to rest over the other
+half, once; a failure stays red. The bar that used to lie across the top of an ended card is gone: it ignored the
+frame's corners. The composer shows only Stop in place of Send.
 
 With reduced motion each piece is still: ticks are simply there, the ticker's words appear whole, and the live edge is
 lit without breathing. A theme that fades its live states fades the ticker's words in once.
