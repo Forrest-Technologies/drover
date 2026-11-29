@@ -14,6 +14,8 @@ public static class VoiceServiceExtensions
 
     public const string TranscriptionModelSetting = "DroverHand:Voice:Transcription:Model";
 
+    public const string HaruAddressSetting = "DroverHand:Voice:Haru:BaseUrl";
+
     #endregion
 
     #region Public Methods
@@ -23,7 +25,7 @@ public static class VoiceServiceExtensions
     /// speech service is optional: <c>DroverHand:Voice:Speech:BaseUrl</c> names a compatible speech endpoint that reads
     /// aloud (with <c>:Model</c>, default <c>kokoro</c>, and <c>:Voice</c>, default <c>af_heart</c>), and
     /// <c>DroverHand:Voice:Transcription:BaseUrl</c> one that writes down recordings (its <c>:Model</c> is required).
-    /// Both are the operator's own configuration, which no space, person or bot can change, so they may be private
+    /// <c>DroverHand:Voice:Haru:BaseUrl</c> names a Haru service for live calls. These are the operator's own configuration, which no space, person or bot can change, so they may be private
     /// addresses (a speech container beside the server is the usual setup) even where the deployment forbids private
     /// addresses, and their client follows no redirect, so that permission never reaches another origin.
     /// A space with no speech model of its own falls back to them.
@@ -34,7 +36,7 @@ public static class VoiceServiceExtensions
         services.AddSingleton(server);
         services.AddSingleton<VoiceService>();
 
-        if (server is { SpeechAddress: null, TranscriptionAddress: null })
+        if (server is { SpeechAddress: null, TranscriptionAddress: null, HaruAddress: null })
         {
             return services;
         }
@@ -64,6 +66,7 @@ public static class VoiceServiceExtensions
             SpeechVoice = Text(configuration, SpeechVoiceSetting) ?? ServerVoiceOptions.DefaultSpeechVoice,
             TranscriptionAddress = transcription,
             TranscriptionModel = transcriptionModel,
+            HaruAddress = ReadAddress(configuration, HaruAddressSetting, "holds live calls with Haru"),
         };
     }
 
