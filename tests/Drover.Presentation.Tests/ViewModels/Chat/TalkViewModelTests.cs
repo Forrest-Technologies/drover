@@ -144,7 +144,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
 
         await Go("/");
 
-        await Until(() => Talk.PageName.Should().Be("Drover"));
+        await Until(() => Talk.PageName.Should().Be("DroverHand"));
         bots.SetResult();
         await Until(() => Talk.PageName.Should().Be("Marshal · DroverHand"));
     }

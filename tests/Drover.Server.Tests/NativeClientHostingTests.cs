@@ -247,7 +247,7 @@ public sealed class NativeClientTests(PostgresServer postgres) : ServerTestBase(
         manifest.RootElement.GetProperty("id").GetString().Should().Be("/native/");
         manifest.RootElement.GetProperty("start_url").GetString().Should().Be("/");
         manifest.RootElement.GetProperty("scope").GetString().Should().Be("/");
-        manifest.RootElement.GetProperty("name").GetString().Should().Be("Drover");
+        manifest.RootElement.GetProperty("name").GetString().Should().Be("DroverHand");
     }
 
     [Theory]
