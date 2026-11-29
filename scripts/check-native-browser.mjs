@@ -2039,18 +2039,18 @@ async function clickOnCanvas(page, element) {
     return box;
 }
 
-async function showOnCanvas(page, element) {
+async function showOnCanvas(page, element, bottomInset = 40) {
     await element.waitFor({ state: 'attached', timeout: 12000 });
     const viewport = page.viewportSize();
     for (let index = 0; index < 12; index++) {
         const box = await element.boundingBox();
         const x = box.x + box.width / 2;
         const y = box.y + box.height / 2;
-        if (x >= 0 && x <= viewport.width && y >= 48 && y <= viewport.height - 40) {
+        if (x >= 0 && x <= viewport.width && y >= 48 && y <= viewport.height - bottomInset) {
             return box;
         }
         await page.mouse.move(Math.max(5, Math.min(viewport.width - 5, x)), viewport.height / 2);
-        await page.mouse.wheel(0, y > viewport.height - 40 ? 250 : -250);
+        await page.mouse.wheel(0, y > viewport.height - bottomInset ? 250 : -250);
         await page.waitForTimeout(400);
     }
     throw new Error('Control did not scroll into view');
@@ -2058,7 +2058,7 @@ async function showOnCanvas(page, element) {
 
 async function checkBotSectionKeepsPosition(page, title, summary, body) {
     const closed = page.getByRole('button', { name: summary, exact: true });
-    const before = await showOnCanvas(page, closed);
+    const before = await showOnCanvas(page, closed, page.viewportSize().height / 3);
     const offset = await closed.evaluate(button => button.closest('.uno-semantic-scroll-port')?.scrollTop);
     assert.ok(offset > 0, `${title} was reached by scrolling the bot editor.`);
     await page.mouse.click(before.x + before.width / 2, before.y + before.height / 2);
