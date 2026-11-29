@@ -32,6 +32,8 @@ public sealed record ServerVoiceOptions
 
     public string? TranscriptionModel { get; init; }
 
+    public Uri? HaruAddress { get; init; }
+
     #endregion
 
     #region Constants
@@ -39,6 +41,8 @@ public sealed record ServerVoiceOptions
     public const string DefaultSpeechModel = "kokoro";
 
     public const string DefaultSpeechVoice = "af_heart";
+
+    public const string HaruModel = "higurashi-ai/Haru-4B";
 
     #endregion
 }
@@ -166,6 +170,8 @@ public static class VoiceChoices
                 [new VoiceCandidate(null, ServerName, ModelConnectionKinds.ServerSpeech, address, server.SpeechModel)],
             VoiceSlot.Listen when server is { TranscriptionAddress: { } address, TranscriptionModel: { Length: > 0 } model } =>
                 [new VoiceCandidate(null, ServerName, ModelConnectionKinds.ServerSpeech, address, model)],
+            VoiceSlot.Live when server.HaruAddress is { } address =>
+                [new VoiceCandidate(null, ServerName, ModelConnectionKinds.ServerHaru, address, ServerVoiceOptions.HaruModel)],
             _ => [],
         };
 
