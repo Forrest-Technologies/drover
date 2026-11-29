@@ -4,6 +4,6 @@ useDefault = true
 [[allowlists]]
 description = "DroverHand's twelve avatar brush resource keys in each XAML theme dictionary"
 condition = "AND"
-paths = ['''^src/DroverHand\.Native/Theme/Tokens\.xaml$''']
+paths = ['''^src/Drover(?:Hand)?\.Native/Theme/Tokens\.xaml$''']
 regexTarget = "line"
 regexes = ['''^\s*<SolidColorBrush x:Key="DvHead(?:[0-9]|1[01])Brush" Color="\{StaticResource DvHead(?:[0-9]|1[01])\}" />\s*$''']
