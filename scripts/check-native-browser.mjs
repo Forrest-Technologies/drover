@@ -124,6 +124,7 @@ const botDetail = {
     memorySettings: { compaction: 'off' }, sandboxPolicy: 'own',
     sandboxSettings: { network: 'off', allowedHosts: [] }, sandboxSharedWith: [], buildLimits: {}, runLimits: {},
 };
+const longBotInstructions = Array.from({ length: 45 }, (_, index) => `Sample instruction ${index + 1}.`).join('\n');
 const conversationModels = [
     { model: bot.model, name: 'Sample default' },
     { model: 'sample-provider/fast', name: 'Sample fast model' },
@@ -659,6 +660,9 @@ try {
                         acceptsBotRequests = route.request().postDataJSON().acceptsBotRequests;
                     }
                     body = { ...botDetail, acceptsBotRequests };
+                    if (current === 'bot-editor-scroll-tools' || current === 'bot-editor-scroll-routines') {
+                        body.instructions = longBotInstructions;
+                    }
                 }
                 else if (address.endsWith(`/bots/${botId}/notify`)) { body = { notifies: false }; }
                 else if (address.endsWith(`/bots/${helperBotId}`)) { body = helperBot; }
@@ -950,7 +954,7 @@ try {
                     const sent = route.request().postDataJSON();
                     body = { ...sent, id: '0196f1a0-0000-7000-8000-000000000008', botId, ownerUserId: person.userId };
                 }
-                else if (address.endsWith('/schedules') && current === 'quiet-routine') {
+                else if (address.endsWith('/schedules') && (current === 'quiet-routine' || current === 'bot-editor-scroll-routines')) {
                     body = [{
                         id: '0196f1a0-0000-7000-8000-000000000007', botId, ownerUserId: person.userId,
                         cron: '0 9 * * *', timeZone: 'UTC', prompt: 'Sample check for overdue invoices.',
@@ -958,7 +962,8 @@ try {
                         lastRunAt: '2026-11-28T09:00:00Z', lastOutcome: 'silent',
                     }];
                 }
-                else if (address.endsWith(`/bots/${botId}/tools`) && current === 'bot-editor-tools') { body = editorTools; }
+                else if (address.endsWith(`/bots/${botId}/tools`)
+                    && (current === 'bot-editor-tools' || current === 'bot-editor-scroll-tools')) { body = editorTools; }
                 else if (address.endsWith(`/bots/${botId}/tools`)
                     || ['/rules', '/schedules'].some(suffix => address.endsWith(suffix))) { body = []; }
                 else if (address.endsWith('/status')) { body = { serverRowsShown: true, rows: [{ area: 'server', name: 'Sample database', state: 'ok', summary: 'Sample: working.', checkedAt: null }, { area: 'space', name: 'Sample model', state: 'problem', summary: 'Sample: not answering.', checkedAt: null }] }; }
@@ -1007,6 +1012,15 @@ try {
                 else { await route.fulfill({ status: 404, body: '' }); return; }
                 await route.fulfill({ json: body });
             });
+            current = 'bot-editor-scroll-tools';
+            const visibleTools = page.getByRole('group', { name: 'Every tool in Built in for Sample bot', exact: true });
+            await checkBotSectionKeepsPosition(page, 'Tools', 'Tools, 1 allowed · 1 ask first', visibleTools);
+            await page.screenshot({ path: path.join(pictures, `bot-editor-tools-first-open-${width}-${theme}.png`) });
+            current = 'bot-editor-scroll-routines';
+            const routineResult = page.getByText('and finished quietly', { exact: false });
+            await checkBotSectionKeepsPosition(page, 'Routines', 'Routines, 1 routine', routineResult);
+            await page.screenshot({ path: path.join(pictures, `bot-editor-routines-first-open-${width}-${theme}.png`) });
+            progress(`bot editor disclosure position ${width} ${theme}`);
             current = 'quiet-routine';
             await checkQuietRoutine(page, width, theme);
             await checkDailyReview(page, width, theme);
@@ -1970,7 +1984,8 @@ async function checkQuietRoutine(page, width, theme) {
     await page.waitForTimeout(450);
     await page.screenshot({ path: path.join(pictures, `quiet-routine-result-${width}-${theme}.png`) });
     await page.getByRole('button', { name: 'Change', exact: true }).dispatchEvent('click');
-    await page.getByRole('group', { name: 'Change routine', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
+    const editor = page.getByRole('group', { name: 'Change routine', exact: true });
+    await editor.waitFor({ state: 'attached', timeout: 5000 });
     const where = page.getByRole('combobox', { name: 'Where it answers', exact: true });
     await page.mouse.move(width / 2, 700);
     await page.mouse.wheel(0, 550);
@@ -1999,9 +2014,12 @@ async function checkQuietRoutine(page, width, theme) {
     const { threadMode, timeZone } = reply.request().postDataJSON();
     assert.equal(threadMode, 'only_when_needed');
     assert.equal(timeZone, 'Africa/Abidjan');
+    await editor.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Add a routine');
 }
 
 async function checkDailyReview(page, width, theme) {
+    await focusSettled(page);
     const add = page.getByRole('button', { name: 'Add a daily review', exact: true });
     await clickOnCanvas(page, add);
     const form = page.getByRole('group', { name: 'New daily review', exact: true });
@@ -2048,21 +2066,37 @@ async function checkBotSectionState(page) {
     await cdp.detach();
 }
 
-async function showOnCanvas(page, element) {
+async function showOnCanvas(page, element, bottomInset = 40) {
     await element.waitFor({ state: 'attached', timeout: 12000 });
     const viewport = page.viewportSize();
     for (let index = 0; index < 12; index++) {
         const box = await element.boundingBox();
         const x = box.x + box.width / 2;
         const y = box.y + box.height / 2;
-        if (x >= 0 && x <= viewport.width && y >= 48 && y <= viewport.height - 40) {
+        if (x >= 0 && x <= viewport.width && y >= 48 && y <= viewport.height - bottomInset) {
             return box;
         }
         await page.mouse.move(Math.max(5, Math.min(viewport.width - 5, x)), viewport.height / 2);
-        await page.mouse.wheel(0, y > viewport.height - 40 ? 250 : -250);
+        await page.mouse.wheel(0, y > viewport.height - bottomInset ? 250 : -250);
         await page.waitForTimeout(400);
     }
     throw new Error('Control did not scroll into view');
+}
+
+async function checkBotSectionKeepsPosition(page, title, summary, body) {
+    await page.goto(`${origin}/bots/${botId}`);
+    await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+    const closed = page.getByRole('button', { name: summary, exact: true });
+    const before = await showOnCanvas(page, closed, page.viewportSize().height / 3);
+    const offset = await closed.evaluate(button => button.closest('.uno-semantic-scroll-port')?.scrollTop);
+    assert.ok(offset > 0, `${title} was reached by scrolling the bot editor.`);
+    await page.mouse.click(before.x + before.width / 2, before.y + before.height / 2);
+    await body.waitFor({ state: 'visible', timeout: 10000 });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+    const after = await page.getByRole('button', { name: title, exact: true }).boundingBox();
+    assert.ok(after && Math.abs(after.y - before.y) <= 4,
+        `${title}'s header moved from ${before.y}px to ${after?.y}px on first expansion.`);
 }
 
 async function checkBotRequests(page, width, theme) {
