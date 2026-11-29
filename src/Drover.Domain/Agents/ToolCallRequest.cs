@@ -20,7 +20,7 @@ public sealed record ToolCallRequest
 
     public bool Approved { get; init; }
 
-    /// <summary>How many times this model response asked for the same tool before this call.</summary>
+    /// <summary>How many earlier requests for the same tool came before this call in the reply.</summary>
     public int EarlierCallsOfSameTool { get; init; }
 
     #endregion

@@ -11,6 +11,14 @@ public sealed class RunContext(RunExecution execution, IRunGovernor governor, Ru
 
     private readonly ConcurrentDictionary<string, IReadOnlyList<FunctionCallContent>> batches = new(StringComparer.Ordinal);
 
+    private readonly object requestedCallsLock = new();
+
+    private readonly Dictionary<string, int> earlierCallsOfSameTool = new(StringComparer.Ordinal);
+
+    private readonly Dictionary<string, int> requestedCallsOfTool = new(StringComparer.Ordinal);
+
+    private readonly HashSet<string> notedCallIds = new(StringComparer.Ordinal);
+
     private ShownImage? imageForNextCall;
 
     #endregion
@@ -53,15 +61,52 @@ public sealed class RunContext(RunExecution execution, IRunGovernor governor, Ru
     /// <summary>Remembers the tool calls one model response asked for, in the order it listed them.</summary>
     public void NoteRequestedCalls(IReadOnlyList<FunctionCallContent> calls)
     {
-        foreach (var call in calls)
+        lock (requestedCallsLock)
         {
-            batches[call.CallId] = calls;
+            foreach (var call in calls)
+            {
+                batches[call.CallId] = calls;
+                if (!notedCallIds.Add(call.CallId))
+                {
+                    continue;
+                }
+
+                var earlierCount = requestedCallsOfTool.GetValueOrDefault(call.Name);
+                earlierCallsOfSameTool[call.CallId] = earlierCount;
+                requestedCallsOfTool[call.Name] = earlierCount + 1;
+            }
+        }
+    }
+
+    /// <summary>Restores requested calls from this run's persisted assistant messages after a pause or restart.</summary>
+    public void RestoreRequestedCalls(IEnumerable<Message> messages, IReadOnlySet<Guid> finishedToolCallIds)
+    {
+        foreach (var message in messages.Where(
+            message => message.RunId == execution.RunId && message.Role is MessageRole.Assistant))
+        {
+            var calls = message.ToChatMessage().Contents.OfType<FunctionCallContent>().ToList();
+            NoteRequestedCalls(calls);
+
+            foreach (var call in calls.Where(
+                call => finishedToolCallIds.Contains(ToolCallIds.For(execution.RunId, call.CallId))))
+            {
+                MarkFinished(call.CallId);
+            }
         }
     }
 
     /// <summary>The calls listed before this one in the same model response.</summary>
     public IEnumerable<FunctionCallContent> CallsRequestedBefore(string callId) =>
         batches.TryGetValue(callId, out var calls) ? calls.TakeWhile(call => call.CallId != callId) : [];
+
+    /// <summary>Counts earlier requests for the same tool across every response in this run.</summary>
+    public int EarlierCallsOfSameTool(string callId)
+    {
+        lock (requestedCallsLock)
+        {
+            return earlierCallsOfSameTool.GetValueOrDefault(callId);
+        }
+    }
 
     /// <summary>Completes when the call with this id has finished, whether it ran, failed, or was refused.</summary>
     public Task Finished(string callId) => Completion(callId).Task;

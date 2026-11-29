@@ -241,6 +241,59 @@ public sealed class RunConversationTests(PostgresServer postgres)
     }
 
     [Fact]
+    public async Task The_card_limit_carries_across_an_approval_pause_and_resume()
+    {
+        const string Card = """{"kind":"replies","title":"Next step","replies":["Yes","No"]}""";
+        var tools = new TestTools()
+            .Add("test.write", ToolSensitivity.Write, """{"written":true}""")
+            .Add("test.ask", ToolSensitivity.Write, """{"written":true}""");
+        var script = new ScriptedModel(
+            [
+                new ToolCallOutput("write-1", "test_write"),
+                new ToolCallOutput("card-1", "conversation_show", Card),
+                new ToolCallOutput("card-2", "conversation_show", Card),
+                new ToolCallOutput("card-3", "conversation_show", Card),
+            ],
+            [new ToolCallOutput("approval", "test_ask")],
+            [new ToolCallOutput("card-4", "conversation_show", Card)],
+            [new TextOutput("Finished.")]);
+        await using var world = await RunWorld.Create(postgres, script, tools);
+        await world.Grant("test.write", GrantEffect.Allow);
+        await world.Grant("test.ask", GrantEffect.Ask);
+        world.StartHost();
+        var runId = await world.Post(await world.NewThread(), "Show the cards");
+
+        (await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Failed)).StatusReason
+            .Should().Be(RunReasons.AwaitingApproval);
+        Guid[] cardCallIds =
+        [
+            ToolCallIds.For(runId, "card-1"),
+            ToolCallIds.For(runId, "card-2"),
+            ToolCallIds.For(runId, "card-3"),
+            ToolCallIds.For(runId, "card-4"),
+        ];
+        var beforeApproval = (await world.ReadToolCalls(runId))
+            .Where(call => cardCallIds.Contains(call.Id)).ToList();
+        beforeApproval.Should().HaveCount(3);
+        beforeApproval.Should().OnlyContain(call => call.Status is ToolCallStatus.Completed);
+        beforeApproval.Should().NotContain(call => call.Id == cardCallIds[3]);
+        (await world.ReadToolCalls(runId)).Should().ContainSingle(call =>
+            call.Id == ToolCallIds.For(runId, "write-1") && call.Status is ToolCallStatus.Completed);
+        var approval = RunWorld.Data<ToolApprovalRequested>(
+            (await world.ReadEvents(runId)).Single(stored => stored.Type == RunEventTypes.ToolApprovalRequested));
+        (await world.Decide(approval.ToolCallId, approved: true)).Outcome.Should().Be(DecisionOutcome.Recorded);
+
+        (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
+        var calls = await world.ReadToolCalls(runId);
+        var cards = calls.Where(call => cardCallIds.Contains(call.Id)).ToList();
+        cards.Should().HaveCount(4);
+        cards.Count(call => call.Status is ToolCallStatus.Completed).Should().Be(3);
+        var refused = cards.Single(call => call.Id == ToolCallIds.For(runId, "card-4"));
+        refused.Status.Should().Be(ToolCallStatus.Failed);
+        refused.Result!.Value.GetProperty("error").GetString().Should().Be("A reply can show at most 3 cards.");
+    }
+
+    [Fact]
     public async Task A_denied_call_never_runs_and_the_model_is_told_why()
     {
         var tools = new TestTools().Add("test.write", ToolSensitivity.Write);

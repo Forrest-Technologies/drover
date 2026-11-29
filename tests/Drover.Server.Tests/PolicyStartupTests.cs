@@ -77,6 +77,28 @@ public sealed class PolicyStartupTests(PostgresServer postgres)
     }
 
     [Theory]
+    [InlineData("MaxCardsPerReply", "4")]
+    [InlineData("MaxCardBytes", "16385")]
+    [InlineData("MaxCardReplies", "5")]
+    [InlineData("MaxCardChoices", "9")]
+    [InlineData("MaxCardFormFields", "7")]
+    [InlineData("MaxCardChecklistItems", "21")]
+    [InlineData("MaxCardTableColumns", "9")]
+    [InlineData("MaxCardTableRows", "51")]
+    [InlineData("MaxCardBoardFigures", "5")]
+    [InlineData("MaxCardBoardStates", "7")]
+    [InlineData("MaxCardBoardRows", "9")]
+    public async Task Hosted_rejects_raised_card_limits(string rule, string setting)
+    {
+        var settings = Hosted(withCertificate: true);
+        settings[$"Drover:Policy:Rules:{rule}"] = setting;
+
+        var message = await StartupFailure(settings);
+
+        message.Should().Contain($"{rule} is set looser than the 'hosted' preset allows");
+    }
+
+    [Theory]
     [InlineData("KeyRingProtection", "-1")]
     [InlineData("KeyRingProtection", "7")]
     [InlineData("SandboxAdapters", "-1")]

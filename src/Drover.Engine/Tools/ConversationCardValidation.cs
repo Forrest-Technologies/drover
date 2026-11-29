@@ -47,7 +47,7 @@ internal static partial class ConversationCardValidation
                 Table(table, limits);
                 break;
             case BoardSpec board:
-                Board(board, limits);
+                card = Board(board, limits);
                 break;
         }
 
@@ -177,7 +177,7 @@ internal static partial class ConversationCardValidation
         }
     }
 
-    private static void Board(BoardSpec card, CardCeilings limits)
+    private static BoardSpec Board(BoardSpec card, CardCeilings limits)
     {
         if (!Within(card.Figures, CardLimits.MinBoardFigures, limits.MaxCardBoardFigures)
             || !Within(card.States, CardLimits.MinBoardStates, limits.MaxCardBoardStates)
@@ -205,24 +205,50 @@ internal static partial class ConversationCardValidation
             BoardState(state?.State);
         }
 
+        List<CardRow> normalizedRows = [];
         foreach (var row in card.Rows)
         {
-            Label(row?.Label, "A row label", CardLimits.MinRowLabelCharacters, CardLimits.MaxRowLabelCharacters);
-            if (row?.Value is { } value)
+            if (row is null)
+            {
+                throw new BuiltinToolException($"A row label is at least {CardLimits.MinRowLabelCharacters} characters.");
+            }
+
+            Label(row.Label, "A row label", CardLimits.MinRowLabelCharacters, CardLimits.MaxRowLabelCharacters);
+            if (row.Value is { } value)
             {
                 Label(value, "A row value", CardLimits.MinRowValueCharacters, CardLimits.MaxRowValueCharacters);
             }
 
-            if (row?.Link is { } link)
-            {
-                Label(link, "A row link", 1, CardLimits.MaxLinkCharacters);
-                if (!Uri.TryCreate(link, UriKind.Absolute, out var address) || address.Scheme != Uri.UriSchemeHttps
-                    || address.Host.Length == 0 || address.UserInfo.Length != 0)
-                {
-                    throw new BuiltinToolException("A board row can link only to an https address.");
-                }
-            }
+            normalizedRows.Add(row with { Link = row.Link is { } link ? NormalizeBoardLink(link) : null });
         }
+
+        return card with { Rows = normalizedRows };
+    }
+
+    private static string NormalizeBoardLink(string link)
+    {
+        Label(link, "A row link", 1, CardLimits.MaxLinkCharacters);
+
+        if (link.Contains('\\') || !link.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BuiltinToolException("A board row can link only to an https address.");
+        }
+
+        var authorityStart = "https://".Length;
+        var authorityEnd = link.IndexOfAny(['/', '?', '#'], authorityStart);
+        var authority = authorityEnd < 0 ? link[authorityStart..] : link[authorityStart..authorityEnd];
+        if (authority.Length == 0 || authority.Contains('@') || authority.Contains('%')
+            || !Uri.TryCreate(link, UriKind.Absolute, out var address)
+            || address.Scheme != Uri.UriSchemeHttps
+            || address.Host.Length == 0
+            || address.UserInfo.Length != 0)
+        {
+            throw new BuiltinToolException("A board row can link only to an https address.");
+        }
+
+        var normalized = address.AbsoluteUri;
+        Label(normalized, "A row link", 1, CardLimits.MaxLinkCharacters);
+        return normalized;
     }
 
     private static void BoardState(string? state)

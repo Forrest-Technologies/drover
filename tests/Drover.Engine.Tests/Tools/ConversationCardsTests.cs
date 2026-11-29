@@ -49,6 +49,26 @@ public sealed class ConversationCardsTests
         await show.Should().ThrowAsync<BuiltinToolException>().WithMessage($"*{reason}*");
     }
 
+    [Theory]
+    [InlineData("https://@other.test")]
+    [InlineData("https://trusted.example%40other.test/report")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("data:text/html,hello")]
+    [InlineData("report.pdf")]
+    [InlineData("//other.test/report")]
+    [InlineData("https://trusted.example\\@other.test")]
+    [InlineData("https:\\\\trusted.example@other.test")]
+    public async Task Unsafe_board_links_are_refused_before_storage(string link)
+    {
+        var linkJson = JsonSerializer.Serialize(link);
+        var input = $$"""
+            {"kind":"board","figures":[{"label":"Open","value":"1"}],"states":[],"rows":[{"label":"Document","link":{{linkJson}}}]}
+            """;
+        var show = () => Show(input, defaults);
+
+        await show.Should().ThrowAsync<BuiltinToolException>().WithMessage("*only to an https address*");
+    }
+
     [Fact]
     public async Task The_limits_apply_to_the_stored_bytes_and_card_position()
     {
@@ -61,6 +81,44 @@ public sealed class ConversationCardsTests
 
         var result = await Show(Input, defaults with { MaxCardsPerReply = int.MaxValue }, earlier: 3);
         result.GetProperty("kind").GetString().Should().Be("replies");
+    }
+
+    [Fact]
+    public async Task Valid_https_board_links_are_stored_normalized()
+    {
+        const string Input = """
+            {"kind":"board","figures":[{"label":"Open","value":"1"}],"states":[],"rows":[{"label":"Document","link":"HTTPS://EXAMPLE.TEST:443/a/../report"}]}
+            """;
+
+        var result = await Show(Input, defaults);
+
+        result.GetProperty("rows")[0].GetProperty("link").GetString().Should().Be("https://example.test/report");
+    }
+
+    [Fact]
+    public void An_option_has_one_string_and_no_hidden_value()
+    {
+        typeof(RepliesSpec).GetProperty(nameof(RepliesSpec.Replies))!.PropertyType
+            .Should().Be(typeof(IReadOnlyList<string>));
+        typeof(ChoicesSpec).GetProperty(nameof(ChoicesSpec.Choices))!.PropertyType
+            .Should().Be(typeof(IReadOnlyList<string>));
+        typeof(CardField).GetProperty(nameof(CardField.Options))!.PropertyType
+            .Should().Be(typeof(IReadOnlyList<string>));
+
+        var properties = ConversationCards.Show(defaults).InputSchema.GetProperty("properties");
+        JsonElement[] optionSchemas =
+        [
+            properties.GetProperty("replies").GetProperty("items"),
+            properties.GetProperty("choices").GetProperty("items"),
+            properties.GetProperty("fields").GetProperty("items").GetProperty("properties")
+                .GetProperty("options").GetProperty("items"),
+        ];
+        foreach (var item in optionSchemas)
+        {
+            item.GetProperty("type").GetString().Should().Be("string");
+            item.TryGetProperty("value", out _).Should().BeFalse();
+            item.TryGetProperty("properties", out _).Should().BeFalse();
+        }
     }
 
     [Fact]

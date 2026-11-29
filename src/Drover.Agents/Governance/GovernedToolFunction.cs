@@ -34,7 +34,7 @@ public sealed class GovernedToolFunction(ToolDefinition definition, RunContext r
             ToolName = definition.Name,
             ToolId = definition.ToolId,
             Arguments = MessageParts.ToJson(arguments),
-            EarlierCallsOfSameTool = run.CallsRequestedBefore(callId).Count(call => call.Name == definition.Name),
+            EarlierCallsOfSameTool = run.EarlierCallsOfSameTool(callId),
         };
 
         // The outcome travels back through the gate, which records whether it was an error. A delegation runs the

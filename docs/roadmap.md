@@ -564,7 +564,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #550 feat: a second web search provider, and search options (language, recency, site, next page)
 - #551 feat: small tools: time zone and date arithmetic, edit an image, describe an image by address
 - #552 feat: a bot stuck in a loop cannot flood a tool server
-- #880 feat: a bot's reply can show choices, a short form, a table or a checklist drawn with Drover's own controls
+- #880 feat: a bot's reply can show validated cards within policy ceilings, with normalized `https` board links
 - #924 feat: card contracts: one CardSpec for every kind of card a bot sends, its limits, its words and its plain-text fallback
 - #925 feat: answering a card: the person's message carries an answer part, the server writes its words, a second answer is refused
 - #926 feat: cards in the conversation's view models: drawn from stored parts, with every state and its exact words
