@@ -2,7 +2,7 @@ namespace Drover.Native.Controls;
 
 /// <summary>
 /// The outline of a frame in a corner language, as one closed run of points, clockwise from the top edge. The frame
-/// draws its edge on it and the line of live work travels it, so the two always lie on the same shape.
+/// draws its edge on it, so every frame lies on the same shape.
 /// </summary>
 internal static class FrameOutline
 {

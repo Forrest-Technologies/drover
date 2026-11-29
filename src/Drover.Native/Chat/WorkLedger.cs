@@ -3,10 +3,11 @@ namespace Drover.Native.Chat;
 /// <summary>
 /// The work a bot did between two things it said, as one quiet list (<see cref="TurnLedger"/>) in one frame. Closed,
 /// it is one line: what was done in order, then the number of steps, the time they took and any that failed. Opened,
-/// it shows a single line row for each step, and a row opens to the call itself. While a call runs, the list and its
-/// row open by themselves so its output can be watched, and close when it ends, unless the person opened or closed
-/// them. Work of one step is that row alone, with no line above it. The arrow keys, Home, and End move between rows. While a step runs, the frame's
-/// edge lies still in the theme's own color; what moves is the trail at the live edge of the conversation.
+/// it shows a single line row for each step, and a row opens to the call itself. While a call runs, the list opens by
+/// itself and closes when it ends, unless the person opened or closed it. A row opens only when the person opens it,
+/// or answers its call. Work of one step is that row alone, with no line above it. The arrow keys, Home, and End move
+/// between rows. While a step runs, the frame's edge lies still in the theme's own color; what moves is the trail at
+/// the live edge of the conversation.
 /// </summary>
 public sealed class WorkLedger : Grid
 {

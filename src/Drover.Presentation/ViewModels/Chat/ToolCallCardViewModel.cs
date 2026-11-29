@@ -127,7 +127,7 @@ public sealed class ToolCallCardViewModel : ObservableObject
         _ => null,
     };
 
-    /// <summary>True while the tool runs: the one time the line travels around the card.</summary>
+    /// <summary>True while the tool runs: the card's edge is the theme's own color then.</summary>
     public bool Running => Card.IsLive;
 
     public BadgeKind StateKind => Card.Phase switch

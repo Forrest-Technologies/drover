@@ -113,7 +113,9 @@ so each shows the same controls.
   `SignInEmail`, `SignInPassword`, `SignInSubmit`, `CrewRow`, `ComposerField`, `ComposerSend`, `MessageList`
   and `TalkBack`. Each step reports one line, and the last line says whether all of them passed.
 - **The harness.** `tests/Drover.Native.UITests` runs the real server in process on a loopback HTTPS port, with a
-  certificate made for the run, a scripted model, and PostgreSQL from `DROVER_TEST_POSTGRES` or a container. It
+  certificate made for the run, a scripted model, and PostgreSQL from `DROVER_TEST_POSTGRES` or a container. The
+  named value is checked with at most three connection attempts 150 ms apart, so a timeout on a loaded runner is
+  retried while a credential, host or cancellation error fails at once; the error never shows the value. It
   waits until `/health/ready` answers over the same HTTPS connection the app will use (a bounded wait that fails with
   the end of the server log), makes an account and one bot through the API, starts the app with the server's
   address, the account, and the certificate's SHA-256 hash, and exits with 0 only when the app reports that every
