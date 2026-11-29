@@ -45,9 +45,9 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
 
     public static IReadOnlyList<ChoiceOption> ThreadModes => threadModes;
 
-    public static string QuietHint => "Say what to report in the prompt. Failures and requests for approval still appear.";
+    public static string QuietHint => "Tell the bot what to report. Failures and approval requests still show.";
 
-    public static string SavedOff => "It is saved turned off. Run it once to try it, then turn it on.";
+    public static string SavedOff => "Starts off. Try it with Run once.";
 
     public static string Cancel => "Cancel";
 
@@ -56,9 +56,9 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
     public static string AddReviewLabel => "Add a daily review";
 
     public static string ReviewHint =>
-        "Reviews your recent private conversation. It opens a conversation when it has a suggestion or the review fails.";
+        "Checks your recent private chat for suggestions. Failures also appear.";
 
-    public static string RunTitle => "Run someone else's routine once, as you";
+    public static string RunTitle => "Run this routine as you";
 
     public static string DoNotRun => "Do not run it";
 
@@ -66,7 +66,7 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
 
     public static string RemoveTitle => "Remove this routine";
 
-    public static string RemoveWords => "It stops running. The conversations it started are kept.";
+    public static string RemoveWords => "Its past conversations stay.";
 
     public static string KeepRoutine => "Keep routine";
 

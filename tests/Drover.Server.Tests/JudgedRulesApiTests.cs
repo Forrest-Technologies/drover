@@ -41,7 +41,7 @@ public sealed class JudgedRulesApiTests(PostgresServer postgres) : ServerTestBas
         var condition = saved.Conditions.Should().ContainSingle(read => read.Kind == "judged").Subject;
         condition.Statement.Should().Be(AskFirst);
         condition.MinConfidence.Should().Be(0.9);
-        saved.Notes.Should().ContainSingle().Which.Should().Contain("not guaranteed");
+        saved.Notes.Should().ContainSingle().Which.Should().Contain("Require approval for irreversible actions");
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public sealed class JudgedRulesApiTests(PostgresServer postgres) : ServerTestBas
 
         var listed = await Send<List<BotRuleResponse>>(client.Get($"{bot}/rules"), HttpStatusCode.OK);
 
-        listed.Single().Notes.Should().ContainSingle().Which.Should().Contain("No decision model is connected").And.Contain("a person is asked");
+        listed.Single().Notes.Should().ContainSingle().Which.Should().Contain("No decision model is connected").And.Contain("Calls in scope need approval");
     }
 
     [Theory]

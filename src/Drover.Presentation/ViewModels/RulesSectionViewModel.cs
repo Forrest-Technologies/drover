@@ -29,11 +29,11 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
 
     public static string WriteRule => "Write a rule";
 
-    public static string StartersLegend => "Starters. Each adds a rule you can then change.";
+    public static string StartersLegend => "Rule templates";
 
     public static string WhenLabel => "When";
 
-    public static string NoTools => "This bot has no tools yet. Give it one in the Tools section first.";
+    public static string NoTools => "Add a tool in Tools first.";
 
     public static string ToolsLegend => "Tools";
 
@@ -41,7 +41,7 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
 
     public static string RuleSentenceLabel => "Sentence";
 
-    public static string ScopeToChanges => "Limit to tools that change things";
+    public static string ScopeToChanges => "Exclude reads from this rule";
 
     public static string EntriesLabel => "Any of these, one on each line";
 
@@ -53,7 +53,7 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
 
     public static string InputNamesLabel => "Input names";
 
-    public static string InputNamesHint => "Parted by commas, such as to, cc, bcc.";
+    public static string InputNamesHint => "Separate names with commas.";
 
     public static string AllowedLabel => "Allowed, one on each line";
 
@@ -69,7 +69,7 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
 
     public static string TimeZoneHint => "An IANA name, such as Europe/Berlin.";
 
-    public static string DaysLegend => "Only on these days. None chosen means every day.";
+    public static string DaysLegend => "Days. Leave blank for every day.";
 
     public static string MoreThanLabel => "More than";
 
@@ -156,7 +156,7 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
     public bool TryShown => editor.Rules!.Count > 0 || Draft is not null;
 
     public string TryHint =>
-        Draft is null ? "Try a sample without running a tool or saving changes." : "Try a sample with this draft rule before you save it.";
+        Draft is null ? "Test a sample without running it." : "Test this draft before saving.";
 
     public IReadOnlyList<string> ToolNames =>
         [.. (editor.Tools ?? []).Where(tool => tool.Grant != "off").Select(tool => tool.Name).Order(StringComparer.Ordinal)];
@@ -326,7 +326,8 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
         Send(async () =>
         {
             var saved = await api.UpdateBotRule(editor.SpaceId, editor.BotId, rule.Id, new BotRuleBody(rule.Name, on, rule.Checkpoint, rule.Effect, rule.Conditions));
-            Announcement = Said($"Rule {(on ? "on" : "off")}. {RuleWords.Sentence(saved)}", saved);
+            var status = $"{saved.Name} is {(saved.Enabled ? "on" : "off")}.";
+            Announcement = saved.Enabled ? Said(status, saved) : status;
             return With(editor.Rules!, saved);
         });
 

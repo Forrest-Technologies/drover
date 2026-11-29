@@ -1979,7 +1979,7 @@ async function checkQuietRoutine(page, width, theme) {
     await page.screenshot({ path: path.join(pictures, `quiet-routine-options-${width}-${theme}.png`) });
     const box = await where.boundingBox();
     await page.mouse.click(box.x + 28, box.y + box.height / 2 + 70);
-    const hint = page.getByText('Say what to report in the prompt.', { exact: false });
+    const hint = page.getByText('Tell the bot what to report.', { exact: false });
     await hint.waitFor({ state: 'visible', timeout: 8000 });
     assert((await hint.boundingBox()).width <= width);
     await page.screenshot({ path: path.join(pictures, `quiet-routine-editor-${width}-${theme}.png`) });
@@ -2005,7 +2005,7 @@ async function checkDailyReview(page, width, theme) {
     await clickOnCanvas(page, add);
     const form = page.getByRole('group', { name: 'New daily review', exact: true });
     await form.waitFor({ state: 'attached' });
-    const description = form.getByText('Reviews your recent private conversation.', { exact: false });
+    const description = form.getByText('Checks your recent private chat for suggestions.', { exact: false });
     await showOnCanvas(page, description);
     assert.equal(await form.getByRole('combobox', { name: 'Where it answers', exact: true }).count(), 0);
     await page.screenshot({ path: path.join(pictures, `daily-review-editor-${width}-${theme}.png`) });

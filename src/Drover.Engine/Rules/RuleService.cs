@@ -398,7 +398,7 @@ public sealed class RuleService(
 
             if (rule.Checkpoint is RuleCheckpoint.BeforeTool && !HasToolScope(rule.Conditions))
             {
-                notes.Add("This rule covers every tool. To keep reads outside it, add a condition for tools that write or name the tools it should cover.");
+                notes.Add("Applies to every tool. Limit it to writes or pick specific tools.");
             }
         }
 
@@ -425,9 +425,9 @@ public sealed class RuleService(
     private static string JudgedNote(bool judgedRules, bool hasDecisionModel) =>
         (judgedRules, hasDecisionModel) switch
         {
-            (false, _) => $"{JudgedRules.TurnedOff} Until that changes, this rule is never checked: before a tool a person is asked, and before a reply the reply is held back.",
-            (_, false) => "No decision model is connected, so this rule cannot be checked: before a tool a person is asked, and before a reply the reply is held back.",
-            _ => "A decision model checks this rule. It is judged, not guaranteed: never let it be the only thing between a bot and a tool that cannot be undone.",
+            (false, _) => $"{JudgedRules.TurnedOff} Calls in scope need approval. Replies may be held.",
+            (_, false) => "No decision model is connected. Calls in scope need approval. Replies may be held.",
+            _ => "Model checks can miss. Require approval for irreversible actions.",
         };
 
     private static JsonObject About(BotRule rule) => new() { ["rule_id"] = rule.Id };

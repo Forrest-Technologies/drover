@@ -45,23 +45,23 @@ public static class RuleWords
 
     /// <summary>What a condition on text does not find, said where a person writes one.</summary>
     public static string NotCaught =>
-        "Catches common forms, and is not a guarantee. Characters that cannot be seen are ignored. Not caught: a letter from another alphabet that only looks the same, and text split across two inputs or two items of a list.";
+        "Lookalike letters and text split across inputs can escape a match.";
 
     /// <summary>What the built-in kinds find and do not, said where a person chooses one.</summary>
     public static string NotCaughtHeld =>
-        "Catches common forms, and is not a guarantee. A card number is found in one piece or in the groups it is printed in, parted by single spaces or hyphens. Written another way, beside another group of four digits, or joined to other digits, it is not. A number that only looks like a card, such as a sixteen-digit id, can be taken for one.";
+        "Card matching looks for plain digits or groups separated by spaces or hyphens. Similar numbers can match.";
 
     /// <summary>What the address list finds and does not.</summary>
     public static string NotCaughtAddresses =>
-        "Catches common forms, and is not a guarantee. Anything with an @ in it, anywhere in the tool's input, has to be one plain address, standing on its own, that is listed or at a listed host. That also catches an address inside a link, a package version, and a repository address, whatever is listed. A percent-encoded @ and an address split across two items are not caught. To be exact about recipients, use a list on named inputs.";
+        "Checks for @ anywhere in the input, including links. Use named inputs to check recipients exactly.";
 
     /// <summary>What makes a list on named inputs exact, and what it needs.</summary>
     public static string ListIsExact =>
-        "Exact. Every value of these inputs has to be on the list, whatever the case of their names. Name every input a recipient can be in. The rule also needs a condition that says which tools, and applies when none of these inputs is in a call.";
+        "Name the tools and every recipient input. Missing or unlisted values match this rule.";
 
     /// <summary>The first thing the section says: what a rule is, and which conditions are which.</summary>
     public static string Intro =>
-        "The server checks a rule every time, whatever the bot's instructions say. Conditions about the tool, the time, counts, and named inputs are exact. Conditions that look for something in text catch common forms and are not a guarantee.";
+        "Rules apply to chats and routines. Text matches catch common forms.";
 
     public static IReadOnlyList<RuleChoice> Checkpoints => checkpoints;
 
@@ -88,7 +88,7 @@ public static class RuleWords
 
     /// <summary>Said in the section when the server does not run patterns a person writes.</summary>
     public static string WrittenPatternsOff =>
-        "Patterns a person writes are turned off on this server, so a rule looks for text with \"contains\" or a built-in kind.";
+        "Custom patterns are off. Use contains or a built-in match.";
 
     /// <summary>
     /// The conditions that mean something at a checkpoint. A pattern a person writes is offered only where the
