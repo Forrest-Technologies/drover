@@ -1367,6 +1367,7 @@ try {
                     panelPreviewBroken = false;
                 }
                 if (name === 'bot-editor') {
+                    await checkBotSectionState(page);
                     await checkLeavingWithEdits(page, address);
                 }
                 if (name === 'bot-editor-limits') {
@@ -2026,6 +2027,16 @@ async function clickOnCanvas(page, element) {
     const box = await showOnCanvas(page, element);
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     return box;
+}
+
+async function checkBotSectionState(page) {
+    const name = /^Model(?:,|$)/;
+    const collapsed = page.getByRole('button', { name, expanded: false });
+    const expanded = page.getByRole('button', { name, expanded: true });
+    await clickOnCanvas(page, collapsed);
+    await expanded.waitFor({ state: 'attached' });
+    await expanded.press('Enter');
+    await collapsed.waitFor({ state: 'attached' });
 }
 
 async function showOnCanvas(page, element) {

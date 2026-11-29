@@ -11,7 +11,7 @@ public sealed class Disclosure : Grid
 
     private readonly Facet frame = new();
 
-    private readonly PlainButton toggle = new() { HoverFill = "DvBg2", RingInside = true, Radius = null };
+    private readonly DisclosureButton toggle;
 
     private readonly TextBlock title = Styles.Text(null);
 
@@ -47,7 +47,7 @@ public sealed class Disclosure : Grid
         content.Children.Add(words);
         content.Children.Add(mark);
 
-        toggle.Content = content;
+        toggle = new(this) { HoverFill = "DvBg2", RingInside = true, Radius = null, Content = content };
         toggle.MinHeight = Targets.Minimum;
         toggle.HorizontalAlignment = HorizontalAlignment.Stretch;
         toggle.HorizontalContentAlignment = HorizontalAlignment.Stretch;
@@ -81,7 +81,8 @@ public sealed class Disclosure : Grid
     public static readonly DependencyProperty RunningProperty =
         Dp.Register<Disclosure, bool>(nameof(Running), false, section => section.travel.IsRunning = section.Running);
 
-    public static readonly DependencyProperty OpenProperty = Dp.Register<Disclosure, bool>(nameof(Open), false, section => section.Show());
+    public static readonly DependencyProperty OpenProperty =
+        Dp.Register<Disclosure, bool>(nameof(Open), false, section => section.ShowOpenState());
 
     public static readonly DependencyProperty BodyProperty = Dp.Register<Disclosure, object?>(nameof(Body), null, section => section.Show());
 
@@ -191,9 +192,57 @@ public sealed class Disclosure : Grid
         frame.Role = FacetRole.Frame;
         frame.Edge = Tokens.Brush(this, Edge ?? (Open ? "DvText3" : "DvLine"));
 
-        // Read out as one control: the title, then the summary, and whether it is open.
         AutomationProperties.SetName(toggle, !Open && Summary is not null ? $"{Title}, {Summary}" : Title);
-        AutomationProperties.SetItemStatus(toggle, Open ? "Expanded" : "Collapsed");
+    }
+
+    private void ShowOpenState()
+    {
+        Show();
+        (FrameworkElementAutomationPeer.FromElement(toggle) as DisclosureButtonPeer)?.TellOpenChanged();
+    }
+
+    #endregion
+
+    #region Nested Types
+
+    private sealed class DisclosureButton(Disclosure owner) : PlainButton
+    {
+        protected override AutomationPeer OnCreateAutomationPeer() => new DisclosureButtonPeer(this, owner);
+    }
+
+    private sealed class DisclosureButtonPeer(DisclosureButton button, Disclosure owner)
+        : ButtonAutomationPeer(button), IExpandCollapseProvider
+    {
+        #region Properties
+
+        public ExpandCollapseState ExpandCollapseState =>
+            owner.Open ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed;
+
+        #endregion
+
+        #region Interface Implementations
+
+        public void Expand() => owner.Open = true;
+
+        public void Collapse() => owner.Open = false;
+
+        #endregion
+
+        #region Public Methods
+
+        public void TellOpenChanged() => RaisePropertyChangedEvent(
+            ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,
+            owner.Open ? ExpandCollapseState.Collapsed : ExpandCollapseState.Expanded,
+            ExpandCollapseState);
+
+        #endregion
+
+        #region Private Methods
+
+        protected override object? GetPatternCore(PatternInterface patternInterface) =>
+            patternInterface is PatternInterface.ExpandCollapse ? this : base.GetPatternCore(patternInterface);
+
+        #endregion
     }
 
     #endregion
