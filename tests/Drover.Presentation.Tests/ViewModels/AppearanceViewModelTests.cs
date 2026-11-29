@@ -72,7 +72,7 @@ public sealed class AppearanceViewModelTests : ViewModelTest, IDisposable
         await Eventually(() => Server.Requests.Count(request => request.Method == "PUT" && request.Path == Path) == 1);
 
         Server.Sent("PUT", Path).Single().Should()
-            .Be("""{"themeId":"front-office","mode":"black","accent":"green"}""");
+            .Be("""{"themeId":"front-office","mode":"black","accent":"green","liveness":"trail-ticker"}""");
     }
 
     [Fact]
@@ -110,7 +110,37 @@ public sealed class AppearanceViewModelTests : ViewModelTest, IDisposable
         await Eventually(() => model.SyncNote is null);
 
         Server.Sent("PUT", Path).Last().Should()
-            .Be("""{"themeId":"front-office","mode":"black","accent":"blue"}""");
+            .Be("""{"themeId":"front-office","mode":"black","accent":"blue","liveness":"trail-ticker"}""");
+    }
+
+    [Fact]
+    public async Task A_liveness_choice_applies_at_once_and_is_saved_to_the_account()
+    {
+        Server.Answer("GET", Path, HttpStatusCode.NotFound);
+        Server.Answer("PUT", Path, HttpStatusCode.NoContent);
+        Session.Begin(Person);
+        await Eventually(() => Server.Requests.Any(request => request.Method == "GET" && request.Path == Path));
+
+        model.LivenessChoices.Single(option => option.InUse).Id.Should().Be(LivenessStyle.DefaultId);
+        model.ChooseLiveness("edge-ticker");
+
+        theme.Liveness.Should().Be(LivenessStyle.Of("edge-ticker"));
+        model.LivenessChoices.Single(option => option.InUse).Id.Should().Be("edge-ticker");
+        model.LivenessChoices.Single(option => option.InUse).AccessibleName.Should().StartWith("Live edge and ticker, in use.");
+        await Eventually(() => Server.Requests.Any(request => request.Method == "PUT" && request.Path == Path));
+        Server.Sent("PUT", Path).Last().Should()
+            .Be("""{"themeId":"front-office","mode":"dark","accent":"theme","liveness":"edge-ticker"}""");
+    }
+
+    [Fact]
+    public async Task SignIn_applies_saved_liveness_and_an_unknown_one_reads_as_the_default()
+    {
+        Server.Answer("GET", Path, new AppearanceSetting("front-office", "dark", "theme", "trail"));
+        Session.Begin(Person);
+        await Eventually(() => theme.Liveness.Id == "trail");
+
+        theme.ApplyFromServer(new AppearanceSetting("front-office", "dark", "theme", "circling"));
+        theme.Liveness.Should().Be(LivenessStyle.Default);
     }
 
     [Fact]
@@ -148,7 +178,7 @@ public sealed class AppearanceViewModelTests : ViewModelTest, IDisposable
         await Eventually(() => Server.Requests.Count(request => request.Method == "PUT" && request.Path == Path) == 2);
 
         Server.Sent("PUT", Path).Last().Should()
-            .Be("""{"themeId":"night-yard","mode":"light","accent":"theme"}""");
+            .Be("""{"themeId":"night-yard","mode":"light","accent":"theme","liveness":"trail-ticker"}""");
     }
 
     #endregion

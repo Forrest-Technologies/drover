@@ -8,4 +8,7 @@ public enum LiveState
 
     /// <summary>Work passes between bots: violet, one pulse out and back.</summary>
     Passing,
+
+    /// <summary>A bot is writing: the cool accent, lit and still.</summary>
+    Writing,
 }

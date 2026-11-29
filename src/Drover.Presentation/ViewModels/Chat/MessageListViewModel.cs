@@ -69,6 +69,11 @@ public sealed class MessageListViewModel : ObservableObject
     /// </summary>
     public bool ShowsThinking => Thinking && Later == 0 && !Messages.Any(message => message.Thinking);
 
+    /// <summary>
+    /// The run's work as the live edge of the list shows it, while the list shows its newest page. At rest otherwise.
+    /// </summary>
+    public LiveWork Live { get; private set; } = LiveWork.Rest;
+
     /// <summary>Why the last reply failed and what to do, when it did.</summary>
     public string? Problem { get; set; }
 
@@ -288,7 +293,9 @@ public sealed class MessageListViewModel : ObservableObject
             Spoken = AttentionWords.Failure(failure, BotName);
         }
 
-        Status.Show(new(Messages, Working || Thinking, Thinking, Waiting, Model, ModelIsChosen), LoadUsage, Logger);
+        var facts = new ConversationStatusFacts(Messages, Working || Thinking, Thinking, Waiting, Model, ModelIsChosen);
+        Status.Show(facts, LoadUsage, Logger);
+        Live = Later == 0 ? LiveWork.Of(facts) : LiveWork.Rest;
         OnPropertyChanged(string.Empty);
     }
 

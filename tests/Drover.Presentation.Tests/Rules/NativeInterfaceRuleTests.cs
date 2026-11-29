@@ -61,10 +61,11 @@ public sealed partial class NativeInterfaceRuleTests
         ("Chat/", "conversation pieces and composer, #682 and #735"),
     ];
 
-    // The only places a clock ticks or an animation repeats: the four live states and the motion they share.
+    // The only places a clock ticks or an animation repeats: the four live states, the trail's one-beat laying of a new
+    // tick, and the motion they share.
     private static readonly string[] liveStateFiles =
     [
-        "Theme/Motion.cs", "Controls/AvatarCanvas.cs", "Controls/TravelLine.cs", "Controls/LiveLight.cs",
+        "Theme/Motion.cs", "Controls/AvatarCanvas.cs", "Controls/LiveTrail.cs", "Controls/LiveLight.cs",
     ];
 
     // Every list kept in step with a keyed collection, and what keeps the number of its children small. A list that
@@ -214,7 +215,7 @@ public sealed partial class NativeInterfaceRuleTests
                        where file.Text.Contains("RepeatBehavior", StringComparison.Ordinal)
                        select $"{file.Path}: RepeatBehavior";
 
-        inCode.Concat(inMarkup).Should().BeEmpty("if nothing is happening, nothing moves: motion comes from Motion, TravelLine, LiveLight, and the avatar");
+        inCode.Concat(inMarkup).Should().BeEmpty("if nothing is happening, nothing moves: motion comes from Motion, LiveTrail, LiveLight, and the avatar");
     }
 
     [Fact]
@@ -268,7 +269,7 @@ public sealed partial class NativeInterfaceRuleTests
     [Fact]
     public void Every_control_that_draws_itself_as_decoration_is_left_out_of_what_assistive_technology_reads()
     {
-        string[] decorations = ["Controls/Icon.cs", "Controls/DroverMark.cs", "Controls/Yard.cs", "Controls/TravelLine.cs", "Controls/LiveLight.cs", "Controls/AvatarCanvas.cs"];
+        string[] decorations = ["Controls/Icon.cs", "Controls/DroverMark.cs", "Controls/Yard.cs", "Controls/LiveTrail.cs", "Controls/LiveLight.cs", "Controls/AvatarCanvas.cs"];
 
         var named = Repository.NativeFiles(".cs")
             .Where(file => decorations.Contains(file.Path) && !file.Text.Contains("AccessibilityView.Raw", StringComparison.Ordinal))

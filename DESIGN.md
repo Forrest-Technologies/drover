@@ -35,7 +35,7 @@ Not: playful, loud, decorative, stiff, or "AI-themed".
 **Light means live.** Glow and motion mark what is working right now. Bot and tool icons can also carry a steady identity hue.
 
 - Warm (`ember`) is a person's intent: the primary action, the focus ring, send, and the tint of their own messages. It is the one color a person may turn: to an accent the theme offers, never to one near the other two.
-- Cool (`ion`) is a bot working: thinking and streaming. The line that travels around a working frame is the one exception: it takes the theme's own color, `ember`, so it matches the accent a person chose.
+- Cool (`ion`) is a bot working: thinking and streaming. A running tool is the one exception: its tick on the trail and its frame's edge take the theme's own color, `ember`, so they match the accent a person chose.
 - Violet is work passing between bots.
 - A live thing blooms: a soft light in its own accent color, around the thing that is working and nothing else.
 - If nothing is happening, nothing glows and nothing moves.
@@ -106,10 +106,20 @@ Four things move, because four things are states worth seeing:
 | --- | --- |
 | A bot is thinking | A slow breath of light across its visor |
 | Text is streaming | New characters fade in over 120 ms |
-| A tool is running | A thin line in the theme's own color travels around the outline of its card, following the card's corners, then stops and the card's edge turns green or red. While a bot works, the same line travels around the composer ([ADR 0022](docs/adr/0022-live-line-goes-around-the-frame-in-the-accent.md)) |
+| A tool is running | Its card's edge lies still in the theme's own color, then turns green or red. Its tick on the trail is lit the same way ([ADR 0030](docs/adr/0030-liveness-is-a-trail-a-ticker-and-a-live-edge.md)) |
 | Work passes between bots | One pulse along the connector, out and back |
 
 Durations 120, 220, and 420 ms, one easing curve. Motion stops when the work stops. With reduced motion set, each state has a static equivalent and nothing animates.
+
+### The live edge
+
+While a bot works, what it is doing stands at the live edge of the conversation, under its newest message, in the style the person chose in Appearance ([ADR 0030](docs/adr/0030-liveness-is-a-trail-a-ticker-and-a-live-edge.md)). Three pieces make the styles:
+
+- **Trail**: one tick for each real step of the turn, laid once as the step begins. The newest live tick glows; a finished tool's tick turns green or red. Never a tick made up to fill the line.
+- **Ticker**: the state in words, typed out once when it changes. Never retyped while the state holds.
+- **Live edge**: a mark where the answer grows. It breathes while the bot thinks, names the tool while one runs, and stands lit while the bot writes.
+
+The styles are Trail and ticker (the default), Ticker, Live edge and ticker, Trail, Live edge, and All three. Nothing circles a frame.
 
 ## What Drover's interface never does
 
@@ -178,7 +188,7 @@ These are the habits that make an interface look generated. Each one is checked 
 | Choice | Why |
 | --- | --- |
 | Dark by default | Owner's decision. A tool kept open all day, used beside editors and terminals. Light is fully supported. |
-| A glowing ring, a traveling line, a pulse, each with bloom | Each reports a live state and stops when the state ends. That is the product's central idea, not decoration. The owner chose the charged look over the flat one on 2026-11-12, and a restrained default with less bloom on 2026-11-24; the charged look is Night Yard. |
+| A glowing visor, a trail tick, a pulse, each with bloom | Each reports a live state and stops when the state ends. That is the product's central idea, not decoration. The owner chose the charged look over the flat one on 2026-11-12, and a restrained default with less bloom on 2026-11-24; the charged look is Night Yard. |
 | A person's messages in a tint of their accent | The color is the person's intent, used for what the person said. Text on it is checked at 4.5:1 for every theme, mode and accent. |
 | A choice of accent | It turns one color, the person's own, and only to hues that stay apart from a bot working and work passing between bots. |
 | A loop while a bot thinks | It runs only while work is in progress. Nothing loops at rest. |

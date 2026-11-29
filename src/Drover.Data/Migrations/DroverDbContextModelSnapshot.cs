@@ -18,7 +18,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261128214836_MemoryForgetRequests";
+    public override string LastMigrationId => "20261128235814_LivenessStyle";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -270,6 +270,14 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(40)")
                     .HasDefaultValue("theme")
                     .HasColumnName("accent");
+
+                b.Property<string>("Liveness")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasDefaultValue("trail-ticker")
+                    .HasColumnName("liveness");
 
                 b.Property<string>("Mode")
                     .IsRequired()

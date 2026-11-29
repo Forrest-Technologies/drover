@@ -4,8 +4,8 @@ namespace Drover.Native.Chat;
 /// The console a person writes to a bot in: the field and its actions in one frame. Enter sends and Shift+Enter
 /// breaks the line; on a touch keyboard Enter breaks the line and Send sends. The field grows with its text up to
 /// a set number of lines. Files chosen with Attach, pasted into the field, or dropped on the conversation all go the
-/// same way. The plus button opens message actions above the field. While the bot works, a line travels around the
-/// frame and Stop stands where Send was.
+/// same way. The plus button opens message actions above the field. While the bot works, Stop stands where Send was;
+/// what the bot is doing is shown at the live edge of the conversation, not on the composer.
 /// </summary>
 public sealed class Composer : Grid
 {
@@ -23,7 +23,6 @@ public sealed class Composer : Grid
 
     private readonly Grid row = new() { ColumnSpacing = Tokens.Number("DvSpace2") };
 
-    private readonly TravelLine travel = new();
 
     private readonly IconButton more = new()
     {
@@ -315,9 +314,7 @@ public sealed class Composer : Grid
 
         var pad = Tokens.Number("DvSpace2");
         frame.Padding = new(pad);
-        travel.Margin = TravelLine.Over(frame.Padding);
         frame.Children.Add(row);
-        frame.Children.Add(travel);
     }
 
     // An icon and the word for what the button does. The icon takes the color the button's words have.
@@ -383,7 +380,6 @@ public sealed class Composer : Grid
         stop.Visibility = shown.ShowsStop ? Visibility.Visible : Visibility.Collapsed;
         send.Visibility = shown.ShowsSend && voice.Phase is VoicePhase.Idle ? Visibility.Visible : Visibility.Collapsed;
         send.IsEnabled = shown.CanSend;
-        travel.IsRunning = shown.IsWorking;
         dropNote.Visibility = shown.Dropping ? Visibility.Visible : Visibility.Collapsed;
         Fit();
         Paint();

@@ -26,6 +26,7 @@ public sealed class AppearanceRepository(DroverDbContext db)
         existing.ThemeId = appearance.ThemeId;
         existing.Mode = appearance.Mode;
         existing.Accent = appearance.Accent;
+        existing.Liveness = appearance.Liveness;
         existing.UpdatedAt = appearance.UpdatedAt;
     }
 

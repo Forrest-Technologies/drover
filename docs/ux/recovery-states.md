@@ -56,7 +56,7 @@ What had arrived stays on screen, drawn at rest. Under it, in place of the old d
 | Check failed | the Lost line with the new failure sentence | `Check again` |
 | Recovered | the line is removed. The reply continues or shows as it ended | |
 
-- While lost: the travel line stops, the bot's head is not lit, Send is enabled.
+- While lost: the live strip goes, the bot's head is not lit, Send is enabled.
 - Approval cards that were waiting are unlocked and can be answered again. A second answer to a call that was already answered shows `This request was answered already.`
 - At 360 px the button sits under the line, left aligned.
 - The line is an assertive live region when it first appears, polite for Checking.

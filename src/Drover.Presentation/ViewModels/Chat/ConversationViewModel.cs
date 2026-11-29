@@ -1475,7 +1475,6 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         Composer.BotName = Bot.Name;
         Composer.ModelConnectionName = parameters.ModelConnectionName;
         Composer.Running = Working;
-        Composer.Waiting = Waiting;
         Composer.Disabled = loading || LoadFailed;
         Composer.FieldDescription = LoadFailed ? FieldUnavailableHint : string.Empty;
         Composer.TakesFiles = AcceptsFiles;

@@ -25,7 +25,6 @@ public sealed partial class TokenParityTests
         ["image-ratio"] = "1.7777777777777777",
         ["composer-lines"] = "8",
         ["output-lines"] = "12",
-        ["travel-width"] = "0.25",
         ["ease"] = "0.2,0.8 0.2,1",
         ["bloom-ion"] = "8",
         ["bloom-violet"] = "8",

@@ -43,7 +43,10 @@ public sealed class MessageList : Grid
 
     private readonly TextBlock thinkingName = Styles.Text(null, "DvTextMono");
 
-    private readonly TextBlock thinkingState = Styles.Text(TurnLedger.Thinking, "DvTextMono");
+    private readonly LiveStrip live = new();
+
+    // Where the live strip stands once the bot has said something in this turn: at the live edge, after the newest message.
+    private readonly Border liveRow = new();
 
     private readonly StackPanel thinkingFrom = new()
     {
@@ -110,6 +113,7 @@ public sealed class MessageList : Grid
         column.Children.Add(earlier);
         column.Children.Add(newest);
         column.Children.Add(thinking);
+        column.Children.Add(liveRow);
         column.Children.Add(failure);
         column.Children.Add(problem);
         column.Children.Add(notice);
@@ -210,10 +214,8 @@ public sealed class MessageList : Grid
     {
         thinkingPlate.VerticalAlignment = VerticalAlignment.Top;
         thinkingFrom.Children.Add(thinkingName);
-        thinkingFrom.Children.Add(thinkingState);
-        thinkingName.VerticalAlignment = thinkingState.VerticalAlignment = VerticalAlignment.Center;
+        thinkingName.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetAccessibilityView(thinkingName, AccessibilityView.Raw);
-        AutomationProperties.SetAccessibilityView(thinkingState, AccessibilityView.Raw);
         thinking.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         thinking.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         LayThinking();
@@ -342,7 +344,7 @@ public sealed class MessageList : Grid
             _ => NewEntry(),
             (entry, message) => entry.Show(message, with, list.IsMoment(message), list.IsNewestReply(message)),
             start: 2,
-            tail: 5);
+            tail: 6);
 
         earlier.Visibility = Shown(list.Earlier > 0);
         newest.Visibility = Shown(list.Later > 0);
@@ -350,6 +352,7 @@ public sealed class MessageList : Grid
         LayThinking();
         thinking.Visibility = Shown(list.ShowsThinking);
         thinkingName.Text = list.BotName;
+        ShowLive(list);
         ShowFailure(list);
         // A note with nothing to say takes no room between the messages and the foot of the column. How the
         // conversation ended is said after its newest message, so not while the page ends before it.
@@ -415,6 +418,26 @@ public sealed class MessageList : Grid
     }
 
     // A new failure gets a line of its own, so what a person opened on the last one does not carry over.
+    // While the bot thinks before its first words, the strip stands beside its head and name. Once it has said
+    // something, the strip stands at the live edge after its newest message, until the run ends.
+    private void ShowLive(MessageListViewModel list)
+    {
+        var holder = list.ShowsThinking ? (Panel)thinkingFrom : null;
+        if (holder is not null && !ReferenceEquals(live.Parent, holder))
+        {
+            liveRow.Child = null;
+            holder.Children.Add(live);
+        }
+        else if (holder is null && !ReferenceEquals(live.Parent, liveRow))
+        {
+            thinkingFrom.Children.Remove(live);
+            liveRow.Child = live;
+        }
+
+        live.Work = list.Live;
+        liveRow.Visibility = Shown(holder is null && list.Live.Shown);
+    }
+
     private void ShowFailure(MessageListViewModel list)
     {
         if (list.Failure is not { } failed || list.FailureCause is not { } cause)
@@ -445,7 +468,6 @@ public sealed class MessageList : Grid
         var bubbles = thinkingStyle is ConversationStyle.Bubbles;
         thinkingPlate.Fill = bubbles ? Tokens.Brush(this, "DvBg2") : null;
         thinkingPlate.Edge = bubbles ? thinkingPlate.Fill : Tokens.Brush(this, "DvIon");
-        thinkingState.Foreground = Tokens.Brush(this, "DvIon");
     }
 
     #endregion

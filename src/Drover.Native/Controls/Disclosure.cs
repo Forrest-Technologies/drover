@@ -23,8 +23,6 @@ public sealed class Disclosure : Grid
 
     private readonly ContentPresenter body = new();
 
-    private readonly TravelLine travel = new();
-
     #endregion
 
     #region Constructors
@@ -58,9 +56,6 @@ public sealed class Disclosure : Grid
         SetRow(body, 1);
         frame.Children.Add(toggle);
         frame.Children.Add(body);
-        SetRowSpan(travel, 2);
-        travel.Margin = TravelLine.Over(frame.Padding);
-        frame.Children.Add(travel);
         Children.Add(frame);
         Show();
         this.WhenShownOrRethemed(Show);
@@ -79,7 +74,7 @@ public sealed class Disclosure : Grid
     public static readonly DependencyProperty EdgeProperty = Dp.Register<Disclosure, string?>(nameof(Edge), null, section => section.Show());
 
     public static readonly DependencyProperty RunningProperty =
-        Dp.Register<Disclosure, bool>(nameof(Running), false, section => section.travel.IsRunning = section.Running);
+        Dp.Register<Disclosure, bool>(nameof(Running), false, section => section.Show());
 
     public static readonly DependencyProperty OpenProperty = Dp.Register<Disclosure, bool>(nameof(Open), false, section => section.Show());
 
@@ -120,7 +115,7 @@ public sealed class Disclosure : Grid
         set => SetValue(EdgeProperty, value);
     }
 
-    /// <summary>True while a tool the section is about runs: the line of a running tool travels around its frame.</summary>
+    /// <summary>True while a tool the section is about runs: its frame's edge lies still in the theme's own color.</summary>
     public bool Running
     {
         get => (bool)GetValue(RunningProperty);
@@ -189,7 +184,7 @@ public sealed class Disclosure : Grid
         body.Content = Open ? Body : null;
         body.Visibility = Open ? Visibility.Visible : Visibility.Collapsed;
         frame.Role = FacetRole.Frame;
-        frame.Edge = Tokens.Brush(this, Edge ?? (Open ? "DvText3" : "DvLine"));
+        frame.Edge = Tokens.Brush(this, Running ? "DvEmber" : Edge ?? (Open ? "DvText3" : "DvLine"));
 
         // Read out as one control: the title, then the summary, and whether it is open.
         AutomationProperties.SetName(toggle, !Open && Summary is not null ? $"{Title}, {Summary}" : Title);

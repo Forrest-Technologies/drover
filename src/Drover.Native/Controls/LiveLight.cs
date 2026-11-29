@@ -3,8 +3,8 @@ namespace Drover.Native.Controls;
 /// <summary>
 /// A piece of light that reports a live state: the dot or band of a bot that is thinking, the line work travels
 /// along between bots. It is drawn in the state's accent with its bloom, the soft light around a live thing and
-/// nothing else. Thinking breathes for as long as it lasts; work passing pulses once, out and back. With reduced
-/// motion both are still, and fully lit.
+/// nothing else. Thinking breathes for as long as it lasts; work passing pulses once, out and back; writing is lit and
+/// still. With reduced motion all are still, and fully lit.
 /// </summary>
 public sealed class LiveLight : SKCanvasElement
 {
@@ -77,7 +77,7 @@ public sealed class LiveLight : SKCanvasElement
 
     private double Brightness()
     {
-        if (Motion.IsReduced)
+        if (Motion.IsReduced || State is LiveState.Writing)
         {
             return 1;
         }
@@ -103,7 +103,7 @@ public sealed class LiveLight : SKCanvasElement
     private void Start()
     {
         clock.Stop();
-        if (IsLoaded && !Motion.IsReduced)
+        if (IsLoaded && !Motion.IsReduced && State is not LiveState.Writing)
         {
             elapsed.Restart();
             clock.Start();

@@ -138,7 +138,7 @@ The state `Badge`:
 
 Rules of the frame:
 
-- Nothing in it moves. A card is not a live state, so it never glows, pulses or carries the travel line. The one exception is the slot of a running tool call, whose travel line is the tool card's own.
+- Nothing in it moves. A card is not a live state, so it never glows or pulses. The one exception is the slot of a running tool call, whose still `ember` edge is the tool card's own.
 - No icon in the header. The title says what the card is, and an icon would have no job.
 - No stripe, no fill color for a state, no shadow.
 - The frame keeps its height while the state changes, when it can: a sent answer replaces the body with the answer line in the same frame, and focus moves to that line.
