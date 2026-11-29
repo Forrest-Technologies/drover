@@ -10,16 +10,16 @@ A person can reach their bots from an app they already use. That app is a third 
 
 ## Decision
 
-A chat channel belongs to one bot. A person links their app account to their Drover user with a short code that expires in minutes, and an unlinked sender gets one fixed reply with no model call.
+A chat channel belongs to one bot. A person links their app account to their DroverHand user with a short code that expires in minutes, and an unlinked sender gets one fixed reply with no model call.
 
-A message from a linked person is written into that person's main conversation with the bot, marked in words as having come from the app. It counts as that person for every rule and grant, so the run it starts acts under the same grants and tenant scope as a message sent in Drover. The reply goes back to the app and is also stored in Drover; there is one conversation, not a copy.
+A message from a linked person is written into that person's main conversation with the bot, marked in words as having come from the app. It counts as that person for every rule and grant, so the run it starts acts under the same grants and tenant scope as a message sent in DroverHand. The reply goes back to the app and is also stored in DroverHand; there is one conversation, not a copy.
 
-Approvals and tool cards stay in Drover. The app receives the bot's words and one line when it is working, plus a link when something waits for a person. An app message can be forwarded or spoofed, so it cannot carry the certainty an approval needs. The channel's token is a vault secret, and bots only reply until scheduled messages get their own decision.
+Approvals and tool cards stay in DroverHand. The app receives the bot's words and one line when it is working, plus a link when something waits for a person. An app message can be forwarded or spoofed, so it cannot carry the certainty an approval needs. The channel's token is a vault secret, and bots only reply until scheduled messages get their own decision.
 
 ## Alternatives considered
 
 - Let a person approve in the app. Rejected: an app message is not a signed-in session and cannot prove intent.
-- Let the app answer approvals and show tool cards. Rejected: it would hand untrusted text the app's own view of arguments, output, and buttons, outside Drover's gate and audit trail.
+- Let the app answer approvals and show tool cards. Rejected: it would hand untrusted text the app's own view of arguments, output, and buttons, outside DroverHand's gate and audit trail.
 - Give a channel its own conversation outside the person's main one. Rejected: the design keeps one conversation per person and bot, and a copy would drift.
 - Treat a linked message as an untrusted prompt that acts for the channel rather than the person. Rejected: after an explicit link, the message is the person's own, so every rule and grant must apply to them.
 - Let bots start messages to the app. Deferred: scheduled messages need their own decision.

@@ -11,7 +11,7 @@ the bot's own model, no tools, no bot rules, no usage record. That was the hones
 answers in one step.
 
 A second kind of speech model only holds the conversation. It listens and speaks at the same time, and hands every
-request of substance to a backend the application runs. The question is what that backend is in Drover.
+request of substance to a backend the application runs. The question is what that backend is in DroverHand.
 
 ## Decision
 

@@ -19,13 +19,13 @@ The SQL and the EF Core mechanism in this section were run against PostgreSQL 16
 
 | Role | Login | Attributes | Used for |
 | --- | --- | --- | --- |
-| `drover_owner` | Migrator only | Owns the schema and tables | Migrations. Never used to serve a request. |
-| `drover_app` | Yes | `NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`, owns nothing | Every request and every background job |
-| `drover_system` | No | `BYPASSRLS`, table privileges granted one by one | Owns the functions in schema `sys`. Nobody can log in as it or `SET ROLE` to it. |
+| `droverhand_owner` | Migrator only | Owns the schema and tables | Migrations. Never used to serve a request. |
+| `droverhand_app` | Yes | `NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`, owns nothing | Every request and every background job |
+| `droverhand_system` | No | `BYPASSRLS`, table privileges granted one by one | Owns the functions in schema `sys`. Nobody can log in as it or `SET ROLE` to it. |
 
-`DatabaseBootstrap` creates the roles and the schema-level grants. It runs before the migrations, over a superuser connection (granting `BYPASSRLS` needs one), holds an advisory lock, and is safe to run again from several servers at once. `drover_owner` is made a member of `drover_system` so that a migration can hand a `sys` function to it. `drover_owner` creates the `sys` schema's functions, so it owns the schema; `drover_app` has `USAGE` on `sys` and on `public`, and `drover_owner` alone has `CREATE`. `PUBLIC` has no privileges on the database, `public`, or `sys`, which also takes away temporary tables.
+`DatabaseBootstrap` creates the roles and the schema-level grants. It runs before the migrations, over a superuser connection (granting `BYPASSRLS` needs one), holds an advisory lock, and is safe to run again from several servers at once. `droverhand_owner` is made a member of `droverhand_system` so that a migration can hand a `sys` function to it. `droverhand_owner` creates the `sys` schema's functions, so it owns the schema; `droverhand_app` has `USAGE` on `sys` and on `public`, and `droverhand_owner` alone has `CREATE`. `PUBLIC` has no privileges on the database, `public`, or `sys`, which also takes away temporary tables.
 
-`drover_app` has `SELECT, INSERT, UPDATE, DELETE` on mutable tenant tables unless a special case below narrows it. `audit_log` is append-only: only `SELECT, INSERT` are granted. `threads` permits `UPDATE` only on `id`, `space_id`, `audience_user_id`, `bot_id`, `title`, `origin`, `last_activity_at`, `archived_at`, and `is_main`. No tenant table permits `TRUNCATE`. The isolation suite checks these declared grants independently of the catalog, alongside behavioral isolation checks. The role has `EXECUTE` on `sys` functions, and nothing else. It cannot create objects, alter tables, or change policies. Observed: `ALTER TABLE threads DISABLE ROW LEVEL SECURITY` as `drover_app` returns "must be owner of table threads", and `SET ROLE drover_system` returns "permission denied".
+`droverhand_app` has `SELECT, INSERT, UPDATE, DELETE` on mutable tenant tables unless a special case below narrows it. `audit_log` is append-only: only `SELECT, INSERT` are granted. `threads` permits `UPDATE` only on `id`, `space_id`, `audience_user_id`, `bot_id`, `title`, `origin`, `last_activity_at`, `archived_at`, and `is_main`. No tenant table permits `TRUNCATE`. The isolation suite checks these declared grants independently of the catalog, alongside behavioral isolation checks. The role has `EXECUTE` on `sys` functions, and nothing else. It cannot create objects, alter tables, or change policies. Observed: `ALTER TABLE threads DISABLE ROW LEVEL SECURITY` as `droverhand_app` returns "must be owner of table threads", and `SET ROLE droverhand_system` returns "permission denied".
 
 ### Policies
 
@@ -33,10 +33,10 @@ Two helper functions read the transaction's identity. They return null when noth
 
 ```sql
 CREATE FUNCTION sys.current_space() RETURNS uuid LANGUAGE sql STABLE
-  AS $$ SELECT nullif(current_setting('drover.space_id', true), '')::uuid $$;
+  AS $$ SELECT nullif(current_setting('droverhand.space_id', true), '')::uuid $$;
 
 CREATE FUNCTION sys.current_user_id() RETURNS uuid LANGUAGE sql STABLE
-  AS $$ SELECT nullif(current_setting('drover.user_id', true), '')::uuid $$;
+  AS $$ SELECT nullif(current_setting('droverhand.user_id', true), '')::uuid $$;
 ```
 
 Every space-owned table gets exactly this, emitted by one migration helper so it cannot be written slightly wrong by hand:
@@ -69,7 +69,7 @@ FOREIGN KEY (space_id, thread_id, audience_user_id)
   REFERENCES threads (space_id, id, audience_user_id) ON UPDATE CASCADE
 ```
 
-Observed on PostgreSQL 16, two users in one space, connected as `drover_app`:
+Observed on PostgreSQL 16, two users in one space, connected as `droverhand_app`:
 
 | Action | Result |
 | --- | --- |
@@ -91,20 +91,20 @@ User-owned tables (`user_sessions`, `push_subscriptions`, `user_appearance`) use
 | `user_profiles` | Self-only insert, update and own reads; no DELETE privilege, because every Identity user requires its profile. A SELECT-only policy additionally exposes profiles of members of the current space, provided the caller is also a member. Only `user_id` and `display_name` live here, never Identity credentials or contact details. |
 | `user_claims`, `user_logins`, `user_tokens` | The rest of the ASP.NET Core Identity tables, renamed. `IsolateByUser`: `user_id = sys.current_user_id()`. No passkey table until passkeys are offered (Phase 2). |
 
-| `audit_log` | Space match; `drover_app` has no `UPDATE` or `DELETE` privilege |
+| `audit_log` | Space match; `droverhand_app` has no `UPDATE` or `DELETE` privilege |
 | `files` | The space and audience policies. A project file is shared, so audience alone would let every member write it. Trigger `trg_files_project_insert / trg_files_project_update / trg_files_project_delete` allows a project-file insert, update, or delete only for an owner or admin, and on delete it returns the file's quota and inserts `pending_file_deletions`. |
-| `pending_file_deletions` | Space match (`IsolateBySpace`) with `UPDATE` limited to `(id, cleanup_claim_until)`. Trigger `trg_pending_file_deletions_access` restricts inserts, updates, and deletes to owners, admins, and `drover_system`, requires `storage_key` on insert to match `{space_id}/{id}`, and forbids modifying anything except `cleanup_claim_until`. |
+| `pending_file_deletions` | Space match (`IsolateBySpace`) with `UPDATE` limited to `(id, cleanup_claim_until)`. Trigger `trg_pending_file_deletions_access` restricts inserts, updates, and deletes to owners, admins, and `droverhand_system`, requires `storage_key` on insert to match `{space_id}/{id}`, and forbids modifying anything except `cleanup_claim_until`. |
 | `pending_upload_deletions` | Space and audience match (`IsolateBySpace(audience: true)`), no app `INSERT`, and `UPDATE` limited to `(id, cleanup_claim_until)`. Only the guarded delete trigger on the real `public.files` table inserts a receipt. Another trigger permits a self-update of `id` for the generic isolation control but rejects any actual identity change. The app may claim and delete only a receipt visible in its current space and audience. |
-| `file_byte_reservations` | Space match (`IsolateBySpace`). Trigger `trg_file_byte_reservations_access` restricts writes to owners, admins, and `drover_system`, rejects visible stored or pending file identities, and prevents identity changes. Expired holds are reclaimed only on administrator project-upload paths; member attachment uploads leave them charged until that cleanup. |
+| `file_byte_reservations` | Space match (`IsolateBySpace`). Trigger `trg_file_byte_reservations_access` restricts writes to owners, admins, and `droverhand_system`, rejects visible stored or pending file identities, and prevents identity changes. Expired holds are reclaimed only on administrator project-upload paths; member attachment uploads leave them charged until that cleanup. |
 
-In C# the helpers are extensions on `MigrationBuilder`, following the guide's preference for extension builders. They live in `Drover.Data.Tenancy`, not in the `Migrations` folder, because `.editorconfig` treats that folder as generated code:
+In C# the helpers are extensions on `MigrationBuilder`, following the guide's preference for extension builders. They live in `DroverHand.Data.Tenancy`, not in the `Migrations` folder, because `.editorconfig` treats that folder as generated code:
 
 ```csharp
 public static MigrationBuilder IsolateBySpace(this MigrationBuilder migration, string table, bool audience = false);
 public static MigrationBuilder IsolateByUser(this MigrationBuilder migration, string table);
 ```
 
-`IsolateBySpace` enables and forces row-level security, creates `space_isolation`, creates `audience` when asked, and grants `SELECT, INSERT, UPDATE, DELETE` to `drover_app`. `IsolateByUser` does the same with `user_isolation` on `user_id`. `table` is always a compile-time table name from a migration, never user input.
+`IsolateBySpace` enables and forces row-level security, creates `space_isolation`, creates `audience` when asked, and grants `SELECT, INSERT, UPDATE, DELETE` to `droverhand_app`. `IsolateByUser` does the same with `user_isolation` on `user_id`. `table` is always a compile-time table name from a migration, never user input.
 
 ### Setting the tenant: EF Core and connection pooling
 
@@ -115,17 +115,17 @@ How it is wired:
 1. `TenantContext` is a scoped service holding the space id and user id. It is set once per request by middleware after authentication and membership check, and once per job by the worker. It refuses to change space once set.
 2. `TenantTransactionInterceptor` is an EF Core `DbTransactionInterceptor`. When any transaction starts on the context, it runs the `set_config` statement on that transaction before anything else.
 3. `TenantGuardInterceptor` is a `DbCommandInterceptor` that throws when a command runs with no transaction. Forgetting the transaction is a loud failure in development, and would return zero rows anyway.
-4. `DroverDbContext` is registered by `AddDroverData` with `AddDbContext` (scoped), not `AddDbContextPool`. Pooled contexts share interceptors across scopes; a scoped context gets the interceptor for its own `TenantContext`. Database connections are still pooled by Npgsql.
+4. `DroverHandDbContext` is registered by `AddDroverHandData` with `AddDbContext` (scoped), not `AddDbContextPool`. Pooled contexts share interceptors across scopes; a scoped context gets the interceptor for its own `TenantContext`. Database connections are still pooled by Npgsql.
 
 ```csharp
-namespace Drover.Data;
+namespace DroverHand.Data;
 
 public sealed class TenantTransactionInterceptor(TenantContext tenant) : DbTransactionInterceptor
 {
     #region Private Fields
 
     private const string SetTenantSql =
-        "SELECT set_config('drover.space_id', @space, true), set_config('drover.user_id', @user, true)";
+        "SELECT set_config('droverhand.space_id', @space, true), set_config('droverhand.user_id', @user, true)";
 
     #endregion
 
@@ -166,7 +166,7 @@ public sealed class TenantTransactionInterceptor(TenantContext tenant) : DbTrans
 }
 ```
 
-The overridden method keeps EF Core's own name, `TransactionStartedAsync`. `CODE_STYLE.md` bans the suffix on Drover's methods; an override cannot rename its base member, and analyzer `DRV0001` exempts overrides and interface implementations for that reason.
+The overridden method keeps EF Core's own name, `TransactionStartedAsync`. `CODE_STYLE.md` bans the suffix on DroverHand's methods; an override cannot rename its base member, and analyzer `DRV0001` exempts overrides and interface implementations for that reason.
 
 Callers do not use the interceptor directly. A service opens a `TenantScope` and calls repositories inside it. Repositories never open or commit one:
 
@@ -211,44 +211,44 @@ Some work must look across spaces: claiming jobs, finding a user at sign-in, cle
 
 Rules for a `sys` function:
 
-1. Owned by `drover_system`, `SECURITY DEFINER`, with `SET search_path = pg_catalog, public, pg_temp` pinned (`pg_temp` last, so a temporary object cannot shadow a table), and every table name in the body schema-qualified.
+1. Owned by `droverhand_system`, `SECURITY DEFINER`, with `SET search_path = pg_catalog, public, pg_temp` pinned (`pg_temp` last, so a temporary object cannot shadow a table), and every table name in the body schema-qualified.
 2. Does one narrow thing and returns the minimum: ids, not rows. `claim_runs` returns `(run_id, space_id, principal_user_id)`; the worker then opens a normal tenant scope and reads the run under row-level security.
-3. `EXECUTE` revoked from `PUBLIC`, granted to `drover_app`.
+3. `EXECUTE` revoked from `PUBLIC`, granted to `droverhand_app`.
 4. Writes one row to `sys.audit`: function, caller, time, row count.
-5. Listed in `tests/Drover.Data.Tests/SystemFunctions.manifest`. A test compares the manifest with the catalog. Adding, removing, or changing the signature of a `sys` function without editing the manifest fails the build, which puts every change to the bypass surface in front of a reviewer.
+5. Listed in `tests/DroverHand.Data.Tests/SystemFunctions.manifest`. A test compares the manifest with the catalog. Adding, removing, or changing the signature of a `sys` function without editing the manifest fails the build, which puts every change to the bypass surface in front of a reviewer.
 
 Initial set:
 
 | Function | Purpose |
 | --- | --- |
-| `sys.claim_runs(worker, limit)` | Lease runnable runs across spaces. Claimable: a root run that is `queued`, or `running` with an expired lease (its `attempt` goes up by one), or `waiting` with no `pending_approval` tool call anywhere in its tree, or `waiting` with a cancel request. The lease is 45 seconds. For the last case the function reads one more column, `runs.cancel_requested_at`, and `drover_system` is granted `SELECT` on that column and nothing else new. |
-| `sys.claim_due_schedules(now, claim_until, limit)` | Claim the enabled schedules, in every space, whose `next_run_at` is at or before `now`, and move each one's `next_run_at` to `claim_until` in the same statement (`FOR UPDATE SKIP LOCKED`), so two servers never claim one schedule for one due time. A schedule is due whether or not anyone is signed in, so this has no tenant. PostgreSQL cannot read a cron expression, so the function moves `next_run_at` only as far as the claim. Both moments are checked against the database's own clock, never only against each other: `now` must lie between an hour before and a minute after the database's `now()`, and `claim_until` at least a second after `now` and at most an hour after `now()`, so a caller cannot claim, and so push back, schedules by naming a moment in the future, nor hold one for more than an hour; the scheduler then writes the real next time inside the schedule's own tenant scope, and sends nothing unless the row still holds its claim ([03-run-lifecycle.md](03-run-lifecycle.md#schedules)). Returns the space, schedule, and owner ids only; never the prompt. `drover_system` is granted `SELECT` on five columns of `bot_schedules` (`id`, `space_id`, `owner_user_id`, `enabled`, `next_run_at`) and `UPDATE` on `next_run_at`. |
-| `sys.find_user_for_sign_in(email)` | Return the user id for one email, compared by its normalized form, and nothing else. The caller then reads the user row in a transaction with `drover.user_id` set to that id, which the `users` policy allows. |
+| `sys.claim_runs(worker, limit)` | Lease runnable runs across spaces. Claimable: a root run that is `queued`, or `running` with an expired lease (its `attempt` goes up by one), or `waiting` with no `pending_approval` tool call anywhere in its tree, or `waiting` with a cancel request. The lease is 45 seconds. For the last case the function reads one more column, `runs.cancel_requested_at`, and `droverhand_system` is granted `SELECT` on that column and nothing else new. |
+| `sys.claim_due_schedules(now, claim_until, limit)` | Claim the enabled schedules, in every space, whose `next_run_at` is at or before `now`, and move each one's `next_run_at` to `claim_until` in the same statement (`FOR UPDATE SKIP LOCKED`), so two servers never claim one schedule for one due time. A schedule is due whether or not anyone is signed in, so this has no tenant. PostgreSQL cannot read a cron expression, so the function moves `next_run_at` only as far as the claim. Both moments are checked against the database's own clock, never only against each other: `now` must lie between an hour before and a minute after the database's `now()`, and `claim_until` at least a second after `now` and at most an hour after `now()`, so a caller cannot claim, and so push back, schedules by naming a moment in the future, nor hold one for more than an hour; the scheduler then writes the real next time inside the schedule's own tenant scope, and sends nothing unless the row still holds its claim ([03-run-lifecycle.md](03-run-lifecycle.md#schedules)). Returns the space, schedule, and owner ids only; never the prompt. `droverhand_system` is granted `SELECT` on five columns of `bot_schedules` (`id`, `space_id`, `owner_user_id`, `enabled`, `next_run_at`) and `UPDATE` on `next_run_at`. |
+| `sys.find_user_for_sign_in(email)` | Return the user id for one email, compared by its normalized form, and nothing else. The caller then reads the user row in a transaction with `droverhand.user_id` set to that id, which the `users` policy allows. |
 | `sys.memberships_for_user()` | Used once after sign-in, before a space is chosen. Takes no argument: it answers for `sys.current_user_id()` only, so it can never list another person's spaces. Returns each space's id, kind, name, slug, and the user's role, because a person cannot choose a space from ids. |
 | `sys.resolve_oauth_state(state_hash)` | Map an OAuth callback to its space and user |
-| `sys.tool_sign_ins_running_out(before, not_tried_since, not_renewed_since, limit)` | Find active tool server sign-ins whose access token runs out before a moment, in every space. Background renewal has no tenant. Those tried and not renewed since `not_tried_since` are left out and those never tried come first, so the sign-ins of one tool server that is down cannot fill every pass. Those renewed since `not_renewed_since` are left out too, and the spaces take turns (one sign-in from each before a second from any), so one space with many short-lived sign-ins cannot fill every pass either. Returns the space, the audience, the connection, and the credential id; never a secret id. `drover_system` is granted `SELECT` on eight columns of `tool_connection_credentials` and four of `tool_connections` for it, none of them a secret's. |
-| `sys.model_sign_ins_due(not_renewed_since, not_tried_since, limit)` | Find people's active model sign-ins with an end, not renewed since a moment, in every space, so the hourly pass can renew the ones that sat unused for seven days. Background renewal has no tenant. One the pass took up and did not renew (it failed, or its kind is refused on this server) since `not_tried_since` is left out and those never taken up come first, so sign-ins that cannot be renewed cannot fill every pass. The spaces take turns (one from each before a second from any). Returns the space, the person, the connection, and the credential id; never a secret id. `drover_system` is granted `SELECT` on eight columns of `model_connection_credentials` for it, none of them a secret's. |
-| `sys.forget_tool_credentials(connection_id)` | Delete every credential of one tool connection and the secret of each, whoever they belong to, so removing a connection takes every sign-in to it. A person's own tokens are invisible to anybody else's transaction, so the remover cannot delete them; this crosses audiences inside one space and nothing else: it reads the space from the transaction, touches no row of another space, and returns a count. `drover_system` is granted `DELETE` on `tool_connection_credentials` and `secrets`, `SELECT` on `secrets (id, space_id)`, one more column of `tool_connection_credentials`, and `EXECUTE` on `sys.current_space()`. |
-| `sys.clear_project_threads(project_id)` | Clear `project_id` on every conversation in one project within the caller's own space when that project is removed. Removing a project preserves every conversation, including private conversations of other space members that row-level security hides from the remover, so clearing the foreign key crosses audiences inside the space and nothing else: it checks that the caller holds `owner` or `admin` membership in `sys.current_space()`, touches no row of another space, and returns `void` so it discloses no private row count. A `BEFORE UPDATE OF project_id` trigger on `threads` (`trg_threads_project_owner`) also enforces `owner_user_id = sys.current_user_id()` for `drover_app`, while permitting `drover_system` inside this function. `drover_system` is granted `SELECT (id, space_id, project_id)` and `UPDATE (project_id)` on `threads`. |
-| `sys.sandboxes_to_sweep(now, stuck_before, limit)` | Find, in every space, the sandboxes the server's sweep must act on: retiring ones whose `retire_after` has passed, retiring ones whose `expires_at` is still ahead (they may be running and are paused), and rows left `creating` since before `stuck_before`, an age read from the row's version 7 id. Retired and interrupted sandboxes must be cleared up whether or not their bot is used again, so this has no tenant. Returns the space and sandbox id only; never a secret id or the provider's id. Each sandbox is then handled in its own space's tenant scope ([07-sandbox.md](07-sandbox.md)). `drover_system` is granted `SELECT` on two more columns of `sandboxes`, `retire_after` and `expires_at`. |
-| `sys.expired_uploads(limit)` | Find user-created conversation uploads older than one day that still have no message. The database clock enforces the age, and the function caps a pass at 50 even when the caller asks for more. It returns only the space, audience, file, and thread ids. Each candidate is then locked and re-read inside its own tenant and audience transaction. `drover_system` receives column-level `SELECT` only for those eligibility and identity columns. |
+| `sys.tool_sign_ins_running_out(before, not_tried_since, not_renewed_since, limit)` | Find active tool server sign-ins whose access token runs out before a moment, in every space. Background renewal has no tenant. Those tried and not renewed since `not_tried_since` are left out and those never tried come first, so the sign-ins of one tool server that is down cannot fill every pass. Those renewed since `not_renewed_since` are left out too, and the spaces take turns (one sign-in from each before a second from any), so one space with many short-lived sign-ins cannot fill every pass either. Returns the space, the audience, the connection, and the credential id; never a secret id. `droverhand_system` is granted `SELECT` on eight columns of `tool_connection_credentials` and four of `tool_connections` for it, none of them a secret's. |
+| `sys.model_sign_ins_due(not_renewed_since, not_tried_since, limit)` | Find people's active model sign-ins with an end, not renewed since a moment, in every space, so the hourly pass can renew the ones that sat unused for seven days. Background renewal has no tenant. One the pass took up and did not renew (it failed, or its kind is refused on this server) since `not_tried_since` is left out and those never taken up come first, so sign-ins that cannot be renewed cannot fill every pass. The spaces take turns (one from each before a second from any). Returns the space, the person, the connection, and the credential id; never a secret id. `droverhand_system` is granted `SELECT` on eight columns of `model_connection_credentials` for it, none of them a secret's. |
+| `sys.forget_tool_credentials(connection_id)` | Delete every credential of one tool connection and the secret of each, whoever they belong to, so removing a connection takes every sign-in to it. A person's own tokens are invisible to anybody else's transaction, so the remover cannot delete them; this crosses audiences inside one space and nothing else: it reads the space from the transaction, touches no row of another space, and returns a count. `droverhand_system` is granted `DELETE` on `tool_connection_credentials` and `secrets`, `SELECT` on `secrets (id, space_id)`, one more column of `tool_connection_credentials`, and `EXECUTE` on `sys.current_space()`. |
+| `sys.clear_project_threads(project_id)` | Clear `project_id` on every conversation in one project within the caller's own space when that project is removed. Removing a project preserves every conversation, including private conversations of other space members that row-level security hides from the remover, so clearing the foreign key crosses audiences inside the space and nothing else: it checks that the caller holds `owner` or `admin` membership in `sys.current_space()`, touches no row of another space, and returns `void` so it discloses no private row count. A `BEFORE UPDATE OF project_id` trigger on `threads` (`trg_threads_project_owner`) also enforces `owner_user_id = sys.current_user_id()` for `droverhand_app`, while permitting `droverhand_system` inside this function. `droverhand_system` is granted `SELECT (id, space_id, project_id)` and `UPDATE (project_id)` on `threads`. |
+| `sys.sandboxes_to_sweep(now, stuck_before, limit)` | Find, in every space, the sandboxes the server's sweep must act on: retiring ones whose `retire_after` has passed, retiring ones whose `expires_at` is still ahead (they may be running and are paused), and rows left `creating` since before `stuck_before`, an age read from the row's version 7 id. Retired and interrupted sandboxes must be cleared up whether or not their bot is used again, so this has no tenant. Returns the space and sandbox id only; never a secret id or the provider's id. Each sandbox is then handled in its own space's tenant scope ([07-sandbox.md](07-sandbox.md)). `droverhand_system` is granted `SELECT` on two more columns of `sandboxes`, `retire_after` and `expires_at`. |
+| `sys.expired_uploads(limit)` | Find user-created conversation uploads older than one day that still have no message. The database clock enforces the age, and the function caps a pass at 50 even when the caller asks for more. It returns only the space, audience, file, and thread ids. Each candidate is then locked and re-read inside its own tenant and audience transaction. `droverhand_system` receives column-level `SELECT` only for those eligibility and identity columns. |
 | `sys.claim_pending_upload_deletions(limit)` | Atomically claim due upload-deletion receipts across spaces for five minutes with `FOR UPDATE SKIP LOCKED`, capped at 50. It returns only the space, audience, and original file id. The worker derives the canonical storage key, deletes bytes outside the transaction, then forgets the receipt inside its tenant scope. A failed or interrupted store call leaves the receipt to become due again. |
 | `sys.queue_upload_deletion()` | Trigger function that inserts a receipt only after an eligible row is deleted from the real `public.files` relation. It checks the trigger relation, schema, table, and operation before writing, so an app session cannot bind it to a temporary table to forge ids. Its audit row is written by the same delete transaction. |
 | `sys.purge_expired(limit)` | Delete expired OAuth flows and destroyed sandboxes that no tool call mentions, at most `limit` of each. Session tables join it when they exist. |
 | `sys.health()` | Counts for the status page and the first-run check: queued, running, and waiting runs, expired leases, the oldest lease, and the number of users. No tenant data. |
 | `sys.applied_migration()` | The newest migration id in EF Core's history table, which the application role cannot read, so the status page can compare it with the build's own. Reads that one column. No tenant data. |
 
-`effective_grants(bot_id)` is not a `sys` function: it lives in `public`, runs as the caller under row-level security, and is not on the manifest. `drover_system` is given column-level `SELECT` (and `UPDATE` on `runs` columns, `bot_schedules.next_run_at`, `threads.project_id`, and `pending_upload_deletions.cleanup_claim_until`) limited to what its functions read, `INSERT` on `pending_upload_deletions`, and `DELETE` on `oauth_flows`, `sandboxes`, `tool_connection_credentials`, and `secrets`; it has no table-wide `SELECT` anywhere. The bootstrap gives it `USAGE` on `public`; a test lists exactly what it holds. `sys.audit` is written by the functions and the guarded receipt trigger only.
+`effective_grants(bot_id)` is not a `sys` function: it lives in `public`, runs as the caller under row-level security, and is not on the manifest. `droverhand_system` is given column-level `SELECT` (and `UPDATE` on `runs` columns, `bot_schedules.next_run_at`, `threads.project_id`, and `pending_upload_deletions.cleanup_claim_until`) limited to what its functions read, `INSERT` on `pending_upload_deletions`, and `DELETE` on `oauth_flows`, `sandboxes`, `tool_connection_credentials`, and `secrets`; it has no table-wide `SELECT` anywhere. The bootstrap gives it `USAGE` on `public`; a test lists exactly what it holds. `sys.audit` is written by the functions and the guarded receipt trigger only.
 
-Observed: `drover_app` calling `sys.claim_runs` received runs from two spaces, while a direct `SELECT` on `runs` in space A's transaction saw only A's.
+Observed: `droverhand_app` calling `sys.claim_runs` received runs from two spaces, while a direct `SELECT` on `runs` in space A's transaction saw only A's.
 
 Billing, when the hosted service needs it, reads `usage_records` through one more such function that returns aggregates per space.
 
 ### Isolation test suite
 
-`tests/Drover.Data.Tests`, run against a real PostgreSQL. The fixture starts a container, or uses the server named by `DROVER_TEST_POSTGRES` when that is set, so the suite also runs where Docker is not available (`scripts/dev-postgres.sh`). It makes a database of its own, runs `DatabaseBootstrap` with passwords derived from the server, applies migrations as `drover_owner`, and connects as `drover_app`. Roles belong to the server, so every assembly against one server derives the same passwords from it (`tests/Shared/TestRolePasswords.cs`) and can run alongside the others without a lease.
+`tests/DroverHand.Data.Tests`, run against a real PostgreSQL. The fixture starts a container, or uses the server named by `DROVERHAND_TEST_POSTGRES` when that is set, so the suite also runs where Docker is not available (`scripts/dev-postgres.sh`). It makes a database of its own, runs `DatabaseBootstrap` with passwords derived from the server, applies migrations as `droverhand_owner`, and connects as `droverhand_app`. Roles belong to the server, so every assembly against one server derives the same passwords from it (`tests/Shared/TestRolePasswords.cs`) and can run alongside the others without a lease.
 
-The class of each table comes from the EF Core model: `ISpaceOwned` (with `IAudienceScoped` for an audience), `IUserOwned`, or a line in `src/Drover.Data/GlobalTables.manifest`. `spaces` and `users` are global: their policies are special cases written out in the first migration and covered by `SpecialPolicyTests`. `__EFMigrationsHistory` is global with no entity, and the app role has no privilege on it. The Identity child tables are subclasses (`UserClaim`, `UserLogin`, `UserToken`) so that they can carry `IUserOwned`.
+The class of each table comes from the EF Core model: `ISpaceOwned` (with `IAudienceScoped` for an audience), `IUserOwned`, or a line in `src/DroverHand.Data/GlobalTables.manifest`. `spaces` and `users` are global: their policies are special cases written out in the first migration and covered by `SpecialPolicyTests`. `__EFMigrationsHistory` is global with no entity, and the app role has no privilege on it. The Identity child tables are subclasses (`UserClaim`, `UserLogin`, `UserToken`) so that they can carry `IUserOwned`.
 
 **Catalog tests** read `pg_catalog`, so they cover tables the author forgot about:
 
@@ -260,7 +260,7 @@ The class of each table comes from the EF Core model: `ISpaceOwned` (with `IAudi
 | The discriminator is not nullable | `space_id`, `audience_user_id`, or `user_id` allows null on a table of that class |
 | Audience is inherited | A table that references an audience table does not include `audience_user_id` in that foreign key |
 | Foreign keys stay inside a space | A foreign key between two space-owned tables does not include `space_id` |
-| The app role is weak | `drover_app` is superuser, has `BYPASSRLS`, `CREATEDB`, `CREATEROLE`, or `REPLICATION`, owns any object, can create in any schema or temporary tables in the database, or is a member of another role |
+| The app role is weak | `droverhand_app` is superuser, has `BYPASSRLS`, `CREATEDB`, `CREATEROLE`, or `REPLICATION`, owns any object, can create in any schema or temporary tables in the database, or is a member of another role |
 | The bypass surface is known | `sys` functions, as `schema.name(argument types)`, differ from `SystemFunctions.manifest` |
 
 "A new table without a policy fails the build" is the second and third rows. Analyzer `DRV0006` reports the same problem earlier, at compile time, when an entity has a `DbSet` but no ownership interface.
@@ -319,7 +319,7 @@ Space admins grant connected tools directly to the edited bot. The parent receiv
 
 A `needs_review` grant counts as `ask` until a human confirms it. On top of that, a run leaves a tool server's tool with such a grant out altogether, so its changed text is not shown to the model ([06-mcp.md](06-mcp.md)). A bot whose own row (distance 0) is missing from `bot_ancestors` is not in the tree and gets no grants at all.
 
-Pure functions in `Drover.Domain` implement the ordering and the minimum. The SQL function and the C# function are tested against the same table of cases.
+Pure functions in `DroverHand.Domain` implement the ordering and the minimum. The SQL function and the C# function are tested against the same table of cases.
 
 ### Authority in the tree
 

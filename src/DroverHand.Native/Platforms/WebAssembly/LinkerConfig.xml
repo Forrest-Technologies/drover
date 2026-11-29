@@ -1,0 +1,4 @@
+<linker>
+  <assembly fullname="DroverHand.Native" />
+  <assembly fullname="DroverHand.Contracts" />
+</linker>

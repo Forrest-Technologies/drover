@@ -1,4 +1,4 @@
-namespace Drover.Tests.Common;
+namespace DroverHand.Tests.Common;
 
 /// <summary>One Remember call recorded by <see cref="FakeMemoryProvider"/>.</summary>
 public sealed record RecordedRemember(MemoryScope Scope, IReadOnlyList<MemoryTurn> Turns);

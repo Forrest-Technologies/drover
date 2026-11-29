@@ -1,4 +1,4 @@
-namespace Drover.App.Platforms.Android;
+namespace DroverHand.App.Platforms.Android;
 
 /// <summary>
 /// One save at a time. A save is the picker, the copy into the place chosen, and the clean-up that follows, and the

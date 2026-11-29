@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-app=${1:-src/Drover.Native/bin/Release/net11.0-desktop/Drover.Native.dll}
-field_app=${2:-${DROVER_FIELD_INPUT_APP:-$app}}
+app=${1:-src/DroverHand.Native/bin/Release/net11.0-desktop/DroverHand.Native.dll}
+field_app=${2:-${DROVERHAND_FIELD_INPUT_APP:-$app}}
 scratch=$(mktemp -d)
 pid=
 cleanup() {
@@ -25,11 +25,11 @@ check_first_frame() {
     if ! kill -0 "$pid" 2>/dev/null; then
       break
     fi
-    if window=$(timeout 3s xwininfo -name 'Connect to Drover' 2>/dev/null) && [[ $window == *IsViewable* ]]; then
+    if window=$(timeout 3s xwininfo -name 'Connect to DroverHand' 2>/dev/null) && [[ $window == *IsViewable* ]]; then
       id=$(awk '/Window id:/ { print $4 }' <<<"$window")
       if colors=$(timeout 3s import -window "$id" -resize 128x -format '%k' info:) &&
         [[ $colors =~ ^[0-9]+$ ]] && (( colors > 8 )); then
-        printf 'Linux startup rendered the Connect to Drover screen (%s colors).\n' "$colors"
+        printf 'Linux startup rendered the Connect to DroverHand screen (%s colors).\n' "$colors"
         return 0
       fi
     fi
@@ -37,7 +37,7 @@ check_first_frame() {
   done
 
   cat "$scratch/startup.log" >&2
-  echo 'Drover did not render the Connect to Drover screen.' >&2
+  echo 'DroverHand did not render the Connect to DroverHand screen.' >&2
   return 1
 }
 
@@ -47,7 +47,7 @@ check_first_frame() {
 check_sign_in_survives_restart() {
   dbus-run-session -- bash -c '
     openssl rand -hex 16 | tr -d "\n" | gnome-keyring-daemon --unlock --components=secrets >/dev/null
-    dotnet test --project tests/Drover.Native.Desktop.Tests -c Release
+    dotnet test --project tests/DroverHand.Native.Desktop.Tests -c Release
   '
   echo 'The desktop sign-in survived a restart in the test Secret Service and was removed on sign-out.'
 }
@@ -56,8 +56,8 @@ check_sign_in_survives_restart() {
 # reports that. Teardown under the virtual display can still crash after the report is written.
 check_unreachable_open() {
   local report="$scratch/unreachable-open.txt"
-  export DROVER_UNREACHABLE_OPEN_CHECK=1
-  export DROVER_UNREACHABLE_OPEN_REPORT="$report"
+  export DROVERHAND_UNREACHABLE_OPEN_CHECK=1
+  export DROVERHAND_UNREACHABLE_OPEN_REPORT="$report"
   set +e
   dotnet "$app" >"$scratch/unreachable.log" 2>&1
   set -e
@@ -73,8 +73,8 @@ check_unreachable_open() {
 # Email, password, and address fields carry the platform's own hints, and a paste past a limit is cut with no error.
 check_field_input() {
   local report="$scratch/field-input.txt"
-  export DROVER_FIELD_INPUT_CHECK=1
-  export DROVER_FIELD_INPUT_REPORT="$report"
+  export DROVERHAND_FIELD_INPUT_CHECK=1
+  export DROVERHAND_FIELD_INPUT_REPORT="$report"
   set +e
   dotnet "$field_app" >"$scratch/field-input.log" 2>&1
   set -e

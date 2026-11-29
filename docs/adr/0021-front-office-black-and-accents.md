@@ -43,7 +43,7 @@ screen that can be shown when it is needed, and what a reply used belongs in a s
 
 Light means live, the three accent roles and what each means, the four live states and their static equivalents, depth
 by surface and line only, both stored modes shipped and passing, the character parts, and everything under "What
-Drover's interface never does". A bot is still a head with a visor in every theme.
+DroverHand's interface never does". A bot is still a head with a visor in every theme.
 
 ## Consequences
 
