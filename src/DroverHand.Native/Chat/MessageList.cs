@@ -45,8 +45,9 @@ public sealed class MessageList : Grid
 
     private readonly LiveStrip live = new();
 
-    // Where the live strip stands while the bot works: at the live edge, after the newest message.
-    private readonly Border liveRow = new();
+    // Where the live strip stands while the bot works: over the foot of the list, in the room the column leaves under
+    // its newest message. It is not part of what scrolls, so the strip coming and going never moves what is read.
+    private readonly Grid liveEdge = new() { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Stretch };
 
     private readonly StackPanel thinkingFrom = new()
     {
@@ -106,7 +107,8 @@ public sealed class MessageList : Grid
         failure.Retry += async (_, _) => await (model?.Retry() ?? Task.CompletedTask);
 
         column.MaxWidth = Tokens.Number("DvMeasure");
-        column.Padding = Tokens.Space("DvSpace4", "DvSpace5");
+        // The foot is deeper than the head: the live strip stands there while a bot works.
+        column.Padding = new(Tokens.Number("DvSpace4"), Tokens.Number("DvSpace5"), Tokens.Number("DvSpace4"), Tokens.Number("DvSpace7"));
         AutomationProperties.SetAutomationId(earlier, "MessageListEarlier");
         AutomationProperties.SetAutomationId(newest, "MessageListNewest");
         earlier.Click += (_, _) => ShowEarlier();
@@ -115,8 +117,6 @@ public sealed class MessageList : Grid
         column.Children.Add(earlier);
         column.Children.Add(newest);
         column.Children.Add(thinking);
-        column.Children.Add(liveRow);
-        liveRow.Child = live;
         column.Children.Add(failure);
         column.Children.Add(problem);
         column.Children.Add(notice);
@@ -141,7 +141,14 @@ public sealed class MessageList : Grid
         };
         column.SizeChanged += (_, _) => KeepFoot();
 
+        liveEdge.MaxWidth = column.MaxWidth;
+        liveEdge.Padding = new(Tokens.Number("DvSpace4"), 0, Tokens.Number("DvSpace4"), 0);
+        live.HorizontalAlignment = HorizontalAlignment.Left;
+        live.VerticalAlignment = VerticalAlignment.Bottom;
+        liveEdge.Children.Add(live);
+
         Children.Add(scroller);
+        Children.Add(liveEdge);
         Children.Add(spoken);
         this.WhenShownOrRethemed(Paint);
     }
@@ -353,7 +360,7 @@ public sealed class MessageList : Grid
             _ => NewEntry(),
             (entry, message) => entry.Show(message, with, list.IsMoment(message), list.IsNewestReply(message)),
             start: 2,
-            tail: 6);
+            tail: 5);
 
         earlier.Visibility = Shown(list.Earlier > 0);
         newest.Visibility = Shown(list.Later > 0);
@@ -430,14 +437,9 @@ public sealed class MessageList : Grid
     }
 
     // A new failure gets a line of its own, so what a person opened on the last one does not carry over.
-    // The strip stands at the live edge, after the newest message and the thinking bot's head, for as long as the run
-    // works. It never moves to another parent: an element taken out and put back while the run goes on would leave the
-    // page's accessible boxes behind where its buttons are drawn.
-    private void ShowLive(MessageListViewModel list)
-    {
-        live.Work = list.Live;
-        liveRow.Visibility = Shown(list.Live.Shown);
-    }
+    // The strip shows itself while the run works and goes when it ends. It floats over the list rather than being part of
+    // it, so a reader near the foot is not moved when it comes or goes.
+    private void ShowLive(MessageListViewModel list) => live.Work = list.Live;
 
     private void ShowFailure(MessageListViewModel list)
     {

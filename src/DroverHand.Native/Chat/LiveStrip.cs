@@ -1,8 +1,8 @@
 namespace DroverHand.Native.Chat;
 
 /// <summary>
-/// The live edge of a conversation while a bot works: the pieces of liveness the person chose, in one line, under the
-/// newest message. The trail
+/// The live edge of a conversation while a bot works: the pieces of liveness the person chose, in one line, at the foot
+/// of the conversation above the composer. The trail
 /// lays a tick for each step of the run, the ticker types what the bot is doing once each time that changes, and the
 /// live edge mark breathes while the bot thinks, names the tool while one runs, and stands lit while it writes. The
 /// strip is one element to assistive technology, named with the state in words and the steps so far, whichever pieces
@@ -40,6 +40,9 @@ public sealed class LiveStrip : StackPanel
     {
         Orientation = Orientation.Horizontal;
         Spacing = Tokens.Number("DvSpace2");
+        Padding = new(Tokens.Number("DvSpace3"), 0, Tokens.Number("DvSpace3"), 0);
+        Margin = new(0, 0, 0, Tokens.Number("DvSpace2"));
+        CornerRadius = new(Tokens.Number("DvRadiusControl"));
         AutomationProperties.SetAutomationId(this, "LiveStrip");
 
         earlier.FontSize = ticker.FontSize = chipWords.FontSize = Tokens.Number("DvText12");
@@ -158,6 +161,9 @@ public sealed class LiveStrip : StackPanel
         chipWords.Foreground = Tokens.Brush(this, key);
         ticker.Foreground = Tokens.Brush(this, work.Edge is LiveEdge.Tool ? "DvEmber" : waiting ? "DvText2" : "DvIon");
         earlier.Foreground = Tokens.Brush(this, "DvText3");
+
+        // It floats over the foot of the list, so it stands on the conversation's surface to stay readable over words.
+        Background = Tokens.Brush(this, "DvBg0");
     }
 
     private static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;

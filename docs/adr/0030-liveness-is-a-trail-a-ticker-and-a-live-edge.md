@@ -15,7 +15,8 @@ that is distinct and useful, and for the pieces to be offered as a choice made i
 ## Decision
 
 The line that travels around frames is removed. What a working bot is doing is shown at the live edge of the
-conversation, under its newest message, by up to three pieces:
+conversation, at its foot just above the composer, by up to three pieces. The strip floats over the foot of the
+list rather than being part of what scrolls, so its coming and going never moves what a person is reading:
 
 - **The trail**: one tick for each real step of the turn the run writes (reasoning, a tool call, words written), oldest
   first. A bot's own step is `ion` while it is on it, a tool `ember` while it runs and then green or red by how it

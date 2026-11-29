@@ -60,7 +60,8 @@ public sealed class LiveTrail : SKCanvasElement
         }
     }
 
-    private static double Bloom => Tokens.Number("DvBloomIon");
+    // The room left around the ticks for their light: half the bloom, so the trail fits the foot of the list.
+    private static double Bloom => Tokens.Number("DvBloomIon") / 2;
 
     private static double Weight => Tokens.Number("DvTravelLine");
 

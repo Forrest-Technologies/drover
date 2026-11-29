@@ -113,7 +113,7 @@ Durations 120, 220, and 420 ms, one easing curve. Motion stops when the work sto
 
 ### The live edge
 
-While a bot works, what it is doing stands at the live edge of the conversation, under its newest message, in the style the person chose in Appearance ([ADR 0030](docs/adr/0030-liveness-is-a-trail-a-ticker-and-a-live-edge.md)). Three pieces make the styles:
+While a bot works, what it is doing stands at the live edge of the conversation, at its foot just above the composer, in the style the person chose in Appearance ([ADR 0030](docs/adr/0030-liveness-is-a-trail-a-ticker-and-a-live-edge.md)). Three pieces make the styles:
 
 - **Trail**: one tick for each real step of the turn, laid once as the step begins. The newest live tick glows; a finished tool's tick turns green or red. Never a tick made up to fill the line.
 - **Ticker**: the state in words, typed out once when it changes. Never retyped while the state holds.
