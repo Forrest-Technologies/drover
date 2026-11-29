@@ -11,9 +11,15 @@ namespace Drover.Native.Droid;
 public sealed class AndroidApplication(nint javaReference, Android.Runtime.JniHandleOwnership transfer)
     : Uno.UI.Runtime.Android.NativeApplication(javaReference, transfer)
 {
-    protected override UnoPlatformHost CreateHost() =>
-        UnoPlatformHostBuilder.Create()
+    protected override UnoPlatformHost CreateHost()
+    {
+        // The Vulkan swapchain can leave the surface black after rotation. Use Android's accelerated GLES path
+        // until the upstream Vulkan resize and surface recovery fixes reach the supported release.
+        Uno.UI.FeatureConfiguration.Rendering.UseVulkanOnSkiaAndroid = false;
+
+        return UnoPlatformHostBuilder.Create()
             .App(() => new App())
             .UseAndroid()
             .Build();
+    }
 }
