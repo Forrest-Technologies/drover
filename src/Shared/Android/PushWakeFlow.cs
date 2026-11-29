@@ -1,4 +1,4 @@
-namespace DroverHand.App.Platforms.Android;
+namespace Drover.App.Platforms.Android;
 
 /// <summary>What the device can show for a wake-up. The Android implementation posts system notifications.</summary>
 internal interface IPushNotices
@@ -25,7 +25,7 @@ internal interface IPushNotices
 /// losing it silently would look like notifications had stopped. Nothing is shown when the session answers with
 /// another person or the registration is no longer this one.
 /// </summary>
-internal sealed class PushWakeFlow(DroverHandApi api, ILogger logger)
+internal sealed class PushWakeFlow(DroverApi api, ILogger logger)
 {
     #region Public Methods
 
@@ -76,7 +76,7 @@ internal sealed class PushWakeFlow(DroverHandApi api, ILogger logger)
         {
             // The type only: nothing the exception says may carry a name or a word of what the person is told.
             logger.LogWarning(
-                "DroverHand could not read what a notification is about; the failure was {Failure}",
+                "Drover could not read what a notification is about; the failure was {Failure}",
                 exception.GetType().Name);
 
             if (!WasRefused(exception) && await belongsToThisDevice())
@@ -91,11 +91,11 @@ internal sealed class PushWakeFlow(DroverHandApi api, ILogger logger)
     #region Private Methods
 
     private static bool IsReportable(Exception exception) =>
-        exception is HttpRequestException or DroverHandApiException or OperationCanceledException;
+        exception is HttpRequestException or DroverApiException or OperationCanceledException;
 
     private static bool WasRefused(Exception exception) => exception switch
     {
-        DroverHandApiException apiError => IsIdentityRefusal(apiError.StatusCode),
+        DroverApiException apiError => IsIdentityRefusal(apiError.StatusCode),
         HttpRequestException requestError => IsIdentityRefusal(requestError.StatusCode),
         _ => false,
     };
