@@ -1,4 +1,4 @@
-# 0008. Drover's own UI components on plain CSS tokens
+# 0008. DroverHand's own UI components on plain CSS tokens
 
 - Status: Accepted
 - Date: 2026-11-11
@@ -10,7 +10,7 @@ The interface has a strong look of its own and two screens, the bot tree and the
 
 ## Decision
 
-A small component set in `Drover.Ui`, styled with CSS custom properties and CSS isolation, using native elements that are accessible by default. No component library and no CSS build tool.
+A small component set in `DroverHand.Ui`, styled with CSS custom properties and CSS isolation, using native elements that are accessible by default. No component library and no CSS build tool.
 
 ## Alternatives considered
 

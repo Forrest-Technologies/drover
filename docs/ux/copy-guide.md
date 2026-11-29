@@ -1,6 +1,6 @@
 # Copy guide
 
-How Drover's interface is worded. It applies to every string a person can read: labels, buttons, placeholders, hints, empty states, toasts, errors, dialog text, accessible names and notifications. `DESIGN.md`, "Words", is the short form. This is the long form, with examples from the code.
+How DroverHand's interface is worded. It applies to every string a person can read: labels, buttons, placeholders, hints, empty states, toasts, errors, dialog text, accessible names and notifications. `DESIGN.md`, "Words", is the short form. This is the long form, with examples from the code.
 
 The test for any string: would a careful person say this out loud to a colleague, in these words? If it sounds like a slogan, a riddle or a character speaking, rewrite it.
 
@@ -16,7 +16,7 @@ Use the noun the rest of the interface uses. Do not describe the thing instead o
 | `What this reply used` | `Usage for this reply` |
 | `See what happened` | `Show activity` |
 | `What got in the way` | `Reason` |
-| `How Drover proves who is calling` | `How Drover signs in to this server` |
+| `How DroverHand proves who is calling` | `How DroverHand signs in to this server` |
 
 ### 2. A bot is software
 
@@ -38,7 +38,7 @@ No metaphor, no idiom, no wordplay. They read as charm on the first day and as n
 | Do not write | Write |
 | --- | --- |
 | `Adding it up.` | `Loading usage.` |
-| `Drover has not worked out the next time yet.` | `The next run time is not known yet.` |
+| `DroverHand has not worked out the next time yet.` | `The next run time is not known yet.` |
 | `Write a bot down so someone else can import it` | `Save a bot as a file that someone else can import` |
 
 ### 4. Say the state, then the next step
@@ -50,7 +50,7 @@ Empty, loading, failed and not permitted are four states with four different sen
 | Loading | `Loading {the thing}.` | `Loading the members.` |
 | Empty, first time | what goes here, and the action | `No project yet` and `New project` |
 | Empty, filtered | what was looked for, and how to widen it | `No change matches these filters.` and `Clear the filters` |
-| Failed | `Drover could not {verb} {the thing}`, the cause, `Try again` | `Drover could not load the audit log` |
+| Failed | `DroverHand could not {verb} {the thing}`, the cause, `Try again` | `DroverHand could not load the audit log` |
 | Not permitted | who may, in one sentence | `An owner or admin of the space can read its audit log.` |
 
 ### 5. Buttons name the action
@@ -59,7 +59,7 @@ A button is a verb and its object: `Add connection`, `Remove rule`, `Save a copy
 
 ### 6. Placeholders are examples, not instructions
 
-A field has a visible label. A placeholder, when there is one, shows the form of a value (`https://`, `drover.example.org`). It never carries the label, a question or a sentence. A search field's placeholder may name what is searched: `Search messages`.
+A field has a visible label. A placeholder, when there is one, shows the form of a value (`https://`, `droverhand.example.org`). It never carries the label, a question or a sentence. A search field's placeholder may name what is searched: `Search messages`.
 
 ### 7. No questions as headings or labels
 

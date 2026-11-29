@@ -1,4 +1,4 @@
-namespace Drover.Tests.Common;
+namespace DroverHand.Tests.Common;
 
 /// <summary>
 /// One password per role and PostgreSQL server, the same in every test assembly that runs against that server.
@@ -14,7 +14,7 @@ public static class TestRolePasswords
     /// <summary>The password this run's fixtures give <paramref name="role"/> on <paramref name="server"/>.</summary>
     public static string For(NpgsqlConnectionStringBuilder server, string role) =>
         Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
-            $"drover test role password: {role} at {server.Host}:{server.Port} for {server.Username}")));
+            $"droverhand test role password: {role} at {server.Host}:{server.Port} for {server.Username}")));
 
     #endregion
 }

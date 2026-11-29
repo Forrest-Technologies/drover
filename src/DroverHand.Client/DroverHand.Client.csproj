@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\DroverHand.Contracts\DroverHand.Contracts.csproj" />
+  </ItemGroup>
+</Project>
