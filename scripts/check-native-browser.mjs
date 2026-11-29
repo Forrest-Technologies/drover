@@ -1367,6 +1367,7 @@ try {
                     panelPreviewBroken = false;
                 }
                 if (name === 'bot-editor') {
+                    await checkBotSectionState(page);
                     await checkLeavingWithEdits(page, address);
                 }
                 if (name === 'bot-editor-limits') {
@@ -2026,6 +2027,25 @@ async function clickOnCanvas(page, element) {
     const box = await showOnCanvas(page, element);
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     return box;
+}
+
+async function checkBotSectionState(page) {
+    const name = /^Model(?:,|$)/;
+    const cdp = await page.context().newCDPSession(page);
+    const checkExpanded = async expected => {
+        const button = page.getByRole('button', { name, expanded: expected });
+        await button.waitFor({ state: 'attached' });
+        const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+        const header = nodes.find(node => node.role?.value === 'button' && name.test(node.name?.value));
+        const expanded = header?.properties?.find(property => property.name === 'expanded');
+        assert.equal(expanded?.value.value, expected, 'Chromium exposes the disclosure state to assistive technology.');
+        return button;
+    };
+    await clickOnCanvas(page, await checkExpanded(false));
+    const expanded = await checkExpanded(true);
+    await expanded.press('Enter');
+    await checkExpanded(false);
+    await cdp.detach();
 }
 
 async function showOnCanvas(page, element) {
