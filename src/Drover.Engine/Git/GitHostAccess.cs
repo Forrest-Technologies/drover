@@ -19,10 +19,15 @@ public sealed record GitCommandAccess(IReadOnlyDictionary<string, string> Enviro
 /// <see cref="ReuseMargin"/> left, so a burst of commands asks the host once. Credentials live in this process's memory
 /// only and are never stored, logged, or returned by an endpoint. A bot whose access was changed or removed gets the
 /// new answer on its next command, because access is read every time and the cache key holds what was granted.
+/// An account reached with a personal access token asks no host: the token is revealed from the vault in the same
+/// short transaction that reads the access, and is itself the credential. It is never narrowed or expired here.
 /// </remarks>
 public sealed class GitHostAccess(IEnumerable<IGitHost> hosts, TimeProvider time, ILogger<GitHostAccess> logger)
 {
     #region Private Fields
+
+    /// <summary>When a token's credential is said to end. The token does not expire on its own; this only bounds how long one value is reused.</summary>
+    private static readonly TimeSpan tokenCredentialLifetime = TimeSpan.FromHours(1);
 
     /// <summary>A cached credential with less than this left is replaced, so none runs out under a long command.</summary>
     public static readonly TimeSpan ReuseMargin = TimeSpan.FromMinutes(20);
@@ -39,8 +44,12 @@ public sealed class GitHostAccess(IEnumerable<IGitHost> hosts, TimeProvider time
     /// </summary>
     public async Task<GitCommandAccess> ForCommand(RunTenant tenant, Guid botId, CancellationToken cancellationToken)
     {
-        var access = await tenant.Transact(
-            services => services.GetRequiredService<GitAccountRepository>().ListAccessForBot(botId, cancellationToken),
+        var (access, tokens) = await tenant.Transact(
+            async services =>
+            {
+                var found = await services.GetRequiredService<GitAccountRepository>().ListAccessForBot(botId, cancellationToken);
+                return (found, await RevealTokens(services.GetRequiredService<ISecretVault>(), found, cancellationToken));
+            },
             cancellationToken);
 
         if (access.Count == 0)
@@ -53,8 +62,19 @@ public sealed class GitHostAccess(IEnumerable<IGitHost> hosts, TimeProvider time
 
         foreach (var entry in access)
         {
-            if (Host(entry.Account.Host) is { SetupProblem: null } host
-                && await Credential(tenant.SpaceId, host, entry, cancellationToken) is { } credential)
+            if (Host(entry.Account.Host) is not { } host)
+            {
+                continue;
+            }
+
+            if (entry.Account.TokenSecretId is not null)
+            {
+                if (tokens.GetValueOrDefault(entry.Account.Id) is { } token)
+                {
+                    credentials.Add(new GitCommandCredential(host.GitHost, entry.Account.Login, new GitCredential(entry.Account.Login, token, time.GetUtcNow() + tokenCredentialLifetime)));
+                }
+            }
+            else if (host.SetupProblem is null && await Credential(tenant.SpaceId, host, entry, cancellationToken) is { } credential)
             {
                 credentials.Add(new GitCommandCredential(host.GitHost, entry.Account.Login, credential));
             }
@@ -77,12 +97,41 @@ public sealed class GitHostAccess(IEnumerable<IGitHost> hosts, TimeProvider time
 
         var host = Host(account.Host)
             ?? throw new GitHostException(GitHostFailure.NotSetUp, "This server no longer offers that git host.");
-        return await host.ListRepositories(account.ExternalId, cancellationToken);
+
+        if (account.TokenSecretId is not { } secretId)
+        {
+            return await host.ListRepositories(account.ExternalId, cancellationToken);
+        }
+
+        var token = await tenant.Transact(
+            services => services.GetRequiredService<ISecretVault>().Reveal(secretId, cancellationToken),
+            cancellationToken);
+        return await host.ListTokenRepositories(token, account.Login, cancellationToken);
     }
 
     #endregion
 
     #region Private Methods
+
+    /// <summary>The token of each token account in the list, by account id. A token the vault cannot reveal is left out.</summary>
+    private async Task<Dictionary<Guid, string>> RevealTokens(ISecretVault vault, IReadOnlyList<GitAccessForBot> access, CancellationToken cancellationToken)
+    {
+        Dictionary<Guid, string> tokens = [];
+
+        foreach (var account in access.Select(entry => entry.Account).Where(account => account.TokenSecretId is not null))
+        {
+            try
+            {
+                tokens[account.Id] = await vault.Reveal(account.TokenSecretId!.Value, cancellationToken);
+            }
+            catch (Exception failure) when (failure is KeyNotFoundException or CryptographicException)
+            {
+                logger.LogWarning("The token of git account {AccountId} cannot be read, so its bots get no credential for it", account.Id);
+            }
+        }
+
+        return tokens;
+    }
 
     private IGitHost? Host(string kind) => hosts.FirstOrDefault(host => host.Kind == kind);
 

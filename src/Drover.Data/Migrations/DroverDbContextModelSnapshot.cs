@@ -18,7 +18,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261130140000_RuleSuggestions";
+    public override string LastMigrationId => "20261130181420_GitPersonalAccessTokens";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1123,6 +1123,10 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("SpaceId")
                     .HasColumnType("uuid")
                     .HasColumnName("space_id");
+
+                b.Property<Guid?>("TokenSecretId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("token_secret_id");
 
                 b.HasKey("Id")
                     .HasName("pk_git_accounts");
@@ -2693,7 +2697,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("secrets", t =>
                     {
-                        t.HasCheckConstraint("ck_secrets_kind", "kind IN ('model_key', 'tool_header', 'oauth_tokens', 'oauth_client_secret', 'sandbox_provider_key', 'sandbox_token', 'push_key', 'sandbox_environment', 'decision_key')");
+                        t.HasCheckConstraint("ck_secrets_kind", "kind IN ('model_key', 'tool_header', 'oauth_tokens', 'oauth_client_secret', 'sandbox_provider_key', 'sandbox_token', 'push_key', 'sandbox_environment', 'decision_key', 'git_token')");
                     });
             });
 

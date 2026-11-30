@@ -23,7 +23,7 @@ public sealed class GitViewModelTests : ViewModelTest
     private static readonly Guid idleId = Guid.Parse("0196f1a0-0000-7000-8000-000000000014");
 
     private static readonly GitHostSummary readyHost =
-        new("github", "GitHub", "github.com", null, "https://github.com/apps/sample-drover/installations/new");
+        new("github", "GitHub", "github.com", null, "https://github.com/apps/sample-drover/installations/new", false);
 
     private readonly FakeTimeProvider time = new(new DateTimeOffset(2026, 11, 30, 9, 0, 0, TimeSpan.Zero));
 
@@ -49,6 +49,7 @@ public sealed class GitViewModelTests : ViewModelTest
         "GitHub",
         "acme",
         "organization",
+        false,
         "Sam Sample",
         new(2026, 11, 29, 8, 0, 0, TimeSpan.Zero),
         [new(builderId, "Builder", "write", ["site", "docs"])]);
@@ -166,6 +167,106 @@ public sealed class GitViewModelTests : ViewModelTest
         model.Found[0].Connected.Should().BeTrue("a connected account is marked and offers no button");
         model.Notice.Should().Be("acme is connected. Choose the bots that may use it.");
         model.IsFirstRun.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_host_whose_app_is_not_set_up_still_connects_with_a_personal_access_token()
+    {
+        Server.Answer("GET", git, new GitOverview([readyHost with { SetupProblem = "This server has no GitHub app yet.", AcceptsPersonalAccess = true }], []));
+        var model = Model();
+        await model.Open();
+
+        model.State.Should().Be(GitScreenState.Ready, "a token needs nothing the operator sets up");
+        model.IsFirstRun.Should().BeTrue();
+        model.AppReady.Should().BeFalse();
+        model.ConnectHostWords.Should().Be("Use a personal access token");
+        model.EmptyCause.Should().StartWith("Paste a personal access token for GitHub");
+
+        await model.Begin();
+
+        model.SignInStage.Should().Be(GitSignInStage.Token);
+        Server.Sent("POST", $"{git}/sign-in").Should().BeEmpty("there is no app to sign in with");
+    }
+
+    [Fact]
+    public async Task A_pasted_token_is_sent_once_cleared_from_the_screen_and_its_accounts_are_connected_by_the_attempt()
+    {
+        const string Pasted = "pat-sample-0000";
+        Server.Answer("GET", git, new GitOverview([readyHost with { AcceptsPersonalAccess = true }], []));
+        Server.Answer("POST", $"{git}/token", new GitTokenChecked(attemptId, [new("token:acme", "acme", "organization", false), new("token:sam", "sam", "user", false)]));
+        Server.Answer("POST", $"{git}/accounts", Acme with { UsesPersonalAccess = true, Bots = [] });
+        var model = Model();
+        await model.Open();
+        await model.OpenToken();
+
+        model.TokenText = $"  {Pasted}\n";
+        await model.CheckToken();
+
+        JsonSerializer.Deserialize<CheckGitTokenRequest>(Server.Sent("POST", $"{git}/token").Single(), JsonSerializerOptions.Web)
+            .Should().BeEquivalentTo(new CheckGitTokenRequest("github", Pasted), "the token is trimmed and sent to the server's check");
+        model.TokenText.Should().BeEmpty("the screen does not keep the token once it is sent");
+        model.SignInStage.Should().Be(GitSignInStage.Done);
+        model.ByToken.Should().BeTrue();
+        model.FoundWords.Should().Contain("A bot given one can do everything the token allows");
+        model.Found.Select(account => account.Login).Should().Equal("acme", "sam");
+
+        await model.Connect(model.Found[0]);
+
+        JsonSerializer.Deserialize<ConnectGitAccountRequest>(Server.Sent("POST", $"{git}/accounts").Single(), JsonSerializerOptions.Web)
+            .Should().Be(new ConnectGitAccountRequest(attemptId, "token:acme"));
+        var account = model.Accounts.Single();
+        model.Facts(account).Should().Be("Organization on GitHub with a personal access token. Connected by Sam Sample.");
+        GitViewModel.BotLine(account, new GitBotAccessResponse(builderId, "Builder", "write", []))
+            .Should().Be("Builder: everything the token allows", "a token's access is never shown as read or as chosen repositories");
+    }
+
+    [Fact]
+    public async Task A_token_the_host_does_not_accept_says_so_and_is_not_kept()
+    {
+        Server.Answer("GET", git, new GitOverview([readyHost with { AcceptsPersonalAccess = true }], []));
+        Server.Refuse("POST", $"{git}/token", HttpStatusCode.BadRequest, "GitHub did not accept that token.");
+        var model = Model();
+        await model.Open();
+        await model.OpenToken();
+
+        model.TokenText = "pat-sample-0001";
+        await model.CheckToken();
+
+        model.SignInStage.Should().Be(GitSignInStage.Token, "the person can paste another");
+        model.SignInSentence.Should().Be("GitHub did not accept that token.");
+        model.TokenText.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_empty_token_is_not_sent()
+    {
+        Server.Answer("GET", git, new GitOverview([readyHost with { AcceptsPersonalAccess = true }], []));
+        var model = Model();
+        await model.Open();
+        await model.OpenToken();
+
+        await model.CheckToken();
+
+        model.SignInSentence.Should().Be(GitViewModel.PasteFirstWords);
+        Server.Sent("POST", $"{git}/token").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Choosing_bots_for_a_token_account_offers_only_whether_the_bot_uses_it()
+    {
+        var tokenAccount = Acme with { UsesPersonalAccess = true, Bots = [new(builderId, "Builder", "write", [])] };
+        Server.Answer("GET", git, new GitOverview([readyHost with { AcceptsPersonalAccess = true }], [tokenAccount]));
+        var model = Model();
+        await model.Open();
+
+        model.ChooseBots(model.Accounts.Single());
+
+        var choices = model.Choosing!.Choices;
+        choices.Should().OnlyContain(choice => choice.ByToken && !choice.ChoosesRepositories);
+        choices[0].Options.Select(option => option.Label).Should().Equal("None", "Uses the token");
+        choices[0].Meaning.Should().Be("Gets everything the token allows.");
+        model.Choosing.NeedsRepositories.Should().BeFalse("nothing is narrowed, so no repository list is read");
+        Server.Sent("GET", $"{git}/accounts/{accountId}/repositories").Should().BeEmpty();
     }
 
     [Fact]
@@ -297,7 +398,7 @@ public sealed class GitViewModelTests : ViewModelTest
 
         var account = model.Accounts.Single();
         model.Facts(account).Should().Be("Organization on GitHub. Connected by Sam Sample.");
-        account.Bots.Select(GitViewModel.BotLine).Should().Equal("Builder: write, 2 repositories", "Reviewer: read, every repository");
+        account.Bots.Select(bot => GitViewModel.BotLine(account, bot)).Should().Equal("Builder: write, 2 repositories", "Reviewer: read, every repository");
         GitViewModel.ChooseBotsName(account).Should().Be("Choose bots for acme");
         GitViewModel.MoreName(account).Should().Be("More for acme");
         GitViewModel.DisconnectItemWords(account).Should().Be("Disconnect acme");

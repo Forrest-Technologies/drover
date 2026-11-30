@@ -132,7 +132,7 @@ Then set these on the `drover` service, in `.env` beside `compose.yaml` (`compos
 | `Drover__Git__GitHub__ClientSecret` | The optional client secret |
 | `Drover__Git__GitHub__WebAddress`, `ApiAddress`, `GitHost` | For GitHub Enterprise Server: its web and API addresses (https) and git host name |
 
-The key is held in memory only, never in the database or a log. Without these settings the Git screen says what is missing. A bot also needs a network setting that reaches `github.com`.
+The key is held in memory only, never in the database or a log. Without these settings the Git screen says what is missing, and a person can still connect with a personal access token pasted on that screen, which needs no app and no settings here. A token cannot be narrowed per bot: a bot given its account gets everything the token allows, so give people a fine-grained token limited to what bots need. The token is kept encrypted in the database like a model key. A bot also needs a network setting that reaches `github.com`.
 
 ## Local model servers
 

@@ -24,7 +24,7 @@ public sealed class GitPage : Screen
     public GitPage()
     {
         AutomationProperties.SetAutomationId(connect, "ConnectGitAccount");
-        connect.Click += async (_, _) => await model.StartSignIn();
+        connect.Click += async (_, _) => await model.Begin();
         header.Actions.Add(connect);
         layout.Body.Add(header);
         layout.Body.Add(new GitView(model));

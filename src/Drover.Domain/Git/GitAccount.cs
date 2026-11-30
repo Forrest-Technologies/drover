@@ -1,8 +1,9 @@
 namespace Drover.Domain.Git;
 
 /// <summary>
-/// An account at a git host that a space has connected, such as a GitHub organization. No credential is stored with
-/// it: the host issues a short-lived one per use from the operator's registration. Who may use it is
+/// An account at a git host that a space has connected, such as a GitHub organization. An app account stores no
+/// credential: the host issues a short-lived one per use from the operator's registration. A token account keeps a
+/// personal access token in the secret vault, named by <see cref="TokenSecretId"/>. Who may use either is
 /// <see cref="GitAccess"/>.
 /// </summary>
 public sealed class GitAccount : ISpaceOwned
@@ -23,6 +24,13 @@ public sealed class GitAccount : ISpaceOwned
     public required string Login { get; set; }
 
     public GitAccountKind Kind { get; set; }
+
+    /// <summary>
+    /// The vault secret (<c>git_token</c>) holding the personal access token this account is reached with, or null
+    /// when it is reached through the operator's host app. A token cannot be narrowed per bot: a bot given this
+    /// account gets whatever the token allows.
+    /// </summary>
+    public Guid? TokenSecretId { get; set; }
 
     public Guid ConnectedByUserId { get; set; }
 
