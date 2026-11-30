@@ -613,6 +613,8 @@ try {
             // The files the conversation uploaded, in order, by name and bytes: each pasted or dropped file adds one.
             const uploadedFiles = [];
             let projectMoved = false;
+            // Rule requests seen while a scene is saving one, so a missed note can say whether the save was sent.
+            const rulesSeen = [];
             let previewFrameRequests = [];
             let revokedPreviewGrants = [];
             let externalBeaconRequests = 0;
@@ -650,6 +652,9 @@ try {
                 const address = new URL(route.request().url()).pathname;
                 let body;
                 const method = route.request().method();
+                if (address.includes('/rules')) {
+                    rulesSeen.push(`${method} ${address}`);
+                }
                 if (address === '/api/session' && current === 'sign-in') { await route.fulfill({ status: 401 }); return; }
                 if (address === '/api/session') {
                     body = (current === 'project-member' || current === 'rule-checks-member')
@@ -1103,6 +1108,7 @@ try {
                 else if (address.endsWith('/rules') && method === 'POST' && current === 'sentence-rule-reply') {
                     // The same shape as a rule the list returns. Copying the request back can add properties the
                     // page cannot read, and then the saved rule, including the whole-reply note, never appears.
+                    // 201 is what creating a rule answers with.
                     await route.fulfill({
                         status: 201,
                         json: {
@@ -1119,6 +1125,7 @@ try {
                             notes: [],
                         },
                     });
+                    rulesSeen.push('fulfilled create');
                     return;
                 }
                 else if (address.endsWith('/rules/try') && method === 'POST') {
@@ -1452,19 +1459,40 @@ try {
                         const field = page.getByRole('textbox', { name: 'Write a rule', exact: true });
                         await field.waitFor({ state: 'visible', timeout: 15000 });
                         await field.fill(sentence);
+                        rulesSeen.length = 0;
                         await page.getByRole('button', { name: 'Add', exact: true }).dispatchEvent('click');
                         const replyRead = `Before the bot replies: "${sentence}" Holds the bot to it. (judged, not guaranteed)`;
-                        await page.getByRole('button', { name: 'Save rule', exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+                        const save = page.getByRole('button', { name: 'Save rule', exact: true });
+                        await save.waitFor({ state: 'visible', timeout: 15000 });
                         await page.getByText(replyRead, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
-                        await page.getByRole('button', { name: 'Save rule', exact: true }).dispatchEvent('click');
+                        // This button is drawn only after the reading. A click dispatched on its name does not run
+                        // Save. Enter presses it from the keyboard. When that cannot land, the canvas click does.
+                        // Only one of the two may run: a second save is no longer the first reply rule, and the
+                        // note would be cleared.
+                        try {
+                            await save.press('Enter', { timeout: 8000 });
+                        } catch {
+                            if (!rulesSeen.some(line => line.startsWith('POST ') && line.endsWith('/rules'))) {
+                                await clickOnCanvas(page, save);
+                            }
+                        }
                         const whole = "Sample bot's replies will appear whole, not word by word, while this rule is on.";
                         try {
                             await page.getByText(whole, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
                         } catch (error) {
                             const tree = await page.locator('#uno-semantics-root').innerText().catch(() => '');
                             const lines = tree.split('\n').map(line => line.trim()).filter(line =>
-                                /repl|How sure|could not|server sent|Rule saved|Save rule|Before the bot replies/i.test(line));
-                            throw new Error([`${name}: ${error.message}`, ...lines, ...errors].join('\n'), { cause: error });
+                                /repl|sure|could not|server|saved|save rule|before the bot|refused|did not answer|percent|rule/i.test(line));
+                            const pending = [...unsettledRequests]
+                                .map(request => `${request.method()} ${new URL(request.url()).pathname}`)
+                                .filter(item => item.includes('/rules'));
+                            throw new Error([
+                                `${name}: ${error.message}`,
+                                `rules: ${rulesSeen.join(' | ') || 'none'}`,
+                                `pending: ${pending.join(' | ') || 'none'}`,
+                                ...lines.slice(0, 30),
+                                ...errors,
+                            ].join('\n'), { cause: error });
                         }
                     } else {
                         await page.getByText(read, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
