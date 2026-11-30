@@ -410,7 +410,7 @@ public sealed partial class RuleSuggestions(
 
                     var current = await services.GetRequiredService<MessageRepository>().FindMessage(request.MessageId, cancellationToken);
 
-                    if (current is not { DeletedAt: null, Withheld: false })
+                    if (current is not { DeletedAt: null, Withheld: false, ShelvedAt: null })
                     {
                         return;
                     }

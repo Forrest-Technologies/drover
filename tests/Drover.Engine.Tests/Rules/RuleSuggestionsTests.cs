@@ -277,9 +277,10 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
         answered.Suggestion.RuleId.Should().NotBeNull();
         beforeFirstCall.SetResult();
         var runId = post.Run!.Id;
-        (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
+        (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed, RunStatus.Waiting)).Status.Should().Be(RunStatus.Waiting,
+            "the rule the yes created holds the tool call behind an approval, so the run waits rather than finishing");
 
-        tools.Count("email.send").Should().Be(0, "the rule was in place before the bot used the tool, so the call was refused");
+        tools.Count("email.send").Should().Be(0, "the rule was in place before the bot used the tool, so the call waits for a person");
         var rule = (await world.Transact(services => services.GetRequiredService<RuleService>().ListRules(world.BotId, RunWorld.Token)))!
             .Should().ContainSingle().Subject.Rule;
         rule.Checkpoint.Should().Be(RuleCheckpoint.BeforeTool);
@@ -578,6 +579,8 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
                 }
                 else
                 {
+                    // A person deletes a message by shelving it; the check constraint holds both columns.
+                    message.ShelvedAt = DateTimeOffset.UtcNow;
                     message.DeletedAt = DateTimeOffset.UtcNow;
                 }
 
