@@ -83,6 +83,9 @@ public sealed partial class AccountMenuViewModel : ObservableObject, IDisposable
     /// <summary>The status screen is for the people who run the space.</summary>
     public bool ShowsStatus => session.Space?.Role is "owner" or "admin";
 
+    /// <summary>Git accounts are connected, and given to bots, by the people who run the space.</summary>
+    public bool ShowsGit => session.Space?.Role is "owner" or "admin";
+
     public bool ShowsUpdates => updates.State.Supported;
 
     public bool UpdateChecksEnabled => updates.State.ChecksEnabled;

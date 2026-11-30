@@ -263,6 +263,10 @@ All built-in (`SandboxTools`), all granted per bot like any tool, and none on th
 | `sandbox.share_file` | write, idempotent | `path`, `caption?`, `environment?` | `path`, `shared` (the name it is shown under), `content_type`, `size` |
 | `sandbox.enter` (use another bot's environment as its ancestor) | critical | Not built yet | |
 
+### Git in the sandbox
+
+A command runs with the git access a person gave the bot whose command it is: a short-lived token per connected account, in that command's environment through git's credential helper settings, scrubbed from its output. See [20-git-hosts.md](20-git-hosts.md#in-the-sandbox).
+
 ### Sharing a file into the conversation
 
 `sandbox.share_file` hands a file the bot made to the person. The server reads the one path the bot names, and nothing else in the sandbox (no listing, no command), through the broker like any read (`SandboxBroker.CopyOut`), and keeps it through the same file store, storage keys, kinds, and limits as a file a person attaches (`FileSharing`): `MaxFileBytes` for the file and `MaxSpaceFileMegabytes` for the space, read as the bytes arrive, and `MaxFilesPerMessage` for the reply. A refusal is the call's error result in the same sentence the upload endpoint answers with, so the bot can pass it on. The per-reply count is checked again under a lock on the reply's row, so calls of one reply that share at the same time each keep their part. A file that holds the sandbox's access token in plain bytes is refused, since a file's bytes are kept as they are and cannot be scrubbed the way printed text is. That check is best-effort: a token encoded, compressed, or split inside an archive is not caught.

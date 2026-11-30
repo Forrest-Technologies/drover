@@ -26,6 +26,7 @@ public sealed class SolutionLayoutTests
         ["Drover.Adapters.WebPush"] = ["Drover.Domain"],
         ["Drover.Adapters.Honcho"] = ["Drover.Domain"],
         ["Drover.Adapters.SearXng"] = ["Drover.Domain"],
+        ["Drover.Adapters.GitHub"] = ["Drover.Domain"],
         ["Drover.Adapters.SystemOne"] = ["Drover.Domain"],
         ["Drover.Client"] = ["Drover.Contracts"],
         ["Drover.Presentation"] = ["Drover.Client", "Drover.Contracts"],
@@ -46,6 +47,7 @@ public sealed class SolutionLayoutTests
             "Drover.Adapters.Honcho",
             "Drover.Adapters.SearXng",
             "Drover.Adapters.SystemOne",
+            "Drover.Adapters.GitHub",
         ],
     };
 

@@ -25,6 +25,7 @@ This document answers the architecture handoff. It is split into one file per ha
 | 17 | [17-extensions.md](17-extensions.md) | Extensions: one file of data that adds a tool server, themes, rules, and its own settings for a space to pick up, read by a person before anything is added. Bot files: a bot shared as a file of its own |
 | 18 | [18-native-client.md](18-native-client.md) | The native client: one app for web, Android, and desktop, its tokens and controls, and how a screen moves to it |
 | 19 | [19-chat-channels.md](19-chat-channels.md) | Chat channels: one bot per channel, link codes, what crosses into the app, and operator control |
+| 20 | [20-git-hosts.md](20-git-hosts.md) | Git hosts: signing in at GitHub, connecting accounts, and a narrowed, expiring token per bot command |
 
 Files that already sit at their final paths: [`/AGENTS.md`](../../AGENTS.md), [`/CODE_STYLE.md`](../../CODE_STYLE.md), [`/.editorconfig`](../../.editorconfig), [`/BannedSymbols.txt`](../../BannedSymbols.txt), and the CI and security workflows under `.github/`.
 
