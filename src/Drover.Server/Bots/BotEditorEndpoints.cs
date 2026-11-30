@@ -21,6 +21,9 @@ public static class BotEditorEndpoints
         var bot = bots.MapGroup("/{botId:guid}").RequireSpaceRole(MembershipRole.Admin);
         bot.MapGet("/definition", GetDefinition).WithName("GetBotDefinition");
         bot.MapPut("/definition", UpdateDefinition).WithName("UpdateBotDefinition");
+        bot.MapPut("/parent", Move)
+            .WithName("MoveBot")
+            .WithSummary("Moves the bot, with everything beneath it, to beneath another bot, or to the top when the parent is null.");
         bot.MapPost("/duplicate", Duplicate).WithName("DuplicateBot");
         bot.MapPost("/pause", Pause).WithName("PauseBot");
         bot.MapPost("/resume", Resume).WithName("ResumeBot");
@@ -90,6 +93,13 @@ public static class BotEditorEndpoints
         var change = await bots.Update(botId, request.ToEdit(current), AuditActor.Person(context.GetSpaceAccess().UserId), context.RequestAborted);
         return Answer(change);
     }
+
+    private static async Task<Results<Ok<BotDetail>, NotFound, ProblemHttpResult>> Move(
+        Guid botId,
+        MoveBotRequest request,
+        HttpContext context,
+        BotService bots) =>
+        Answer(await bots.Move(botId, request.ParentBotId, AuditActor.Person(context.GetSpaceAccess().UserId), context.RequestAborted));
 
     private static async Task<Results<Created<BotDetail>, NotFound, ProblemHttpResult>> Duplicate(Guid botId, HttpContext context, BotService bots)
     {

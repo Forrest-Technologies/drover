@@ -132,6 +132,43 @@ public sealed class BotEditorViewModelTests : ViewModelTest
     }
 
     [Fact]
+    public async Task Select_parent_offers_the_top_and_every_bot_but_itself_and_the_bots_beneath_it_and_sends_the_choice()
+    {
+        var atlas = new BotSummary(Guid.Parse("0196f1a0-0000-7000-8000-0000000000b1"), "Atlas", "atlas", string.Empty, connectionId, "sample-large", "active");
+        var helper = atlas with { Id = Guid.Parse("0196f1a0-0000-7000-8000-0000000000b2"), Name = "Helper", Handle = "helper", ParentBotId = botId };
+        Server.Answer("GET", $"{space}/bots", (BotSummary[])[atlas, helper]);
+        Server.Answer("PUT", $"{bot}/parent", Marshal with { ParentBotId = atlas.Id });
+        var editor = await OpenEditor();
+
+        editor.AskToChooseParent();
+
+        editor.ChoosingParent.Should().BeTrue();
+        editor.ParentChoices.Select(choice => (choice.Name, choice.Current)).Should().Equal(("No parent", true), ("Atlas", false));
+
+        await editor.MoveTo(atlas.Id);
+
+        editor.ChoosingParent.Should().BeFalse();
+        editor.Saved!.ParentBotId.Should().Be(atlas.Id);
+        editor.ParentChoices.Select(choice => (choice.Name, choice.Current)).Should().Equal(("No parent", false), ("Atlas", true));
+        Server.Sent("PUT", $"{bot}/parent").Should().ContainSingle();
+        Toasts.Toasts.Select(toast => toast.Message).Should().Contain("Marshal now works under Atlas.");
+    }
+
+    [Fact]
+    public async Task A_refused_move_is_shown_and_the_bot_stays_where_it_was()
+    {
+        var atlas = new BotSummary(Guid.Parse("0196f1a0-0000-7000-8000-0000000000b1"), "Atlas", "atlas", string.Empty, connectionId, "sample-large", "active");
+        Server.Answer("GET", $"{space}/bots", (BotSummary[])[atlas]);
+        Server.Answer("PUT", $"{bot}/parent", HttpStatusCode.BadRequest);
+        var editor = await OpenEditor();
+
+        await editor.MoveTo(atlas.Id);
+
+        editor.ActionProblem.Should().NotBeNullOrEmpty();
+        editor.Saved!.ParentBotId.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Removing_a_bot_with_nothing_beneath_asks_nothing_more()
     {
         var editor = await OpenEditor();

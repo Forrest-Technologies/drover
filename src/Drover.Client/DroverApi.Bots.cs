@@ -14,6 +14,10 @@ public sealed partial class DroverApi
     public Task<BotDetail> UpdateBotDefinition(Guid spaceId, Guid botId, UpdateBotRequest request, CancellationToken cancellationToken = default) =>
         Send<BotDetail>(HttpMethod.Put, $"{Space(spaceId)}/bots/{botId}/definition", request, cancellationToken);
 
+    /// <summary>Moves a bot, with everything beneath it, to beneath <paramref name="parentBotId"/>, or to the top when it is null.</summary>
+    public Task<BotDetail> MoveBot(Guid spaceId, Guid botId, Guid? parentBotId, CancellationToken cancellationToken = default) =>
+        Send<BotDetail>(HttpMethod.Put, $"{Space(spaceId)}/bots/{botId}/parent", new MoveBotRequest(parentBotId), cancellationToken);
+
     public Task<BotDetail> DuplicateBot(Guid spaceId, Guid botId, CancellationToken cancellationToken = default) =>
         Post<BotDetail>($"{Space(spaceId)}/bots/{botId}/duplicate", null, cancellationToken);
 
