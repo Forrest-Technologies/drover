@@ -17,6 +17,12 @@ public sealed class AndroidApplication(nint javaReference, Android.Runtime.JniHa
         // until the upstream Vulkan resize and surface recovery fixes reach the supported release.
         Uno.UI.FeatureConfiguration.Rendering.UseVulkanOnSkiaAndroid = false;
 
+        // OpenGL ES can also leave the app surface black on this model after scrolling and rotating a long chat.
+        if (Android.OS.Build.Model is "CPH2749")
+        {
+            Uno.UI.FeatureConfiguration.Rendering.UseOpenGLOnSkiaAndroid = false;
+        }
+
         return UnoPlatformHostBuilder.Create()
             .App(() => new App())
             .UseAndroid()
