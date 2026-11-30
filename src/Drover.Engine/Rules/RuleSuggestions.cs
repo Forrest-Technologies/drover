@@ -644,7 +644,7 @@ public sealed partial class RuleSuggestions(
 
     private static string RuleLines(IReadOnlyList<InheritedRule> rules)
     {
-        StringBuilder builder = new();
+        var builder = new StringBuilder();
         var lines = 0;
 
         foreach (var found in rules)
