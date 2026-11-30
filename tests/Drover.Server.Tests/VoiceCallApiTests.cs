@@ -213,6 +213,27 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
     }
 
     [Fact]
+    public async Task A_side_chat_deleted_from_another_screen_ends_its_call()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var seeded = await SeedBotWithSpeech(client, alice.SpaceId, alice.UserId);
+        var side = await Read<ThreadSummary>(await client.Post(
+            $"{Space(alice.SpaceId)}/bots/{seeded.Bot.Id}/threads",
+            new CreateThreadRequest(null)));
+
+        using var socket = await Call(client, alice.SpaceId, side.Id);
+        await NextFrame(socket);
+        (await client.Delete($"{Space(alice.SpaceId)}/threads/{side.Id}")).EnsureSuccessStatusCode();
+        Speech.Calls.Single().Does(new RealtimePersonSaid("Hello?"), new RealtimeBotSaid("Hi."));
+        var frames = await FramesUntilEnded(socket);
+
+        frames.Should().Contain(frame =>
+            frame.Type == VoiceCallMessages.Failed && frame.Message == VoiceCallSession.ConversationGone);
+        frames[^1].Reason.Should().Be(VoiceCallEndReasons.Server);
+    }
+
+    [Fact]
     public async Task The_typed_client_holds_a_call_and_reports_a_refusal_with_the_servers_sentence()
     {
         var alice = await SeedPerson("alice");

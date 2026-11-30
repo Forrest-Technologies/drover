@@ -29,6 +29,8 @@ public sealed class VoiceCallSession(
 
     public const string RunStarted = "The bot started working in this conversation, so the call ended.";
 
+    public const string ConversationGone = "This conversation is no longer available, so the call ended.";
+
     public const string ClientTooSlow = "The connection could not keep up with the call, so it ended.";
 
     public const string FrameTooLarge = "The call received something that is not microphone audio, so it ended.";
@@ -374,7 +376,12 @@ public sealed class VoiceCallSession(
             return true;
         }
 
-        failure = written is CallWrite.RunActive ? RunStarted : null;
+        failure = written switch
+        {
+            CallWrite.RunActive => RunStarted,
+            CallWrite.Gone => ConversationGone,
+            _ => null,
+        };
         End(VoiceCallEndReasons.Server);
         return false;
     }
