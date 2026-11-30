@@ -25,9 +25,28 @@ public static partial class GitRules
     /// <summary>The most bots one account may be given to.</summary>
     public const int MaxBots = 200;
 
+    /// <summary>The longest personal access token accepted. Hosts issue them well under this.</summary>
+    public const int MaxTokenCharacters = 255;
+
+    /// <summary>The prefix of the id a token account has, which no app installation id can have.</summary>
+    public const string TokenAccountPrefix = "token:";
+
     #endregion
 
     #region Public Methods
+
+    /// <summary>The <see cref="GitHostAccount.Id"/> of a personal access token's account: the prefix and the lowercase login.</summary>
+    public static string TokenAccountId(string login) => $"{TokenAccountPrefix}{login}";
+
+    /// <summary>The sentence to tell a person when a pasted token cannot be one, or null when it may be.</summary>
+    public static string? TokenProblem(string? token) => token switch
+    {
+        null or { Length: 0 } => "Paste a personal access token.",
+        { Length: > MaxTokenCharacters } => "That is too long to be a personal access token.",
+        _ when token.Any(character => char.IsWhiteSpace(character) || char.IsControl(character)) =>
+            "A personal access token has no spaces or line breaks. Paste only the token.",
+        _ => null,
+    };
 
     public static bool IsLogin(string login) => ValidLogin().IsMatch(login);
 

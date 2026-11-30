@@ -132,6 +132,120 @@ public sealed class GitApiTests(PostgresServer postgres) : ServerTestBase(postgr
 
     #endregion
 
+    #region Personal Access Tokens
+
+    [Fact]
+    public async Task A_token_connects_accounts_and_a_bots_command_gets_the_token_itself_which_is_never_shown_or_logged()
+    {
+        var (client, spaceId, botId) = await Admin("alice");
+        List<string> bodies = [];
+
+        var checkedToken = await Read<GitTokenChecked>(await client.Post($"{Git(spaceId)}/token", new CheckGitTokenRequest(host.Kind, FakeGitHost.ValidToken)), bodies);
+        var connected = await Read<GitAccountResponse>(
+            await client.Post($"{Git(spaceId)}/accounts", new ConnectGitAccountRequest(checkedToken.AttemptId, GitRules.TokenAccountId("barn-works"))),
+            bodies);
+        var given = await Read<GitAccountResponse>(
+            await client.Put($"{Git(spaceId)}/accounts/{connected.Id}/access", new SetGitAccessRequest([new GitBotAccessRequest(botId, "write", [])])),
+            bodies);
+        var repositories = await Read<List<GitRepositoryResponse>>(await client.Get($"{Git(spaceId)}/accounts/{connected.Id}/repositories"), bodies);
+        var overview = await Read<GitOverview>(await client.Get(Git(spaceId)), bodies);
+        var ran = await Read<SandboxCommandResponse>(await client.Post($"{Sandbox(spaceId, botId)}/commands", new SandboxCommandRequest("printenv DROVER_GIT_TOKEN_1")));
+
+        checkedToken.Accounts.Select(account => (account.Id, account.Login, account.Kind, account.Connected))
+            .Should().Equal(("token:barn-works", "barn-works", "organization", false), ("token:alice", "alice", "user", false));
+        connected.UsesPersonalAccess.Should().BeTrue();
+        connected.Login.Should().Be("barn-works");
+        given.Bots.Should().ContainSingle().Which.Should().BeEquivalentTo(new GitBotAccessResponse(botId, "Helper", "write", []));
+        repositories.Select(repository => repository.Name).Should().Equal("barn-works-api");
+        overview.Hosts.Single().AcceptsPersonalAccess.Should().BeTrue();
+        host.Requests.Should().BeEmpty("a token is the credential: no host is asked to issue one");
+        host.TokensSeen.Should().Contain(FakeGitHost.ValidToken, "repositories are listed with the token, not the app");
+        var environment = sandboxes.Commands.Last().Environment;
+        environment["DROVER_GIT_TOKEN_1"].Should().Be(FakeGitHost.ValidToken);
+        environment["DROVER_GIT_USER_1"].Should().Be("barn-works");
+        ran.Stdout.Should().NotContain(FakeGitHost.ValidToken).And.Contain(Redactor.Mark);
+        bodies.Should().AllSatisfy(body => body.Should().NotContain(FakeGitHost.ValidToken));
+        Logs.AllText().Should().NotContain(FakeGitHost.ValidToken);
+        (await AuditText(spaceId)).Should().NotContain(FakeGitHost.ValidToken).And.Contain("git_account.connected");
+        (await GitTokenSecrets(spaceId)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Disconnecting_a_token_account_deletes_its_secret_and_the_bot_gets_nothing_at_its_next_command()
+    {
+        var (client, spaceId, botId) = await Admin("alice");
+        var accountId = await ConnectWithToken(client, spaceId);
+        await Read<GitAccountResponse>(await client.Put($"{Git(spaceId)}/accounts/{accountId}/access", new SetGitAccessRequest([new GitBotAccessRequest(botId, "write", [])])));
+
+        (await client.Delete($"{Git(spaceId)}/accounts/{accountId}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await Read<SandboxCommandResponse>(await client.Post($"{Sandbox(spaceId, botId)}/commands", new SandboxCommandRequest("true")));
+
+        (await GitTokenSecrets(spaceId)).Should().Be(0, "the token is deleted with its account");
+        sandboxes.Commands.Last().Environment.Should().BeEmpty();
+    }
+
+    public static TheoryData<string, string?, IReadOnlyList<string>?> AccessATokenCannotNarrow() => new()
+    {
+        { "read", "read", [] },
+        { "chosen repositories", "write", ["website"] },
+    };
+
+    [Theory]
+    [MemberData(nameof(AccessATokenCannotNarrow))]
+    public async Task A_token_account_refuses_an_access_the_host_cannot_enforce(string what, string? level, IReadOnlyList<string>? repositories)
+    {
+        var (client, spaceId, botId) = await Admin("alice");
+        var accountId = await ConnectWithToken(client, spaceId);
+
+        var refused = await client.Put($"{Git(spaceId)}/accounts/{accountId}/access", new SetGitAccessRequest([new GitBotAccessRequest(botId, level, repositories)]));
+
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest, what);
+        (await Title(refused)).Should().Be(GitAccountService.TokenAccessProblem);
+    }
+
+    [Fact]
+    public async Task A_token_the_host_does_not_accept_a_blank_one_and_a_host_without_tokens_are_refused_with_sentences()
+    {
+        var (client, spaceId, _) = await Admin("alice");
+
+        var wrong = await client.Post($"{Git(spaceId)}/token", new CheckGitTokenRequest(host.Kind, "not-the-token"));
+        var blank = await client.Post($"{Git(spaceId)}/token", new CheckGitTokenRequest(host.Kind, "  "));
+        var spaced = await client.Post($"{Git(spaceId)}/token", new CheckGitTokenRequest(host.Kind, "two words"));
+        var unknown = await client.Post($"{Git(spaceId)}/token", new CheckGitTokenRequest("nowhere", FakeGitHost.ValidToken));
+        host.AcceptsTokens = false;
+        var refusing = await client.Post($"{Git(spaceId)}/token", new CheckGitTokenRequest(host.Kind, FakeGitHost.ValidToken));
+
+        (await Title(wrong)).Should().Be("The test host did not accept that token.");
+        (await Title(blank)).Should().Be("Paste a personal access token.");
+        (await Title(spaced)).Should().Contain("no spaces");
+        (await Title(unknown)).Should().Contain("does not take a personal access token");
+        (await Title(refusing)).Should().Contain("does not take a personal access token");
+        new[] { wrong, blank, spaced, unknown, refusing }.Should().OnlyContain(response => response.StatusCode == HttpStatusCode.BadRequest);
+        (await Read<GitOverview>(await client.Get(Git(spaceId)))).Accounts.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_token_check_belongs_to_the_person_who_made_it_and_only_owners_and_admins_may_make_one()
+    {
+        var (client, spaceId, _) = await Admin("alice");
+        var admin = await SeedMember(spaceId, "admin", MembershipRole.Admin);
+        var asAdmin = await SignIn(admin.Email, admin.Password);
+        var member = await SeedMember(spaceId, "member", MembershipRole.Member);
+        var asMember = await SignIn(member.Email, member.Password);
+        var checkedToken = await Read<GitTokenChecked>(await client.Post($"{Git(spaceId)}/token", new CheckGitTokenRequest(host.Kind, FakeGitHost.ValidToken)));
+
+        var taken = await asAdmin.Post($"{Git(spaceId)}/accounts", new ConnectGitAccountRequest(checkedToken.AttemptId, GitRules.TokenAccountId("barn-works")));
+        var forged = await client.Post($"{Git(spaceId)}/accounts", new ConnectGitAccountRequest(checkedToken.AttemptId, "token:someone-else"));
+
+        taken.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await Title(taken)).Should().Contain("Sign in again");
+        forged.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await asMember.Post($"{Git(spaceId)}/token", new CheckGitTokenRequest(host.Kind, FakeGitHost.ValidToken))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await GitTokenSecrets(spaceId)).Should().Be(0, "nothing was stored for a connection that was refused");
+    }
+
+    #endregion
+
     #region Who May
 
     [Fact]
@@ -290,6 +404,25 @@ public sealed class GitApiTests(PostgresServer postgres) : ServerTestBase(postgr
         var started = await Read<GitSignInStarted>(await client.Post($"{Git(spaceId)}/sign-in", new StartGitSignInRequest(host.Kind)));
         await Read<GitSignInProgress>(await client.Get($"{Git(spaceId)}/sign-in/{started.AttemptId}"));
         return (await Read<GitAccountResponse>(await client.Post($"{Git(spaceId)}/accounts", new ConnectGitAccountRequest(started.AttemptId, "101")))).Id;
+    }
+
+    private async Task<Guid> ConnectWithToken(ApiClient client, Guid spaceId)
+    {
+        var checkedToken = await Read<GitTokenChecked>(await client.Post($"{Git(spaceId)}/token", new CheckGitTokenRequest(host.Kind, FakeGitHost.ValidToken)));
+        return (await Read<GitAccountResponse>(
+            await client.Post($"{Git(spaceId)}/accounts", new ConnectGitAccountRequest(checkedToken.AttemptId, GitRules.TokenAccountId("barn-works"))))).Id;
+    }
+
+    private async Task<int> GitTokenSecrets(Guid spaceId)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var tenant = scope.ServiceProvider.GetRequiredService<TenantContext>();
+        tenant.Set(spaceId, owners[spaceId]);
+        await using var transaction = await scope.ServiceProvider.GetRequiredService<TenantScope>().Begin(Token);
+        var count = await scope.ServiceProvider.GetRequiredService<DroverDbContext>().Secrets.AsNoTracking()
+            .CountAsync(secret => secret.Kind == SecretKind.GitToken, Token);
+        await transaction.Commit(Token);
+        return count;
     }
 
     private async Task<ApiClient> SignIn(string email, string password)

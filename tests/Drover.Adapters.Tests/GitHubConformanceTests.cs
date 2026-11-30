@@ -121,6 +121,30 @@ public sealed class GitHubConformanceTests : GitHostConformance
     }
 
     [Fact]
+    public async Task A_token_is_sent_as_the_bearer_of_every_call_and_never_as_the_apps_proof()
+    {
+        var (rig, requests, _) = Build(GitHostAnswer.NotSetUp, string.Empty);
+
+        await rig.Host.ListTokenAccounts(PersonalToken, TestContext.Current.CancellationToken);
+        await rig.Host.ListTokenRepositories(PersonalToken, "barn-works", TestContext.Current.CancellationToken);
+
+        requests.Select(request => request.RequestUri!.AbsolutePath).Distinct().Should().BeEquivalentTo("/user", "/user/orgs", "/user/repos");
+        requests.Should().OnlyContain(request => request.Headers.Authorization!.Scheme == "Bearer" && request.Headers.Authorization.Parameter == PersonalToken);
+    }
+
+    [Fact]
+    public async Task Owners_are_read_from_at_most_ten_pages_of_the_tokens_repositories()
+    {
+        var (rig, requests, _) = Build(GitHostAnswer.Ready, string.Empty);
+
+        await rig.Host.ListTokenAccounts(PersonalToken, TestContext.Current.CancellationToken);
+
+        requests.Count(request => request.RequestUri!.AbsolutePath == "/user/repos").Should().Be(1, "a short page is the last page");
+        requests.Single(request => request.RequestUri!.AbsolutePath == "/user/repos").RequestUri!.Query
+            .Should().Contain("affiliation=owner,collaborator,organization_member");
+    }
+
+    [Fact]
     public void The_install_page_is_the_apps_own()
     {
         Build(GitHostAnswer.Ready, string.Empty).Rig.Host.InstallAddress.Should()
@@ -157,6 +181,20 @@ public sealed class GitHubConformanceTests : GitHostConformance
                 : ScriptedHandler.Json(
                     HttpStatusCode.Created,
                     $$"""{"token":"{{IssuedToken}}","expires_at":"{{DateTimeOffset.UtcNow.AddHours(1):yyyy-MM-ddTHH:mm:ssZ}}"}"""),
+            ("GET", "/user") => answer is GitHostAnswer.TokenRefused
+                ? ScriptedHandler.Json(HttpStatusCode.Unauthorized, """{"message":"Bad credentials"}""")
+                : ScriptedHandler.Json(HttpStatusCode.OK, $$"""{"login":"{{PersonalLogin}}","type":"User"}"""),
+            ("GET", "/user/orgs") => answer is GitHostAnswer.OrganizationsHidden
+                ? ScriptedHandler.Json(HttpStatusCode.Forbidden, """{"message":"Resource not accessible by personal access token"}""")
+                : ScriptedHandler.Json(HttpStatusCode.OK, $$"""[{"login":"{{AccountLogin}}","type":"Organization"}]"""),
+            ("GET", "/user/repos") when answer is GitHostAnswer.TokenRefused => ScriptedHandler.Json(HttpStatusCode.Unauthorized, """{"message":"Bad credentials"}"""),
+            ("GET", "/user/repos") => ScriptedHandler.Json(
+                HttpStatusCode.OK,
+                $$$"""
+                [{"name":"{{{RepositoryNames[0]}}}","private":true,"owner":{"login":"{{{AccountLogin}}}","type":"Organization"}},
+                 {"name":"{{{RepositoryNames[1]}}}","private":false,"owner":{"login":"{{{AccountLogin}}}","type":"Organization"}},
+                 {"name":"notes","private":true,"owner":{"login":"{{{PersonalLogin}}}","type":"User"}}]
+                """),
             ("GET", "/installation/repositories") => ScriptedHandler.Json(
                 HttpStatusCode.OK,
                 $$"""{"total_count":2,"repositories":[{"name":"{{RepositoryNames[0]}}","private":true},{"name":"{{RepositoryNames[1]}}","private":false}]}"""),

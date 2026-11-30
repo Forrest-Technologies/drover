@@ -2,13 +2,16 @@ namespace Drover.Server.Tests.Support;
 
 /// <summary>
 /// A git host in memory. A sign-in is approved on the first poll with <see cref="Accounts"/>; each credential is a new
-/// generated value, and every request for one is kept so tests can see what was asked.
+/// generated value, and every request for one is kept so tests can see what was asked. <see cref="ValidToken"/> is the
+/// one personal access token it accepts, and it reaches <see cref="TokenOwners"/>.
 /// </summary>
 public sealed class FakeGitHost : IGitHost
 {
     #region Private Fields
 
     public const string DeviceCode = "fake-device-code-31d7";
+
+    public const string ValidToken = "fake-personal-token-9b42";
 
     #endregion
 
@@ -28,6 +31,14 @@ public sealed class FakeGitHost : IGitHost
 
     public bool Approved { get; set; } = true;
 
+    public bool AcceptsTokens { get; set; } = true;
+
+    public IReadOnlyList<GitHostAccount> TokenOwners { get; set; } =
+        [new(GitRules.TokenAccountId("barn-works"), "barn-works", GitAccountKind.Organization), new(GitRules.TokenAccountId("alice"), "alice", GitAccountKind.User)];
+
+    /// <summary>Every token the host was asked to check or list with, to see which one it saw.</summary>
+    public ConcurrentQueue<string> TokensSeen { get; } = new();
+
     public ConcurrentQueue<GitCredentialRequest> Requests { get; } = new();
 
     public ConcurrentQueue<GitCredential> Issued { get; } = new();
@@ -43,6 +54,22 @@ public sealed class FakeGitHost : IGitHost
 
     public Task<GitSignInPoll> PollSignIn(string deviceCode, CancellationToken cancellationToken) =>
         Task.FromResult(deviceCode == DeviceCode && Approved ? new GitSignInPoll(GitSignInState.Done, Accounts) : GitSignInPoll.Waiting);
+
+    public Task<IReadOnlyList<GitHostAccount>> ListTokenAccounts(string token, CancellationToken cancellationToken)
+    {
+        TokensSeen.Enqueue(token);
+        return token == ValidToken
+            ? Task.FromResult(TokenOwners)
+            : throw new GitHostException(GitHostFailure.Refused, "The test host did not accept that token.");
+    }
+
+    public Task<IReadOnlyList<GitRepository>> ListTokenRepositories(string token, string login, CancellationToken cancellationToken)
+    {
+        TokensSeen.Enqueue(token);
+        return token == ValidToken
+            ? Task.FromResult<IReadOnlyList<GitRepository>>([new($"{login}-api", false)])
+            : throw new GitHostException(GitHostFailure.Refused, "The test host did not accept that token.");
+    }
 
     public Task<IReadOnlyList<GitRepository>> ListRepositories(string accountId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<GitRepository>>([new("api", false), new("website", true)]);

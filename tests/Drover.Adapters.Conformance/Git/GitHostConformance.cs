@@ -31,6 +31,12 @@ public enum GitHostAnswer
 
     /// <summary>The operator has not set the host up.</summary>
     NotSetUp,
+
+    /// <summary>The host does not accept the personal access token.</summary>
+    TokenRefused,
+
+    /// <summary>The token may not list the person's organizations, as a token limited to chosen repositories may not.</summary>
+    OrganizationsHidden,
 }
 
 
@@ -59,6 +65,12 @@ public abstract class GitHostConformance
 
     /// <summary>The person's own token at the host, once they approve. It must never be kept or shown.</summary>
     public const string UserToken = "user-token-55c1";
+
+    /// <summary>A personal access token the person pastes. It must never be kept by the adapter, shown, or put in a message.</summary>
+    public const string PersonalToken = "personal-token-3d8c";
+
+    /// <summary>The person's own login, as the token's owner, in the case the host writes it.</summary>
+    public const string PersonalLogin = "Alice-Dev";
 
     /// <summary>A credential the host issues.</summary>
     public const string IssuedToken = "issued-token-9b2e";
@@ -179,6 +191,102 @@ public abstract class GitHostConformance
         credential.ExpiresAt.Should().BeBefore(DateTimeOffset.UtcNow.AddDays(1));
         credential.ToString().Should().NotContain(IssuedToken);
         rig.Sent().Should().Contain(request => request.Contains("website", StringComparison.Ordinal), "the credential is narrowed to the repository asked");
+    }
+
+    #endregion
+
+    #region Personal Access Tokens
+
+    [Fact]
+    public async Task A_token_lists_its_owner_first_then_every_account_it_reaches_with_names_a_helper_may_hold()
+    {
+        var host = Rig(GitHostAnswer.Ready).Host;
+
+        if (!host.AcceptsTokens)
+        {
+            var refused = () => host.ListTokenAccounts(PersonalToken, Token);
+            (await refused.Should().ThrowAsync<GitHostException>()).Which.Failure.Should().Be(GitHostFailure.NotSetUp);
+            return;
+        }
+
+        var accounts = await host.ListTokenAccounts(PersonalToken, Token);
+
+        accounts.Select(account => account.Login).Should().Equal(PersonalLogin.ToLowerInvariant(), AccountLogin.ToLowerInvariant());
+        accounts.Should().OnlyContain(account => GitRules.IsLogin(account.Login) && account.Id == GitRules.TokenAccountId(account.Login));
+        accounts.Select(account => account.Kind).Should().Equal(GitAccountKind.User, GitAccountKind.Organization);
+        JsonSerializer.Serialize(accounts).Should().NotContain(PersonalToken);
+    }
+
+    [Fact]
+    public async Task A_host_whose_app_is_not_set_up_still_checks_a_token()
+    {
+        var host = Rig(GitHostAnswer.NotSetUp).Host;
+
+        if (!host.AcceptsTokens)
+        {
+            return;
+        }
+
+        host.SetupProblem.Should().NotBeNullOrWhiteSpace();
+        (await host.ListTokenAccounts(PersonalToken, Token)).Should().NotBeEmpty("a token needs nothing the operator sets up");
+    }
+
+    [Fact]
+    public async Task A_token_lists_the_repositories_of_one_owner_by_lowercase_name_in_order()
+    {
+        var host = Rig(GitHostAnswer.Ready).Host;
+
+        if (!host.AcceptsTokens)
+        {
+            return;
+        }
+
+        var repositories = await host.ListTokenRepositories(PersonalToken, AccountLogin.ToLowerInvariant(), Token);
+
+        repositories.Select(repository => repository.Name).Should().Equal("api", "website");
+        repositories.Single(repository => repository.Name == "website").IsPrivate.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_token_that_may_not_list_organizations_still_finds_the_owners_of_its_repositories()
+    {
+        var host = Rig(GitHostAnswer.OrganizationsHidden).Host;
+
+        if (!host.AcceptsTokens)
+        {
+            return;
+        }
+
+        (await host.ListTokenAccounts(PersonalToken, Token)).Select(account => account.Login)
+            .Should().Equal(PersonalLogin.ToLowerInvariant(), AccountLogin.ToLowerInvariant());
+    }
+
+    [Theory]
+    [InlineData(GitHostAnswer.TokenRefused, GitHostFailure.Refused)]
+    [InlineData(GitHostAnswer.Unavailable, GitHostFailure.Unavailable)]
+    [InlineData(GitHostAnswer.Unreachable, GitHostFailure.Unavailable)]
+    [InlineData(GitHostAnswer.Malformed, GitHostFailure.Malformed)]
+    public async Task A_token_failure_is_a_git_host_exception_that_repeats_no_token(GitHostAnswer answer, GitHostFailure failure)
+    {
+        var host = Rig(answer).Host;
+
+        if (!host.AcceptsTokens)
+        {
+            return;
+        }
+
+        List<Func<Task>> calls =
+        [
+            () => host.ListTokenAccounts(PersonalToken, Token),
+            () => host.ListTokenRepositories(PersonalToken, AccountLogin.ToLowerInvariant(), Token),
+        ];
+
+        foreach (var call in calls)
+        {
+            var thrown = (await call.Should().ThrowAsync<GitHostException>()).Which;
+            thrown.Failure.Should().Be(failure);
+            thrown.Message.Should().NotContain(PersonalToken);
+        }
     }
 
     #endregion

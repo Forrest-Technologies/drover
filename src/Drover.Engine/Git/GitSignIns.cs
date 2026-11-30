@@ -14,10 +14,15 @@ public sealed record GitSignInLook(GitSignInState? State, string? HostKind, IRea
 }
 
 
+/// <summary>What checking a pasted personal access token came to: the accounts it reaches, or a sentence saying why not.</summary>
+public sealed record GitTokenLook(Guid AttemptId, IReadOnlyList<GitHostAccount> Accounts, string? Problem);
+
+
 /// <summary>
-/// Device sign-ins to git hosts. A person proves at the host which accounts they may connect; the host's answer is
+/// Device sign-ins to git hosts, and personal access tokens a person pastes instead. A person proves at the host which accounts they may connect; the host's answer is
 /// kept here, in this process, only long enough for them to choose. No token of theirs is kept: the adapter drops it
-/// once it has listed the accounts.
+/// once it has listed the accounts. A pasted token is the exception: it is held here, in memory, for the same short
+/// choice, because connecting an account stores it in the vault; it is dropped when the attempt ends or is replaced.
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
@@ -86,6 +91,61 @@ public sealed class GitSignIns(IEnumerable<IGitHost> hosts, TimeProvider time, I
         return new GitSignInBegun(id, step.VerificationAddress, step.UserCode, attempt.ExpiresAt, step.Interval, null);
     }
 
+    /// <summary>
+    /// Checks a pasted personal access token with the host and holds it, with the accounts it reaches, for the person
+    /// to choose from. The token is never logged, and a failure's sentence never repeats it.
+    /// </summary>
+    public async Task<GitTokenLook> CheckToken(Guid spaceId, Guid userId, string hostKind, string? token, CancellationToken cancellationToken)
+    {
+        Sweep();
+
+        if (hosts.FirstOrDefault(host => host.Kind == hostKind) is not { AcceptsTokens: true } host)
+        {
+            return TokenRefused("That git host does not take a personal access token.");
+        }
+
+        token = token?.Trim();
+
+        if (GitRules.TokenProblem(token) is { } invalid)
+        {
+            return TokenRefused(invalid);
+        }
+
+        IReadOnlyList<GitHostAccount> accounts;
+
+        try
+        {
+            accounts = await host.ListTokenAccounts(token!, cancellationToken);
+        }
+        catch (GitHostException failure)
+        {
+            logger.LogInformation("A {Host} token could not be checked: {Failure}", host.Kind, failure.Failure);
+            return TokenRefused(failure.Message);
+        }
+
+        foreach (var earlier in attempts.Where(pair => pair.Value.SpaceId == spaceId && pair.Value.UserId == userId && pair.Value.Host.Kind == hostKind))
+        {
+            attempts.TryRemove(earlier.Key, out _);
+        }
+
+        var attempt = new Attempt(spaceId, userId, host, string.Empty)
+        {
+            Token = token,
+            Accounts = accounts,
+            ExpiresAt = time.GetUtcNow() + ChoiceLifetime,
+        };
+        attempt.End(GitSignInState.Done, null);
+        var id = Guid.CreateVersion7();
+        attempts[id] = attempt;
+        return new GitTokenLook(id, accounts, null);
+    }
+
+    /// <summary>The token a finished token check holds, once the person has chosen an account from it; null for a device sign-in.</summary>
+    public string? ChosenToken(Guid spaceId, Guid userId, Guid attemptId) =>
+        Own(spaceId, userId, attemptId) is { State: GitSignInState.Done } attempt && time.GetUtcNow() < attempt.ExpiresAt
+            ? attempt.Token
+            : null;
+
     /// <summary>Where the attempt stands, asking the host first when the host's interval has passed.</summary>
     public async Task<GitSignInLook> Check(Guid spaceId, Guid userId, Guid attemptId, CancellationToken cancellationToken)
     {
@@ -122,8 +182,12 @@ public sealed class GitSignIns(IEnumerable<IGitHost> hosts, TimeProvider time, I
 
     #region Private Methods
 
-    private Attempt? Own(Guid spaceId, Guid userId, Guid attemptId) =>
-        attempts.TryGetValue(attemptId, out var attempt) && attempt.SpaceId == spaceId && attempt.UserId == userId ? attempt : null;
+    private Attempt? Own(Guid spaceId, Guid userId, Guid attemptId)
+    {
+        // A pasted token does not outlive its choice, whichever attempt is looked at next.
+        ForgetExpiredTokens();
+        return attempts.TryGetValue(attemptId, out var attempt) && attempt.SpaceId == spaceId && attempt.UserId == userId ? attempt : null;
+    }
 
     private async Task PollIfDue(Attempt attempt, CancellationToken cancellationToken)
     {
@@ -190,6 +254,16 @@ public sealed class GitSignIns(IEnumerable<IGitHost> hosts, TimeProvider time, I
         }
     }
 
+    private void ForgetExpiredTokens()
+    {
+        var now = time.GetUtcNow();
+
+        foreach (var attempt in attempts.Values.Where(attempt => attempt.Token is not null && now >= attempt.ExpiresAt))
+        {
+            attempt.Token = null;
+        }
+    }
+
     private void Sweep()
     {
         var now = time.GetUtcNow();
@@ -199,6 +273,8 @@ public sealed class GitSignIns(IEnumerable<IGitHost> hosts, TimeProvider time, I
             attempts.TryRemove(ended.Key, out _);
         }
     }
+
+    private static GitTokenLook TokenRefused(string problem) => new(Guid.Empty, [], problem);
 
     private static GitSignInBegun Refused(string problem) => new(Guid.Empty, null, null, DateTimeOffset.MinValue, TimeSpan.Zero, problem);
 
@@ -232,6 +308,9 @@ public sealed class GitSignIns(IEnumerable<IGitHost> hosts, TimeProvider time, I
         public IReadOnlyList<GitHostAccount> Accounts { get; set; } = [];
 
         public string? Problem { get; set; }
+
+        /// <summary>A pasted personal access token, held until the attempt ends; null for a device sign-in.</summary>
+        public string? Token { get; set; }
 
         #endregion
 

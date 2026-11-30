@@ -15,7 +15,7 @@ public sealed class GitBotsDraft(GitAccountResponse account, IReadOnlyList<BotSu
         .. bots.Select(bot =>
         {
             var given = account.Bots.FirstOrDefault(access => access.BotId == bot.Id);
-            return new GitBotChoice(bot.Id, bot.Name, given?.Access ?? GitBotChoice.None, given?.Repositories ?? []);
+            return new GitBotChoice(bot.Id, bot.Name, given?.Access ?? GitBotChoice.None, given?.Repositories ?? [], account.UsesPersonalAccess);
         }),
     ];
 
@@ -67,9 +67,10 @@ public sealed class GitBotsDraft(GitAccountResponse account, IReadOnlyList<BotSu
 
 /// <summary>
 /// What one bot may do with an account: no access, read, or write, to every repository or to the chosen ones. The
-/// repositories to choose from are shown a page at a time, filtered by what the person types.
+/// repositories to choose from are shown a page at a time, filtered by what the person types. For an account reached
+/// with a personal access token the host cannot narrow anything, so the choice is only whether the bot uses it.
 /// </summary>
-public sealed class GitBotChoice(Guid botId, string botName, string access, IReadOnlyList<string> repositories)
+public sealed class GitBotChoice(Guid botId, string botName, string access, IReadOnlyList<string> repositories, bool byToken = false)
 {
     #region Private Fields
 
@@ -85,16 +86,24 @@ public sealed class GitBotChoice(Guid botId, string botName, string access, IRea
 
     public static IReadOnlyList<SegmentOption<string>> Levels { get; } = [new(None, "None"), new(Read, "Read"), new(Write, "Write")];
 
+    /// <summary>The choices for an account reached with a token: the bot uses it, with all the token allows, or it does not.</summary>
+    public static IReadOnlyList<SegmentOption<string>> TokenLevels { get; } = [new(None, "None"), new(Write, "Uses the token")];
+
     public static IReadOnlyList<SegmentOption<string>> Reaches { get; } = [new("every", "Every repository"), new("chosen", "Chosen ones")];
 
     public Guid BotId => botId;
+
+    public bool ByToken => byToken;
+
+    /// <summary>The levels this bot's account offers.</summary>
+    public IReadOnlyList<SegmentOption<string>> Options => byToken ? TokenLevels : Levels;
 
     public string BotName => botName;
 
     public string Access { get; set; } = access;
 
     /// <summary>True for every repository the account lets the server reach; false for the chosen ones.</summary>
-    public bool Every { get; set; } = repositories.Count == 0;
+    public bool Every { get; set; } = byToken || repositories.Count == 0;
 
     public HashSet<string> Chosen { get; } = [.. repositories];
 
@@ -105,7 +114,7 @@ public sealed class GitBotChoice(Guid botId, string botName, string access, IRea
 
     public ListWindow<GitRepositoryResponse> Window { get; private set; } = NewWindow();
 
-    public bool ChoosesRepositories => Access is not None && !Every;
+    public bool ChoosesRepositories => !byToken && Access is not None && !Every;
 
     public string LevelName => $"Git access for {BotName}";
 
@@ -116,6 +125,7 @@ public sealed class GitBotChoice(Guid botId, string botName, string access, IRea
     public string Meaning => Access switch
     {
         Read => "May clone and pull.",
+        Write when byToken => "Gets everything the token allows.",
         Write => "May clone, pull, and push.",
         _ => "Cannot use this account.",
     };

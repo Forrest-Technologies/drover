@@ -139,14 +139,24 @@ internal sealed class GitView : StackPanel
         {
             var empty = new EmptyState { Title = model.EmptyTitle, Cause = model.EmptyCause, ActionLabel = model.ConnectHostWords };
             AutomationProperties.SetAutomationId(empty, "GitFirstRun");
-            empty.Action += async (_, _) => await model.StartSignIn();
+            empty.Action += async (_, _) => await model.Begin();
             yield return empty;
+
+            if (model.AppReady && model.AcceptsTokens)
+            {
+                yield return UseToken();
+            }
+
             yield break;
         }
 
         if (model.SignInStage is not GitSignInStage.None)
         {
             yield return SignIn();
+        }
+        else if (model.AcceptsTokens && model.CanManage)
+        {
+            yield return UseToken();
         }
 
         foreach (var account in model.Accounts)
@@ -164,8 +174,35 @@ internal sealed class GitView : StackPanel
         GitSignInStage.Starting => PageParts.Card(PageParts.Waiting($"Asking {model.HostName} for a code.")),
         GitSignInStage.Waiting => PageParts.Card(Waiting()),
         GitSignInStage.Done => PageParts.Card(Found()),
+        GitSignInStage.Token => PageParts.Card(Token()),
         _ => PageParts.Card(Ended()),
     };
+
+    // Offered beside the sign-in with a code, for an account whose owner has not installed this server's app.
+    private Button UseToken()
+    {
+        var use = BotParts.Action(model.TokenWords, () => _ = Run(model.OpenToken));
+        use.IsEnabled = !model.Busy;
+        AutomationProperties.SetAutomationId(use, "UseGitToken");
+        return use;
+    }
+
+    private StackPanel Token()
+    {
+        var token = PageParts.Field(GitViewModel.TokenFieldName, model.TokenText, value => model.TokenText = value, "password", GitViewModel.TokenHint, model.Busy);
+        AutomationProperties.SetAutomationId(token, "GitTokenField");
+        var check = BotParts.Action(GitViewModel.CheckTokenWords, () => _ = Run(model.CheckToken), ButtonKind.Primary);
+        check.IsEnabled = !model.Busy;
+        var column = PageParts.Column(new StatusNote { Text = GitViewModel.TokenHelpWords, Kind = NoteKind.Info }, token);
+
+        if (model.SignInSentence is { } problem)
+        {
+            column.Children.Add(new StatusNote { Text = problem, Kind = NoteKind.Danger });
+        }
+
+        column.Children.Add(PageParts.Row(check, BotParts.Action(GitViewModel.CancelWords, model.CloseSignIn)));
+        return column;
+    }
 
     private StackPanel Waiting()
     {
@@ -215,14 +252,16 @@ internal sealed class GitView : StackPanel
         var actions = PageParts.Row();
         if (model.Found.Count == 0)
         {
-            if (model.InstallAddress is { } install)
+            if (!model.ByToken && model.InstallAddress is { } install)
             {
                 var add = new Link { Text = model.AddAppWords, Address = install, OpensBeside = true, MinHeight = Targets.Minimum };
                 AutomationProperties.SetName(add, model.AddAppWords);
                 actions.Children.Add(add);
             }
 
-            actions.Children.Add(BotParts.Action(GitViewModel.SignInAgainWords, () => _ = Run(model.StartSignIn)));
+            actions.Children.Add(model.ByToken
+                ? BotParts.Action(GitViewModel.UseAnotherTokenWords, () => _ = Run(model.OpenToken))
+                : BotParts.Action(GitViewModel.SignInAgainWords, () => _ = Run(model.StartSignIn)));
         }
 
         actions.Children.Add(BotParts.Action(GitViewModel.CloseSignInWords, model.CloseSignIn));
@@ -310,7 +349,7 @@ internal sealed class GitView : StackPanel
 
         foreach (var bot in account.Bots)
         {
-            lines.Children.Add(Styles.Text(GitViewModel.BotLine(bot)));
+            lines.Children.Add(Styles.Text(GitViewModel.BotLine(account, bot)));
         }
 
         var choose = BotParts.Action(GitViewModel.ChooseBotsWords, () => model.ChooseBots(account));
@@ -443,7 +482,7 @@ internal sealed class GitView : StackPanel
             this.view = view;
             botId = choice.BotId;
             var model = view.model;
-            level = new SegmentedControl { Label = choice.LevelName, Options = GitBotChoice.Levels }
+            level = new SegmentedControl { Label = choice.LevelName, Options = choice.Options }
                 .OnChanged(Quiet, value => model.SetAccess(botId, value));
             reach = new SegmentedControl { Label = choice.ReachName, Options = GitBotChoice.Reaches }
                 .OnChanged(Quiet, value => model.SetEvery(botId, value is not "chosen"));
@@ -476,10 +515,10 @@ internal sealed class GitView : StackPanel
 
         public void Update(GitBotsDraft draft, GitBotChoice choice)
         {
-            level.Show(GitBotChoice.Levels, choice.Access);
+            level.Show(choice.Options, choice.Access);
             level.Disabled = draft.Saving;
             meaning.Show(choice.Meaning);
-            reach.Shown(choice.Access is not GitBotChoice.None);
+            reach.Shown(!choice.ByToken && choice.Access is not GitBotChoice.None);
             reach.Show(GitBotChoice.Reaches, choice.Every ? "every" : "chosen");
             reach.Disabled = draft.Saving;
             picker.Shown(choice.ChoosesRepositories);
