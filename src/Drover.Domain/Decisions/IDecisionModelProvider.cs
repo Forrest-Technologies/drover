@@ -21,6 +21,17 @@ public interface IDecisionModelProvider
     /// <summary>The address every connection of this kind uses, or null when the connection supplies its own.</summary>
     Uri? FixedAddress => null;
 
+    /// <summary>The model normally offered when a connection is started.</summary>
+    string? DefaultModel => null;
+
+    /// <summary>The models a setup form offers as a choice, or an empty list for a model name field.</summary>
+    IReadOnlyList<string> ModelChoices => [];
+
+    /// <summary>The provider's own words for the address or key field, when needed.</summary>
+    string? AddressLabel => null;
+
+    string? KeyLabel => null;
+
     /// <summary>
     /// The address a connection's calls go to: the fixed one, the one the connection gives, or the one its account
     /// leads to. Null when what the rule needs is missing or is not an address.

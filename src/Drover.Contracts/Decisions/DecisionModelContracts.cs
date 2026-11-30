@@ -3,8 +3,17 @@ namespace Drover.Contracts.Decisions;
 /// <summary>
 /// A kind of decision model this server offers. The key rule is "required", "optional" or "none"; the address rule
 /// is "fixed" (nothing to give), "address" (an address to give) or "account" (an account id to give).
+/// A kind can prefill a model name, offer a list of models, or give the address and key fields its own labels.
 /// </summary>
-public sealed record DecisionModelKindResponse(string Kind, string DisplayName, string KeyRule, string AddressRule);
+public sealed record DecisionModelKindResponse(
+    string Kind,
+    string DisplayName,
+    string KeyRule,
+    string AddressRule,
+    string? DefaultModel = null,
+    IReadOnlyList<string>? ModelChoices = null,
+    string? AddressLabel = null,
+    string? KeyLabel = null);
 
 /// <summary>
 /// The space's decision model. <see cref="HasKey"/> says a key is stored; the key is never returned. The status is
