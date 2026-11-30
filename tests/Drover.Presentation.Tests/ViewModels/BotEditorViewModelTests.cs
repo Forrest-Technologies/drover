@@ -1082,6 +1082,48 @@ public sealed class BotEditorViewModelTests : ViewModelTest
     }
 
     [Fact]
+    public async Task The_sandbox_section_lists_the_git_accounts_the_bot_may_use_and_leads_an_owner_to_manage_them()
+    {
+        Server.Answer("GET", $"{bot}/git", (BotGitAccessResponse[])
+        [
+            new("github", "GitHub", "acme", "write", ["site", "docs"]),
+            new("github", "GitHub", "beta-labs", "read", []),
+        ]);
+        var editor = await OpenEditor();
+        editor.Toggle(Sandbox, true);
+
+        editor.SandboxPart.GitLine.Should().Be("Git: acme (write), beta-labs (read)");
+        editor.SandboxPart.ManagesGit.Should().BeTrue("the sample person owns the space");
+        SandboxSectionViewModel.ManageGit.Should().Be("Manage");
+        SandboxSectionViewModel.ManageGitName.Should().Be("Manage git access", "the link's accessible name says what it manages");
+        SandboxSectionViewModel.GitAddress.Should().Be(Addresses.Git);
+    }
+
+    [Fact]
+    public async Task The_sandbox_section_has_no_git_line_when_the_bot_has_no_account_or_it_cannot_be_read()
+    {
+        var unread = await OpenEditor();
+        Server.Answer("GET", $"{bot}/git", Array.Empty<BotGitAccessResponse>());
+        var none = await OpenEditor();
+
+        unread.SandboxPart.GitLine.Should().BeNull("the editor works without the line when the server does not answer");
+        none.SandboxPart.GitLine.Should().BeNull();
+        none.SandboxPart.ManagesGit.Should().BeFalse("there is nothing to manage from a line that is not shown");
+    }
+
+    [Fact]
+    public async Task A_member_reads_the_git_line_without_a_way_to_manage_it()
+    {
+        Server.Answer("GET", "/api/session", Person with { Spaces = [new(SpaceId, "personal", "Sam Sample", "sam", "member")] });
+        Server.Answer("GET", $"{bot}/git", (BotGitAccessResponse[])[new("github", "GitHub", "acme", "read", [])]);
+        var editor = Make<BotEditorViewModel>();
+        await editor.Open(botId, null);
+
+        editor.SandboxPart.GitLine.Should().Be("Git: acme (read)");
+        editor.SandboxPart.ManagesGit.Should().BeFalse("only an owner or admin manages git");
+    }
+
+    [Fact]
     public async Task Open_network_is_not_offered_where_the_server_forbids_it_and_the_editor_says_so()
     {
         Server.Answer("GET", $"{bot}/definition", Marshal with { SandboxPolicy = "private" });

@@ -109,6 +109,31 @@ Daytona ([#660](https://github.com/Forrest-Technologies/droverhand/issues/660)) 
 
 Turn Sandbox on in the bot's editor, then grant the sandbox tools the bot may use. The bot's sandbox page is at `/bots/{botId}/sandbox`. Self-hosted limits are `MaxSandboxCommandSeconds` (3600), `MaxSandboxFileBytes` (50 MB) and `MaxSandboxIdleMinutes` (60); what they bound is in [deployment policies](architecture/16-deployment-policies.md). To turn sandboxes off again, remove `E2B_API_KEY` from `.env` and run `docker compose up -d`; an empty value means no provider is registered. Nothing then clears sandboxes that already exist: with no key the server registers no sandbox provider, no sandbox tools and no sweep, so the rows stay in DroverHand and the sandboxes stay at the provider with their files until someone removes them in the provider's own console; check the provider's pricing for paused sandboxes. Leave the key in until they have been cleared if you want the server's sweep to handle them. [Issue 649](https://github.com/Forrest-Technologies/droverhand/issues/649) covers sandboxes left at a previous provider.
 
+## Git hosts
+
+Bots can clone, push and open pull requests from their sandboxes once you register a GitHub App for this server and a space admin connects an account on the Git screen. The app is yours: it decides what any bot on this server could ever reach, and each bot gets a token narrowed below that, per command, valid at most an hour ([git hosts](architecture/20-git-hosts.md)).
+
+1. On GitHub, open Settings, Developer settings, GitHub Apps, New GitHub App. Give it a name and any homepage address.
+2. Tick **Enable Device Flow**. No callback address is needed. Untick **Active** under Webhook.
+3. Under Repository permissions, set **Contents** to Read and write and **Pull requests** to Read and write. Metadata stays Read-only. Give it nothing else.
+4. Choose who can install it: only your account, or any account if people outside it will connect theirs.
+5. Create it. On its page, note the **Client ID** and the app's name in its public address (`github.com/apps/<name>`), and generate a **private key** (a `.pem` file).
+6. Optional: generate a **client secret**. With it, a person's sign-in token is revoked the moment it has listed their accounts instead of expiring on its own.
+7. Install the app on the accounts and repositories bots may use. Protect the default branch of each repository you want only people to change.
+
+Then set these on the `drover` service, in `.env` beside `compose.yaml` (`compose.yaml` passes the first three):
+
+| Setting | What it does |
+| --- | --- |
+| `DROVER_GITHUB_CLIENT_ID` (`Drover__Git__GitHub__ClientId`) | The app's client id |
+| `DROVER_GITHUB_APP_SLUG` (`Drover__Git__GitHub__AppSlug`) | The app's name in its address, for the "Add the app on GitHub" link |
+| `DROVER_GITHUB_PRIVATE_KEY` (`Drover__Git__GitHub__PrivateKey`) | The private key, as one line with `\n` where its line breaks were |
+| `Drover__Git__GitHub__PrivateKeyFile` | A file holding the key instead. Never set both; the server stops at start if you do |
+| `Drover__Git__GitHub__ClientSecret` | The optional client secret |
+| `Drover__Git__GitHub__WebAddress`, `ApiAddress`, `GitHost` | For GitHub Enterprise Server: its web and API addresses (https) and git host name |
+
+The key is held in memory only, never in the database or a log. Without these settings the Git screen says what is missing. A bot also needs a network setting that reaches `github.com`.
+
 ## Local model servers
 
 The provider list on Connect a model includes servers that run on a computer of your own: LM Studio, Ollama, vLLM and llama.cpp. Their addresses (`localhost` or `127.0.0.1` and a port) are where the server of that provider listens when it runs on the same computer as the DroverHand server. "This computer" means the one the DroverHand server runs on, not the one holding your browser or phone. When DroverHand runs in a container, `localhost` is the container, so use "Change address" and enter an address the container can reach, such as `http://host.docker.internal:11434/v1` (add `extra_hosts: ["host.docker.internal:host-gateway"]` to the `drover` service on Linux). A server that sets `AllowPrivateAddresses` to false does not list these providers and refuses private addresses.

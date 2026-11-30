@@ -154,6 +154,9 @@ public sealed class SandboxKeySettingTests
         // The engine's registration provides the run scopes the broker opens its transactions through; nothing here
         // opens one.
         services.AddSingleton<RunScopes>();
+        // The engine's registration provides the git credentials a command is given; with no git host registered here,
+        // no command is given any.
+        services.AddSingleton<GitHostAccess>();
         // The engine's registration provides the catalog of model providers the screen reader picks one from.
         services.AddSingleton<ModelProviderCatalog>();
         // The engine's registration provides what a model call sends, which the screen reader needs; nothing here

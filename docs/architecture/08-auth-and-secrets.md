@@ -143,6 +143,10 @@ A sandbox secret is a credential a person gives bots for their sandboxes, as an 
 
 How a secret reaches a sandbox, and the broker, are described in [07-sandbox.md](07-sandbox.md) once they are built.
 
+### Git credentials
+
+No git credential is stored. A person's own token from a git host's device sign-in is used once to list the accounts they may connect and then revoked or left to expire; a connected account is an id and a name. Each sandbox command gets a token the host issues for that bot's repositories and access level, valid at most an hour, held in the server's memory and that one process's environment, scrubbed from output and from the run. The GitHub App's private key is server configuration, like the E2B key: read from `Drover:Git:GitHub:PrivateKey` or the file `Drover:Git:GitHub:PrivateKeyFile` names, held in memory, never in the database, the vault, a response or a log. See [20-git-hosts.md](20-git-hosts.md).
+
 ### Database credentials
 
 | Credential | Held by | Notes |
