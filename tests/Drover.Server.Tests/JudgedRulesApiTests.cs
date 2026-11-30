@@ -194,7 +194,8 @@ public sealed class JudgedRulesApiTests(PostgresServer postgres) : ServerTestBas
         read.Draft.Checkpoint.Should().Be("before_tool");
         read.Draft.Effect.Should().Be("ask");
         read.Draft.Name.Should().Be(AskFirst);
-        read.Draft.Conditions.Should().Contain(condition => condition.Kind == "tool_kind" && condition.ToolKinds!.Contains("write") && condition.ToolKinds.Contains("critical"));
+        read.Draft.Conditions.Should().Contain(condition =>
+            condition.Kind == "tool_kind" && condition.ToolKinds!.Contains("write") && condition.ToolKinds!.Contains("critical"));
         read.Draft.Conditions.Should().ContainSingle(condition => condition.Kind == "judged").Which.Statement.Should().Be(AskFirst);
         listed.Should().BeEmpty();
     }
@@ -223,7 +224,7 @@ public sealed class JudgedRulesApiTests(PostgresServer postgres) : ServerTestBas
         var (client, bot) = await SignedInWithBot();
 
         var read = await Send<SentenceReading>(client.Post($"{bot}/rules/read-sentence", new ReadSentenceRequest($"  {sentence}  ")), HttpStatusCode.OK);
-        var tooLong = await client.Post($"{bot}/rules/read-sentence", new ReadSentenceRequest(sentence + "b"));
+        var tooLong = await client.Post($"{bot}/rules/read-sentence", new ReadSentenceRequest($"{sentence}b"));
 
         read.Draft.Name.Should().HaveLength(100);
         read.Draft.Conditions.Should().ContainSingle(condition => condition.Kind == "judged").Which.Statement.Should().HaveLength(200);
@@ -295,6 +296,13 @@ public sealed class JudgedRulesApiTests(PostgresServer postgres) : ServerTestBas
         var response = await request;
         response.StatusCode.Should().Be(expected, await response.Content.ReadAsStringAsync(Token));
         return (await response.Content.ReadFromJsonAsync<T>(Token))!;
+    }
+
+    private async Task<ApiClient> SignIn(string email, string password)
+    {
+        var client = NewClient();
+        (await client.SignIn(email, password)).EnsureSuccessStatusCode();
+        return client;
     }
 
     /// <summary>A signed-in owner of a new space with one bot on a new connection, and the bot's address under the API.</summary>
