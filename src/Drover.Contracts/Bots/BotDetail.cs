@@ -25,7 +25,8 @@ public sealed record BotDetail(
     Guid? CreatedByUserId,
     Guid? CreatedByBotId,
     bool HandleChosen = false,
-    bool AcceptsBotRequests = true);
+    bool AcceptsBotRequests = true,
+    bool SuggestRules = true);
 
 /// <summary>A bot's picture: an uploaded file, or a short symbol. With neither, the bot's drawn character is shown.</summary>
 public sealed record BotAvatarBody(string? Emoji, Guid? FileId);

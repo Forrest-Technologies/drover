@@ -13,7 +13,8 @@ public static class RelationshipExtensions
     public static ReferenceCollectionBuilder<TParent, TChild> WithinSpace<TChild, TParent>(
         this EntityTypeBuilder<TChild> builder,
         string foreignKey,
-        bool audience = false)
+        bool audience = false,
+        DeleteBehavior onDelete = DeleteBehavior.Restrict)
         where TChild : class
         where TParent : class
     {
@@ -28,7 +29,7 @@ public static class RelationshipExtensions
             .WithMany()
             .HasForeignKey(dependent)
             .HasPrincipalKey(principal)
-            .OnDelete(DeleteBehavior.Restrict);
+            .OnDelete(onDelete);
     }
 
     /// <summary>A foreign key to <c>users</c>. A user row is global, so the key needs no space.</summary>

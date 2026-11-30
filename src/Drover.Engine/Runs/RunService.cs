@@ -52,6 +52,7 @@ public sealed partial class RunService(
     ToolCallRepository toolCalls,
     CardAnswers cardAnswers,
     ThreadLine queue,
+    RuleSuggestions suggestions,
     TenantScope scope,
     RunSignal signal,
     RunEventHub hub,
@@ -197,6 +198,8 @@ public sealed partial class RunService(
         hub.Publish(run.RootRunId, appended);
         signal.Wake();
         Tell(run, UserSignalKinds.ThreadChanged);
+        // A person's own message may state a standing rule; screening is fired beside the run, never in its way.
+        suggestions.ScreenLater(message, run);
         logger.LogInformation("Message {MessageId} stored for thread {ThreadId}; run {RunId} answers it", message.Id, threadId, run.Id);
         return new MessagePost(message, run);
     }

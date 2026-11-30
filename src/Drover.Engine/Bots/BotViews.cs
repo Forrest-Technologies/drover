@@ -50,7 +50,8 @@ public static class BotViews
             bot.CreatedByUserId,
             bot.CreatedByBotId,
             bot.HandleChosen,
-            bot.AcceptsBotRequests);
+            bot.AcceptsBotRequests,
+            bot.SuggestRules);
     }
 
     /// <summary>
@@ -78,6 +79,7 @@ public static class BotViews
         {
             HandleFollowsName = request.HandleFollowsName,
             AcceptsBotRequests = request.AcceptsBotRequests,
+            SuggestRules = request.SuggestRules,
         };
     }
 

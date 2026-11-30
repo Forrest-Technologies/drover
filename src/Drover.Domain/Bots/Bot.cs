@@ -29,6 +29,9 @@ public sealed class Bot : ISpaceOwned
 
     public bool AcceptsBotRequests { get; set; } = true;
 
+    /// <summary>Whether a person's message that states a standing rule may be offered back to them as a rule to keep. Owner or admin turns it off.</summary>
+    public bool SuggestRules { get; set; } = true;
+
     public string Instructions { get; set; } = string.Empty;
 
     public Guid ModelConnectionId { get; set; }

@@ -28,6 +28,7 @@ public sealed record BotEdit(
     public bool? HandleFollowsName { get; init; }
 
     public bool? AcceptsBotRequests { get; init; }
+    public bool? SuggestRules { get; init; }
 }
 
 /// <summary>

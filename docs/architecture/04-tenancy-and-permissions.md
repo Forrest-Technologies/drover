@@ -52,7 +52,7 @@ CREATE POLICY space_isolation ON threads FOR ALL
 
 `FORCE` makes the policy apply to the table owner too. `USING` filters what can be read, updated, or deleted. `WITH CHECK` rejects inserting a row for another space or moving a row into one.
 
-Tables with an audience (`threads`, `messages`, `run_events`, `tool_calls`, `files`, `secrets`, `tool_connection_credentials`, `model_connection_credentials`, `oauth_flows`, `memories`) add a restrictive policy, which is combined with the first using AND. `sys.everyone()` returns the all-zero UUID.
+Tables with an audience (`threads`, `messages`, `run_events`, `tool_calls`, `files`, `secrets`, `tool_connection_credentials`, `model_connection_credentials`, `oauth_flows`, `memories`, `rule_suggestions`) add a restrictive policy, which is combined with the first using AND. `sys.everyone()` returns the all-zero UUID.
 
 ```sql
 CREATE POLICY audience ON threads AS RESTRICTIVE FOR ALL
@@ -77,6 +77,8 @@ Observed on PostgreSQL 16, two users in one space, connected as `drover_app`:
 | A message is inserted with a wider audience than its thread | Foreign key error |
 | User 2 inserts a row addressed to user 1 | Error, "new row violates row-level security policy audience" |
 | User 1 shares the private thread | One `UPDATE`; the cascade updates the messages under forced row-level security; user 2 then sees both |
+
+`rule_suggestions` is a suggestion of a rule, made from a person's own message: only the person who wrote the message ever sees it. It inherits the thread's audience like a message does, and the server sends it only to its author; nobody else is told it exists ([03-run-lifecycle.md](03-run-lifecycle.md#rules)).
 
 The migration helper `IsolateBySpace(table, audience: true)` emits both policies.
 
