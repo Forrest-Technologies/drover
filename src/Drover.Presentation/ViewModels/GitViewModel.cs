@@ -34,13 +34,18 @@ public enum GitSignInStage
 
     /// <summary>It ended without a sign-in; the sentence says why and the action starts again.</summary>
     Ended,
+
+    /// <summary>The person pastes a personal access token to be checked, instead of signing in with a code.</summary>
+    Token,
 }
 
 /// <summary>
 /// The git screen of a space. Its job: let bots use git, by connecting an account at the git host and choosing which
 /// bots may read or push to which repositories. An owner or admin signs in at the host once with a code, connects the
 /// accounts where the server's app is installed, and chooses per bot: no access, read, or write, to every repository
-/// or to chosen ones. No token reaches this device. The sentences the server writes (what the operator has not set up,
+/// or to chosen ones. A person may instead paste a personal access token, which the server checks and stores; a host
+/// cannot narrow one, so a bot given its account gets everything the token allows. No token reaches this device from
+/// the server. The sentences the server writes (what the operator has not set up,
 /// a refusal) are shown as the server wrote them.
 /// </summary>
 public sealed partial class GitViewModel(DroverApi api, SessionState session, TimeProvider time, ILogger<GitViewModel> logger) : ObservableObject
@@ -91,10 +96,29 @@ public sealed partial class GitViewModel(DroverApi api, SessionState session, Ti
 
     public const string NoBotUsesWords = "No bot may use this account yet.";
 
+    public const string TokenFieldName = "Personal access token";
+
+    public const string TokenHint = "Stored encrypted on this server. It is not shown again.";
+
+    public const string CheckTokenWords = "Check token";
+
+    public const string UseAnotherTokenWords = "Use another token";
+
+    public const string TokenHelpWords =
+        "Paste a token you made at the host. It needs read access to the repositories bots will use, and write access if they push. "
+        + "A host cannot narrow a token for one bot: a bot you give its account can do everything the token allows. Limit the token itself.";
+
+    public const string PasteFirstWords = "Paste a personal access token.";
+
     /// <summary>The shortest pause between two reads of a sign-in, whatever the server asks for.</summary>
     private static readonly TimeSpan shortestPause = TimeSpan.FromSeconds(1);
 
     private CancellationTokenSource? following;
+
+    /// <summary>The server's attempt that holds a checked token's accounts; null for a sign-in with a code.</summary>
+    private Guid? tokenAttempt;
+
+    private bool byToken;
 
     #endregion
 
@@ -124,21 +148,31 @@ public sealed partial class GitViewModel(DroverApi api, SessionState session, Ti
         ({ }, _, _) => GitScreenState.Failed,
         (_, true, _) => GitScreenState.NotPermitted,
         (_, _, null) => GitScreenState.Loading,
-        _ when SetupProblem is not null => GitScreenState.NotSetUp,
+        _ when SetupProblem is not null && !AcceptsTokens => GitScreenState.NotSetUp,
         _ => GitScreenState.Ready,
     };
+
+    /// <summary>True when the server's registration at the host is ready, so a person may sign in with a code.</summary>
+    public bool AppReady => Host is { SetupProblem: null };
+
+    /// <summary>True when a person may paste a personal access token, which needs nothing set up by the operator.</summary>
+    public bool AcceptsTokens => Host is { AcceptsPersonalAccess: true };
+
+    /// <summary>The words of the one action that starts connecting: a sign-in with a code, or a token when the host's app is not set up.</summary>
+    public string TokenWords => "Use a personal access token";
 
     /// <summary>What the operator has not set up, as the server says it.</summary>
     public string? SetupProblem => Overview is null ? null : Host is null ? "This server offers no git host yet. Its operator sets one up." : Host.SetupProblem;
 
     public string NotSetUpTitle => $"{(Host is null ? "Git" : HostName)} is not set up on this server";
 
-    public string ConnectHostWords => $"Connect {HostName}";
+    public string ConnectHostWords => AppReady ? $"Connect {HostName}" : TokenWords;
 
     public string EmptyTitle => $"No {HostName} account connected";
 
-    public string EmptyCause =>
-        $"Sign in to {HostName} once, connect an account where this server's app is installed, then choose which bots may read or push to its repositories.";
+    public string EmptyCause => AppReady
+        ? $"Sign in to {HostName} once, connect an account where this server's app is installed, then choose which bots may read or push to its repositories."
+        : $"Paste a personal access token for {HostName}, connect the accounts it reaches, then choose which bots may use them.";
 
     /// <summary>The screen's first-run state: ready, nothing connected and no sign-in shown.</summary>
     public bool IsFirstRun => State is GitScreenState.Ready && Accounts.Count == 0 && SignInStage is GitSignInStage.None;
@@ -170,9 +204,19 @@ public sealed partial class GitViewModel(DroverApi api, SessionState session, Ti
 
     public string EnterCodeWords => $"Open {HostName}, enter this code, and approve DroverHand.";
 
-    public string FoundWords => Found.Count == 0
-        ? $"The {HostName} app for this server is not installed on any account you can reach. Add it to an account, then sign in again."
-        : "Signed in. Connect the accounts your bots may use.";
+    public string FoundWords => (byToken, Found.Count) switch
+    {
+        (true, 0) => "That token reaches no account. Give it access to at least one repository at the host, then use it again.",
+        (true, _) => "The token works. Connect the accounts your bots may use. A bot given one can do everything the token allows.",
+        (_, 0) => $"The {HostName} app for this server is not installed on any account you can reach. Add it to an account, then sign in again.",
+        _ => "Signed in. Connect the accounts your bots may use.",
+    };
+
+    /// <summary>True when the accounts found came from a pasted token rather than a sign-in with a code.</summary>
+    public bool ByToken => byToken;
+
+    /// <summary>What the person pastes. Cleared as soon as it is sent; never written to a log.</summary>
+    public string TokenText { get; set; } = string.Empty;
 
     /// <summary>Where a person adds the server's app to another account, https only, or null when the server gives none.</summary>
     public string? InstallAddress => Https(Host?.InstallAddress);
@@ -250,12 +294,18 @@ public sealed partial class GitViewModel(DroverApi api, SessionState session, Ti
     public static string KindWords(string kind) => kind is "organization" ? "Organization" : "Personal account";
 
     /// <summary>Who connected an account and what it is, in one line under its login.</summary>
-    public string Facts(GitAccountResponse account) => account.ConnectedBy is { Length: > 0 } person
-        ? $"{KindWords(account.Kind)} on {account.HostName}. Connected by {person}."
-        : $"{KindWords(account.Kind)} on {account.HostName}.";
+    public string Facts(GitAccountResponse account)
+    {
+        var how = account.UsesPersonalAccess ? " with a personal access token" : string.Empty;
+        return account.ConnectedBy is { Length: > 0 } person
+            ? $"{KindWords(account.Kind)} on {account.HostName}{how}. Connected by {person}."
+            : $"{KindWords(account.Kind)} on {account.HostName}{how}.";
+    }
 
-    /// <summary>What one bot may do with an account: "Builder: write, 2 repositories".</summary>
-    public static string BotLine(GitBotAccessResponse bot) => $"{bot.BotName}: {bot.Access}, {RepositoryWords(bot.Repositories.Count)}";
+    /// <summary>What one bot may do with an account: "Builder: write, 2 repositories", or "Builder: everything the token allows".</summary>
+    public static string BotLine(GitAccountResponse account, GitBotAccessResponse bot) => account.UsesPersonalAccess
+        ? $"{bot.BotName}: everything the token allows"
+        : $"{bot.BotName}: {bot.Access}, {RepositoryWords(bot.Repositories.Count)}";
 
     public static string RepositoryWords(int count) => count switch
     {
@@ -287,7 +337,7 @@ public sealed partial class GitViewModel(DroverApi api, SessionState session, Ti
         Close();
         var stop = new CancellationTokenSource();
         following = stop;
-        (SignIn, Found, SignInSentence, Notice) = (null, [], null, null);
+        (SignIn, Found, SignInSentence, Notice, tokenAttempt, byToken, TokenText) = (null, [], null, null, null, false, string.Empty);
         SettleSignIn(GitSignInStage.Starting);
 
         try
@@ -317,6 +367,67 @@ public sealed partial class GitViewModel(DroverApi api, SessionState session, Ti
         }
     }
 
+    /// <summary>Starts connecting the way this server allows: a sign-in with a code, or a pasted token when the host's app is not set up.</summary>
+    public Task Begin() => AppReady ? StartSignIn() : OpenToken();
+
+    /// <summary>Shows the field where a personal access token is pasted.</summary>
+    public Task OpenToken()
+    {
+        if (!AcceptsTokens || Busy || SignInStage is GitSignInStage.Starting or GitSignInStage.Waiting)
+        {
+            return Task.CompletedTask;
+        }
+
+        Close();
+        (SignIn, Found, SignInSentence, Notice, tokenAttempt, byToken, TokenText) = (null, [], null, null, null, true, string.Empty);
+        SettleSignIn(GitSignInStage.Token);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Sends the pasted token to the server to be checked and lists the accounts it reaches. The token is cleared from
+    /// this screen whether or not it works; the server holds it for a few minutes so an account can be chosen.
+    /// </summary>
+    public async Task CheckToken()
+    {
+        if (Host is not { } host || Busy || SignInStage is not GitSignInStage.Token)
+        {
+            return;
+        }
+
+        var token = TokenText.Trim();
+        TokenText = string.Empty;
+
+        if (token.Length == 0)
+        {
+            SignInSentence = PasteFirstWords;
+            Changed();
+            return;
+        }
+
+        Busy = true;
+        SignInSentence = null;
+        Changed();
+
+        try
+        {
+            var checkedToken = await api.CheckGitToken(SpaceId, new(host.Kind, token));
+            tokenAttempt = checkedToken.AttemptId;
+            Found = checkedToken.Accounts;
+            SettleSignIn(GitSignInStage.Done);
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning("A git token could not be checked: {Failure}", exception.GetType().Name);
+            SignInSentence = Failures.Sentence(exception);
+        }
+        finally
+        {
+            Busy = false;
+            Changed();
+        }
+    }
+
     /// <summary>Stops waiting for the person to approve. Nothing was stored.</summary>
     public void CancelSignIn()
     {
@@ -328,14 +439,14 @@ public sealed partial class GitViewModel(DroverApi api, SessionState session, Ti
     public void CloseSignIn()
     {
         Close();
-        (SignIn, Found, SignInSentence) = (null, [], null);
+        (SignIn, Found, SignInSentence, tokenAttempt, byToken, TokenText) = (null, [], null, null, false, string.Empty);
         SettleSignIn(GitSignInStage.None);
     }
 
     /// <summary>Connects one account a finished sign-in found. The sign-in stays, so another can be connected.</summary>
     public async Task Connect(GitSignInAccount account)
     {
-        if (SignIn is not { } started || Busy)
+        if ((SignIn?.AttemptId ?? tokenAttempt) is not { } attemptId || Busy)
         {
             return;
         }
@@ -346,7 +457,7 @@ public sealed partial class GitViewModel(DroverApi api, SessionState session, Ti
 
         try
         {
-            var connected = await api.ConnectGitAccount(SpaceId, new(started.AttemptId, account.Id));
+            var connected = await api.ConnectGitAccount(SpaceId, new(attemptId, account.Id));
             Accounts = [.. Accounts.Where(existing => existing.Id != connected.Id), connected];
             Found = [.. Found.Select(found => found.Id == account.Id ? found with { Connected = true } : found)];
             Notice = $"{connected.Login} is connected. Choose the bots that may use it.";

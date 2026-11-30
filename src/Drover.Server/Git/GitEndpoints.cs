@@ -3,7 +3,7 @@ namespace Drover.Server.Git;
 /// <summary>
 /// Git setup for a space: sign in at a host, connect the accounts found, and choose which bots may use each, with
 /// which repositories and whether they may write. Owners and admins manage it; a member may read what one bot is
-/// given. No route returns a token or a sign-in's device code. Routes that ask a host open no transaction while they
+/// given. A route takes a personal access token only to check it; none returns a token or a sign-in's device code. Routes that ask a host open no transaction while they
 /// wait.
 /// </summary>
 public static class GitEndpoints
@@ -30,6 +30,7 @@ public static class GitEndpoints
         var calling = space.MapGroup("/git").RequireSpaceRole(MembershipRole.Admin);
         calling.MapPost("/sign-in", StartSignIn).WithBodyLimit(MaxSmallBytes).WithName("StartGitSignIn");
         calling.MapGet("/sign-in/{attemptId:guid}", CheckSignIn).WithName("CheckGitSignIn");
+        calling.MapPost("/token", CheckToken).WithBodyLimit(MaxSmallBytes).WithName("CheckGitToken");
         calling.MapGet("/accounts/{accountId:guid}/repositories", Repositories).WithName("ListGitRepositories");
 
         space.MapGet("/bots/{botId:guid}/git", AccessForBot)
@@ -82,6 +83,29 @@ public static class GitEndpoints
             state.ToWireName(),
             [.. look.Accounts.Select(account => new GitSignInAccount(account.Id, account.Login, account.Kind.ToWireName(), connected.Contains(account.Id)))],
             look.Problem));
+    }
+
+    private static async Task<Results<Ok<GitTokenChecked>, ProblemHttpResult>> CheckToken(
+        CheckGitTokenRequest request,
+        HttpContext context,
+        GitSignIns signIns,
+        RunScopes scopes)
+    {
+        var access = context.GetSpaceAccess();
+        var hostKind = request.Host ?? string.Empty;
+        var look = await signIns.CheckToken(access.SpaceId, access.UserId, hostKind, request.Token, context.RequestAborted);
+
+        if (look.Problem is { } problem)
+        {
+            return TypedResults.Problem(title: problem, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var connected = await scopes.For(access.SpaceId, access.UserId).Transact(
+            services => services.GetRequiredService<GitAccountService>().ConnectedIds(hostKind, context.RequestAborted),
+            context.RequestAborted);
+        return TypedResults.Ok(new GitTokenChecked(
+            look.AttemptId,
+            [.. look.Accounts.Select(account => new GitSignInAccount(account.Id, account.Login, account.Kind.ToWireName(), connected.Contains(account.Id)))]));
     }
 
     private static async Task<Results<Created<GitAccountResponse>, ProblemHttpResult>> Connect(

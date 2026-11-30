@@ -11,13 +11,15 @@ public sealed record GitAccountChange(GitAccountResponse? Account, string? Probl
 
 /// <summary>
 /// The space's connected git accounts and which bots may use each. Owners and admins call it; every change is audited.
-/// Nothing here talks to a host: a connection uses what a finished sign-in already proved, held by
-/// <see cref="GitSignIns"/>. Runs inside the caller's tenant scope.
+/// Nothing here talks to a host: a connection uses what a finished sign-in or token check already proved, held by
+/// <see cref="GitSignIns"/>. A personal access token goes into the secret vault with the account that uses it and is
+/// deleted with it. Runs inside the caller's tenant scope.
 /// </summary>
 public sealed class GitAccountService(
     GitAccountRepository accounts,
     BotRepository bots,
     GitSignIns signIns,
+    ISecretVault vault,
     IEnumerable<IGitHost> hosts,
     PolicyService policy,
     AuditLog audit,
@@ -27,6 +29,9 @@ public sealed class GitAccountService(
     #region Private Fields
 
     public const string AuditTarget = "git_account";
+
+    public const string TokenAccessProblem =
+        "A personal access token cannot be narrowed for one bot: a bot given it gets everything the token allows. Give it as write to every repository, and limit the token itself at the host.";
 
     #endregion
 
@@ -79,6 +84,12 @@ public sealed class GitAccountService(
             ConnectedByUserId = actorUserId,
             ConnectedAt = time.GetUtcNow(),
         };
+
+        if (signIns.ChosenToken(spaceId, actorUserId, request.AttemptId) is { } token)
+        {
+            account.TokenSecretId = await vault.Store(SecretKind.GitToken, token, null, cancellationToken);
+        }
+
         accounts.Add(account);
         audit.Record(actorUserId, "git_account.connected", AuditTarget, account.Id, null, Snapshot(account, []), About(account));
         logger.LogInformation("Git account {AccountId} connected", account.Id);
@@ -95,6 +106,12 @@ public sealed class GitAccountService(
 
         var before = Snapshot(account, await accounts.ListAccess(accountId, cancellationToken));
         accounts.Remove(account);
+
+        if (account.TokenSecretId is { } secretId)
+        {
+            await vault.Delete(secretId, cancellationToken);
+        }
+
         audit.Record(actorUserId, "git_account.disconnected", AuditTarget, account.Id, before, null, About(account));
         logger.LogInformation("Git account {AccountId} disconnected", account.Id);
         return true;
@@ -110,7 +127,7 @@ public sealed class GitAccountService(
 
         var entries = request.Bots ?? [];
 
-        if (Read(entries, accountId, actorUserId, out var access) is { } problem)
+        if (Read(entries, accountId, actorUserId, account.TokenSecretId is not null, out var access) is { } problem)
         {
             return GitAccountChange.Refused(problem);
         }
@@ -146,7 +163,7 @@ public sealed class GitAccountService(
 
     #region Validation
 
-    private string? Read(IReadOnlyList<GitBotAccessRequest> entries, Guid accountId, Guid actorUserId, out List<GitAccess> access)
+    private string? Read(IReadOnlyList<GitBotAccessRequest> entries, Guid accountId, Guid actorUserId, bool byToken, out List<GitAccess> access)
     {
         access = [];
 
@@ -174,6 +191,13 @@ public sealed class GitAccountService(
             if (GitRules.RepositoriesProblem(repositories) is { } problem)
             {
                 return problem;
+            }
+
+            // A host cannot narrow a personal access token, so a bot given one gets everything the token allows.
+            // Stating "read" or a few repositories would promise a limit nothing enforces.
+            if (byToken && (level is not GitAccessLevel.Write || repositories.Count > 0))
+            {
+                return TokenAccessProblem;
             }
 
             access.Add(new GitAccess
@@ -223,6 +247,7 @@ public sealed class GitAccountService(
             HostName(entry.Account.Host),
             entry.Account.Login,
             entry.Account.Kind.ToWireName(),
+            entry.Account.TokenSecretId is not null,
             people.GetValueOrDefault(entry.Account.ConnectedByUserId),
             entry.Account.ConnectedAt,
             [.. entry.Access
@@ -230,7 +255,7 @@ public sealed class GitAccountService(
                 .OrderBy(row => row.BotName, StringComparer.CurrentCultureIgnoreCase)]);
 
     private static GitHostSummary Summary(IGitHost host) =>
-        new(host.Kind, host.DisplayName, host.GitHost, host.SetupProblem, host.InstallAddress?.AbsoluteUri);
+        new(host.Kind, host.DisplayName, host.GitHost, host.SetupProblem, host.InstallAddress?.AbsoluteUri, host.AcceptsTokens);
 
     private string HostName(string kind) => hosts.FirstOrDefault(host => host.Kind == kind)?.DisplayName ?? kind;
 
@@ -240,6 +265,7 @@ public sealed class GitAccountService(
             account.Host,
             account.Login,
             account.ExternalId,
+            Auth = account.TokenSecretId is null ? "app" : "token",
             Bots = string.Join(
                 ", ",
                 access.OrderBy(row => row.BotId).Select(row =>

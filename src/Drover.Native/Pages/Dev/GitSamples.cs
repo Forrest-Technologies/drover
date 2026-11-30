@@ -4,7 +4,7 @@ namespace Drover.Native.Pages;
 /// <summary>
 /// The git screen against the gallery's sample server, for pictures with no server and no git host: a development
 /// build started with <c>DROVER_DEV_GALLERY=git</c> shows it in the state <c>DROVER_DEV_STATE</c> names
-/// (<c>not-set-up</c>, <c>waiting</c>, <c>accounts</c>, <c>choose</c>), as wide as <c>DROVER_DEV_WIDTH</c> says and light
+/// (<c>not-set-up</c>, <c>token</c>, <c>waiting</c>, <c>accounts</c>, <c>choose</c>), as wide as <c>DROVER_DEV_WIDTH</c> says and light
 /// when <c>DROVER_DEV_MODE</c> says so, in a window that tall when <c>DROVER_DEV_HEIGHT</c> says so. Every account, bot, repository and code is a sample, and the screen says so.
 /// </summary>
 internal static class GitSamples
@@ -24,7 +24,7 @@ internal static class GitSamples
     private static readonly Guid writerId = Guid.Parse("00000000-0000-7000-8000-0000000000b3");
 
     private static readonly GitHostSummary host =
-        new("github", "GitHub", "github.com", null, "https://github.com/apps/sample-app/installations/new");
+        new("github", "GitHub", "github.com", null, "https://github.com/apps/sample-app/installations/new", true);
 
     private static readonly GitAccountResponse organization = new(
         accountId,
@@ -32,12 +32,13 @@ internal static class GitSamples
         "GitHub",
         "sample-org",
         "organization",
+        false,
         "Sample person",
         new(2026, 11, 28, 9, 0, 0, TimeSpan.Zero),
         [new(builderId, "Sample builder", "write", ["sample-site", "sample-docs"]), new(reviewerId, "Sample reviewer", "read", [])]);
 
     private static readonly GitAccountResponse person = new(
-        secondAccountId, "github", "GitHub", "sample-person", "user", "Sample person", new(2026, 11, 28, 9, 5, 0, TimeSpan.Zero), []);
+        secondAccountId, "github", "GitHub", "sample-person", "user", false, "Sample person", new(2026, 11, 28, 9, 5, 0, TimeSpan.Zero), []);
 
     #endregion
 
@@ -88,9 +89,13 @@ internal static class GitSamples
 
         return state switch
         {
+            "token" => server.Answer("GET", git, new GitOverview(
+                [host with { SetupProblem = "This server has no GitHub app yet." }],
+                [])),
             "not-set-up" => server.Answer("GET", git, new GitOverview(
                 [host with
                 {
+                    AcceptsPersonalAccess = false,
                     SetupProblem = "This server has no GitHub app yet. Its operator registers one and sets its client id and private key, as the self-hosting guide describes.",
                 }],
                 [])),
@@ -105,6 +110,10 @@ internal static class GitSamples
         if (state is "waiting")
         {
             _ = model.StartSignIn();
+        }
+        else if (state is "token")
+        {
+            await model.OpenToken();
         }
         else if (state is "choose")
         {
