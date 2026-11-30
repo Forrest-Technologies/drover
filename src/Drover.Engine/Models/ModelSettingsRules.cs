@@ -55,6 +55,34 @@ public static class ModelSettingsRules
         return currency is null || IsCurrency(currency) ? null : CurrencyProblem;
     }
 
+    /// <summary>The first bot setting an offered model cannot honor, or null when it can honor all of them.</summary>
+    public static string? FindProblem(ModelSettings settings, ModelCatalogEntry known)
+    {
+        var can = known.EffectiveCapabilities;
+
+        if (settings.MaxOutputTokens > can.MaxOutputTokens)
+        {
+            return $"{known.DisplayName} writes at most {can.MaxOutputTokens} tokens in one answer.";
+        }
+
+        if (settings.ReasoningEffort is { } effort
+            && !can.ReasoningEfforts.Contains(effort, StringComparer.OrdinalIgnoreCase))
+        {
+            return can.ReasoningEfforts.Count == 0
+                ? $"{known.DisplayName} has no reasoning effort to set."
+                : $"{known.DisplayName} takes these reasoning efforts: {string.Join(", ", can.ReasoningEfforts)}.";
+        }
+
+        if (settings.WebSearch is not WebSearchMode.Off && !can.WebSearch)
+        {
+            return $"{known.DisplayName} has no built-in web search.";
+        }
+
+        return settings.StructuredOutput && !can.StructuredOutput
+            ? $"{known.DisplayName} does not support structured output."
+            : null;
+    }
+
     /// <summary>
     /// The abilities as they are stored: efforts in lower case, an empty list meaning none set, and null when no
     /// member is set at all.

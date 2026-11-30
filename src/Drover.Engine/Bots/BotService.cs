@@ -688,37 +688,11 @@ public sealed class BotService(
 
         // A model the catalog does not know is taken on trust; one it knows is held to what it can do.
         var known = await connections.FindCatalogEntry(edit.ModelConnectionId, edit.Model.Trim(), cancellationToken);
-        var capabilityProblem = known is null ? null : FindCapabilityProblem(settings, known);
+        var capabilityProblem = known is null ? null : ModelSettingsRules.FindProblem(settings, known);
         return capabilityProblem ?? await fallbacks.FindProblem(
             settings.Fallbacks,
             new ModelFallback(edit.ModelConnectionId, edit.Model.Trim()),
             cancellationToken);
-    }
-
-    private static string? FindCapabilityProblem(ModelSettings settings, ModelCatalogEntry known)
-    {
-        var can = known.EffectiveCapabilities;
-
-        if (settings.MaxOutputTokens > can.MaxOutputTokens)
-        {
-            return $"{known.DisplayName} writes at most {can.MaxOutputTokens} tokens in one answer.";
-        }
-
-        if (settings.ReasoningEffort is { } effort && !can.ReasoningEfforts.Contains(effort, StringComparer.OrdinalIgnoreCase))
-        {
-            return can.ReasoningEfforts.Count == 0
-                ? $"{known.DisplayName} has no reasoning effort to set."
-                : $"{known.DisplayName} takes these reasoning efforts: {string.Join(", ", can.ReasoningEfforts)}.";
-        }
-
-        if (settings.WebSearch is not WebSearchMode.Off && !can.WebSearch)
-        {
-            return $"{known.DisplayName} has no built-in web search.";
-        }
-
-        return settings.StructuredOutput && !can.StructuredOutput
-            ? $"{known.DisplayName} does not support structured output."
-            : null;
     }
 
     /// <summary>
