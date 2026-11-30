@@ -1,5 +1,3 @@
-using Drover.Contracts.Rules;
-
 namespace Drover.Contracts.Threads;
 
 /// <summary>
