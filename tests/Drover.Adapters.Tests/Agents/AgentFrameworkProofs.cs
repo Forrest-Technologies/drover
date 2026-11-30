@@ -58,6 +58,40 @@ public sealed class AgentFrameworkProofs(PostgresFixture postgres) : IAsyncLifet
     #region Tool Result Completion
 
     [Fact]
+    public async Task Unpersisted_gate_calls_are_counted_once_without_replacing_a_recorded_batch()
+    {
+        var execution = await world.NewRun(
+            "Look it up",
+            [new ToolSpec("lookup"), new ToolSpec("write", ToolSensitivity.Write)]);
+        var thread = await world.Read(db => db.Threads.SingleAsync(found => found.Id == execution.ThreadId));
+        var context = new RunContext(
+            execution,
+            new ScriptedGovernor(new ScriptedTools()),
+            Database(services),
+            thread);
+
+        context.EnsureRequestedCall("lookup", "fallback-1");
+        context.EnsureRequestedCall("lookup", "fallback-1");
+        context.EnsureRequestedCall("lookup", "fallback-2");
+        context.EnsureRequestedCall("write", "fallback-1");
+        context.EarlierCallsOfSameTool("lookup", "fallback-1").Should().Be(0);
+        context.EarlierCallsOfSameTool("lookup", "fallback-2").Should().Be(1);
+        context.EarlierCallsOfSameTool("write", "fallback-1").Should().Be(0);
+
+        var first = new FunctionCallContent("full-1", "lookup");
+        var second = new FunctionCallContent("full-2", "write");
+        context.NoteRequestedCalls([first, second]);
+        context.EnsureRequestedCall(first.Name, first.CallId);
+        context.EnsureRequestedCall(second.Name, second.CallId);
+
+        context.CallsRequestedBefore(second.Name, second.CallId)
+            .Should().ContainSingle()
+            .Which.CallId.Should().Be(first.CallId);
+        context.EarlierCallsOfSameTool(first.Name, first.CallId).Should().Be(2);
+        context.EarlierCallsOfSameTool(second.Name, second.CallId).Should().Be(1);
+    }
+
+    [Fact]
     public async Task A_framework_result_does_not_finish_a_replayable_catalog_call_before_replay()
     {
         var execution = await world.NewRun("Look it up", [new ToolSpec("lookup")]);

@@ -67,15 +67,25 @@ public sealed class RunContext(RunExecution execution, IRunGovernor governor, Ru
             {
                 var requested = new RequestedCall(call.Name, call.CallId);
                 batches[requested] = calls;
-                if (!notedCalls.Add(requested))
-                {
-                    continue;
-                }
-
-                var earlierCount = requestedCallsOfTool.GetValueOrDefault(call.Name);
-                earlierCallsOfSameTool[requested] = earlierCount;
-                requestedCallsOfTool[call.Name] = earlierCount + 1;
+                NoteRequestedCallCount(requested);
             }
+        }
+    }
+
+    /// <summary>Records a call entering the gate when no history provider recorded its response batch.</summary>
+    public void EnsureRequestedCall(string toolName, string callId)
+    {
+        var requested = new RequestedCall(toolName, callId);
+
+        lock (requestedCallsLock)
+        {
+            if (notedCalls.Contains(requested))
+            {
+                return;
+            }
+
+            batches[requested] = [new FunctionCallContent(callId, toolName)];
+            NoteRequestedCallCount(requested);
         }
     }
 
@@ -199,6 +209,18 @@ public sealed class RunContext(RunExecution execution, IRunGovernor governor, Ru
         finished.TryGetValue(call, out var completion) && completion.Task.IsCompleted;
 
     private void MarkFinished(RequestedCall call) => Completion(call).TrySetResult();
+
+    private void NoteRequestedCallCount(RequestedCall requested)
+    {
+        if (!notedCalls.Add(requested))
+        {
+            return;
+        }
+
+        var earlierCount = requestedCallsOfTool.GetValueOrDefault(requested.ToolName);
+        earlierCallsOfSameTool[requested] = earlierCount;
+        requestedCallsOfTool[requested.ToolName] = earlierCount + 1;
+    }
 
     #endregion
 

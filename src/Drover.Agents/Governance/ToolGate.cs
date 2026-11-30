@@ -31,6 +31,7 @@ public sealed class ToolGate(RunContext run, ILogger logger)
 
         try
         {
+            run.EnsureRequestedCall(toolName, callId);
             await WaitForEarlierCalls(context);
             return await Decide(context, next, cancellationToken);
         }
