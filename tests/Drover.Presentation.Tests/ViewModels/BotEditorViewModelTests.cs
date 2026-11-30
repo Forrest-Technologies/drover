@@ -155,6 +155,32 @@ public sealed class BotEditorViewModelTests : ViewModelTest
     }
 
     [Fact]
+    public async Task A_member_cannot_open_the_parent_choice_or_send_a_move()
+    {
+        var editor = await OpenEditor();
+        Session.Begin(Person with { Spaces = [Person.Spaces[0] with { Role = "member" }] });
+
+        editor.CanMove.Should().BeFalse();
+        editor.AskToChooseParent();
+        await editor.MoveTo(null);
+
+        editor.ChoosingParent.Should().BeFalse();
+        Server.Sent("PUT", $"{bot}/parent").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_move_the_server_forbids_is_shown_and_changes_nothing()
+    {
+        Server.Answer("PUT", $"{bot}/parent", HttpStatusCode.Forbidden);
+        var editor = await OpenEditor();
+
+        await editor.MoveTo(null);
+
+        editor.ActionProblem.Should().NotBeNullOrEmpty();
+        editor.Saved!.ParentBotId.Should().BeNull();
+    }
+
+    [Fact]
     public async Task A_refused_move_is_shown_and_the_bot_stays_where_it_was()
     {
         var atlas = new BotSummary(Guid.Parse("0196f1a0-0000-7000-8000-0000000000b1"), "Atlas", "atlas", string.Empty, connectionId, "sample-large", "active");

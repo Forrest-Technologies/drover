@@ -652,11 +652,14 @@ public sealed partial class BotEditorViewModel : ObservableObject
 
     public Task Resume() => SetStatus(() => api.ResumeBot(SpaceId, BotId), "is running again.");
 
+    /// <summary>Whether this person may move bots: owners and admins. The server decides every request as well.</summary>
+    public bool CanMove => SpaceRole is "owner" or "admin";
+
     public void AskToChooseParent() => SetChoosingParent(true);
 
     public void SetChoosingParent(bool value)
     {
-        ChoosingParent = value;
+        ChoosingParent = value && CanMove;
         Notify();
     }
 
@@ -669,6 +672,12 @@ public sealed partial class BotEditorViewModel : ObservableObject
     {
         ChoosingParent = false;
         Notify();
+
+        if (!CanMove)
+        {
+            return;
+        }
+
         await Try(
             async () =>
             {
