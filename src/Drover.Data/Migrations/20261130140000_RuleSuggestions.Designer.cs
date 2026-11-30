@@ -1818,6 +1818,10 @@ partial class _20261130140000_RuleSuggestions
 
         modelBuilder.Entity("Drover.Domain.Rules.RuleSuggestion", b =>
             {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
                 b.Property<Guid>("AudienceUserId")
                     .HasColumnType("uuid")
                     .HasColumnName("audience_user_id");
@@ -1852,10 +1856,6 @@ partial class _20261130140000_RuleSuggestions
                     .HasMaxLength(32)
                     .HasColumnType("character varying(32)")
                     .HasColumnName("effect");
-
-                b.Property<Guid>("Id")
-                    .HasColumnType("uuid")
-                    .HasColumnName("id");
 
                 b.Property<Guid>("MessageId")
                     .HasColumnType("uuid")
@@ -1921,8 +1921,6 @@ partial class _20261130140000_RuleSuggestions
                 b.HasIndex("SpaceId", "MessageId", "AudienceUserId")
                     .HasDatabaseName("ix_rule_suggestions_space_id_message_id_audience_user_id");
 
-                b.HasIndex("SpaceId", "BotId")
-                    .HasDatabaseName("ix_rule_suggestions_space_id_bot_id");
 
                 b.HasIndex("UserId")
                     .HasDatabaseName("ix_rule_suggestions_user_id");
