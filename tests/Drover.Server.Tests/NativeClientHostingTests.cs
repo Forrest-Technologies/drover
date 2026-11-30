@@ -52,6 +52,7 @@ public sealed class NativeClientTests(PostgresServer postgres) : ServerTestBase(
         var response = await NewClient().Get(path);
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        response.Headers.CacheControl!.NoStore.Should().BeTrue();
     }
 
     [Theory]
@@ -98,6 +99,31 @@ public sealed class NativeClientTests(PostgresServer postgres) : ServerTestBase(
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         response.Headers.GetValues("Cache-Control").Single().Should().Be("public, max-age=31536000, immutable");
+    }
+
+    [Fact]
+    public async Task A_fingerprinted_files_cache_policy_survives_revalidation_and_range_requests()
+    {
+        var client = NewClient();
+        var path = $"/_framework/{Framework}";
+        var response = await client.Get(path);
+        var unchanged = await client.Get(path, "If-None-Match", response.Headers.ETag!.ToString());
+        var partial = await client.Get(path, "Range", "bytes=0-3");
+
+        unchanged.StatusCode.Should().Be(HttpStatusCode.NotModified);
+        partial.StatusCode.Should().Be(HttpStatusCode.PartialContent);
+        unchanged.Headers.GetValues("Cache-Control").Single().Should().Be("public, max-age=31536000, immutable");
+        partial.Headers.GetValues("Cache-Control").Single().Should().Be("public, max-age=31536000, immutable");
+    }
+
+    [Fact]
+    public async Task A_client_page_under_a_package_path_is_not_immutable()
+    {
+        var response = await NewClient().Get($"/{Package}/missing");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Headers.CacheControl!.NoStore.Should().BeTrue();
+        (await response.Content.ReadAsStringAsync(Token)).Should().Be(Page);
     }
 
     [Theory]
@@ -170,6 +196,23 @@ public sealed class NativeClientTests(PostgresServer postgres) : ServerTestBase(
     }
 
     [Theory]
+    [InlineData("//api/sign-in")]
+    [InlineData("///API/sign-in")]
+    [InlineData("/api//sign-in")]
+    public async Task Api_paths_with_empty_segments_never_reach_the_client_fallback(string path)
+    {
+        var client = NewClient();
+        var address = $"https://localhost{path}";
+        var get = await client.Get(address);
+        var post = await client.PostWithoutToken(address);
+
+        get.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        post.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        get.Headers.CacheControl!.NoStore.Should().BeTrue();
+        post.Headers.CacheControl!.NoStore.Should().BeTrue();
+    }
+
+    [Theory]
     [InlineData("/native", "/")]
     [InlineData("/native/sign-in", "/sign-in")]
     [InlineData("/native/talk/01a1d987-ea5b-71c7-b0bf-e67eaaa8a61f/memory", "/talk/01a1d987-ea5b-71c7-b0bf-e67eaaa8a61f/memory")]
@@ -232,7 +275,7 @@ public sealed class NativeClientTests(PostgresServer postgres) : ServerTestBase(
         var page = await response.Content.ReadAsStringAsync(Token);
         page.Should().Contain("<link rel=\"manifest\" href=\"/native/manifest.webmanifest\" />")
             .And.Contain("<meta http-equiv=\"refresh\" content=\"2;url=/\" />")
-            .And.Contain("<a href=\"/\">Open Drover</a>")
+            .And.Contain("<a href=\"/\">Open DroverHand</a>")
             .And.NotContain("<script");
     }
 
@@ -247,7 +290,7 @@ public sealed class NativeClientTests(PostgresServer postgres) : ServerTestBase(
         manifest.RootElement.GetProperty("id").GetString().Should().Be("/native/");
         manifest.RootElement.GetProperty("start_url").GetString().Should().Be("/");
         manifest.RootElement.GetProperty("scope").GetString().Should().Be("/");
-        manifest.RootElement.GetProperty("name").GetString().Should().Be("Drover");
+        manifest.RootElement.GetProperty("name").GetString().Should().Be("DroverHand");
     }
 
     [Theory]

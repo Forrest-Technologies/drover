@@ -20,7 +20,7 @@ public static class ConversationCards
             "Show a card",
             """
             Shows a card at the end of your reply: quick replies, choices, a short form, a checklist, a table, or a
-            board of figures. Drover adds "Something else" to choices so the person can answer in their own words.
+            board of figures. DroverHand adds "Something else" to choices so the person can answer in their own words.
             Their answer becomes their next message. Do not use a card to ask for a password or key.
             """,
             ConversationCardSchema.Build(limits),

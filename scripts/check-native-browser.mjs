@@ -6,6 +6,7 @@
 // DROVER_LIVE_SCENES against that server's real data, signed in as DROVER_LIVE_EMAIL / DROVER_LIVE_PASSWORD when given:
 // <scene>-<width>-<theme>.png under the folder in argv[2]. See captureLive at the end of this file.
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
@@ -83,6 +84,8 @@ const previewApiRequests = [];
 const unsettledRequests = new Set();
 const botId = '0196f1a0-0000-7000-8000-000000000004';
 const connectionId = '0196f1a0-0000-7000-8000-000000000003';
+const fastConnectionId = '0196f1a0-0000-7000-8000-000000000013';
+const largeConnectionId = '0196f1a0-0000-7000-8000-000000000023';
 const htmlFileId = '0196f1a0-0000-7000-8000-0000000000f1';
 const person = { userId: '00000000-0000-7000-8000-0000000000a1', email: 'sample@example.test', displayName: 'Sample person', spaces: [{ id: spaceId, kind: 'personal', name: 'Sample space', handle: 'sample', role: 'owner' }] };
 const connection = { id: connectionId, name: 'Sample connection', kind: 'venice', baseUrl: null, hasKey: true, status: 'ready', defaultModel: 'sample-model', balances: [], balanceReadAt: null, lastCheckedAt: null };
@@ -124,14 +127,19 @@ const botDetail = {
     memorySettings: { compaction: 'off' }, sandboxPolicy: 'own',
     sandboxSettings: { network: 'off', allowedHosts: [] }, sandboxSharedWith: [], buildLimits: {}, runLimits: {},
 };
+const longBotInstructions = Array.from({ length: 45 }, (_, index) => `Sample instruction ${index + 1}.`).join('\n');
 const conversationModels = [
-    { model: bot.model, name: 'Sample default' },
-    { model: 'sample-provider/fast', name: 'Sample fast model' },
-    { model: 'another-provider/large', name: 'Sample large model' },
+    { model: bot.model, name: 'Sample default', connectionId, provider: 'Sample connection' },
+    { model: 'shared-model', name: 'Sample fast model', connectionId: fastConnectionId, provider: 'sample-provider' },
+    { model: 'shared-model', name: 'Sample large model', connectionId: largeConnectionId, provider: 'another-provider' },
 ];
 const thread = { id: '0196f1a0-0000-7000-8000-000000000005', botId, lastActivityAt: '2026-11-18T00:00:00Z', isMain: true };
 const sideLinkThread = {
     ...thread, id: '0196f1a0-0000-7000-8000-000000000098', isMain: false, title: 'Sample side chat',
+};
+const olderSideChat = {
+    ...sideLinkThread, id: '0196f1a0-0000-7000-8000-000000000097',
+    title: 'Sample older side chat', lastActivityAt: '2026-11-17T00:00:00Z',
 };
 const messages = [{
     id: '0196f1a0-0000-7000-8000-000000000006', threadId: thread.id, position: 1, role: 'assistant',
@@ -404,8 +412,8 @@ const cardConversation = (id, result) => cardFixture.slice(0, 2).map(message => 
         .map(part => result && part.kind === 'tool_result' ? { ...part, result } : part),
 }));
 const screens = [
-    ['sign-in', '/sign-in', 'Sign in to Drover', 'Sign in'],
-    ['account', '/setup', 'Set up Drover', 'Create your account'],
+    ['sign-in', '/sign-in', 'Sign in to DroverHand', 'Sign in'],
+    ['account', '/setup', 'Set up DroverHand', 'Create your account'],
     ['connect-model', '/setup/model', 'Connect a model'],
     ['connect-model-few-kinds', '/setup/model', 'Connect a model'],
     ['connect-model-many-kinds', '/setup/model', 'Connect a model'],
@@ -425,8 +433,11 @@ const screens = [
     ['conversation-picker-answered-elsewhere', `/talk/${botId}`, 'Sample bot'],
     ['conversation-quick-replies', `/talk/${botId}`, 'Sample bot'],
     ['conversation-load-failed', `/talk/${botId}`, 'Sample bot'],
-    ['share-empty', '/share', 'Share to Drover'],
+    ['share-empty', '/share', 'Share to DroverHand'],
     ['models', '/models', 'Model connections'],
+    ['rule-checks-loading', '/models?sample=loading', 'Model connections'],
+    ['rule-checks-member', '/models?sample=member', 'Model connections'],
+    ['rule-checks-off', '/models?sample=off', 'Model connections'],
     ['status', '/status', 'Status'],
     ['tools-empty', '/tools', 'Tool connections'],
     ['tools', '/tools', 'Tool connections'],
@@ -465,7 +476,7 @@ const nativeProjectScreens = [
     ['projects-failed', '/projects', 'Projects', 'Projects'],
     ['projects', '/projects', 'Projects', 'Projects'],
     ['project-loading', `/projects/${projectId}`, 'Project', 'Project'],
-    ['project-failed', `/projects/${projectId}`, 'Project', 'Drover could not load the project'],
+    ['project-failed', `/projects/${projectId}`, 'Project', 'DroverHand could not load the project'],
     ['project-missing', `/projects/${projectId}`, 'Project', 'Project not found'],
     ['project', `/projects/${projectId}`, 'Project', 'Weekly'],
     // The Voice page, with nothing connected and with a model for each of its three rows. They stand before the
@@ -494,6 +505,18 @@ try {
                 }
                 errors.push(String(error));
             });
+            const decisionPath = `/api/spaces/${spaceId}/decision-model`;
+            const decisionKinds = [
+                { kind: 'typesafe', displayName: 'TypeSafe', keyRule: 'required', addressRule: 'fixed', defaultModel: 'jev-latest' },
+                { kind: 'cloudflare_workers_ai', displayName: 'Cloudflare Workers AI', keyRule: 'required', addressRule: 'account',
+                    defaultModel: 'clef-flash', modelChoices: ['clef-flash', 'clef'], keyLabel: 'API token' },
+            ];
+            const readyDecision = { kind: 'typesafe', displayName: 'TypeSafe', model: 'jev-latest', hasKey: true,
+                status: 'ready', testedAt: '2026-11-28T14:05:00Z' };
+            let decisionConnection = null;
+            let decisionTests = 0;
+            let finishDecisionTest;
+            const decisionTestGate = new Promise(resolve => { finishDecisionTest = resolve; });
             let externalPreviewRequests = 0;
             previewApiRequests.length = 0;
             unsettledRequests.clear();
@@ -544,6 +567,10 @@ try {
                         || message.location().url === `${origin}/api/spaces/${spaceId}/projects/${projectId}`)
                     && message.text().includes('503 (Service Unavailable)')) {
                     return;
+                } else if (current === 'side-chat-actions'
+                    && message.location().url === `${origin}/api/spaces/${spaceId}/bots/${botId}/side-chats`
+                    && message.text().includes('503 (Service Unavailable)')) {
+                    return;
                 } else if (current === 'connect-model-kinds-failed'
                     && message.location().url === `${origin}/api/model-provider-kinds`
                     && message.text().includes('503 (Service Unavailable)')) {
@@ -572,6 +599,7 @@ try {
             let botCreates = 0;
             let acceptsBotRequests;
             let chosenConversationModel = null;
+            let chosenConversationConnection = null;
             // The files the conversation uploaded, in order, by name and bytes: each pasted or dropped file adds one.
             const uploadedFiles = [];
             let projectMoved = false;
@@ -602,13 +630,19 @@ try {
                     body: '<!DOCTYPE html><html><body><h1 id="preview-heading">Quarterly report</h1><script>window.__ran = true; parent.document.title = "pwned"; fetch("https://evil.example.test/script");</script><img src="https://evil.example.test/beacon.png" onerror="window.__ran = true"></body></html>',
                 });
             });
+            let sideChatDeleted = false;
+            let sideChatReads = 0;
+            let finishSideChatRead;
+            const sideChatReadGate = new Promise(resolve => { finishSideChatRead = resolve; });
+            let finishOlderSideChatRead;
+            const olderSideChatReadGate = new Promise(resolve => { finishOlderSideChatRead = resolve; });
             await page.route('**/api/**', async route => {
                 const address = new URL(route.request().url()).pathname;
                 let body;
                 const method = route.request().method();
                 if (address === '/api/session' && current === 'sign-in') { await route.fulfill({ status: 401 }); return; }
                 if (address === '/api/session') {
-                    body = current === 'project-member'
+                    body = (current === 'project-member' || current === 'rule-checks-member')
                         ? { ...person, spaces: [{ ...person.spaces[0], role: 'member' }] }
                         : person;
                 }
@@ -645,6 +679,36 @@ try {
                     return;
                 }
                 else if (address === '/api/model-provider-kinds') { body = current === 'connect-model-few-kinds' ? fewProviderKinds : current === 'connect-model-many-kinds' ? manyProviderKinds : providerKinds; }
+                else if (address === decisionPath) {
+                    if (current === 'rule-checks-loading') { heldRoute = route; return; }
+                    if (method === 'DELETE') {
+                        decisionConnection = null;
+                        await route.fulfill({ status: 204 });
+                        return;
+                    }
+                    if (method === 'PUT') {
+                        decisionConnection = { ...readyDecision, status: 'pending', testedAt: null };
+                        body = decisionConnection;
+                    } else {
+                        body = { connection: current === 'rule-checks-member' ? readyDecision : decisionConnection,
+                            judgedRules: 2, kinds: decisionKinds, judgedRulesAllowed: current !== 'rule-checks-off' };
+                    }
+                }
+                else if (address === `${decisionPath}/test`) {
+                    if (++decisionTests === 1) {
+                        await decisionTestGate;
+                        const message = 'The sample provider refused the key. Check the key and try again.';
+                        decisionConnection = { ...readyDecision, status: 'failed', lastError: message };
+                        body = { succeeded: false, failure: 'invalid_key', message, connection: decisionConnection };
+                    } else {
+                        decisionConnection = readyDecision;
+                        body = { succeeded: true, message: 'Connected. Answered in 37 ms.', connection: decisionConnection };
+                    }
+                }
+                else if (address === `${decisionPath}/key`) {
+                    decisionConnection = { ...readyDecision, status: 'pending', testedAt: null };
+                    body = decisionConnection;
+                }
                 else if (address.endsWith('/model-connections')) { body = current === 'meet-bot-empty' ? [] : [connection]; }
                 else if (address.endsWith(`/model-connections/${connectionId}/models`)) { body = []; }
                 else if (address.endsWith('/bots') && route.request().method() === 'POST') {
@@ -659,6 +723,9 @@ try {
                         acceptsBotRequests = route.request().postDataJSON().acceptsBotRequests;
                     }
                     body = { ...botDetail, acceptsBotRequests };
+                    if (current === 'bot-editor-scroll-tools' || current === 'bot-editor-scroll-routines') {
+                        body.instructions = longBotInstructions;
+                    }
                 }
                 else if (address.endsWith(`/bots/${botId}/notify`)) { body = { notifies: false }; }
                 else if (address.endsWith(`/bots/${helperBotId}`)) { body = helperBot; }
@@ -667,12 +734,36 @@ try {
                 else if (address.endsWith(`/bots/${helperBotId}/sandbox`)) { body = { available: false, hasSandbox: false, desktop: false, state: 'stopped' }; }
                 else if (address.includes(`/bots/${helperBotId}/`)) { body = []; }
                 else if (address.endsWith(`/bots/${botId}/sandbox`)) { body = { available: true, hasSandbox: true, desktop: current === 'conversation', state: 'running' }; }
+                else if (address.endsWith(`/bots/${botId}/git`)) { body = []; }
                 else if (address.endsWith('/sandbox/options')) { body = { available: true, maxIdleMinutes: 60 }; }
                 else if (address.endsWith('/rules/options')) { body = { writtenPatterns: true }; }
                 else if (address.endsWith('/limits/options')) {
                     body = current === 'bot-editor-limits'
                         ? { maxSteps: null, maxTokens: 5000000, maxDelegations: 2147483647, canRemoveUsageLimit: true }
                         : { maxSteps: 20, maxTokens: 10000, maxDelegations: 3 };
+                }
+                else if (address.endsWith(`/bots/${botId}/side-chats`)) {
+                    if (current === 'side-chat-actions' && ++sideChatReads === 1) {
+                        await sideChatReadGate;
+                        await route.fulfill({ status: 503, json: { title: 'The sample side chats could not load.' } });
+                        return;
+                    }
+                    if (current === 'side-chat-pages') {
+                        const cursor = new URL(route.request().url()).searchParams.get('beforeId');
+                        if (cursor === sideLinkThread.id) {
+                            await olderSideChatReadGate;
+                            body = { chats: [olderSideChat], older: null };
+                        } else {
+                            body = { chats: [sideLinkThread], older: { id: sideLinkThread.id, lastActivityAt: sideLinkThread.lastActivityAt } };
+                        }
+                    } else {
+                        body = { chats: current === 'side-chat-actions' && !sideChatDeleted ? [sideLinkThread] : [], older: null };
+                    }
+                }
+                else if (address.endsWith(`/threads/${sideLinkThread.id}`) && method === 'DELETE') {
+                    sideChatDeleted = true;
+                    await route.fulfill({ status: 204 });
+                    return;
                 }
                 else if (address.endsWith(`/bots/${botId}/threads`)) {
                     body = current === 'conversation-links' ? [thread, sideLinkThread] : [thread];
@@ -684,12 +775,22 @@ try {
                 else if ([thread.id, sideLinkThread.id].some(id => address === `/api/spaces/${spaceId}/threads/${id}/models`)
                     && method === 'GET') {
                     body = current === 'conversation-status'
-                        ? { botModel: bot.model, botModelName: 'Sample default', chosen: chosenConversationModel, models: conversationModels }
+                        ? {
+                            botModel: bot.model, botModelName: 'Sample default', chosen: chosenConversationModel,
+                            models: conversationModels, botModelConnectionId: connectionId,
+                            chosenConnectionId: chosenConversationConnection,
+                        }
                         : { botModel: bot.model, botModelName: bot.model, chosen: null, models: [{ model: bot.model, name: bot.model }] };
                 }
                 else if (current === 'conversation-status' && address.endsWith(`/threads/${thread.id}/model`) && method === 'PUT') {
-                    chosenConversationModel = route.request().postDataJSON().model ?? null;
-                    body = { botModel: bot.model, botModelName: 'Sample default', chosen: chosenConversationModel, models: conversationModels };
+                    const choice = route.request().postDataJSON();
+                    chosenConversationModel = choice.model ?? null;
+                    chosenConversationConnection = choice.connectionId ?? null;
+                    body = {
+                        botModel: bot.model, botModelName: 'Sample default', chosen: chosenConversationModel,
+                        models: conversationModels, botModelConnectionId: connectionId,
+                        chosenConnectionId: chosenConversationConnection,
+                    };
                 }
                 else if (current === 'conversation-status' && address.endsWith(`/runs/${heldRun.id}/usage`)) {
                     body = { runId: heldRun.id, currency: 'USD', own: { inputTokens: 148180, outputTokens: 33921, cost: 0.03 } };
@@ -734,7 +835,8 @@ try {
                 else if (address.endsWith('/seen')) { await route.fulfill({ status: 204 }); return; }
                 else if (address.endsWith('/stream')) {
                     if (current === 'conversation-load-failed' || current === 'conversation-unusable-tool-request'
-                        || current === 'conversation-status') {
+                        || current === 'conversation-status' || current === 'side-chat-actions'
+                        || current === 'side-chat-pages') {
                         // A stream that ends triggers a reconnect and redraw. Keep these scenes on the same frame
                         // as they exercise retry, regenerated replies, and the composer and model popups.
                         return;
@@ -950,7 +1052,7 @@ try {
                     const sent = route.request().postDataJSON();
                     body = { ...sent, id: '0196f1a0-0000-7000-8000-000000000008', botId, ownerUserId: person.userId };
                 }
-                else if (address.endsWith('/schedules') && current === 'quiet-routine') {
+                else if (address.endsWith('/schedules') && (current === 'quiet-routine' || current === 'bot-editor-scroll-routines')) {
                     body = [{
                         id: '0196f1a0-0000-7000-8000-000000000007', botId, ownerUserId: person.userId,
                         cron: '0 9 * * *', timeZone: 'UTC', prompt: 'Sample check for overdue invoices.',
@@ -958,7 +1060,8 @@ try {
                         lastRunAt: '2026-11-28T09:00:00Z', lastOutcome: 'silent',
                     }];
                 }
-                else if (address.endsWith(`/bots/${botId}/tools`) && current === 'bot-editor-tools') { body = editorTools; }
+                else if (address.endsWith(`/bots/${botId}/tools`)
+                    && (current === 'bot-editor-tools' || current === 'bot-editor-scroll-tools')) { body = editorTools; }
                 else if (address.endsWith(`/bots/${botId}/tools`)
                     || ['/rules', '/schedules'].some(suffix => address.endsWith(suffix))) { body = []; }
                 else if (address.endsWith('/status')) { body = { serverRowsShown: true, rows: [{ area: 'server', name: 'Sample database', state: 'ok', summary: 'Sample: working.', checkedAt: null }, { area: 'space', name: 'Sample model', state: 'problem', summary: 'Sample: not answering.', checkedAt: null }] }; }
@@ -1007,6 +1110,15 @@ try {
                 else { await route.fulfill({ status: 404, body: '' }); return; }
                 await route.fulfill({ json: body });
             });
+            current = 'bot-editor-scroll-tools';
+            const visibleTools = page.getByRole('group', { name: 'Every tool in Built in for Sample bot', exact: true });
+            await checkBotSectionKeepsPosition(page, 'Tools', 'Tools, 1 allowed · 1 ask first', visibleTools);
+            await page.screenshot({ path: path.join(pictures, `bot-editor-tools-first-open-${width}-${theme}.png`) });
+            current = 'bot-editor-scroll-routines';
+            const routineResult = page.getByText('and finished quietly', { exact: false });
+            await checkBotSectionKeepsPosition(page, 'Routines', 'Routines, 1 routine', routineResult);
+            await page.screenshot({ path: path.join(pictures, `bot-editor-routines-first-open-${width}-${theme}.png`) });
+            progress(`bot editor disclosure position ${width} ${theme}`);
             current = 'quiet-routine';
             await checkQuietRoutine(page, width, theme);
             await checkDailyReview(page, width, theme);
@@ -1028,7 +1140,8 @@ try {
                         && new URL(response.url()).pathname === `/api/spaces/${spaceId}/bots/${botId}/sandbox`)
                     : null;
                 const target = address;
-                if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'conversation-load-failed'
+                if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'rule-checks-member'
+                    || name === 'rule-checks-off' || name === 'conversation-load-failed'
                     || name === 'conversation-picker' || name === 'conversation-quick-replies'
                     || name === 'conversation-picker-answered-elsewhere' || name === 'conversation-approval' || name === 'conversation-form'
                     || Object.hasOwn(displayCalls, name)) {
@@ -1115,7 +1228,7 @@ try {
                     await page.getByRole('button', { name: 'Approve', exact: true }).first().waitFor({ state: 'attached', timeout: 20000 });
                 }
                 if (name === 'share-empty') {
-                    await page.getByText('Nothing is waiting to be shared. Share text or a file to Drover from another app.', { exact: true })
+                    await page.getByText('Nothing is waiting to be shared. Share text or a file to DroverHand from another app.', { exact: true })
                         .waitFor({ state: 'attached' });
                 }
                 if (name === 'usage') {
@@ -1144,7 +1257,7 @@ try {
                     await page.getByRole('heading', { name: 'No project yet', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
                 }
                 if (name === 'projects-failed') {
-                    await page.getByRole('heading', { name: 'Drover could not load the projects', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
+                    await page.getByRole('heading', { name: 'DroverHand could not load the projects', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
                     await page.getByRole('button', { name: 'Try again', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
                 }
                 if (name === 'projects') {
@@ -1171,7 +1284,7 @@ try {
                         'a project reads before it edits, so no field is on the page');
                 }
                 if (name === 'conversation-load-failed') {
-                    await page.getByRole('heading', { name: 'Drover could not load this conversation', exact: true })
+                    await page.getByRole('heading', { name: 'DroverHand could not load this conversation', exact: true })
                         .waitFor({ state: 'attached', timeout: 5000 });
                     await page.getByRole('button', { name: 'Try again', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
                     assert.equal(await page.getByText('No messages yet.', { exact: false }).count(), 0,
@@ -1186,6 +1299,20 @@ try {
                     });
                     await waitingField.waitFor({ state: 'attached', timeout: 5000 });
                 }
+                if (name === 'models') {
+                    await checkRuleChecks(page, width, theme, finishDecisionTest);
+                }
+                if (name === 'rule-checks-loading') {
+                    await waitForShown(page, 'Loading rule checks.');
+                }
+                if (name === 'rule-checks-member' || name === 'rule-checks-off') {
+                    await waitForShown(page, name === 'rule-checks-member'
+                        ? 'TypeSafe · jev-latest · key stored · Connected'
+                        : 'Rule checks are turned off on this server.');
+                    for (const action of ['Connect a decision model', 'Test', 'Replace key', 'Disconnect']) {
+                        assert.equal(await page.getByRole('button', { name: action, exact: true }).count(), 0);
+                    }
+                }
                 if (name === 'voice-nothing') {
                     await waitForShown(page, 'Voice needs a speech model.');
                     await page.getByRole('link', { name: 'Connect one', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
@@ -1194,7 +1321,9 @@ try {
                     for (const row of ['Listens with', 'Speaks with', 'Live calls with']) {
                         await page.getByRole('combobox', { name: row, exact: true }).waitFor({ state: 'attached', timeout: 10000 });
                     }
-                    await page.getByRole('button', { name: 'Play a sample', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
+                    for (const name of ['Play a sample', 'Play a live voice sample']) {
+                        await page.getByRole('button', { name, exact: true }).waitFor({ state: 'attached', timeout: 5000 });
+                    }
                 }
                 assert.equal(errors.length, 0, errors.join('\n'));
                 await page.screenshot({ path: path.join(pictures, `${name}-${width}-${theme}.png`) });
@@ -1367,6 +1496,7 @@ try {
                     panelPreviewBroken = false;
                 }
                 if (name === 'bot-editor') {
+                    await checkBotSectionState(page);
                     await checkLeavingWithEdits(page, address);
                 }
                 if (name === 'bot-editor-limits') {
@@ -1387,7 +1517,13 @@ try {
                 process.stdout.write(`${name} ${width} ${theme}: passed\n`);
                 progress(`${name} ${width} ${theme}`);
                 if (heldRoute) {
-                    await heldRoute.fulfill({ status: 503, json: { title: 'Sample server is unavailable.', status: 503 } });
+                    if (name === 'rule-checks-loading') {
+                        await heldRoute.fulfill({
+                            json: { connection: null, judgedRules: 0, kinds: decisionKinds, judgedRulesAllowed: true },
+                        });
+                    } else {
+                        await heldRoute.fulfill({ status: 503, json: { title: 'Sample server is unavailable.', status: 503 } });
+                    }
                     heldRoute = null;
                 }
             }
@@ -1494,6 +1630,80 @@ try {
             const sideSource = page.getByRole('link', { name: /Sample side source,/ });
             await openByPointer(sideSource, 'side-chat-source');
             progress(`side chat source link by pointer ${width} ${theme}`);
+            current = 'side-chat-actions';
+            const tap = async (target, offset) => {
+                await target.waitFor({ state: 'visible' });
+                let bounds = await target.boundingBox();
+                for (let tries = 0; tries < 20; tries++) {
+                    await page.waitForTimeout(120);
+                    const next = await target.boundingBox();
+                    const settled = bounds && next && bounds.x === next.x && bounds.y === next.y;
+                    bounds = next;
+                    if (settled) {
+                        break;
+                    }
+                }
+                assert(bounds, 'The control has pointer bounds.');
+                await page.mouse.click(bounds.x + (offset ?? bounds.width / 2), bounds.y + bounds.height / 2);
+            };
+            const botSettings = page.getByRole('button', { name: 'Open Sample bot settings', exact: true });
+            await loadLinks();
+            await tap(botSettings, 24);
+            await page.waitForURL(`${origin}/bots/${botId}`);
+            await page.getByRole('textbox', { name: 'Instructions', exact: true }).waitFor({ state: 'attached' });
+            await loadLinks();
+            await tap(botSettings, 68);
+            await page.waitForURL(`${origin}/bots/${botId}`);
+            await loadLinks('/side');
+            const captureSideChats = name => page.screenshot({ path: path.join(pictures, `${name}-${width}-${theme}.png`) });
+            await page.getByRole('button', { name: 'Loading side chats', exact: true }).waitFor({ state: 'visible' });
+            await captureSideChats('side-chats-loading');
+            finishSideChatRead();
+            const trySideChats = page.getByRole('button', { name: 'Try again', exact: true });
+            await trySideChats.waitFor({ state: 'visible' });
+            await captureSideChats('side-chats-error');
+            await tap(trySideChats);
+            const deleteRow = page.getByRole('button', { name: 'Delete Sample side chat', exact: true });
+            await tap(deleteRow);
+            const keepSideChat = page.getByRole('button', { name: 'Keep it', exact: true });
+            await keepSideChat.waitFor({ state: 'visible' });
+            await focusSettled(page);
+            // Use Uno's accessibility activation for popups, as in the main conversation menu checks.
+            await keepSideChat.dispatchEvent('click');
+            await keepSideChat.waitFor({ state: 'hidden' });
+            assert.equal(sideChatDeleted, false, 'Keeping the chat preserves it.');
+            await page.getByRole('link', { name: /Sample side chat/ }).click();
+            await page.waitForURL(`${origin}/talk/${botId}/side/${sideLinkThread.id}`);
+            const sideChat = page.getByRole('region', { name: 'Side chats with Sample bot', exact: true });
+            await sideChat.getByRole('textbox', { name: 'Message to Sample bot', exact: true }).waitFor({ state: 'visible' });
+            await focusSettled(page);
+            try {
+                await page.getByRole('button', { name: 'More side chat actions', exact: true }).dispatchEvent('click');
+                await page.getByRole('menuitem', { name: 'Save conversation as Markdown', exact: true }).waitFor({ state: 'visible' });
+                const deleteMenuItem = page.getByRole('menuitem', { name: 'Delete side chat', exact: true });
+                await deleteMenuItem.waitFor({ state: 'visible' });
+                await deleteMenuItem.dispatchEvent('click');
+                await keepSideChat.waitFor({ state: 'visible' });
+            } catch (error) {
+                await captureSideChats('side-chat-actions-failure');
+                throw error;
+            }
+            await captureSideChats('side-chat-delete');
+            await page.getByRole('button', { name: 'Delete side chat', exact: true }).dispatchEvent('click');
+            await page.waitForURL(`${origin}/talk/${botId}/side`);
+            assert.equal(sideChatDeleted, true, 'Confirming the deletion removes the side chat.');
+            await deleteRow.waitFor({ state: 'hidden' });
+            await captureSideChats('side-chats-empty');
+            progress(`side chat actions ${width} ${theme}`);
+
+            current = 'side-chat-pages';
+            await loadLinks('/side');
+            await tap(page.getByRole('button', { name: 'Older side chats', exact: true }));
+            await page.getByRole('button', { name: 'Loading older side chats', exact: true }).waitFor({ state: 'visible' });
+            finishOlderSideChatRead();
+            await page.getByRole('link', { name: /Sample older side chat/ }).waitFor({ state: 'visible' });
+            progress(`side chat pages ${width} ${theme}`);
+
             current = 'conversation-status';
             await loadLinks();
             await checkConversationStatus(page, width, theme);
@@ -1969,7 +2179,8 @@ async function checkQuietRoutine(page, width, theme) {
     await page.waitForTimeout(450);
     await page.screenshot({ path: path.join(pictures, `quiet-routine-result-${width}-${theme}.png`) });
     await page.getByRole('button', { name: 'Change', exact: true }).dispatchEvent('click');
-    await page.getByRole('group', { name: 'Change routine', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
+    const editor = page.getByRole('group', { name: 'Change routine', exact: true });
+    await editor.waitFor({ state: 'attached', timeout: 5000 });
     const where = page.getByRole('combobox', { name: 'Where it answers', exact: true });
     await page.mouse.move(width / 2, 700);
     await page.mouse.wheel(0, 550);
@@ -1998,9 +2209,12 @@ async function checkQuietRoutine(page, width, theme) {
     const { threadMode, timeZone } = reply.request().postDataJSON();
     assert.equal(threadMode, 'only_when_needed');
     assert.equal(timeZone, 'Africa/Abidjan');
+    await editor.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Add a routine');
 }
 
 async function checkDailyReview(page, width, theme) {
+    await focusSettled(page);
     const add = page.getByRole('button', { name: 'Add a daily review', exact: true });
     await clickOnCanvas(page, add);
     const form = page.getByRole('group', { name: 'New daily review', exact: true });
@@ -2028,21 +2242,56 @@ async function clickOnCanvas(page, element) {
     return box;
 }
 
-async function showOnCanvas(page, element) {
+async function checkBotSectionState(page) {
+    const name = /^Model(?:,|$)/;
+    const cdp = await page.context().newCDPSession(page);
+    const checkExpanded = async expected => {
+        const button = page.getByRole('button', { name, expanded: expected });
+        await button.waitFor({ state: 'attached' });
+        const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+        const header = nodes.find(node => node.role?.value === 'button' && name.test(node.name?.value));
+        const expanded = header?.properties?.find(property => property.name === 'expanded');
+        assert.equal(expanded?.value.value, expected, 'Chromium exposes the disclosure state to assistive technology.');
+        return button;
+    };
+    await clickOnCanvas(page, await checkExpanded(false));
+    const expanded = await checkExpanded(true);
+    await expanded.press('Enter');
+    await checkExpanded(false);
+    await cdp.detach();
+}
+
+async function showOnCanvas(page, element, bottomInset = 40) {
     await element.waitFor({ state: 'attached', timeout: 12000 });
     const viewport = page.viewportSize();
     for (let index = 0; index < 12; index++) {
         const box = await element.boundingBox();
         const x = box.x + box.width / 2;
         const y = box.y + box.height / 2;
-        if (x >= 0 && x <= viewport.width && y >= 48 && y <= viewport.height - 40) {
+        if (x >= 0 && x <= viewport.width && y >= 48 && y <= viewport.height - bottomInset) {
             return box;
         }
         await page.mouse.move(Math.max(5, Math.min(viewport.width - 5, x)), viewport.height / 2);
-        await page.mouse.wheel(0, y > viewport.height - 40 ? 250 : -250);
+        await page.mouse.wheel(0, y > viewport.height - bottomInset ? 250 : -250);
         await page.waitForTimeout(400);
     }
     throw new Error('Control did not scroll into view');
+}
+
+async function checkBotSectionKeepsPosition(page, title, summary, body) {
+    await page.goto(`${origin}/bots/${botId}`);
+    await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+    const closed = page.getByRole('button', { name: summary, exact: true });
+    const before = await showOnCanvas(page, closed, page.viewportSize().height / 3);
+    const offset = await closed.evaluate(button => button.closest('.uno-semantic-scroll-port')?.scrollTop);
+    assert.ok(offset > 0, `${title} was reached by scrolling the bot editor.`);
+    await page.mouse.click(before.x + before.width / 2, before.y + before.height / 2);
+    await body.waitFor({ state: 'visible', timeout: 10000 });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+    const after = await page.getByRole('button', { name: title, exact: true }).boundingBox();
+    assert.ok(after && Math.abs(after.y - before.y) <= 4,
+        `${title}'s header moved from ${before.y}px to ${after?.y}px on first expansion.`);
 }
 
 async function checkBotRequests(page, width, theme) {
@@ -2363,6 +2612,77 @@ function shown(page, words) {
     return page.locator(`${named}, ${drawn}`);
 }
 
+async function checkRuleChecks(page, width, theme, finishTest) {
+    const capture = name => page.screenshot({ path: path.join(pictures, `rule-checks-${name}-${width}-${theme}.png`) });
+    const button = name => page.getByRole('button', { name, exact: true });
+    const connect = button('Connect a decision model');
+    const provider = page.getByRole('combobox', { name: 'Provider', exact: true });
+    const key = page.getByLabel('API key', { exact: true });
+    const model = page.getByRole('textbox', { name: 'Model', exact: true });
+    const payload = randomUUID();
+    const decisionUpdate = () => page.waitForRequest(
+        sent => sent.method() === 'PUT' && new URL(sent.url()).pathname.endsWith('/decision-model'));
+
+    await page.getByRole('heading', { name: 'Rule checks', exact: true }).waitFor({ state: 'attached' });
+    await connect.waitFor({ state: 'attached' });
+    await capture('empty');
+    await connect.press('Enter');
+    await provider.waitFor({ state: 'attached' });
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Provider');
+    await page.keyboard.press('Tab');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'API key');
+    assert.equal(await model.inputValue(), 'jev-latest');
+    assert.equal(await page.getByLabel('Account ID', { exact: true }).count(), 0);
+    await capture('form');
+    const formFits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+    assert(formFits, 'Rule checks must not add horizontal overflow');
+    for (const control of [provider, key, model, button('Test')]) {
+        const bounds = await control.boundingBox();
+        assert(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width + 1,
+            'Decision model form controls must fit in the window');
+    }
+    await focusSettled(page);
+    await key.fill(payload);
+    assert(await key.inputValue() === payload, 'The key field must keep the pasted value');
+    const request = decisionUpdate();
+    await key.press('Enter');
+    const { apiKey, ...connectionDraft } = (await request).postDataJSON();
+    assert(apiKey === payload, 'Test must send the key typed into the decision model form');
+    assert.deepEqual(connectionDraft, {
+        kind: 'typesafe', address: null, account: null, model: 'jev-latest', inputPricePerMillion: null,
+    });
+    await waitForShown(page, 'Testing the decision model.');
+    await capture('testing');
+    finishTest();
+    await waitForShown(page, 'The sample provider refused the key. Check the key and try again.');
+    assert.equal(await key.inputValue(), payload);
+    await capture('failed');
+
+    const retry = decisionUpdate();
+    await key.press('Enter');
+    assert((await retry).postDataJSON().apiKey === payload, 'Keyboard submit must send the retained key');
+    await waitForShown(page, 'Connected. Answered in 37 ms.');
+    await provider.waitFor({ state: 'detached' });
+    await capture('connected');
+    await button('Replace key').press('Enter');
+    const newKey = page.getByLabel('New key', { exact: true });
+    assert.equal(await newKey.inputValue(), '');
+    await capture('replace-key');
+    await page.keyboard.press('Escape');
+    await newKey.waitFor({ state: 'detached' });
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Replace key');
+
+    await button('Disconnect').press('Enter');
+    await waitForShown(page, '2 rules will stop being checked.');
+    await capture('disconnect');
+    await button('Keep connection').press('Enter');
+    await waitForShown(page, 'TypeSafe · jev-latest · key stored · Connected');
+    await button('Disconnect').press('Enter');
+    await waitForShown(page, '2 rules will stop being checked.');
+    await button('Disconnect').last().press('Enter');
+    await connect.waitFor({ state: 'attached' });
+}
+
 async function waitForShown(page, words) {
     await shown(page, words).waitFor({ state: 'attached', timeout: 10000 });
 }
@@ -2527,7 +2847,7 @@ async function checkCardDisplay(page, name, width, theme) {
         await waitForShown(page, '(shop.example)');
     } else {
         await waitForShown(page, 'Read this fallback.');
-        await waitForShown(page, 'This version of Drover cannot show this card. Answer by writing a message.');
+        await waitForShown(page, 'This version of DroverHand cannot show this card. Answer by writing a message.');
         assert.equal(await page.getByRole('button', { name: 'Send answer', exact: true }).count(), 0);
     }
 
@@ -2583,14 +2903,18 @@ async function checkConversationStatus(page, width, theme) {
     await search.fill('no-such-model');
     await waitForShown(page, 'No matching models. Try a different search.');
     await capture('conversation-status-models-empty');
+    await search.fill('another-provider');
+    await button('Sample large model, another-provider').waitFor({ state: 'visible' });
     await search.fill('fast');
-    await click(button('Sample fast model'));
+    await click(button('Sample fast model, sample-provider'));
     await search.waitFor({ state: 'hidden' });
     await model('Sample fast model').waitFor({ state: 'visible' });
 
     await model('Sample fast model').press('Enter');
     await search.waitFor({ state: 'visible' });
     await page.getByRole('heading', { name: 'Recent models', exact: true }).waitFor({ state: 'visible' });
+    assert(await page.getByText('sample-provider', { exact: true }).count() >= 2,
+        'A recent model shows its provider below the Recent models heading.');
     await capture('conversation-status-models');
     await page.keyboard.press('Escape');
     await search.waitFor({ state: 'hidden' });
@@ -2799,7 +3123,7 @@ async function checkApprovalKeepsPosition(page, width, theme) {
  * requests with 401 or 404 on purpose.
  */
 async function checkPhoneNavLayout(page, width) {
-    const nav = page.getByRole('navigation', { name: 'Drover', exact: true });
+    const nav = page.getByRole('navigation', { name: 'DroverHand', exact: true });
     await nav.waitFor({ state: 'visible', timeout: 5000 });
     const items = [
         nav.getByRole('link', { name: 'Chats', exact: true }),

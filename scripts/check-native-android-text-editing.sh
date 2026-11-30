@@ -20,7 +20,7 @@ mkdir "$scratch/classes"
   -o "$scratch/unsigned.apk" "$scratch/resources.zip"
 (cd "$scratch" && zip -q unsigned.apk classes.dex)
 "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$scratch/test.keystore" -storepass android \
-  -alias keyboard -keyalg RSA -dname 'CN=Drover test keyboard' -validity 1
+  -alias keyboard -keyalg RSA -dname 'CN=DroverHand test keyboard' -validity 1
 "$build_tools/zipalign" -f 4 "$scratch/unsigned.apk" "$scratch/aligned.apk"
 "$build_tools/apksigner" sign --ks "$scratch/test.keystore" --ks-pass pass:android \
   --out "$scratch/keyboard.apk" "$scratch/aligned.apk"

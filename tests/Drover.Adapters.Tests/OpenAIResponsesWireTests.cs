@@ -39,7 +39,7 @@ public sealed class OpenAIResponsesWireTests
         wire.Requests.Should().HaveCount(3);
         wire.Requests.Select(request => request.Json.GetProperty("store").GetBoolean()).Should().AllBeEquivalentTo(false);
         wire.Requests.Select(request => Names(request)).Should().AllSatisfy(names =>
-            names.Should().NotContain(["previous_response_id", "conversation"], "Drover sends the whole history every time"));
+            names.Should().NotContain(["previous_response_id", "conversation"], "DroverHand sends the whole history every time"));
     }
 
     [Fact]
@@ -402,6 +402,41 @@ public sealed class OpenAIResponsesWireTests
             && model.Capabilities.StructuredOutput && model.Capabilities.ToolCalling && model.Capabilities.Streaming);
         models.Select(model => model.Capabilities.ReasoningEfforts).Should().AllSatisfy(efforts => efforts.Should().Equal("low", "medium", "high"));
         models.Should().OnlyContain(model => model.Capabilities.ContextTokens == null && model.Pricing.InputPerMillion == null);
+    }
+
+    [Theory]
+    [InlineData("tts-1")]
+    [InlineData("tts-1-hd-1106")]
+    public async Task First_party_openai_sends_speech_to_its_fixed_audio_endpoint(string model)
+    {
+        var wire = new Wire(new Answer(HttpStatusCode.OK, "audio/wav", "sample"));
+        var registrations = new ServiceCollection();
+        registrations.AddOpenAIProvider();
+        registrations.AddSingleton<IHttpClientFactory>(new FixtureHttpClientFactory(wire.Handler));
+        using var services = registrations.BuildServiceProvider();
+        var adapter = services.GetRequiredService<ITextToSpeech>();
+        var endpoint = new ModelEndpoint(OpenAIProvider.ConnectionKind, new Uri("https://ignored.example.test/v1"));
+        var key = TestKeys.Generate();
+        var request = new SpeechRequest("A short sample.", model, "sage", SpeechFormat.Wav);
+        List<ReadOnlyMemory<byte>> chunks = [];
+
+        await foreach (var chunk in adapter.Speak(endpoint, key, request, Token))
+        {
+            chunks.Add(chunk);
+        }
+
+        var voices = await adapter.ListVoices(endpoint, key, request.Model, Token);
+        voices.Should().Contain(voice => voice.Id == "sage");
+        voices.Should().NotContain(voice => voice.Id == "marin");
+        var sent = wire.Requests.Single();
+        sent.Uri.AbsoluteUri.Should().Be("https://api.openai.com/v1/audio/speech");
+        wire.Sent.Single().Headers.Authorization!.Parameter.Should().Be(key);
+        using var body = JsonDocument.Parse(sent.Body);
+        body.RootElement.GetProperty("model").GetString().Should().Be(model);
+        body.RootElement.GetProperty("voice").GetString().Should().Be("sage");
+        body.RootElement.GetProperty("response_format").GetString().Should().Be("wav");
+        body.RootElement.GetProperty("input").GetString().Should().Be("A short sample.");
+        chunks.SelectMany(chunk => chunk.ToArray()).Should().Equal("sample"u8.ToArray());
     }
 
     [Fact]

@@ -688,37 +688,11 @@ public sealed class BotService(
 
         // A model the catalog does not know is taken on trust; one it knows is held to what it can do.
         var known = await connections.FindCatalogEntry(edit.ModelConnectionId, edit.Model.Trim(), cancellationToken);
-        var capabilityProblem = known is null ? null : FindCapabilityProblem(settings, known);
+        var capabilityProblem = known is null ? null : ModelSettingsRules.FindProblem(settings, known);
         return capabilityProblem ?? await fallbacks.FindProblem(
             settings.Fallbacks,
             new ModelFallback(edit.ModelConnectionId, edit.Model.Trim()),
             cancellationToken);
-    }
-
-    private static string? FindCapabilityProblem(ModelSettings settings, ModelCatalogEntry known)
-    {
-        var can = known.EffectiveCapabilities;
-
-        if (settings.MaxOutputTokens > can.MaxOutputTokens)
-        {
-            return $"{known.DisplayName} writes at most {can.MaxOutputTokens} tokens in one answer.";
-        }
-
-        if (settings.ReasoningEffort is { } effort && !can.ReasoningEfforts.Contains(effort, StringComparer.OrdinalIgnoreCase))
-        {
-            return can.ReasoningEfforts.Count == 0
-                ? $"{known.DisplayName} has no reasoning effort to set."
-                : $"{known.DisplayName} takes these reasoning efforts: {string.Join(", ", can.ReasoningEfforts)}.";
-        }
-
-        if (settings.WebSearch is not WebSearchMode.Off && !can.WebSearch)
-        {
-            return $"{known.DisplayName} has no built-in web search.";
-        }
-
-        return settings.StructuredOutput && !can.StructuredOutput
-            ? $"{known.DisplayName} does not support structured output."
-            : null;
     }
 
     /// <summary>
@@ -823,7 +797,7 @@ public sealed class BotService(
 
     /// <summary>
     /// A model that reads the screen for the bot must be one of this space's, and one the catalog says reads images:
-    /// a model that cannot would describe nothing, and one Drover knows nothing about is not trusted to.
+    /// a model that cannot would describe nothing, and one DroverHand knows nothing about is not trusted to.
     /// </summary>
     private async Task<string?> FindScreenReaderProblem(ScreenReader? reader, CancellationToken cancellationToken)
     {
@@ -845,7 +819,7 @@ public sealed class BotService(
         var model = reader.Model.Trim();
         return await connections.FindCatalogEntry(reader.ModelConnectionId, model, cancellationToken) switch
         {
-            null => $"Drover does not know whether {model} can read images, so it cannot read the screen. Choose a model its connection lists as reading images.",
+            null => $"DroverHand does not know whether {model} can read images, so it cannot read the screen. Choose a model its connection lists as reading images.",
             { EffectiveCapabilities.Vision: false } known => $"{known.DisplayName} cannot read images, so it cannot read the screen. Choose a model that can.",
             _ => null,
         };

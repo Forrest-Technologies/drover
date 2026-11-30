@@ -55,6 +55,7 @@ public sealed class SandboxBroker(
     IOptions<RunOptions> runOptions,
     SandboxCommandLocks commandLocks,
     RunScopes scopes,
+    GitHostAccess git,
     TimeProvider time,
     ILogger<SandboxBroker> logger)
 {
@@ -172,16 +173,23 @@ public sealed class SandboxBroker(
         var lease = await Acquire(caller, environment, limit + commandMargin, screen: false, cancellationToken);
         await AuthorizeLiveWrite(caller, cancellationToken);
 
+        var gitAccess = await GitFor(caller, cancellationToken);
+
         // The model wrote the whole command, for its own sandbox; Drover adds no text of its own to it, so a shell
-        // reading it can only do what the model could do anyway with a second call.
+        // reading it can only do what the model could do anyway with a second call. Git credentials go in this one
+        // process's environment, never into the command text or a file.
         var request = new CommandRequest
         {
             Program = "/bin/bash",
             Arguments = ["-l", "-c", command],
             WorkingDirectory = string.IsNullOrWhiteSpace(workingDirectory) ? null : workingDirectory,
+            Environment = gitAccess.Environment,
             Timeout = limit,
         };
-        var transcript = new CommandTranscript(lease.Handle.AccessToken, runOptions.Value.MaxToolResultCharacters / 2, output);
+        var transcript = new CommandTranscript(
+            [lease.Handle.AccessToken, .. gitAccess.Secrets],
+            runOptions.Value.MaxToolResultCharacters / 2,
+            output);
         int? exitCode = null;
         var timedOut = false;
 
@@ -208,6 +216,22 @@ public sealed class SandboxBroker(
         await transcript.Finish();
         await Finish(caller, lease, readsSandbox: true, cancellationToken);
         return new SandboxCommandResult(timedOut ? null : exitCode ?? 0, transcript.Stdout, transcript.Stderr, transcript.Truncated, timedOut, lease.NewSandbox);
+    }
+
+    /// <summary>
+    /// The git credentials of the bot whose command this is, for this command only. The run is told each value, so it
+    /// is scrubbed from everything the run shows or keeps afterwards, a file read back included.
+    /// </summary>
+    private async Task<GitCommandAccess> GitFor(SandboxCaller caller, CancellationToken cancellationToken)
+    {
+        var access = await git.ForCommand(caller.Tenant, caller.BotId, cancellationToken);
+
+        foreach (var secret in access.Secrets)
+        {
+            caller.Call?.RememberSecret(secret);
+        }
+
+        return access;
     }
 
     public async Task<SandboxFileResult> ReadFile(BuiltinToolCall call, string? environment, string path, CancellationToken cancellationToken)
@@ -1742,7 +1766,7 @@ public sealed class SandboxBroker(
             SandboxFailure.RateLimited => $"The sandbox provider is limiting requests. Try again {wait}.",
             SandboxFailure.RetryLater => $"The sandbox provider cannot do this right now. Try again {wait}.",
             SandboxFailure.Unauthorized =>
-                "The sandbox refused Drover's access to it, so nothing was done. Turning the sandbox off and starting a new one clears this. The server's operator can find the details in its log.",
+                "The sandbox refused DroverHand's access to it, so nothing was done. Turning the sandbox off and starting a new one clears this. The server's operator can find the details in its log.",
             SandboxFailure.HandleMismatch =>
                 "The provider's record of this sandbox does not match this bot, so nothing was done. The server's operator can find the details in its log.",
             SandboxFailure.TooLarge => "That is more than the sandbox accepts.",

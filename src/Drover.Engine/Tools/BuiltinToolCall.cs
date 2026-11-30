@@ -49,7 +49,7 @@ public sealed record BuiltinToolCall(
     /// <summary>Whether the person approved this exact tool call.</summary>
     public bool Approved { get; init; }
 
-    /// <summary>How many times this model response asked for the same tool before this call.</summary>
+    /// <summary>How many earlier requests for the same tool came before this call in the run.</summary>
     public int EarlierCallsOfSameTool { get; init; }
 
     /// <summary>
@@ -59,6 +59,12 @@ public sealed record BuiltinToolCall(
     public Func<string, string> Redact { get; init; } = text => text;
 
     public Func<JsonElement, JsonElement> RedactJson { get; init; } = value => value;
+
+    /// <summary>
+    /// Tells the run about a secret a tool handed to a command, such as a git credential, so the run scrubs it from
+    /// every later result and event.
+    /// </summary>
+    public Action<string> RememberSecret { get; init; } = _ => { };
 
     /// <summary>Whether the run has read text from an untrusted source, as it stands when the tool asks.</summary>
     public Func<bool> IsTainted { get; init; } = () => false;

@@ -76,7 +76,7 @@ public sealed partial class ModelSignInFlow(DroverApi api, IModelSignInListener 
     public const string PasteRefusedWords = "That code did not work. Copy it again from the browser page.";
 
     public const string CannotListenWords =
-        "Drover could not listen for the sign-in on this device. Close other apps that are signing in and try again.";
+        "DroverHand could not listen for the sign-in on this device. Close other apps that are signing in and try again.";
 
     /// <summary>The label of the field a pasted code goes in.</summary>
     public const string PasteLabel = "Code";
@@ -137,7 +137,7 @@ public sealed partial class ModelSignInFlow(DroverApi api, IModelSignInListener 
     public string Noun => Kind?.PersonalPlan is false ? "account" : "plan";
 
     /// <summary>The one line under the provider's name before anything starts.</summary>
-    public string PlanLine => $"Uses your own {Provider} {Noun}. Drover does not charge for it.";
+    public string PlanLine => $"Uses your own {Provider} {Noun}. DroverHand does not charge for it.";
 
     /// <summary>The words of <see cref="Action"/>, or null when the state has none.</summary>
     public string? ActionWords => Action switch

@@ -61,6 +61,7 @@ public sealed class ThemeChoiceTests
     [InlineData("""{"ThemeId":"front-office","Mode":"light","Version":2}""")]
     [InlineData("""{"mode":"light","version":2}""")]
     [InlineData("""{"themeId":"front-office","mode":"light","accent":5,"version":2}""")]
+    [InlineData("""{"themeId":"front-office","mode":"light","liveness":["trail"],"version":2}""")]
     public void A_value_that_is_nothing_usable_is_the_default_and_never_an_error(string? stored) =>
         ThemeChoice.Parse(stored, NullLogger.Instance).Should().Be(ThemeChoice.Default);
 
@@ -77,9 +78,25 @@ public sealed class ThemeChoiceTests
     }
 
     [Fact]
-    public void A_choice_is_kept_as_a_theme_id_a_mode_an_accent_and_the_version_that_makes_the_theme_a_choice() =>
+    public void A_liveness_is_kept_and_an_old_or_unknown_one_reads_as_the_default()
+    {
+        var choice = new ThemeChoice("night-yard", ThemeMode.Dark, "green", "edge");
+        ThemeChoice.Parse(choice.ToStored(), NullLogger.Instance).Should().Be(choice);
+
+        ThemeChoice.Parse("""{"themeId":"night-yard","mode":"dark","accent":"green","version":2}""", NullLogger.Instance)
+            .Liveness.Should().Be(LivenessStyle.DefaultId);
+        ThemeChoice.Parse("""{"themeId":"night-yard","mode":"dark","liveness":"circling","version":2}""", NullLogger.Instance)
+            .Liveness.Should().Be(LivenessStyle.DefaultId);
+    }
+
+    [Fact]
+    public void Every_liveness_offered_is_one_the_account_keeps_in_the_same_order() =>
+        LivenessStyle.All.Select(style => style.Id).Should().Equal(AppearanceSetting.Livenesses);
+
+    [Fact]
+    public void A_choice_is_kept_as_a_theme_id_a_mode_an_accent_a_liveness_and_the_version_that_makes_the_theme_a_choice() =>
         new ThemeChoice("night-yard", ThemeMode.Black, "green").ToStored()
-            .Should().Be("""{"themeId":"night-yard","mode":"black","accent":"green","version":2}""");
+            .Should().Be("""{"themeId":"night-yard","mode":"black","accent":"green","liveness":"trail-ticker","version":2}""");
 
     [Fact]
     public void The_model_reads_an_old_value_and_keeps_the_next_choice_in_the_new_form()
@@ -94,7 +111,7 @@ public sealed class ThemeChoiceTests
 
         model.Choose(ThemeMode.System);
         settings.Values[ThemeModel.SettingName].Should()
-            .Be("""{"themeId":"front-office","mode":"system","accent":"theme","version":2}""");
+            .Be("""{"themeId":"front-office","mode":"system","accent":"theme","liveness":"trail-ticker","version":2}""");
     }
 
     [Fact]

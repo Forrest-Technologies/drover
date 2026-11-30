@@ -109,7 +109,7 @@ public sealed class SummaryPanelViewModel(
 
     #region Fixed Words
 
-    public const string FailedTitle = "Drover could not load the summary";
+    public const string FailedTitle = "DroverHand could not load the summary";
 
     public const string TryAgain = "Try again";
 
@@ -118,7 +118,7 @@ public sealed class SummaryPanelViewModel(
     public const string ServerWritesNone = "This server does not write summaries. Its operator has them turned off.";
 
     public const string NoneYet =
-        "No summary yet. Drover writes one when this conversation is long enough to need it, and rewrites it as the conversation goes on.";
+        "No summary yet. DroverHand writes one when this conversation is long enough to need it, and rewrites it as the conversation goes on.";
 
     public const string Stays = "This server no longer writes summaries, so this one stays as it is.";
 

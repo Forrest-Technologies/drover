@@ -99,6 +99,7 @@ public sealed class AgentEventTranslator(RunContext run)
             case FunctionCallContent call:
                 return new ToolCallRequested(call.CallId, call.Name, MessageParts.ToJson(call.Arguments));
             case FunctionResultContent result:
+                run.MarkFinishedFromResult(result.CallId);
                 return new ToolCallFinished(result.CallId, result.Exception is not null || run.WasError(result.CallId), MessageParts.ToJson(result.Result));
             case ToolApprovalRequestContent { ToolCall: FunctionCallContent call } request:
                 // Whether a person is asked is decided once the stop is saved: see SettleHeldCalls.

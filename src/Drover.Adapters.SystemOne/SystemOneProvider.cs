@@ -31,6 +31,14 @@ public sealed class SystemOneProvider(SystemOneKind kind, IHttpClientFactory cli
 
     public DecisionAddressRule AddressRule => kind.AddressRule;
 
+    public string? DefaultModel => kind.DefaultModel;
+
+    public IReadOnlyList<string> ModelChoices => kind.ModelChoices;
+
+    public string? AddressLabel => kind.AddressLabel;
+
+    public string? KeyLabel => kind.KeyLabel;
+
     public Uri? FixedAddress => kind.FixedAddress;
 
     public SystemOneKind Definition => kind;

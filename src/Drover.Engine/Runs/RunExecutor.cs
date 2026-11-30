@@ -412,8 +412,10 @@ public sealed partial class RunExecutor(
             return null;
         }
 
-        var model = await services.GetRequiredService<ConversationModels>().ModelFor(thread, bot, cancellationToken);
-        return model == bot.Model ? bot : bot.AnsweringWith(model);
+        var selected = await services.GetRequiredService<ConversationModels>().SelectionFor(thread, bot, cancellationToken);
+        return selected.ConnectionId == bot.ModelConnectionId && selected.Model == bot.Model
+            ? bot
+            : bot.AnsweringWith(selected.ConnectionId, selected.Model);
     }
 
     /// <summary>

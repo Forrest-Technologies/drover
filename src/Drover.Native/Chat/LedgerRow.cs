@@ -3,7 +3,7 @@ namespace Drover.Native.Chat;
 /// <summary>
 /// One step of a turn's ledger on one line: an icon for the kind of work, its label, the command or path, how long
 /// it took, and its state as a small icon (a check when done, a cross when failed, a still mark when stopped), or the
-/// word "Running" while it runs, while the line travels around the ledger's frame. A failed step says why on a second line.
+/// word "Running" while it runs, while the ledger's frame takes a still edge in the theme's own color. A failed step says why on a second line.
 /// The row is a button: its name says all of it and whether it is open, and opening it shows the call in place, its
 /// command or arguments and then what it printed and returned, drawn by what they hold. A group opens to its calls;
 /// reasoning opens to its words.

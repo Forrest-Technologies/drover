@@ -89,7 +89,7 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
 
     public string TimeZone { get; private set; } = string.Empty;
 
-    public string ThreadMode { get; set; } = "new_thread";
+    public string ThreadMode { get; set; } = "same_thread";
 
     public bool IsDailyReview => ThreadMode == DailyReviewMode;
 
@@ -195,7 +195,7 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
         return wanted;
     }
 
-    public void Add() => Open(null, false, string.Empty, RoutineWhen.Start, RoutineWhenFields.LocalTimeZone, "new_thread");
+    public void Add() => Open(null, false, string.Empty, RoutineWhen.Start, RoutineWhenFields.LocalTimeZone, "same_thread");
 
     public void AddReview() => Open(
         null,
@@ -396,7 +396,7 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
         rowProblems.Clear();
         started.Clear();
         rows.Clear();
-        (Editing, EditedId, Prompt, When, TimeZone, ThreadMode, Busy) = (false, null, string.Empty, RoutineWhen.Start, string.Empty, "new_thread", false);
+        (Editing, EditedId, Prompt, When, TimeZone, ThreadMode, Busy) = (false, null, string.Empty, RoutineWhen.Start, string.Empty, "same_thread", false);
         (Refusal, Next, FormProblem, Announcement, ConfirmingRun, Confirming, Running, Removing) = (null, null, null, null, false, false, null, null);
         (focusRun, focus) = ((null, 0), null);
     }

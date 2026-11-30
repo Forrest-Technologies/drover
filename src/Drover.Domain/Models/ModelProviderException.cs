@@ -66,7 +66,7 @@ public sealed class ModelProviderException(
 
     /// <summary>The provider answered, but not in a shape Drover understands.</summary>
     public static ModelProviderException FromMalformedResponse() =>
-        new(ModelFailure.Rejected, "The provider answered in a form Drover does not understand.");
+        new(ModelFailure.Rejected, "The provider answered in a form DroverHand does not understand.");
 
     public static ModelProviderException FromTimeout() =>
         new(ModelFailure.Unreachable, "The provider took too long to answer. Try again shortly.");

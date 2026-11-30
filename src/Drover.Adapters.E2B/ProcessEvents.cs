@@ -8,7 +8,7 @@ internal static class ProcessEvents
 {
     #region Public Methods
 
-    /// <summary>The output the message carries, or null for a keep-alive or an event Drover does not use.</summary>
+    /// <summary>The output the message carries, or null for a keep-alive or an event DroverHand does not use.</summary>
     public static CommandOutput? Read(JsonElement message)
     {
         if (message.ValueKind != JsonValueKind.Object

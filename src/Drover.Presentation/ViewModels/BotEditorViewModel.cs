@@ -121,6 +121,9 @@ public sealed partial class BotEditorViewModel : ObservableObject
 
     public BotSandboxStatus? SandboxStatus { get; private set; }
 
+    /// <summary>The git accounts this bot may use, for the Sandbox section. Empty when it has none or they could not be read.</summary>
+    public IReadOnlyList<BotGitAccessResponse> GitAccess { get; private set; } = [];
+
     public IReadOnlyList<BotSummary> OtherBots { get; private set; } = [];
 
     public string? LoadProblem { get; private set; }
@@ -172,9 +175,9 @@ public sealed partial class BotEditorViewModel : ObservableObject
 
     public string Title => (Saved, IsNew) switch
     {
-        (null, _) => "Bot · Drover",
-        (_, true) => "New bot · Drover",
-        _ => $"{Saved.Name} · Drover",
+        (null, _) => "Bot · DroverHand",
+        (_, true) => "New bot · DroverHand",
+        _ => $"{Saved.Name} · DroverHand",
     };
 
     public static string Back => "Back to bots";
@@ -185,7 +188,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
 
     public static string NoModelCause => "A bot needs a model, and this space has none yet. Connect a model first.";
 
-    public static string LoadFailedTitle => "Drover could not load this bot";
+    public static string LoadFailedTitle => "DroverHand could not load this bot";
 
     public static string TryAgain => "Try again";
 
@@ -516,6 +519,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
             Rules = await api.ListBotRules(SpaceId, BotId);
             ExtensionStarters = await ReadExtensionStarters();
             SandboxStatus = await ReadSandbox();
+            GitAccess = await ListGitAccess();
             Readers = await ListReaders();
         }
         catch (DroverApiException refused) when (refused.StatusCode is HttpStatusCode.Forbidden)
@@ -807,6 +811,20 @@ public sealed partial class BotEditorViewModel : ObservableObject
         {
             logger.LogInformation(exception, "The sandbox state is left out of the {Screen} screen", nameof(BotEditorViewModel));
             return null;
+        }
+    }
+
+    /// <summary>The git accounts the bot may use. The editor works without them, so a failure only leaves the line out.</summary>
+    private async Task<IReadOnlyList<BotGitAccessResponse>> ListGitAccess()
+    {
+        try
+        {
+            return await api.ListBotGitAccess(SpaceId, BotId);
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogInformation(exception, "The git accounts are left out of the {Screen} screen", nameof(BotEditorViewModel));
+            return [];
         }
     }
 

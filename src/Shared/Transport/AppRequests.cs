@@ -78,7 +78,7 @@ public sealed class AppRequests : DelegatingHandler
             {
                 logger.LogWarning(
                     exception,
-                    "Attempt {Attempt} of {Attempts} to reach the Drover server failed; trying again in {DelayMilliseconds} ms",
+                    "Attempt {Attempt} of {Attempts} to reach the DroverHand server failed; trying again in {DelayMilliseconds} ms",
                     attempt + 1,
                     backoff.Count + 1,
                     backoff[attempt].TotalMilliseconds);
@@ -96,7 +96,7 @@ public sealed class AppRequests : DelegatingHandler
         if (server.Current is not { } origin || address.Host != Placeholder.Host
             || !address.AbsolutePath.StartsWith("/api/", StringComparison.Ordinal))
         {
-            throw new HttpRequestException("The request did not name an API on the selected Drover server.");
+            throw new HttpRequestException("The request did not name an API on the selected DroverHand server.");
         }
 
         var access = await session.GetAccess(origin, base.SendAsync, cancellationToken);
@@ -132,7 +132,7 @@ public sealed class AppRequests : DelegatingHandler
         if (server.Current is not { } origin || request.RequestUri is not { } address
             || !Placeholder.IsBaseOf(address) || !address.AbsolutePath.StartsWith("/api/", StringComparison.Ordinal))
         {
-            throw new HttpRequestException("The request did not name an API on the selected Drover server.");
+            throw new HttpRequestException("The request did not name an API on the selected DroverHand server.");
         }
 
         request.RequestUri = new(origin, address.PathAndQuery);
@@ -204,7 +204,7 @@ public sealed class AppRequests : DelegatingHandler
         if (response.StatusCode == HttpStatusCode.Unauthorized)
         {
             response.Dispose();
-            throw new HttpRequestException("Drover could not verify the renewed session.", null, HttpStatusCode.Unauthorized);
+            throw new HttpRequestException("DroverHand could not verify the renewed session.", null, HttpStatusCode.Unauthorized);
         }
 
         return response;
@@ -238,7 +238,7 @@ public sealed class AppRequests : DelegatingHandler
             token = ReadCookie(origin);
         }
 
-        return token ?? throw new HttpRequestException("Drover did not issue a request token.");
+        return token ?? throw new HttpRequestException("DroverHand did not issue a request token.");
     }
 
     private static bool IsConnectionFailure(HttpRequestException exception) =>
@@ -252,7 +252,7 @@ public sealed class AppRequests : DelegatingHandler
         using var response = await base.SendAsync(issue, cancellationToken);
         if (response.StatusCode != HttpStatusCode.NoContent)
         {
-            throw new HttpRequestException("The server did not answer with a Drover antiforgery token.");
+            throw new HttpRequestException("The server did not answer with a DroverHand antiforgery token.");
         }
     }
 

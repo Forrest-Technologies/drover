@@ -44,13 +44,13 @@ public sealed class MovedNotifications(
     #region Properties
 
     public static string Resumed =>
-        "Drover moved to a new address on this server. Notifications on this device moved with it.";
+        "DroverHand moved to a new address on this server. Notifications on this device moved with it.";
 
     public static string TurnOnAgain =>
-        "Drover moved to a new address on this server, which turned notifications off on this device. Turn them on again under Notifications in the account menu.";
+        "DroverHand moved to a new address on this server, which turned notifications off on this device. Turn them on again under Notifications in the account menu.";
 
     public static string HeldByAnother =>
-        "Drover moved to a new address on this server. Notifications on this device are on for another account in this browser. To have them for yours instead, turn them on under Notifications in the account menu.";
+        "DroverHand moved to a new address on this server. Notifications on this device are on for another account in this browser. To have them for yours instead, turn them on under Notifications in the account menu.";
 
     #endregion
 

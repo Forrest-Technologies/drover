@@ -38,11 +38,11 @@ async function showWakeUp(wakeUp) {
     }
 
     if (text === null) {
-        return self.registration.showNotification("Drover", { ...look, body: "Something changed. Open Drover to see it.", data: { url: pushHome } });
+        return self.registration.showNotification("DroverHand", { ...look, body: "Something changed. Open DroverHand to see it.", data: { url: pushHome } });
     }
 
     // One notification per conversation: a newer one replaces it, and still sounds, so a wait after a finish is heard.
-    return self.registration.showNotification("Drover", {
+    return self.registration.showNotification("DroverHand", {
         ...look,
         body: text.body,
         tag: text.threadId,

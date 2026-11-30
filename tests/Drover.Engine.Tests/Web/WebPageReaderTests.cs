@@ -13,7 +13,7 @@ public sealed class WebPageReaderTests
         """
         <!doctype html>
         <html>
-          <head><title>Drover field notes</title><style>body { color: red; }</style></head>
+          <head><title>DroverHand field notes</title><style>body { color: red; }</style></head>
           <body>
             <nav><a href="/">Home</a> <a href="/about">About</a></nav>
             <script>window.secret = "never read";</script>
@@ -155,7 +155,7 @@ public sealed class WebPageReaderTests
 
         var page = await reader.Read(new Uri($"http://public.test:{server.Port}/notes"), Token);
 
-        page.Title.Should().Be("Drover field notes");
+        page.Title.Should().Be("DroverHand field notes");
         page.Text.Should().Be("Field notes\nThe barn was full of hay.\n- Oats\n- Barley");
         page.IsCut.Should().BeFalse();
         page.Url.AbsolutePath.Should().Be("/notes");

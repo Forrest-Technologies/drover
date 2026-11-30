@@ -33,17 +33,17 @@ public sealed partial class ShareToViewModel(
 
     #region Properties
 
-    public static string Title => "Share to Drover · Drover";
+    public static string Title => "Share to DroverHand · DroverHand";
 
-    public static string Heading => "Share to Drover";
+    public static string Heading => "Share to DroverHand";
 
-    public static string NothingCause => "Nothing is waiting to be shared. Share text or a file to Drover from another app.";
+    public static string NothingCause => "Nothing is waiting to be shared. Share text or a file to DroverHand from another app.";
 
     public static string GoToCrewLabel => "Go to your crew";
 
     public static string WhatYouSharedLabel => "What you shared";
 
-    public static string FailedTitle => "Drover could not load your crew";
+    public static string FailedTitle => "DroverHand could not load your crew";
 
     public static string TryAgain => "Try again";
 

@@ -51,10 +51,15 @@ public sealed partial class DroverApi
     /// still arriving, so a player can start at once and a long answer is not cut off by the client's wait for a
     /// whole response. Its content type names the audio format. The caller disposes it.
     /// </summary>
-    public async Task<HttpResponseMessage> Speak(Guid spaceId, SpeakRequest speak, CancellationToken cancellationToken = default)
+    public Task<HttpResponseMessage> Speak(Guid spaceId, SpeakRequest speak, CancellationToken cancellationToken = default) =>
+        PostAudio($"{Space(spaceId)}/voice/speak", JsonContent.Create(speak, options: json), cancellationToken);
+
+    public Task<HttpResponseMessage> SampleLive(Guid spaceId, CancellationToken cancellationToken = default) =>
+        PostAudio($"{Space(spaceId)}/voice/live-sample", null, cancellationToken);
+
+    private async Task<HttpResponseMessage> PostAudio(string path, HttpContent? content, CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"{Space(spaceId)}/voice/speak");
-        request.Content = JsonContent.Create(speak, options: json);
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = content };
 
         if (AntiforgeryToken is { Length: > 0 } token)
         {

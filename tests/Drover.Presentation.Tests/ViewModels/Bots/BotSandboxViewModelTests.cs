@@ -112,7 +112,7 @@ public sealed class BotSandboxViewModelTests : IAsyncDisposable
         Screen.ViewPictureName.Should().StartWith("Sample bot's sandbox screen");
         Page.Shows.Should().Be(BotSandboxContent.Sandbox);
         Page.Heading.Should().Be("Sample bot's sandbox");
-        Page.PageTitle.Should().Be("Sample bot's sandbox · Drover");
+        Page.PageTitle.Should().Be("Sample bot's sandbox · DroverHand");
         Page.BackLabel.Should().Be("Back to Sample bot");
         Page.StateWords.Should().Be("Running");
         Page.StateBadge.Should().Be(BadgeKind.Ok);
@@ -343,7 +343,7 @@ public sealed class BotSandboxViewModelTests : IAsyncDisposable
         server.Fail("POST", $"{sandbox}/screen", new HttpRequestException("connection refused"));
         await Open();
 
-        await Eventually(() => Screen.ScreenProblem.Should().Be("Drover could not reach its server. The screen is tried again shortly."));
+        await Eventually(() => Screen.ScreenProblem.Should().Be("DroverHand could not reach its server. The screen is tried again shortly."));
     }
 
     [Fact]
@@ -352,7 +352,7 @@ public sealed class BotSandboxViewModelTests : IAsyncDisposable
         Answer(Status("running"));
         server.TimeOut("POST", $"{sandbox}/screen");
         await Open();
-        await Eventually(() => Screen.ScreenProblem.Should().Be("Drover's server did not answer in time. The screen is tried again shortly."));
+        await Eventually(() => Screen.ScreenProblem.Should().Be("DroverHand's server did not answer in time. The screen is tried again shortly."));
 
         server.AnswerBytes("POST", $"{sandbox}/screen", picture, "image/png");
         (await PicturesWithin(2, SandboxWords.NextPictureAfter(1))).Should().Be(2, "the picture is asked for again on its own after a failure");
@@ -466,7 +466,7 @@ public sealed class BotSandboxViewModelTests : IAsyncDisposable
         Answer(Status("running"));
         server.AnswerPage("POST", $"{sandbox}/screen");
         await Open();
-        await Eventually(() => Screen.ScreenProblem.Should().Be("Drover's server sent an answer this page could not read. The screen is tried again shortly."));
+        await Eventually(() => Screen.ScreenProblem.Should().Be("DroverHand's server sent an answer this page could not read. The screen is tried again shortly."));
         Screen.Picture.Should().BeNull("a page is not a picture of the screen");
 
         server.AnswerBytes("POST", $"{sandbox}/screen", picture, "image/png");
@@ -550,7 +550,7 @@ public sealed class BotSandboxViewModelTests : IAsyncDisposable
         await Open();
 
         Page.Shows.Should().Be(BotSandboxContent.LoadFailed);
-        BotSandboxViewModel.LoadFailedTitle.Should().Be("Drover could not load this sandbox");
+        BotSandboxViewModel.LoadFailedTitle.Should().Be("DroverHand could not load this sandbox");
         Page.LoadProblem.Should().Be("The sandbox could not be read.");
 
         Answer(Status("running"));

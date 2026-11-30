@@ -282,6 +282,6 @@ jobs:
           }
           build_notes
           gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" "${flags[@]}" \
-            --title "Drover Android $RELEASE_TAG" \
+            --title "DroverHand Android $RELEASE_TAG" \
             --notes-file "$notes/body.md" \
             "release/$apk" "release/$apk.sha256"

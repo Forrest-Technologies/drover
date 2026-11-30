@@ -485,7 +485,7 @@ public sealed class ProjectViewModelTests : ViewModelTest
         await screen.ChooseFiles(() =>
             Task.FromException<IReadOnlyList<IPickedFile>>(new IOException(RawFailure)));
 
-        screen.Problem.Should().Be("Drover could not open the file picker. Try again.");
+        screen.Problem.Should().Be("DroverHand could not open the file picker. Try again.");
         screen.Working.Should().BeNull();
         Server.Sent("POST", filePath).Should().BeEmpty();
         log.Entries.Should().ContainSingle();
@@ -746,7 +746,7 @@ public sealed class ProjectViewModelTests : ViewModelTest
         await screen.Open(projectId);
 
         screen.State.Should().Be(ProjectScreenState.Failed);
-        ProjectViewModel.LoadFailedTitle.Should().Be("Drover could not load the project");
+        ProjectViewModel.LoadFailedTitle.Should().Be("DroverHand could not load the project");
         screen.LoadProblem.Should().Be("Only a member of the space can read this project.");
     }
 

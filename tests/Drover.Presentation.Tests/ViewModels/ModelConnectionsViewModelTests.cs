@@ -73,7 +73,7 @@ public sealed class ModelConnectionsViewModelTests : IDisposable
         model.ChooseProvider("sample-keyless");
 
         model.Named.ShowsKey.Should().BeFalse();
-        model.Named.ReachNote.Should().Be("Drover's server must be able to reach this address.");
+        model.Named.ReachNote.Should().Be("DroverHand's server must be able to reach this address.");
     }
 
     [Fact]

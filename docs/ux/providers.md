@@ -63,14 +63,14 @@ The provider choice is drawn from `GET /api/model-provider-kinds`, in the server
 | Key rule: none | No key field |
 | Key rule: optional | The field labeled `Key (optional)` |
 | A key page | One `Link` under the key field: `Get a key from {name}`, opened in the browser. The text and address are drawn as plain values from the server, never as markup |
-| A local provider | One line: `Drover's server must be able to reach this address.` |
+| A local provider | One line: `DroverHand's server must be able to reach this address.` |
 | A kind with its own wire | No address field. The key field and its hint as the server describes the kind. The kind's name is the connection's name |
 | Another compatible server | The address field, as before |
 
 | State | Words |
 | --- | --- |
 | Loading the list | `Asking this server which providers it offers.` in place of the form |
-| The list could not be read | `EmptyState` in place of the form: title `Drover could not load the providers`, the failure sentence, action `Try again` |
+| The list could not be read | `EmptyState` in place of the form: title `DroverHand could not load the providers`, the failure sentence, action `Try again` |
 | A server with one kind and no named providers | No choice. `This server uses {kind}.` |
 | A server whose kind is switched off for an existing connection | The Models row shows the `Off` badge and `The operator of this server switched {kind} off.` |
 | The server offers no kind | `EmptyState` in place of the form: title `This server offers no model provider`, cause `The operator of this server has switched every provider off. Ask them to turn one on, then try again.`, action `Try again` |
@@ -83,7 +83,7 @@ No provider name or id is written in the client; all of it comes from the server
 | State | Words |
 | --- | --- |
 | Reading the kinds | `Asking this server which providers it offers.` in place of the form |
-| The kinds could not be read | `EmptyState`: title `Drover could not load the providers`, cause `{failure sentence}`, action `Try again` |
+| The kinds could not be read | `EmptyState`: title `DroverHand could not load the providers`, cause `{failure sentence}`, action `Try again` |
 | One kind only | No provider choice. The heading line adds the kind's name: `This server uses {kind}.` |
 | A required field is empty and a button is pressed | Under the field: `Enter the base address.` or `Enter the key.` |
 | Testing | `Asking the provider. This can take a few seconds.` (polite). Both buttons disabled |
@@ -100,13 +100,13 @@ A kind each person signs in to (the server marks it `SignIn`) is one more entry 
 
 | State | Sentence | Action |
 | --- | --- | --- |
-| Before anything starts | "Uses your own {Name} plan. Drover does not charge for it." | "Continue with {Name}" (`Primary`) |
+| Before anything starts | "Uses your own {Name} plan. DroverHand does not charge for it." | "Continue with {Name}" (`Primary`) |
 | Waiting | "Finish signing in in your browser." | "Cancel" (`Quiet`) |
 | Done | "Signed in as {account}. Your bots can use your {Name} plan." (the person's own account) | none; "Continue" on the setup step |
 | Cancelled or refused | "Sign-in was cancelled." | "Continue with {Name}" |
 | Plan use not allowed | the server's "ChatGPT signed you in but did not allow plan use. Try again and allow it." | "Continue with {Name}" |
 | Took over 10 minutes | "Sign-in took too long." | "Continue with {Name}" |
-| Listener could not start | "Drover could not listen for the sign-in on this device. Close other apps that are signing in and try again." | "Try again" |
+| Listener could not start | "DroverHand could not listen for the sign-in on this device. Close other apps that are signing in and try again." | "Try again" |
 | Code (a head that cannot listen, kind polls) | "Enter this code at {page}:" and the code in mono, selectable, with a copy button "Copy code" | "Cancel" (`Quiet`) |
 | Code ran out | "The code ran out." | "Get a new code" |
 | Paste (a head that cannot listen, kind shows a code) | "Sign in in your browser, then paste the code it shows." and a field "Code" | "Continue", "Cancel" |
@@ -159,7 +159,7 @@ On Models, each model row has `Edit what this model can do` in its menu (admins 
 ```text
 +--------------------------------------+
 |  {model name}                    [x] |
-|  What Drover knows about this model. |
+|  What DroverHand knows about this model. |
 |  Fill in what the provider did not   |
 |  report.                             |
 |                                      |
@@ -202,7 +202,7 @@ Bot editor, Model section. Shown only when the server offers more than one runti
 |  Connection   v  {connection}                  |
 |  Model        v  {model}                       |
 |                                                |
-|  Runs on      v  Drover (default)              |
+|  Runs on      v  DroverHand (default)              |
 |  {what the chosen runtime changes}             |
 ```
 
@@ -224,6 +224,14 @@ The tools in the Tools section and their Off, Ask, Allow settings do not change 
 | The bot's runtime is no longer offered | `StatusNote` (`Danger`): `This server no longer offers {runtime}, so this bot cannot run. Choose another.` The select shows no choice until one is made |
 
 In a conversation, the status line above the message field reads `{model} on {runtime}` when the runtime is not the default (`conversation-display.md`). Nothing is added under a reply.
+
+## 5. Rule checks (#1023)
+
+An owner or admin connects the one model that checks rules, and sees whether it works. **Rule checks** sits below the model connections. Members can see the provider, model, key status, and last test. When deployment policy disables rule checks, the section says so.
+
+**Connect a decision model** asks for the provider first. The server supplies the choices and says whether the provider needs an account, an address, or a key. TypeSafe starts with `jev-latest`. Cloudflare Workers AI starts with `clef-flash` and offers `clef`. Changing providers clears the previous provider's fields. The form says what a rule check sends and names the receiving provider.
+
+**Test** saves the connection and checks it with the server's fixed question. The result uses the server's measured time or its reason for failure. A failed test keeps the form open so the admin can correct it. **Replace key** opens a blank key field and leaves the connection pending until the next test. **Disconnect** reads the number of affected rules from the server before asking for confirmation.
 
 ## Layout at each width
 

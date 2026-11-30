@@ -73,7 +73,7 @@ internal static class FailureMapping
         new(SandboxFailure.Unavailable, "The sandbox provider could not be reached or failed on its side. Try again shortly.");
 
     public static SandboxProviderException Malformed() =>
-        new(SandboxFailure.Unavailable, "The sandbox provider answered in a form Drover does not read.");
+        new(SandboxFailure.Unavailable, "The sandbox provider answered in a form DroverHand does not read.");
 
     public static SandboxProviderException EndedEarly() =>
         new(SandboxFailure.Unavailable, "The sandbox's answer ended before it was complete.");

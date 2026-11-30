@@ -19,9 +19,13 @@ public sealed class ThreadRepository(DroverDbContext db)
 
     /// <summary>
     /// Deletes a thread and every conversation-owned row that references it, including its runs, delegation child
-    /// threads, usage records, and source pointers on saved notes, inside the caller's tenant scope.
+    /// threads and source pointers on saved notes, inside the caller's tenant scope. Optionally retains usage records
+    /// with their runs and returns the removed files for quota accounting and storage cleanup.
     /// </summary>
-    public async Task Delete(Guid threadId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<StoredFile>> Delete(
+        Guid threadId,
+        bool keepUsage,
+        CancellationToken cancellationToken)
     {
         var rootRunIds = await db.Runs.AsNoTracking()
             .Where(run => run.ThreadId == threadId)
@@ -34,6 +38,14 @@ public sealed class ThreadRepository(DroverDbContext db)
             .ToListAsync(cancellationToken);
         Guid[] runIds = [.. treeRuns.Select(run => run.Id).Distinct()];
         Guid[] threadIds = [.. treeRuns.Select(run => run.ThreadId).Append(threadId).Distinct()];
+
+        if (keepUsage && threadIds.Length > 1)
+        {
+            await db.Threads
+                .FromSql($"SELECT * FROM threads WHERE id = ANY({threadIds}) AND id <> {threadId} ORDER BY id FOR UPDATE")
+                .AsNoTracking()
+                .ToListAsync(cancellationToken);
+        }
 
         if (runIds.Length > 0)
         {
@@ -59,16 +71,16 @@ public sealed class ThreadRepository(DroverDbContext db)
                 || (runIds.Length > 0 && (runIds.Contains(stored.RunId) || runIds.Contains(stored.RootRunId))))
             .ExecuteDeleteAsync(cancellationToken);
 
-        if (runIds.Length > 0)
+        if (!keepUsage && runIds.Length > 0)
         {
             await db.UsageRecords
                 .Where(record => runIds.Contains(record.RunId) || runIds.Contains(record.RootRunId))
                 .ExecuteDeleteAsync(cancellationToken);
         }
 
-        await db.Files
-            .Where(file => file.ThreadId != null && threadIds.Contains(file.ThreadId.Value))
-            .ExecuteDeleteAsync(cancellationToken);
+        var conversationFiles = db.Files.Where(file => file.ThreadId != null && threadIds.Contains(file.ThreadId.Value));
+        var removedFiles = keepUsage ? await conversationFiles.AsNoTracking().ToListAsync(cancellationToken) : [];
+        await conversationFiles.ExecuteDeleteAsync(cancellationToken);
         await db.Messages
             .Where(message => threadIds.Contains(message.ThreadId) && message.ParentId != null)
             .ExecuteUpdateAsync(set => set.SetProperty(message => message.ParentId, (Guid?)null), cancellationToken);
@@ -77,7 +89,7 @@ public sealed class ThreadRepository(DroverDbContext db)
                 || (runIds.Length > 0 && message.RunId != null && runIds.Contains(message.RunId.Value)))
             .ExecuteDeleteAsync(cancellationToken);
 
-        if (runIds.Length > 0)
+        if (!keepUsage && runIds.Length > 0)
         {
             await db.Runs
                 .Where(run => runIds.Contains(run.Id) && run.ParentRunId != null)
@@ -92,6 +104,7 @@ public sealed class ThreadRepository(DroverDbContext db)
 
         await db.ThreadReads.Where(read => threadIds.Contains(read.ThreadId)).ExecuteDeleteAsync(cancellationToken);
         await db.Threads.Where(thread => threadIds.Contains(thread.Id)).ExecuteDeleteAsync(cancellationToken);
+        return removedFiles;
     }
 
     /// <summary>
@@ -112,6 +125,14 @@ public sealed class ThreadRepository(DroverDbContext db)
     /// </summary>
     public async Task<ChatThread?> GetThreadForUpdate(Guid id, CancellationToken cancellationToken) =>
         (await db.Threads.FromSql($"SELECT * FROM threads WHERE id = {id} FOR UPDATE").ToListAsync(cancellationToken))
+            .SingleOrDefault();
+
+    /// <summary>Locks the current audience before an upload reserves space quota.</summary>
+    public async Task<ChatThread?> GetThreadForUpload(Guid id, CancellationToken cancellationToken) =>
+        (await db.Threads
+            .FromSql($"SELECT * FROM threads WHERE id = {id} FOR KEY SHARE")
+            .AsNoTracking()
+            .ToListAsync(cancellationToken))
             .SingleOrDefault();
 
     /// <summary>
@@ -207,6 +228,27 @@ public sealed class ThreadRepository(DroverDbContext db)
     public Task<List<ChatThread>> ListThreadsForBot(Guid botId, int limit, CancellationToken cancellationToken) =>
         db.Threads.AsNoTracking()
             .Where(thread => thread.BotId == botId && thread.ArchivedAt == null)
+            .OrderByDescending(thread => thread.LastActivityAt)
+            .ThenByDescending(thread => thread.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
+    /// <summary>
+    /// One newest-first page of side chats with a bot. The activity time and id form a stable cursor when activity
+    /// times are equal.
+    /// </summary>
+    public Task<List<ChatThread>> ListSideChatsForBot(
+        Guid botId,
+        DateTimeOffset? beforeActivityAt,
+        Guid? beforeId,
+        int limit,
+        CancellationToken cancellationToken) =>
+        db.Threads.AsNoTracking()
+            .Where(thread => thread.BotId == botId && !thread.IsMain
+                && thread.Origin != ThreadOrigin.Delegation && thread.ArchivedAt == null)
+            .Where(thread => beforeActivityAt == null
+                || thread.LastActivityAt < beforeActivityAt
+                || (thread.LastActivityAt == beforeActivityAt && thread.Id.CompareTo(beforeId!.Value) < 0))
             .OrderByDescending(thread => thread.LastActivityAt)
             .ThenByDescending(thread => thread.Id)
             .Take(limit)

@@ -91,7 +91,6 @@ public sealed class ChatEntry : ContentControl
 
     private readonly TextBlock name = Styles.Text(null, "DvTextMono");
 
-    private readonly TextBlock writing = Styles.Text("Writing", "DvTextMono");
 
     private readonly Link run = new() { Text = "Show activity", MinHeight = Targets.Minimum };
 
@@ -208,10 +207,9 @@ public sealed class ChatEntry : ContentControl
         sentBy.HorizontalAlignment = pending.HorizontalAlignment = HorizontalAlignment.Right;
         sentBy.TextAlignment = TextAlignment.Right;
 
-        name.FontWeight = writing.FontWeight = (Windows.UI.Text.FontWeight)Tokens.Dictionary["DvWeightBody"];
-        name.VerticalAlignment = writing.VerticalAlignment = VerticalAlignment.Center;
+        name.FontWeight = (Windows.UI.Text.FontWeight)Tokens.Dictionary["DvWeightBody"];
+        name.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetAccessibilityView(name, AccessibilityView.Raw);
-        AutomationProperties.SetAccessibilityView(writing, AccessibilityView.Raw);
         run.FontWeight = (Windows.UI.Text.FontWeight)Tokens.Dictionary["DvWeightBody"];
         run.HorizontalAlignment = HorizontalAlignment.Right;
 
@@ -335,7 +333,7 @@ public sealed class ChatEntry : ContentControl
     private FrameworkElement Lay(ChatEntryShape wanted, bool bubbles)
     {
         Detach(words, unusableReply, reasoning, ledger, ledgerAfter, sources, tools, files, footer, versions, editor);
-        Detach(bubble, reply, sentBy, pending, plate, head, name, writing, run);
+        Detach(bubble, reply, sentBy, pending, plate, head, name, run);
         fromRow = null;
         words.HorizontalAlignment = HorizontalAlignment.Stretch;
 
@@ -372,8 +370,8 @@ public sealed class ChatEntry : ContentControl
         return column;
     }
 
-    // Who speaks, on one line: the bot's head where the theme sets it there, its name, that it is writing, and, at the
-    // line's end, the way to what happened.
+    // Who speaks, on one line: the bot's head where the theme sets it there, its name, and, at the line's end, the way
+    // to what happened. What the bot is doing is said at the live edge of the conversation.
     private Grid From(bool withHead)
     {
         // A surface no one sees, so a press between the name and the link is a press on this line.
@@ -382,7 +380,7 @@ public sealed class ChatEntry : ContentControl
             ColumnSpacing = Tokens.Number("DvSpace2"),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
         };
-        FrameworkElement[] parts = withHead ? [head, name, writing, run] : [name, writing, run];
+        FrameworkElement[] parts = withHead ? [head, name, run] : [name, run];
         foreach (var part in parts)
         {
             var width = ReferenceEquals(part, run) ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
@@ -541,8 +539,6 @@ public sealed class ChatEntry : ContentControl
             _ => AvatarState.Rest,
         };
         name.Text = parameters.BotName;
-        writing.Text = ChatRows.Arriving(message);
-        writing.Visibility = Shown(message.Streaming);
         run.Address = parameters.RunAddress is { } address && message.ActivityRunId is { } activityRunId ? address(activityRunId) : null;
         leads = run.Address is not null && shape is ChatEntryShape.Bot;
 
@@ -928,7 +924,6 @@ public sealed class ChatEntry : ContentControl
         bubble.Fill = Tokens.Brush(this, "DvBubble");
         bubble.Edge = bubbles ? bubble.Fill : null;
         reply.Fill = reply.Edge = Tokens.Brush(this, "DvBg2");
-        writing.Foreground = Tokens.Brush(this, "DvIon");
         name.Foreground = Tokens.Brush(this, "DvText3");
     }
 

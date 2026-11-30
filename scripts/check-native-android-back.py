@@ -37,7 +37,7 @@ def main():
     subprocess.run(["adb", "logcat", "-c"], check=True)
     activity = shell("cmd", "package", "resolve-activity", "--brief", PACKAGE).splitlines()[-1]
     shell("am", "start", "-W", "-n", activity)
-    wait_until(lambda: resumed() == PACKAGE, "Drover did not come to the front.")
+    wait_until(lambda: resumed() == PACKAGE, "DroverHand did not come to the front.")
     # Give the interface time to draw its first screen, so Back reaches the app and not the splash screen.
     time.sleep(3)
 
@@ -46,8 +46,8 @@ def main():
     wait_until(lambda: resumed() not in (None, PACKAGE), "Back on the first screen did not leave Drover.")
     crashes = subprocess.check_output(["adb", "logcat", "-d", "-b", "crash"], text=True)
     if PACKAGE in crashes:
-        raise AssertionError(f"Drover crashed on Back:\n{crashes}")
-    print("Android Back on the first screen left Drover without a crash.")
+        raise AssertionError(f"DroverHand crashed on Back:\n{crashes}")
+    print("Android Back on the first screen left DroverHand without a crash.")
 
 
 if __name__ == "__main__":

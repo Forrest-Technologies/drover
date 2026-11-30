@@ -110,7 +110,7 @@ public sealed class ExtensionConnectionApiTests(PostgresServer postgres) : ToolS
         (await Title(unfilled)).Should().Be("Fill in Server.");
         elsewhere.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await Title(elsewhere)).Should().StartWith(
-            "With these settings the address is not one Drover can connect to.",
+            "With these settings the address is not one DroverHand can connect to.",
             "a setting cannot make an address a person could not add by hand");
         connected.StatusCode.Should().Be(HttpStatusCode.OK, body);
         summary.Connection.Should().Match<ExtensionConnectionSummary>(

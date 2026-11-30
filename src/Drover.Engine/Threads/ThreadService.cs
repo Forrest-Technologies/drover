@@ -3,8 +3,20 @@ namespace Drover.Engine.Threads;
 /// <summary>A thread, the run still working on it, if any, and what it has for the person who asked.</summary>
 public sealed record ThreadView(ChatThread Thread, Guid? ActiveRunId, ThreadAttention? Attention = null);
 
+/// <summary>One page of side chats and the stable position of the next older page.</summary>
+public sealed record SideChatPageView(IReadOnlyList<ThreadView> Chats, DateTimeOffset? OlderActivityAt, Guid? OlderId);
+
 /// <summary>What choosing a conversation's model came to: the models now, or why the choice was refused. Neither when the thread is not found.</summary>
 public sealed record ModelChoice(ConversationModelChoice? Choice, string? Problem = null);
+
+public enum ThreadDeletionOutcome
+{
+    Deleted,
+    NotFound,
+    Forbidden,
+    Protected,
+    Busy,
+}
 
 public enum ProjectMembershipOutcome
 {
@@ -37,6 +49,10 @@ public sealed class ThreadService(
     UserSignalHub signals,
     ConversationModels models,
     SandboxRepository sandboxes,
+    FileRepository files,
+    UploadCleanup uploadCleanup,
+    AuditLog audit,
+    ILogger<ThreadService> logger,
     TimeProvider time,
     IOptions<DeploymentPolicyOptions> deployment)
 {
@@ -70,6 +86,8 @@ public sealed class ThreadService(
     ];
 
     private const int ListLimit = 200;
+
+    private const int SideChatPageSize = 30;
 
     private const int MaxTitleLength = 500;
 
@@ -105,6 +123,38 @@ public sealed class ThreadService(
             [.. found.Select(thread => new ThreadView(thread, active.TryGetValue(thread.Id, out var runId) ? runId : null))],
             userId,
             cancellationToken);
+    }
+
+    /// <summary>
+    /// One newest-first page of the caller's side chats with one bot. Null when the bot does not exist here.
+    /// </summary>
+    public async Task<SideChatPageView?> ListSideChats(
+        Guid botId,
+        Guid userId,
+        DateTimeOffset? beforeActivityAt,
+        Guid? beforeId,
+        CancellationToken cancellationToken)
+    {
+        if (await bots.FindBot(botId, cancellationToken) is null)
+        {
+            return null;
+        }
+
+        var found = await threads.ListSideChatsForBot(
+            botId,
+            beforeActivityAt,
+            beforeId,
+            SideChatPageSize + 1,
+            cancellationToken);
+        var hasOlder = found.Count > SideChatPageSize;
+        var page = hasOlder ? found[..SideChatPageSize] : found;
+        var active = await runs.ListActiveRunIds([.. page.Select(thread => thread.Id)], cancellationToken);
+        var views = await WithAttention(
+            [.. page.Select(thread => new ThreadView(thread, active.TryGetValue(thread.Id, out var runId) ? runId : null))],
+            userId,
+            cancellationToken);
+        var older = hasOlder ? page[^1] : null;
+        return new(views, older?.LastActivityAt, older?.Id);
     }
 
     /// <summary>
@@ -230,53 +280,13 @@ public sealed class ThreadService(
     /// tells the active memory provider after the commit with no tenant transaction open. False when the conversation
     /// is missing, shared, delegated, not owned by the caller, or busy.
     /// </summary>
-    public async Task<bool> Delete(Guid threadId, Guid userId, CancellationToken cancellationToken)
-    {
-        MemoryForgetRequest? forget = null;
-        EffectivePolicy? policy = null;
+    public async Task<bool> Delete(Guid threadId, Guid userId, CancellationToken cancellationToken) =>
+        await DeleteConversation(threadId, userId, sideChatOnly: false, cancellationToken)
+            is ThreadDeletionOutcome.Deleted;
 
-        await using (var work = await scope.Begin(cancellationToken))
-        {
-            var thread = await threads.GetThreadForUpdate(threadId, cancellationToken);
-
-            if (thread is null
-                || thread.OwnerUserId != userId
-                || thread.AudienceUserId != userId
-                || thread.Origin is ThreadOrigin.Delegation)
-            {
-                return false;
-            }
-
-            if (await runs.FindActiveRun(threadId, cancellationToken) is not null)
-            {
-                return false;
-            }
-
-            if (memoryFeed.IsAllowed)
-            {
-                forget = new MemoryForgetRequest
-                {
-                    Kind = MemoryForgetKind.Conversation,
-                    PersonId = thread.OwnerUserId,
-                    BotId = thread.BotId,
-                    ThreadId = thread.Id,
-                    CreatedAt = time.GetUtcNow(),
-                };
-                forgets.Add(forget);
-                policy = await policies.GetEffective(thread.SpaceId, cancellationToken);
-            }
-
-            await threads.Delete(threadId, cancellationToken);
-            await work.Commit(cancellationToken);
-        }
-
-        if (forget is not null && memoryFeed.IsActive)
-        {
-            await memoryFeed.TryForget(runScopes, forget, policy!, cancellationToken);
-        }
-
-        return true;
-    }
+    /// <summary>Deletes an owned private side chat and its history while retaining usage records.</summary>
+    public Task<ThreadDeletionOutcome> DeleteSideChat(Guid threadId, Guid userId, CancellationToken cancellationToken) =>
+        DeleteConversation(threadId, userId, sideChatOnly: true, cancellationToken);
 
     /// <summary>
     /// The caller's main thread with the bot, made now when they have none: private to them, with no title. Null
@@ -402,16 +412,24 @@ public sealed class ThreadService(
     private bool ServerWrites => deployment.Value.Rules.AllowConversationSummaries;
 
     /// <summary>The models the conversation may answer with, or null when the caller may not see the thread.</summary>
-    public async Task<ConversationModelChoice?> GetModels(Guid threadId, CancellationToken cancellationToken) =>
+    public async Task<ConversationModelChoice?> GetModels(
+        Guid threadId,
+        bool allConnections,
+        CancellationToken cancellationToken) =>
         await threads.FindThread(threadId, cancellationToken) is { } thread && await bots.FindBot(thread.BotId, cancellationToken) is { } bot
-            ? await DescribeModels(thread, bot, cancellationToken)
+            ? await DescribeModels(thread, bot, allConnections, cancellationToken)
             : null;
 
     /// <summary>
     /// Makes the conversation answer with <paramref name="model"/> from its next run, for anyone who may write in it.
     /// The bot's own model, or none, goes back to the bot's. A model the bot may not use is refused with the reason.
     /// </summary>
-    public async Task<ModelChoice> ChooseModel(Guid threadId, string? model, CancellationToken cancellationToken)
+    public async Task<ModelChoice> ChooseModel(
+        Guid threadId,
+        string? model,
+        Guid? modelConnectionId,
+        bool allConnections,
+        CancellationToken cancellationToken)
     {
         if (await threads.GetThreadForUpdate(threadId, cancellationToken) is not { } thread
             || await bots.FindBot(thread.BotId, cancellationToken) is not { } bot)
@@ -419,20 +437,37 @@ public sealed class ThreadService(
             return new ModelChoice(null);
         }
 
-        var chosen = string.IsNullOrWhiteSpace(model) || model.Trim() == bot.Model ? null : model.Trim();
+        var connectionId = modelConnectionId ?? bot.ModelConnectionId;
+        var chosen = string.IsNullOrWhiteSpace(model)
+            || model.Trim() == bot.Model && connectionId == bot.ModelConnectionId
+                ? null
+                : model.Trim();
+        var storedCrossProvider = thread.ModelConnectionId is { } storedConnectionId
+            && storedConnectionId != bot.ModelConnectionId;
+        var requestedCrossProvider = chosen is not null && connectionId != bot.ModelConnectionId;
+
+        if ((storedCrossProvider || requestedCrossProvider)
+            && await runs.FindActiveRun(threadId, cancellationToken) is not null)
+        {
+            return new ModelChoice(null, "Wait for this reply to finish before changing its model provider.");
+        }
 
         if (chosen is { Length: > BotService.MaxModelLength })
         {
             return new ModelChoice(null, $"A model's name is at most {BotService.MaxModelLength} characters.");
         }
 
-        if (chosen is not null && await models.FindProblem(bot, chosen, cancellationToken) is { } problem)
+        if (chosen is not null
+            && await models.FindProblem(bot, connectionId, chosen, allConnections, cancellationToken) is { } problem)
         {
             return new ModelChoice(null, problem);
         }
 
         thread.Model = chosen;
-        return new ModelChoice(await DescribeModels(thread, bot, cancellationToken));
+        thread.ModelConnectionId = chosen is not null && allConnections && modelConnectionId is not null
+            ? connectionId
+            : null;
+        return new ModelChoice(await DescribeModels(thread, bot, allConnections, cancellationToken));
     }
 
     public static string? Shorten(string? title) =>
@@ -442,17 +477,175 @@ public sealed class ThreadService(
 
     #region Private Methods
 
-    // A choice the bot may no longer use is not shown as chosen: its runs answer with the bot's own model.
-    private async Task<ConversationModelChoice> DescribeModels(ChatThread thread, Bot bot, CancellationToken cancellationToken)
+    private async Task<ThreadDeletionOutcome> DeleteConversation(
+        Guid threadId,
+        Guid userId,
+        bool sideChatOnly,
+        CancellationToken cancellationToken)
     {
-        var allowed = await models.ListAllowed(bot, cancellationToken);
-        var answering = await models.ModelFor(thread, bot, cancellationToken);
-        var botModelName = allowed.FirstOrDefault(entry => entry.Model == bot.Model)?.DisplayName ?? bot.Model;
+        MemoryForgetRequest? forget = null;
+        EffectivePolicy? policy = null;
+        Guid spaceId;
+        IReadOnlyList<StoredFile> removedFiles = [];
+
+        await using (var work = await scope.Begin(cancellationToken))
+        {
+            var thread = await threads.GetThreadForUpdate(threadId, cancellationToken);
+
+            if (thread is null)
+            {
+                return ThreadDeletionOutcome.NotFound;
+            }
+
+            if (thread.OwnerUserId != userId || thread.AudienceUserId != userId)
+            {
+                return ThreadDeletionOutcome.Forbidden;
+            }
+
+            if (thread.Origin is ThreadOrigin.Delegation || (sideChatOnly && thread.IsMain))
+            {
+                return ThreadDeletionOutcome.Protected;
+            }
+
+            if (await runs.FindActiveRun(threadId, cancellationToken) is not null)
+            {
+                return ThreadDeletionOutcome.Busy;
+            }
+
+            spaceId = thread.SpaceId;
+
+            if (memoryFeed.IsAllowed)
+            {
+                forget = new MemoryForgetRequest
+                {
+                    Kind = MemoryForgetKind.Conversation,
+                    PersonId = thread.OwnerUserId,
+                    BotId = thread.BotId,
+                    ThreadId = thread.Id,
+                    CreatedAt = time.GetUtcNow(),
+                };
+                forgets.Add(forget);
+                policy = await policies.GetEffective(thread.SpaceId, cancellationToken);
+            }
+
+            removedFiles = await threads.Delete(threadId, keepUsage: sideChatOnly, cancellationToken);
+            if (sideChatOnly)
+            {
+                if (removedFiles.Count > 0)
+                {
+                    await files.ReleaseBytes(spaceId, removedFiles.Sum(file => file.Size), cancellationToken);
+                }
+
+                audit.Record(userId, "thread.deleted", AuditTargets.Thread, thread.Id, null, null,
+                    AuditLog.Snapshot(new { thread.BotId, Files = removedFiles.Count }));
+            }
+
+            await work.Commit(cancellationToken);
+        }
+
+        if (sideChatOnly)
+        {
+            signals.Publish(spaceId, userId, new UserSignal(UserSignalKinds.ThreadChanged, threadId, null));
+            await RemoveStoredSideChatFiles(spaceId, removedFiles);
+        }
+
+        if (forget is not null && memoryFeed.IsActive)
+        {
+            await memoryFeed.TryForget(runScopes, forget, policy!, cancellationToken);
+        }
+
+        return ThreadDeletionOutcome.Deleted;
+    }
+
+    private async Task RemoveStoredSideChatFiles(Guid spaceId, IReadOnlyList<StoredFile> removedFiles)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        foreach (var file in removedFiles)
+        {
+            if (timeout.IsCancellationRequested)
+            {
+                break;
+            }
+
+            try
+            {
+                await uploadCleanup.Finish(spaceId, file.AudienceUserId, file.Id, timeout.Token);
+            }
+            catch (Exception exception)
+            {
+                logger.LogWarning(exception, "Stored bytes for file {FileId} remain queued for deletion",
+                    file.Id);
+            }
+        }
+    }
+
+    // A choice the bot may no longer use is not shown as chosen: its runs answer with the bot's own model.
+    private async Task<ConversationModelChoice> DescribeModels(
+        ChatThread thread,
+        Bot bot,
+        bool allConnections,
+        CancellationToken cancellationToken)
+    {
+        var own = await models.ListAllowed(bot, cancellationToken);
+        var answering = await models.SelectionFor(thread, bot, cancellationToken);
+        var botModelName = own.FirstOrDefault(entry => entry.Model == bot.Model)?.DisplayName ?? bot.Model;
+        var chosen = answering == new ConversationModelSelection(bot.ModelConnectionId, bot.Model) ? null : answering.Model;
+
+        if (!allConnections)
+        {
+            var options = own.Select(entry => new ConversationModelOption(entry.Model, entry.DisplayName)).ToList();
+
+            if (chosen is not null && answering.ConnectionId != bot.ModelConnectionId)
+            {
+                var current = (await models.ListAllowedAcrossConnections(bot, cancellationToken))
+                    .FirstOrDefault(candidate => candidate.Entry.ModelConnectionId == answering.ConnectionId
+                        && candidate.Entry.Model == answering.Model);
+
+                if (current is null)
+                {
+                    chosen = null;
+                }
+                else
+                {
+                    options.RemoveAll(option => option.Model == answering.Model);
+                    chosen = answering.Model == bot.Model
+                        ? UniqueLegacyValue(answering.ConnectionId, options)
+                        : answering.Model;
+                    options.Add(new(chosen, $"{current.Entry.DisplayName} ({current.Provider})"));
+                }
+            }
+
+            return new ConversationModelChoice(
+                bot.Model,
+                botModelName,
+                chosen,
+                options);
+        }
+
+        var allowed = await models.ListAllowedAcrossConnections(bot, cancellationToken);
         return new ConversationModelChoice(
             bot.Model,
             botModelName,
-            answering == bot.Model ? null : answering,
-            [.. allowed.Select(entry => new ConversationModelOption(entry.Model, entry.DisplayName))]);
+            chosen,
+            [.. allowed.Select(candidate => new ConversationModelOption(
+                candidate.Entry.Model,
+                candidate.Entry.DisplayName,
+                candidate.Entry.ModelConnectionId,
+                candidate.Provider))],
+            bot.ModelConnectionId,
+            chosen is null ? null : answering.ConnectionId);
+    }
+
+    private static string UniqueLegacyValue(Guid connectionId, IReadOnlyCollection<ConversationModelOption> options)
+    {
+        var value = $"connection-{connectionId:N}";
+
+        while (options.Any(option => option.Model == value))
+        {
+            value = $"_{value}";
+        }
+
+        return value;
     }
 
     private async Task<ThreadView> WithAttention(ChatThread thread, Guid userId, CancellationToken cancellationToken)

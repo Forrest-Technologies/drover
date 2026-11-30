@@ -12,7 +12,7 @@ Sam and Team in the wireframes are samples.
 flowchart TD
     owner[Owner or admin opens Members] --> invite[Invite someone]
     invite --> made[Link and code, shown once]
-    made -->|sent outside Drover| person[The invited person]
+    made -->|sent outside DroverHand| person[The invited person]
     person -->|opens the link, signed in| confirm[Join Team as a member?]
     person -->|opens the link, signed out| choice{Has an account?}
     choice -->|yes| signin[Sign in to join] --> confirm

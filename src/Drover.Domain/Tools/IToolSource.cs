@@ -69,7 +69,7 @@ public sealed record ToolSignIn(Uri RedirectUrl, Func<CancellationToken, Task<st
     #region Properties
 
     /// <summary>The name a person sees on the consent page when this server registers itself.</summary>
-    public string ClientName { get; init; } = "Drover";
+    public string ClientName { get; init; } = "DroverHand";
 
     /// <summary>A client id an admin entered. It is used before any other way of naming this server to the tool server.</summary>
     public string? ClientId { get; init; }

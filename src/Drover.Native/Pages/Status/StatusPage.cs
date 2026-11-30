@@ -27,7 +27,7 @@ public sealed class StatusPage : Screen
 
     #region Properties
 
-    public override string Title => "Status · Drover";
+    public override string Title => "Status · DroverHand";
 
     #endregion
 
@@ -90,7 +90,7 @@ public sealed class StatusPage : Screen
         }
         else if (model.LoadProblem is { } problem)
         {
-            var failed = new EmptyState { Title = "Drover could not load the status", Cause = problem, ActionLabel = "Try again" };
+            var failed = new EmptyState { Title = "DroverHand could not load the status", Cause = problem, ActionLabel = "Try again" };
             failed.Action += async (_, _) => { await model.Load(); Refresh(); };
             body.Add(failed);
         }

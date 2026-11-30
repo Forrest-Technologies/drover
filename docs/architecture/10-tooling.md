@@ -14,7 +14,7 @@
 
 ## Style enforcement
 
-The guide is the authority. The tools are configured to match it. Where no stock tool covers a rule, Drover has its own analyzer; the guide is never bent to fit a tool.
+The guide is the authority. The tools are configured to match it. Where no stock tool covers a rule, DroverHand has its own analyzer; the guide is never bent to fit a tool.
 
 ### Tested
 
@@ -47,11 +47,11 @@ The guide is the authority. The tools are configured to match it. Where no stock
 | Rethrow with `throw;` | CA2200 | Stock, error |
 | Unused usings | IDE0005 | Stock, error |
 | Nullable enabled, zero nullable warnings | `<Nullable>enable</Nullable>`, warnings as errors | Compiler |
-| **No `Async` suffix unless a sync twin exists** | `DRV0001` | Drover analyzer |
-| **Global usings only** | `DRV0002` (alias directives that resolve an ambiguity are allowed) | Drover analyzer |
-| **Regions: present, standard order, blank line inside each tag** | `DRV0003` | Drover analyzer |
-| **No `+` string concatenation** | `DRV0004` | Drover analyzer |
-| **No empty or swallowing `catch`** | `DRV0005` | Drover analyzer |
+| **No `Async` suffix unless a sync twin exists** | `DRV0001` | DroverHand analyzer |
+| **Global usings only** | `DRV0002` (alias directives that resolve an ambiguity are allowed) | DroverHand analyzer |
+| **Regions: present, standard order, blank line inside each tag** | `DRV0003` | DroverHand analyzer |
+| **No `+` string concatenation** | `DRV0004` | DroverHand analyzer |
+| **No empty or swallowing `catch`** | `DRV0005` | DroverHand analyzer |
 | Max line length 120 | `max_line_length` in `.editorconfig`. The formatter does not wrap long lines, so review catches the rare miss. | Editor only |
 | Method names describe what, cognitive complexity, extension builders over factories | Not mechanically checkable | `AGENTS.md` and review |
 
@@ -63,12 +63,12 @@ Two small Roslyn projects in `tools/`, referenced by every project through `Dire
 
 | Id | Rule | Notes |
 | --- | --- | --- |
-| DRV0001 | No `Async` suffix | Exempt: overrides, explicit and implicit interface implementations of members declared outside Drover (an assembly named `Drover` or `Drover.*` counts as Drover), and methods with a synchronous twin, meaning a method of the name without the suffix in the same type. An explicit implementation of a Drover interface is reported on the interface member, not on itself |
+| DRV0001 | No `Async` suffix | Exempt: overrides, explicit and implicit interface implementations of members declared outside DroverHand (an assembly named `DroverHand` or `DroverHand.*` counts as DroverHand), and methods with a synchronous twin, meaning a method of the name without the suffix in the same type. An explicit implementation of a DroverHand interface is reported on the interface member, not on itself |
 | DRV0002 | No local `using` directives | Exempt: `GlobalUsings.cs`, and `using X = Y;` aliases. The code fix declines files with conditional directives in the source or target, and imports carrying directives, to preserve preprocessing semantics. |
 | DRV0003 | Regions | A type is non-trivial when it has more than one kind of member or more than three members. Interfaces, enums, and positional records are exempt. Checks names against the standard order, allowing descriptively named groups after the public section. A non-trivial type must have every member inside a region. Any type that has regions is checked for order and for the blank lines. |
 | DRV0004 | No `+` on strings | Constant-folded concatenations and user-defined operators are exempt. `+=` on a string is reported too. A chain is reported once. |
 | DRV0005 | No silent `catch` | A catch block must log (a call on `ILogger` or `LoggerExtensions`, or a `[LoggerMessage]` method), throw, or return a value built from the exception. A `throw` inside a lambda in the catch does not count. |
-| DRV0006 | Tenancy shape | An entity exposed as a `DbSet` on a `DbContext` must implement `ISpaceOwned` or `IUserOwned`, or be listed in `GlobalTables.manifest`. The manifest is passed to the analyzer as an additional file; its lines are `table_name  EntityType  # reason`, and the analyzer reads the second word. Entities the context inherits (the Identity ones) have no `DbSet` in Drover's source, so only the catalog tests see them. |
+| DRV0006 | Tenancy shape | An entity exposed as a `DbSet` on a `DbContext` must implement `ISpaceOwned` or `IUserOwned`, or be listed in `GlobalTables.manifest`. The manifest is passed to the analyzer as an additional file; its lines are `table_name  EntityType  # reason`, and the analyzer reads the second word. Entities the context inherits (the Identity ones) have no `DbSet` in DroverHand's source, so only the catalog tests see them. |
 | DRV0007 | Vendor containment | A vendor namespace may be referenced only by the project that wraps it and by `Drover.Server`'s wiring. The list is a table in `VendorContainmentAnalyzer`: `Microsoft.Agents.AI` in `Drover.Agents`; `Microsoft.Extensions.AI` in `Drover.Agents` and the two model provider adapters; `ModelContextProtocol` in `Drover.Adapters.Mcp`. A namespace declaration is not a reference, a dotted name is reported once, and test projects (`*.Tests`) are exempt. A new vendor package adds its row in the same pull request. |
 | DRV0008 | Data access containment | `DroverDbContext`, `DbSet<T>`, and `IQueryable<T>` may be used only in `Drover.Data`, and no public member there may return `IQueryable<T>`, also inside `Task<>` or another generic. Decided by assembly name: `Drover.Data` is the one allowed assembly, and an assembly ending `.Tests` is exempt. A `var` that infers one of the types is reported. |
 
@@ -100,7 +100,7 @@ Each rule has tests with compliant and non-compliant samples, and a code fix whe
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
   </ItemGroup>
 
-  <!-- Every project is checked by Drover's own analyzers, except the analyzer project itself. -->
+  <!-- Every project is checked by DroverHand's own analyzers, except the analyzer project itself. -->
   <ItemGroup Condition="'$(MSBuildProjectName)' != 'Drover.Analyzers'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)tools/Drover.Analyzers/Drover.Analyzers.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
@@ -182,10 +182,10 @@ One tool per area. All are free for a public repository and either open source o
 
 ### Decisions worth noting
 
-- **No third-party container or compose scanner.** The two widely used ones had their GitHub actions compromised in 2026 (one in March, the other in March and again in April). Drover publishes no images, so image vulnerability scanning has little to scan: the runtime image is Microsoft's base image plus Drover's own build output, and Dependabot tracks the base image. For the compose file, a short test in `Drover.Server.Tests` parses `compose.yaml` and asserts the hardening rules: no privileged mode, no host network, no Docker socket, no host path mounts, read-only root filesystem, capabilities dropped, ports bound to localhost by default. That covers the gap with no new supply-chain exposure.
+- **No third-party container or compose scanner.** The two widely used ones had their GitHub actions compromised in 2026 (one in March, the other in March and again in April). DroverHand publishes no images, so image vulnerability scanning has little to scan: the runtime image is Microsoft's base image plus DroverHand's own build output, and Dependabot tracks the base image. For the compose file, a short test in `Drover.Server.Tests` parses `compose.yaml` and asserts the hardening rules: no privileged mode, no host network, no Docker socket, no host path mounts, read-only root filesystem, capabilities dropped, ports bound to localhost by default. That covers the gap with no new supply-chain exposure.
 - **The gitleaks project is in maintenance mode** (security fixes only), and its author has started a successor. The CLI is feature-complete for this use. Revisit when the successor ships an official action.
 - **License tool and central package management.** The tool's documentation does not mention central package management. It reads resolved packages after restore, so it should work; Phase 0 step 1 confirms it, and `dependency-review` is the backstop for new packages either way.
 - **Scorecard and runtime hardening of runners** were considered and left out for now. They add signal later, once the repository is public and has contributors.
 - **Dependabot and major versions.** Dependabot takes new .NET majors for ASP.NET Core, `Microsoft.Extensions.*` and the Docker images. It ignores major bumps of `Microsoft.EntityFrameworkCore*` and `Npgsql*` until the Npgsql EF Core provider for that major is generally available. The AI libraries are tracked at their latest release (see [ADR 0013](../adr/0013-track-the-newest-generally-available-dotnet.md)).
 - **Dependabot and `global.json`.** There are reports of project discovery failing when `global.json` pins an SDK the updater does not have. Pin a feature band with `rollForward: latestFeature`, not an exact patch.
-- **SDK 11.0.100 and Debug builds.** In Debug, this SDK hands the server's hot reload script to the Web SDK test projects that reference the server, and their build fails. `Drover.Server` serves no JS modules, so they are off there ([#916](https://github.com/Forrest-Technologies/drover/issues/916)). CI builds those test projects in Debug as well as the solution in Release, because local builds run Debug. The workaround goes once `global.json` moves to an SDK with the fix ([#917](https://github.com/Forrest-Technologies/drover/issues/917)).
+- **SDK 11.0.100 and Debug builds.** In Debug, this SDK hands the server's hot reload script to the Web SDK test projects that reference the server, and their build fails. `Drover.Server` serves no JS modules, so they are off there ([#916](https://github.com/Forrest-Technologies/droverhand/issues/916)). CI builds those test projects in Debug as well as the solution in Release, because local builds run Debug. The workaround goes once `global.json` moves to an SDK with the fix ([#917](https://github.com/Forrest-Technologies/droverhand/issues/917)).

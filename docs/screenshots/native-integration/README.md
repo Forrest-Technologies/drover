@@ -4,7 +4,7 @@ The existing client in these pictures is the Blazor web client, retired on 2026-
 served at `/`, and the script's live mode captures that one client. The pictures and `captures.json` are kept as
 the record of this pass.
 
-Captured on 2026-11-18 in Chromium (Playwright 1.63), reduced motion, against one running Drover server: the
+Captured on 2026-11-18 in Chromium (Playwright 1.63), reduced motion, against one running DroverHand server: the
 Release server publish (Production environment) on a throwaway PostgreSQL, the existing client at `/`, and the
 Release native browser publish served under `/native/` (`NativeClient:Path`), with the server's own security
 headers. Runs streamed for real from a stand-in OpenAI-compatible model connected as a "compatible endpoint"
@@ -50,7 +50,7 @@ almost every pair and not repeated below.
 | usage-empty (before fixes), usage, usage-failed | `/usage` | Header fixed. At 1280 the native table's Cost and Bot columns are narrower: "price not known on its own" and "Sample researcher" are cut off |
 | status (before fixes), status-space, status-loading, status-failed | `/status` | Matches after fixes (header, rows under lines, badge at the end). In "This space" with no rows, native shows the two links on their own line, the web client inside the sentence |
 | share-empty | `/share` | Matches |
-| not-found | `/no-such-page` | Matches; native's title is "Not found - Drover", the web client's "Drover" |
+| not-found | `/no-such-page` | Matches; native's title is "Not found - DroverHand", the web client's "DroverHand" |
 | talk-content, talk-content-earlier | `/talk/{lead}` | Matches after fixes (the text file card). Inline code has no padding in native. Crew names are cut with an ellipsis in native ("Sample note ta...") where the web client has room |
 | talk-approval | `/talk/{helper}`, a crew tool call waiting | Matches |
 | talk-failed | `/talk/{note taker}`, failure line | Matches |

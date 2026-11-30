@@ -342,7 +342,7 @@ public sealed class ConversationSearchTests : IDisposable
 
         model.State.Should().Be(ConversationSearchState.Failed);
         model.Problem.Should().NotBeNullOrWhiteSpace();
-        ConversationSearchViewModel.FailedTitle.Should().Be("Drover could not search your conversations");
+        ConversationSearchViewModel.FailedTitle.Should().Be("DroverHand could not search your conversations");
         ConversationSearchScreen.For(model.State, model.IsActive).Should().Be(new ConversationSearchScreen(true, true, false, false));
 
         bench.Server.Answer("POST", search, SearchPages.Page(

@@ -1,11 +1,15 @@
 namespace Drover.Ui.Theme;
 
 /// <summary>
-/// Which theme a person chose, in which mode, and with which accent. It is kept on the device as one small JSON
+/// Which theme a person chose, in which mode, with which accent, and how a working bot shows it works. It is kept on the device as one small JSON
 /// object. A value written before a person could choose a theme named no choice of theme: one word, the mode, or an
 /// object without a version. Either reads as the default theme in the mode it names.
 /// </summary>
-public sealed record ThemeChoice(string ThemeId, ThemeMode Mode, string Accent = Accents.ThemeId)
+public sealed record ThemeChoice(
+    string ThemeId,
+    ThemeMode Mode,
+    string Accent = Accents.ThemeId,
+    string Liveness = LivenessStyle.DefaultId)
 {
     #region Private Fields
 
@@ -18,8 +22,9 @@ public sealed record ThemeChoice(string ThemeId, ThemeMode Mode, string Accent =
 
     private const string AccentName = "accent";
 
-    private const string VersionName = "version";
+    private const string LivenessName = "liveness";
 
+    private const string VersionName = "version";
 
     // A mode is one of these words. A number or a list of words is not one, whatever an enum would make of it.
     private static readonly Dictionary<string, ThemeMode> modes = new(StringComparer.OrdinalIgnoreCase)
@@ -71,6 +76,7 @@ public sealed record ThemeChoice(string ThemeId, ThemeMode Mode, string Accent =
             writer.WriteString(ThemeIdName, ThemeId);
             writer.WriteString(ModeName, Mode.ToString().ToLowerInvariant());
             writer.WriteString(AccentName, Accent);
+            writer.WriteString(LivenessName, Liveness);
             writer.WriteNumber(VersionName, ChosenTheme);
             writer.WriteEndObject();
         }
@@ -92,7 +98,8 @@ public sealed record ThemeChoice(string ThemeId, ThemeMode Mode, string Accent =
                 || Text(root, ThemeIdName) is not { Length: > 0 } themeId
                 || Text(root, ModeName) is not { } word
                 || !modes.TryGetValue(word, out var mode)
-                || !TryAccent(root, out var accent)
+                || !TryWord(root, AccentName, out var accent)
+                || !TryWord(root, LivenessName, out var liveness)
                 || !TryVersion(root, out var version))
             {
                 return null;
@@ -100,7 +107,7 @@ public sealed record ThemeChoice(string ThemeId, ThemeMode Mode, string Accent =
 
             // Before a person could choose a theme, the object named the one theme there was. That was no choice.
             return version >= ChosenTheme
-                ? new(themeId, mode, accent is { Length: > 0 } ? accent : Accents.ThemeId)
+                ? new(themeId, mode, accent is { Length: > 0 } ? accent : Accents.ThemeId, LivenessStyle.Of(liveness).Id)
                 : Default with { Mode = mode };
         }
         catch (JsonException exception)
@@ -115,15 +122,16 @@ public sealed record ThemeChoice(string ThemeId, ThemeMode Mode, string Accent =
     private static string? Text(JsonElement root, string name) =>
         root.TryGetProperty(name, out var found) && found.ValueKind is JsonValueKind.String ? found.GetString() : null;
 
-    private static bool TryAccent(JsonElement root, out string? accent)
+    // A word that is not there is no choice of it. One that is there and is not a word is no choice this version wrote.
+    private static bool TryWord(JsonElement root, string name, out string? word)
     {
-        accent = null;
-        if (!root.TryGetProperty(AccentName, out var found) || found.ValueKind is JsonValueKind.Null)
+        word = null;
+        if (!root.TryGetProperty(name, out var found) || found.ValueKind is JsonValueKind.Null)
         {
             return true;
         }
 
-        accent = found.ValueKind is JsonValueKind.String ? found.GetString() : null;
+        word = found.ValueKind is JsonValueKind.String ? found.GetString() : null;
         return found.ValueKind is JsonValueKind.String;
     }
 

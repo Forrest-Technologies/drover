@@ -26,7 +26,7 @@ public sealed partial class DroverApi
         }
         else
         {
-            throw new ArgumentException("A conversation or project file must be on the Drover server.", nameof(address));
+            throw new ArgumentException("A conversation or project file must be on the DroverHand server.", nameof(address));
         }
 
         var response = await http.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
@@ -47,7 +47,7 @@ public sealed partial class DroverApi
     {
         if (!TryConversationFile(address, out var spaceId, out var fileId))
         {
-            throw new ArgumentException("A conversation file must be on the Drover server.", nameof(address));
+            throw new ArgumentException("A conversation file must be on the DroverHand server.", nameof(address));
         }
 
         return Post<FilePreviewResponse>($"{Space(spaceId)}/files/{fileId}/preview", null, cancellationToken);
@@ -61,7 +61,7 @@ public sealed partial class DroverApi
     {
         if (!TryConversationFile(address, out var spaceId, out var fileId))
         {
-            throw new ArgumentException("A conversation file must be on the Drover server.", nameof(address));
+            throw new ArgumentException("A conversation file must be on the DroverHand server.", nameof(address));
         }
 
         return SendForNothing(
@@ -78,7 +78,7 @@ public sealed partial class DroverApi
     {
         if (!TryConversationFile(address, out var spaceId, out var fileId))
         {
-            throw new ArgumentException("A conversation file must be on the Drover server.", nameof(address));
+            throw new ArgumentException("A conversation file must be on the DroverHand server.", nameof(address));
         }
 
         return Get<NativeFilePreview>($"{Space(spaceId)}/files/{fileId}/native-preview", cancellationToken);

@@ -119,7 +119,7 @@ public sealed class VoiceService(
 
     /// <summary>
     /// The voices a model offers. A null <paramref name="connectionId"/> asks the server's own speech service. A
-    /// model marked for live calls answers with the voices Drover knows; any other asks the provider.
+    /// model marked for live calls answers with the voices DroverHand knows; any other asks the provider.
     /// </summary>
     public async Task<VoiceOutcome<IReadOnlyList<VoiceOption>>> ListVoices(
         Guid spaceId,
@@ -349,13 +349,26 @@ public sealed class VoiceService(
 
     /// <summary>
     /// The format the provider is asked for. A provider that takes short pieces answers only in WAV, so it is always
-    /// asked for WAV and its answers are joined. Anywhere else, several pieces are asked for as MP3, whose pieces
-    /// play one after another when simply put end to end; other containers do not.
+    /// asked for WAV and its answers are joined. For OpenAI, a PCM or WAV request spanning several pieces uses
+    /// raw PCM so native playback can read the joined samples. Other providers use MP3 for multiple pieces.
     /// </summary>
-    public static SpeechFormat ChooseFormat(SpeechFormat asked, Uri address, int pieces) =>
-        SpeechText.TakesShortPieces(address)
-            ? SpeechFormat.Wav
-            : pieces > 1 ? SpeechFormat.Mp3 : asked;
+    public static SpeechFormat ChooseFormat(SpeechFormat asked, Uri address, int pieces)
+    {
+        if (SpeechText.TakesShortPieces(address))
+        {
+            return SpeechFormat.Wav;
+        }
+
+        if (pieces <= 1)
+        {
+            return asked;
+        }
+
+        return (asked is SpeechFormat.Wav or SpeechFormat.Pcm)
+            && address.IdnHost.Equals("api.openai.com", StringComparison.OrdinalIgnoreCase)
+            ? SpeechFormat.Pcm
+            : SpeechFormat.Mp3;
+    }
 
     /// <summary>
     /// Asks the provider for each piece in order and hands the audio to <paramref name="write"/> as it arrives. Null
@@ -406,6 +419,92 @@ public sealed class VoiceService(
             logger.LogWarning("Reading aloud failed through connection {ConnectionId}: {Failure}", plan.ConnectionId, failure.Failure);
             return new VoiceProblem(VoiceProblemKind.Provider, failure.Message);
         }
+    }
+
+    #endregion
+
+    #region Live Samples
+
+    public async Task<VoiceOutcome<byte[]>> SampleLive(Guid spaceId, Guid userId, CancellationToken cancellationToken)
+    {
+        var call = await PrepareSlot(VoiceSlot.Live, spaceId, userId, cancellationToken);
+        if (call is null)
+        {
+            return new VoiceProblem(VoiceProblemKind.NotReady, "A live sample needs a live voice model. Connect one under Models.");
+        }
+
+        if (Endpoint(call, callers.FirstOrDefault(candidate => candidate.Kind == call.Candidate.Kind))
+            is not var (adapter, endpoint))
+        {
+            return NoAdapter(call);
+        }
+
+        var model = call.Candidate.Model;
+        var voice = call.Voice ?? (adapter.ListVoices(model) is [var first, ..] ? first.Id : null);
+        if (voice is null)
+        {
+            return new VoiceProblem(VoiceProblemKind.NotReady, "This live model lists no voices. Choose a voice first.");
+        }
+
+        var options = new RealtimeVoiceOptions(model, voice, "Read the requested voice sample once in English.")
+        {
+            SampleText = "This is a sample of this voice.",
+        };
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20), time);
+        using var sample = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, cancellationToken);
+
+        try
+        {
+            using var attempt = OutboundAttempt.Begin(call.Policy);
+            await using var session = await adapter.Open(endpoint, call.Key, options, sample.Token);
+            return await ReadSample(session, sample.Token);
+        }
+        catch (OperationCanceledException failure)
+            when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogDebug(failure, "A live sample timed out through connection {ConnectionId}", call.Candidate.ConnectionId);
+            return new VoiceProblem(VoiceProblemKind.Provider, "The live voice took too long to play a sample. Try again.");
+        }
+        catch (ModelProviderException failure)
+        {
+            logger.LogWarning("A live sample failed through connection {ConnectionId}: {Failure}", call.Candidate.ConnectionId, failure.Failure);
+            return new VoiceProblem(VoiceProblemKind.Provider, failure.Message);
+        }
+    }
+
+    private static async Task<VoiceOutcome<byte[]>> ReadSample(IRealtimeVoiceSession session, CancellationToken cancellationToken)
+    {
+        const int MaxBytes = RealtimeAudio.SampleRate * RealtimeAudio.BytesPerSample * RealtimeAudio.Channels * 8;
+        using var clip = new MemoryStream();
+
+        await foreach (var happened in session.Read(cancellationToken))
+        {
+            switch (happened)
+            {
+                case RealtimeFailed failure:
+                    return new VoiceProblem(VoiceProblemKind.Provider, failure.Message);
+                case RealtimeAudioOut audio:
+                    var count = (int)Math.Min(MaxBytes - clip.Length, audio.Samples.Length);
+                    if (audio.Samples.Length % RealtimeAudio.BytesPerSample != 0)
+                    {
+                        return new VoiceProblem(VoiceProblemKind.Provider, "The live voice returned invalid sample audio.");
+                    }
+
+                    await clip.WriteAsync(audio.Samples[..count], cancellationToken);
+                    if (clip.Length >= MaxBytes)
+                    {
+                        return new VoiceOutcome<byte[]>(clip.ToArray(), null);
+                    }
+
+                    break;
+                case RealtimeBotSaid when clip.Length > 0:
+                    return new VoiceOutcome<byte[]>(clip.ToArray(), null);
+            }
+        }
+
+        return clip.Length > 0
+            ? new VoiceOutcome<byte[]>(clip.ToArray(), null)
+            : new VoiceProblem(VoiceProblemKind.Provider, "The live voice returned no sample audio. Try again.");
     }
 
     #endregion

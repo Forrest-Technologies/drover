@@ -34,7 +34,7 @@ public sealed record VoiceRow(VoiceSlot Slot, string Title)
     /// <summary>True when the voice can be saved: the model in use is one of the space's own connections.</summary>
     public bool CanChooseVoice { get; init; }
 
-    /// <summary>True where a sample of the voice can be played: the slot that reads aloud, with something to read with.</summary>
+    /// <summary>True where a sample of the voice can be played: a speaking slot with a selected model.</summary>
     public bool CanSample { get; init; }
 
     #endregion
@@ -58,6 +58,8 @@ public sealed class VoiceSettingsViewModel(
     #region Private Fields
 
     private const string SampleKey = "voice-sample";
+
+    private const string LiveSampleKey = "live-voice-sample";
 
     private readonly Dictionary<VoiceSlot, IReadOnlyList<VoiceOptionResponse>> voices = [];
 
@@ -93,10 +95,6 @@ public sealed class VoiceSettingsViewModel(
         ? [VoiceWords.RecordingLimit(limits.MaxRecordingBytes), VoiceWords.ReadAloudLimit(limits.MaxReadAloudCharacters), VoiceWords.CallLimit(limits.MaxCallMinutes)]
         : [];
 
-    public bool SamplePlaying => reader.Playing == SampleKey;
-
-    public string SampleLabel => SamplePlaying ? VoiceWords.StopSample : VoiceWords.PlaySample;
-
     #endregion
 
     #region Public Methods
@@ -116,7 +114,7 @@ public sealed class VoiceSettingsViewModel(
     {
         reader.PropertyChanged -= ReaderChanged;
 
-        if (SamplePlaying)
+        if (reader.Playing is SampleKey or LiveSampleKey)
         {
             reader.Stop();
         }
@@ -167,13 +165,29 @@ public sealed class VoiceSettingsViewModel(
         return Save(slot, new VoiceChoiceBody(connection, selection.Model, voiceId));
     }
 
-    /// <summary>Plays a sample of the voice that reads aloud, or stops it.</summary>
-    public Task PlaySample()
+    public bool SamplePlaying(VoiceSlot slot) => reader.Playing == (slot is VoiceSlot.Live ? LiveSampleKey : SampleKey);
+
+    public string SampleLabel(VoiceSlot slot) => (slot, SamplePlaying(slot)) switch
     {
-        var row = Rows.FirstOrDefault(found => found.Slot is VoiceSlot.Speak);
-        return row is { CanSample: true }
-            ? reader.Press(SampleKey, new SpeakRequest(Text: VoiceWords.SampleText, Voice: row.Voice.Length > 0 ? row.Voice : null))
-            : Task.CompletedTask;
+        (VoiceSlot.Live, true) => VoiceWords.StopLiveSample,
+        (VoiceSlot.Live, false) => VoiceWords.PlayLiveSample,
+        (_, true) => VoiceWords.StopSample,
+        _ => VoiceWords.PlaySample,
+    };
+
+    /// <summary>Plays the slot's sample, or stops it.</summary>
+    public Task PlaySample(VoiceSlot slot)
+    {
+        if (Rows.FirstOrDefault(row => row.Slot == slot) is not { CanSample: true } row)
+        {
+            return Task.CompletedTask;
+        }
+
+        return slot is VoiceSlot.Live
+            ? reader.PressLiveSample(LiveSampleKey)
+            : reader.Press(SampleKey, new SpeakRequest(
+                Text: VoiceWords.SampleText,
+                Voice: row.Voice.Length > 0 ? row.Voice : null));
     }
 
     #endregion
@@ -264,6 +278,13 @@ public sealed class VoiceSettingsViewModel(
         var filled = SlotOf(slot)!;
         var selection = filled.Selected;
         var listed = voices.GetValueOrDefault(slot) ?? [];
+        var chosen = selection?.Voice;
+        IReadOnlyList<ChoiceOption> voiceOptions = [.. listed.Select(option => new ChoiceOption(option.Id, option.Name))];
+
+        if (chosen is { Length: > 0 } && !listed.Any(option => option.Id == chosen))
+        {
+            voiceOptions = [new(chosen, chosen), .. voiceOptions];
+        }
 
         return new(slot, title)
         {
@@ -278,10 +299,11 @@ public sealed class VoiceSettingsViewModel(
             ],
             Model = selection is { Automatic: false, ConnectionId: { } connection } ? Value(connection, selection.Model) : AutomaticValue,
             Uses = selection is null ? VoiceWords.NothingForSlot : VoiceWords.Uses(selection),
-            Voices = [.. listed.Select(option => new ChoiceOption(option.Id, option.Name))],
-            Voice = selection?.Voice is { } chosen && listed.Any(option => option.Id == chosen) ? chosen : listed is [var first, ..] ? first.Id : string.Empty,
+            Voices = voiceOptions,
+            Voice = voiceOptions is [var first, ..] ? chosen ?? first.Value : string.Empty,
             CanChooseVoice = CanEdit && selection?.ConnectionId is not null && listed.Count > 0,
-            CanSample = slot is VoiceSlot.Speak && selection is not null && playback.IsAvailable,
+            CanSample = slot is not VoiceSlot.Listen && selection is not null && playback.IsAvailable
+                && (slot is VoiceSlot.Speak || listed.Count > 0 || selection.Voice is not null),
         };
     }
 

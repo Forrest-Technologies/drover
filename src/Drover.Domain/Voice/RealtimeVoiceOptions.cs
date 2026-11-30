@@ -5,6 +5,9 @@ public sealed record RealtimeVoiceOptions(string Model, string Voice, string Ins
 {
     #region Properties
 
+    /// <summary>A fixed voice sample to speak when this session opens.</summary>
+    public string? SampleText { get; init; }
+
     /// <summary>The earlier conversation, oldest first, so the call carries on from it.</summary>
     public IReadOnlyList<RealtimeTurn> History { get; init; } = [];
 

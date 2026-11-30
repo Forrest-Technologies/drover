@@ -12,7 +12,7 @@ public sealed record PushAvailability(WebPushKeys? Keys, string? Problem)
     public string? PublicKey => Keys?.PublicKey;
 
     public static string NoAddress =>
-        $"Notifications are off: they need {PublicAddress.Variable} set to the https address people open Drover at.";
+        $"Notifications are off: they need {PublicAddress.Variable} set to the https address people open DroverHand at.";
 
     #endregion
 

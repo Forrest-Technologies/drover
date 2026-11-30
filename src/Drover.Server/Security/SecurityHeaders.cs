@@ -38,6 +38,7 @@ public static class SecurityHeaders
                 return;
             }
 
+            var malformedApiPath = HasEmptyApiSegment(context.Request.Path);
             context.Response.OnStarting(() =>
             {
                 var headers = context.Response.Headers;
@@ -56,18 +57,17 @@ public static class SecurityHeaders
 
                 // API answers are about one person and change with every action: no cache keeps them. A response
                 // that chose its own policy, such as the event stream, keeps it.
-                if (context.Request.Path.StartsWithSegments("/api"))
+                if (malformedApiPath || context.Request.Path.StartsWithSegments("/api"))
                 {
                     if (!headers.ContainsKey("Cache-Control"))
                     {
                         headers.CacheControl = "no-store";
                     }
                 }
-                else if (!context.Request.Path.StartsWithSegments("/health"))
+                else if (!context.Request.Path.StartsWithSegments("/health")
+                    && !headers.ContainsKey("Cache-Control"))
                 {
-                    // The browser client's files and pages. The server states the policy for each, whatever the file
-                    // middleware chose, so nothing in front of it adds a longer one.
-                    headers.CacheControl = ClientFileCaching.For(context.Request.Path);
+                    headers.CacheControl = ClientFileCaching.AskEveryTime;
                 }
 
                 // Only over HTTPS: behind a trusted proxy the scheme is the one the person used. Plain HTTP on this
@@ -79,8 +79,31 @@ public static class SecurityHeaders
 
                 return Task.CompletedTask;
             });
+
+            if (malformedApiPath)
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+
             await next();
         });
+
+    #endregion
+
+    #region Private Methods
+
+    private static bool HasEmptyApiSegment(PathString path)
+    {
+        if (path.Value is not { } value || !value.Contains("//", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var segments = value.AsSpan().TrimStart('/');
+        return segments.Equals("api", StringComparison.OrdinalIgnoreCase)
+            || segments.StartsWith("api/", StringComparison.OrdinalIgnoreCase);
+    }
 
     #endregion
 }

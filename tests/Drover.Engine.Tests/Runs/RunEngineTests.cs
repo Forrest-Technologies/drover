@@ -486,6 +486,23 @@ public sealed class RunEngineTests(PostgresServer postgres)
     }
 
     [Fact]
+    public async Task A_denied_builtin_tool_is_not_in_the_tool_list_sent_to_the_model()
+    {
+        const string Card = """{"kind":"replies","title":"Next step","replies":["Yes","No"]}""";
+        var script = new ScriptedModel(
+            [new ToolCallOutput("card", "conversation_show", Card)],
+            [new TextOutput("I cannot show that card.")]);
+        await using var world = await RunWorld.Create(postgres, script);
+        await world.Grant("conversation.show", GrantEffect.Deny);
+        world.StartHost();
+
+        var runId = await world.Post(await world.NewThread(), "Show a card");
+        await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
+
+        world.Model.ToolsOffered[0].Should().NotContain("conversation_show");
+    }
+
+    [Fact]
     public async Task A_call_to_a_tool_whose_grant_is_gone_is_refused_at_the_gate()
     {
         var tools = new TestTools().Add("test.write", ToolSensitivity.Write);

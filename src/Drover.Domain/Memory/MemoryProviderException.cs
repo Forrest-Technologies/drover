@@ -73,7 +73,7 @@ public sealed class MemoryProviderException(
         new(MemoryFailure.Rejected, $"The memory provider's {what} is larger than this server accepts, so it was not used.");
 
     public static MemoryProviderException FromMalformedResponse() =>
-        new(MemoryFailure.Rejected, "The memory provider answered in a form Drover does not understand.");
+        new(MemoryFailure.Rejected, "The memory provider answered in a form DroverHand does not understand.");
 
     public static MemoryProviderException FromTimeout() =>
         new(MemoryFailure.Unreachable, "The memory provider took too long to answer. Try again shortly.");

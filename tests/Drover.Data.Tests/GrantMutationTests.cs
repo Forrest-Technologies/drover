@@ -69,13 +69,15 @@ public sealed class GrantMutationTests(PostgresFixture postgres)
     [Theory]
     [InlineData("REVOKE UPDATE (title) ON threads FROM drover_app",
         "GRANT UPDATE (title) ON threads TO drover_app", "*threads.title*")]
+    [InlineData("REVOKE UPDATE (model_connection_id) ON threads FROM drover_app",
+        "GRANT UPDATE (model_connection_id) ON threads TO drover_app", "*threads.model_connection_id*")]
     [InlineData("GRANT UPDATE (owner_user_id) ON threads TO drover_app",
         "REVOKE UPDATE (owner_user_id) ON threads FROM drover_app", "*threads.owner_user_id*")]
     [InlineData("GRANT UPDATE ON threads TO drover_app",
         """
         REVOKE UPDATE ON threads FROM drover_app;
         GRANT UPDATE (id, space_id, audience_user_id, bot_id, project_id, title, origin, last_activity_at, archived_at, is_main,
-            summary, summary_through_position, summary_updated_at, model) ON threads TO drover_app
+            summary, summary_through_position, summary_updated_at, model, model_connection_id) ON threads TO drover_app
         """,
         "*Table 'threads'*UPDATE*")]
     public async Task Precise_thread_update_grants_are_required(string mutation, string repair, string problem)

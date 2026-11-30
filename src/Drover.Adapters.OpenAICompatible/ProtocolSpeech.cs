@@ -91,7 +91,7 @@ internal sealed class ProtocolSpeech(HttpClient client)
 
     /// <summary>
     /// The voices the server lists at <c>audio/voices</c>. Self-hosted speech servers have it; a provider without
-    /// it answers 404, and the voices Drover knows for the model are returned in its place.
+    /// it answers 404, and the voices DroverHand knows for the model are returned in its place.
     /// </summary>
     public async Task<IReadOnlyList<VoiceOption>> ListVoices(
         ModelEndpoint connection,

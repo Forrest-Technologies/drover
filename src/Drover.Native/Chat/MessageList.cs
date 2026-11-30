@@ -43,7 +43,11 @@ public sealed class MessageList : Grid
 
     private readonly TextBlock thinkingName = Styles.Text(null, "DvTextMono");
 
-    private readonly TextBlock thinkingState = Styles.Text(TurnLedger.Thinking, "DvTextMono");
+    private readonly LiveStrip live = new();
+
+    // Where the live strip stands while the bot works: over the foot of the list, in the room the column leaves under
+    // its newest message. It is not part of what scrolls, so the strip coming and going never moves what is read.
+    private readonly Grid liveEdge = new() { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Stretch };
 
     private readonly StackPanel thinkingFrom = new()
     {
@@ -103,7 +107,8 @@ public sealed class MessageList : Grid
         failure.Retry += async (_, _) => await (model?.Retry() ?? Task.CompletedTask);
 
         column.MaxWidth = Tokens.Number("DvMeasure");
-        column.Padding = Tokens.Space("DvSpace4", "DvSpace5");
+        // The foot is deeper than the head: the live strip stands there while a bot works.
+        column.Padding = new(Tokens.Number("DvSpace4"), Tokens.Number("DvSpace5"), Tokens.Number("DvSpace4"), Tokens.Number("DvSpace7"));
         AutomationProperties.SetAutomationId(earlier, "MessageListEarlier");
         AutomationProperties.SetAutomationId(newest, "MessageListNewest");
         earlier.Click += (_, _) => ShowEarlier();
@@ -136,7 +141,14 @@ public sealed class MessageList : Grid
         };
         column.SizeChanged += (_, _) => KeepFoot();
 
+        liveEdge.MaxWidth = column.MaxWidth;
+        liveEdge.Padding = new(Tokens.Number("DvSpace4"), 0, Tokens.Number("DvSpace4"), 0);
+        live.HorizontalAlignment = HorizontalAlignment.Left;
+        live.VerticalAlignment = VerticalAlignment.Bottom;
+        liveEdge.Children.Add(live);
+
         Children.Add(scroller);
+        Children.Add(liveEdge);
         Children.Add(spoken);
         this.WhenShownOrRethemed(Paint);
     }
@@ -213,10 +225,8 @@ public sealed class MessageList : Grid
     {
         thinkingPlate.VerticalAlignment = VerticalAlignment.Top;
         thinkingFrom.Children.Add(thinkingName);
-        thinkingFrom.Children.Add(thinkingState);
-        thinkingName.VerticalAlignment = thinkingState.VerticalAlignment = VerticalAlignment.Center;
+        thinkingName.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetAccessibilityView(thinkingName, AccessibilityView.Raw);
-        AutomationProperties.SetAccessibilityView(thinkingState, AccessibilityView.Raw);
         thinking.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         thinking.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         LayThinking();
@@ -358,6 +368,7 @@ public sealed class MessageList : Grid
         LayThinking();
         thinking.Visibility = Shown(list.ShowsThinking);
         thinkingName.Text = list.BotName;
+        ShowLive(list);
         ShowFailure(list);
         // A note with nothing to say takes no room between the messages and the foot of the column. How the
         // conversation ended is said after its newest message, so not while the page ends before it.
@@ -426,6 +437,10 @@ public sealed class MessageList : Grid
     }
 
     // A new failure gets a line of its own, so what a person opened on the last one does not carry over.
+    // The strip shows itself while the run works and goes when it ends. It floats over the list rather than being part of
+    // it, so a reader near the foot is not moved when it comes or goes.
+    private void ShowLive(MessageListViewModel list) => live.Work = list.Live;
+
     private void ShowFailure(MessageListViewModel list)
     {
         if (list.Failure is not { } failed || list.FailureCause is not { } cause)
@@ -456,7 +471,6 @@ public sealed class MessageList : Grid
         var bubbles = thinkingStyle is ConversationStyle.Bubbles;
         thinkingPlate.Fill = bubbles ? Tokens.Brush(this, "DvBg2") : null;
         thinkingPlate.Edge = bubbles ? thinkingPlate.Fill : Tokens.Brush(this, "DvIon");
-        thinkingState.Foreground = Tokens.Brush(this, "DvIon");
     }
 
     #endregion
