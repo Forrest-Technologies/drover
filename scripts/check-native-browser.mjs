@@ -422,6 +422,15 @@ const screens = [
     ['bots', '/bots', 'Bots'],
     ['bot-editor', `/bots/${botId}`, 'Sample bot'],
     ['bot-editor-limits', `/bots/${botId}?section=limits`, 'Sample bot'],
+    ['sentence-rule', `/bots/${botId}?section=rules`, 'Sample bot'],
+    ['sentence-rule-preview', `/bots/${botId}?section=rules`, 'Sample bot'],
+    ['sentence-rule-unread', `/bots/${botId}?section=rules`, 'Sample bot'],
+    ['sentence-rule-saved', `/bots/${botId}?section=rules`, 'Sample bot'],
+    ['sentence-rule-applies', `/bots/${botId}?section=rules`, 'Sample bot'],
+    ['sentence-rule-passes', `/bots/${botId}?section=rules`, 'Sample bot'],
+    ['sentence-rule-unsure', `/bots/${botId}?section=rules`, 'Sample bot'],
+    ['sentence-rule-no-model', `/bots/${botId}?section=rules`, 'Sample bot'],
+    ['sentence-rule-off', `/bots/${botId}?section=rules`, 'Sample bot'],
     ['bot-editor-tools', `/bots/${botId}`, 'Sample bot'],
     ['bot-new', '/bots/new', 'New bot'],
     ['sandbox-terminal', `/bots/${botId}/sandbox?tab=terminal`, "Sample bot's sandbox"],
@@ -736,7 +745,12 @@ try {
                 else if (address.endsWith(`/bots/${botId}/sandbox`)) { body = { available: true, hasSandbox: true, desktop: current === 'conversation', state: 'running' }; }
                 else if (address.endsWith(`/bots/${botId}/git`)) { body = []; }
                 else if (address.endsWith('/sandbox/options')) { body = { available: true, maxIdleMinutes: 60 }; }
-                else if (address.endsWith('/rules/options')) { body = { writtenPatterns: true }; }
+                else if (address.endsWith('/rules/options')) {
+                    const sentenceRules = current === 'sentence-rule-no-model' ? 'no_decision_model'
+                        : current === 'sentence-rule-off' ? 'turned_off'
+                            : 'available';
+                    body = { writtenPatterns: true, sentenceRules };
+                }
                 else if (address.endsWith('/limits/options')) {
                     body = current === 'bot-editor-limits'
                         ? { maxSteps: null, maxTokens: 5000000, maxDelegations: 2147483647, canRemoveUsageLimit: true }
@@ -1060,6 +1074,60 @@ try {
                         lastRunAt: '2026-11-28T09:00:00Z', lastOutcome: 'silent',
                     }];
                 }
+                else if (address.endsWith('/rules/read-sentence') && method === 'POST') {
+                    const sent = route.request().postDataJSON() ?? {};
+                    const sentence = typeof sent.sentence === 'string' ? sent.sentence : '';
+                    body = {
+                        draft: {
+                            name: sentence.slice(0, 100),
+                            enabled: true,
+                            checkpoint: 'before_tool',
+                            effect: 'ask',
+                            conditions: [
+                                { kind: 'tool_kind', toolKinds: ['write', 'critical'] },
+                                { kind: 'judged', statement: sentence },
+                            ],
+                        },
+                        note: current === 'sentence-rule-unread' ? 'The reading could not be made.' : null,
+                    };
+                }
+                else if (address.endsWith('/rules/try') && method === 'POST') {
+                    const outcome = current === 'sentence-rule-passes'
+                        ? { effect: null, judgment: 'passes', probability: 0.05 }
+                        : current === 'sentence-rule-unsure'
+                            ? { effect: 'ask', judgment: 'unsure', probability: 0.61 }
+                            : { effect: 'ask', judgment: 'applies', probability: 0.92 };
+                    body = {
+                        effect: outcome.effect,
+                        ruleId: '0196f1a0-0000-7000-8000-0000000000a7',
+                        ruleName: 'Always ask me before sending an email.',
+                        why: 'the sentence',
+                        redactedText: null,
+                        redactedJson: null,
+                        applied: ['Always ask me before sending an email.'],
+                        catchesCommonForms: false,
+                        judgment: outcome.judgment,
+                        probability: outcome.probability,
+                    };
+                }
+                else if (address.endsWith('/rules') && method === 'GET' && ['sentence-rule-saved', 'sentence-rule-applies', 'sentence-rule-passes', 'sentence-rule-unsure'].includes(current)) {
+                    body = [{
+                        id: '0196f1a0-0000-7000-8000-0000000000a7',
+                        botId,
+                        botName: 'Sample bot',
+                        inherited: false,
+                        name: 'Always ask me before sending an email.',
+                        enabled: true,
+                        position: 0,
+                        checkpoint: 'before_tool',
+                        effect: 'ask',
+                        conditions: [
+                            { kind: 'tool_kind', toolKinds: ['write', 'critical'] },
+                            { kind: 'judged', statement: 'Always ask me before sending an email.' },
+                        ],
+                        notes: [],
+                    }];
+                }
                 else if (address.endsWith(`/bots/${botId}/tools`)
                     && (current === 'bot-editor-tools' || current === 'bot-editor-scroll-tools')) { body = editorTools; }
                 else if (address.endsWith(`/bots/${botId}/tools`)
@@ -1323,6 +1391,42 @@ try {
                     }
                     for (const name of ['Play a sample', 'Play a live voice sample']) {
                         await page.getByRole('button', { name, exact: true }).waitFor({ state: 'attached', timeout: 5000 });
+                    }
+                }
+                if (name.startsWith('sentence-rule')) {
+                    const sentence = 'Always ask me before sending an email.';
+                    const read = `Before a tool that changes something: "${sentence}" Asks you. (judged, not guaranteed)`;
+                    if (name === 'sentence-rule-no-model') {
+                        await page.getByRole('link', { name: 'To write rules as sentences, connect a decision model.', exact: true })
+                            .waitFor({ state: 'visible', timeout: 15000 });
+                        assert.equal(await page.getByRole('textbox', { name: 'Write a rule', exact: true }).count(), 0);
+                    } else if (name === 'sentence-rule-off') {
+                        await page.getByText('Rules written as a sentence are turned off on this server.', { exact: true })
+                            .waitFor({ state: 'visible', timeout: 15000 });
+                        assert.equal(await page.getByRole('textbox', { name: 'Write a rule', exact: true }).count(), 0);
+                    } else if (name === 'sentence-rule' || name === 'sentence-rule-preview' || name === 'sentence-rule-unread') {
+                        const field = page.getByRole('textbox', { name: 'Write a rule', exact: true });
+                        await field.waitFor({ state: 'visible', timeout: 15000 });
+                        if (name !== 'sentence-rule') {
+                            await field.fill(sentence);
+                            await page.getByRole('button', { name: 'Add', exact: true }).click();
+                            await page.getByRole('button', { name: 'Save rule', exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+                            await page.getByText(read, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+                            if (name === 'sentence-rule-unread') {
+                                await page.getByText('The reading could not be made.', { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+                            }
+                        }
+                    } else {
+                        await page.getByText(read, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+                        if (name !== 'sentence-rule-saved') {
+                            await page.getByRole('button', { name: 'Try the rules', exact: true }).click();
+                            const result = name === 'sentence-rule-passes'
+                                ? 'The rule does not apply (95%).'
+                                : name === 'sentence-rule-unsure'
+                                    ? 'The check was not sure (61%). A person would be asked.'
+                                    : 'The rule applies (92%).';
+                            await page.getByText(result, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+                        }
                     }
                 }
                 assert.equal(errors.length, 0, errors.join('\n'));

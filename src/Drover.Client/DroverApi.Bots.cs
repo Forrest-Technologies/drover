@@ -228,6 +228,10 @@ public sealed partial class DroverApi
     public Task<TryRulesResponse> TryBotRules(Guid spaceId, Guid botId, TryRulesRequest sample, CancellationToken cancellationToken = default) =>
         Post<TryRulesResponse>($"{Space(spaceId)}/bots/{botId}/rules/try", sample, cancellationToken);
 
+    /// <summary>A draft read from one sentence. Nothing is stored until the draft is saved as a rule.</summary>
+    public Task<SentenceReading> ReadBotRuleSentence(Guid spaceId, Guid botId, string sentence, CancellationToken cancellationToken = default) =>
+        Post<SentenceReading>($"{Space(spaceId)}/bots/{botId}/rules/read-sentence", new ReadSentenceRequest(sentence), cancellationToken);
+
     #endregion
 
     #region Removing

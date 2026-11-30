@@ -54,7 +54,7 @@ public sealed class BotEditorViewModelTests : ViewModelTest
         Server.Answer("GET", $"{bot}/tools", (BotToolEntry[])[TimeTool("allow", "allow", null)]);
         Server.Answer("GET", $"{bot}/schedules", Array.Empty<BotScheduleResponse>());
         Server.Answer("GET", $"{bot}/rules", Array.Empty<BotRuleResponse>());
-        Server.Answer("GET", $"{bot}/rules/options", new BotRuleOptions(true));
+        Server.Answer("GET", $"{bot}/rules/options", new BotRuleOptions(true) { SentenceRules = SentenceRuleOffer.Available });
         Server.Answer("GET", $"{bot}/sandbox/options", new BotSandboxOptions(Available: true, OpenNetwork: true, MaxIdleMinutes: 60, Desktop: true));
         Server.Answer("GET", $"{bot}/limits/options", new BotRunLimitOptions(MaxSteps: null, MaxTokens: 5_000_000, MaxDelegations: 49));
         Server.Answer("GET", $"{space}/bots/{Guid.Empty}/limits/options", new BotRunLimitOptions(MaxSteps: null, MaxTokens: 5_000_000, MaxDelegations: 49));
@@ -1496,12 +1496,194 @@ public sealed class BotEditorViewModelTests : ViewModelTest
         part.Inherited.Should().BeEmpty();
         string[] labels = [RulesSectionViewModel.WriteRule];
         labels.Concat(part.Starters.Select(starter => starter.Label)).Should().Equal(
-            "Write a rule",
+            "Write conditions",
             "Ask before anything that writes",
             "Block common forms of a card number or key",
             "Quiet hours");
         RulesSectionViewModel.StartersLegend.Should().Be("Starters. Each adds a rule you can then change.");
         part.TryShown.Should().BeFalse("there is nothing to try yet");
+        part.SentenceFieldShown.Should().BeTrue();
+        part.SuggestShown.Should().BeFalse("suggesting rules waits until that route exists");
+        RulesSectionViewModel.SuggestLabel.Should().Be("Suggest rules from what I say");
+    }
+
+    [Fact]
+    public async Task A_sentence_becomes_a_preview_before_it_is_saved()
+    {
+        const string Sentence = "Always ask me before sending an email.";
+        Server.Answer("POST", $"{bot}/rules/read-sentence", new SentenceReading(new BotRuleBody(Sentence, true, RuleWords.BeforeReply, "stop", [new("judged") { Statement = Sentence }])));
+        var editor = await OpenEditor();
+        editor.Toggle(Rules, true);
+        var part = editor.RulesPart;
+        part.TypeSentence(Sentence);
+
+        await part.AddSentence();
+
+        Server.Sent("POST", $"{bot}/rules/read-sentence").Should().ContainSingle().Which.Should().Contain(Sentence);
+        Server.Sent("POST", $"{bot}/rules").Should().BeEmpty("nothing is stored until Save rule");
+        part.ReadingNote.Should().BeNull();
+        part.SentencePreview.Should().Be($"Before the bot replies: \"{Sentence}\" Stops the run. (judged, not guaranteed)");
+
+        part.MoveSentenceTo(RuleWords.BeforeTool);
+        part.ChooseSentenceThen("ask");
+        part.ChooseSentenceApplies(RuleWords.AppliesChanging);
+        part.SentencePreview.Should().Be($"Before a tool that changes something: \"{Sentence}\" Asks you. (judged, not guaranteed)");
+
+        var saved = Rule(
+            Sentence,
+            RuleWords.BeforeTool,
+            "ask",
+            new RuleConditionBody("tool_kind") { ToolKinds = ["write", "critical"] },
+            new RuleConditionBody("judged") { Statement = Sentence });
+        Server.Answer("POST", $"{bot}/rules", saved, HttpStatusCode.Created);
+        await part.Save();
+
+        Server.Sent("POST", $"{bot}/rules").Should().ContainSingle().Which.Should().Contain("\"checkpoint\":\"before_tool\"").And.Contain("\"effect\":\"ask\"").And.Contain("\"kind\":\"judged\"");
+        part.SentenceDraft.Should().BeNull();
+        part.Own.Should().ContainSingle().Which.Name.Should().Be(Sentence);
+    }
+
+    [Fact]
+    public async Task A_failed_reading_still_shows_the_default_preview()
+    {
+        const string Sentence = "Always ask me before sending an email.";
+        var draft = new BotRuleBody(
+            Sentence,
+            true,
+            RuleWords.BeforeTool,
+            "ask",
+            [new RuleConditionBody("tool_kind") { ToolKinds = ["write", "critical"] }, new("judged") { Statement = Sentence }]);
+        Server.Answer("POST", $"{bot}/rules/read-sentence", new SentenceReading(draft) { Note = SentenceRuleOffer.CouldNotRead });
+        var editor = await OpenEditor();
+        editor.Toggle(Rules, true);
+        var part = editor.RulesPart;
+        part.TypeSentence(Sentence);
+
+        await part.AddSentence();
+
+        part.ReadingNote.Should().Be("The reading could not be made.");
+        part.SentencePreview.Should().Be($"Before a tool that changes something: \"{Sentence}\" Asks you. (judged, not guaranteed)");
+        Server.Sent("POST", $"{bot}/rules").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task The_field_is_replaced_when_no_decision_model_is_connected()
+    {
+        Server.Answer("GET", $"{bot}/rules/options", new BotRuleOptions(true) { SentenceRules = SentenceRuleOffer.NoDecisionModel });
+        var editor = await OpenEditor();
+        editor.Toggle(Rules, true);
+        var part = editor.RulesPart;
+
+        part.SentenceFieldShown.Should().BeFalse();
+        part.ConnectModelShown.Should().BeTrue();
+        RulesSectionViewModel.ConnectModelLine.Should().Be("To write rules as sentences, connect a decision model.");
+        part.SentenceOffShown.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task The_field_is_replaced_when_sentence_rules_are_turned_off()
+    {
+        Server.Answer("GET", $"{bot}/rules/options", new BotRuleOptions(true) { SentenceRules = SentenceRuleOffer.TurnedOff });
+        var editor = await OpenEditor();
+        editor.Toggle(Rules, true);
+        var part = editor.RulesPart;
+
+        part.SentenceFieldShown.Should().BeFalse();
+        part.SentenceOffShown.Should().BeTrue();
+        RulesSectionViewModel.SentenceRulesOffLine.Should().Be("Rules written as a sentence are turned off on this server.");
+        part.ConnectModelShown.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_reply_rule_says_replies_will_appear_whole()
+    {
+        const string Sentence = "Always ask me before sending an email.";
+        var body = new BotRuleBody(Sentence, true, RuleWords.BeforeReply, "block", [new("judged") { Statement = Sentence }]);
+        Server.Answer("POST", $"{bot}/rules/read-sentence", new SentenceReading(body));
+        var saved = Rule(Sentence, RuleWords.BeforeReply, "block", new RuleConditionBody("judged") { Statement = Sentence });
+        Server.Answer("POST", $"{bot}/rules", saved, HttpStatusCode.Created);
+        var editor = await OpenEditor();
+        editor.Toggle(Rules, true);
+        var part = editor.RulesPart;
+        part.TypeSentence(Sentence);
+        await part.AddSentence();
+
+        await part.Save();
+
+        part.Announcement.Should().Be($"Rule saved. Before the bot replies: \"{Sentence}\" Holds the bot to it. (judged, not guaranteed) Marshal's replies will appear whole, not word by word, while this rule is on.");
+
+        part.TypeSentence(Sentence);
+        await part.AddSentence();
+        await part.Save();
+
+        part.Announcement.Should().Be($"Rule saved. Before the bot replies: \"{Sentence}\" Holds the bot to it. (judged, not guaranteed)");
+    }
+
+    [Fact]
+    public async Task A_member_sees_a_sentence_rule_and_cannot_add_or_change_one()
+    {
+        const string Sentence = "Always ask me before sending an email.";
+        var rule = Rule(
+            Sentence,
+            RuleWords.BeforeTool,
+            "ask",
+            new RuleConditionBody("tool_kind") { ToolKinds = ["write", "critical"] },
+            new RuleConditionBody("judged") { Statement = Sentence });
+        Server.Answer("GET", $"{bot}/rules", (BotRuleResponse[])[rule]);
+        var editor = await OpenEditor("Rules, 1 rule");
+        editor.Toggle(Rules, true);
+        var part = editor.RulesPart;
+
+        part.CanChange.Should().BeTrue();
+        RuleWords.Sentence(part.Own.Single()).Should().Be($"Before a tool that changes something: \"{Sentence}\" Asks you. (judged, not guaranteed)");
+        part.SentenceFieldShown.Should().BeTrue();
+
+        Session.Begin(Person with { Spaces = [Person.Spaces[0] with { Role = "member" }] });
+
+        part.CanChange.Should().BeFalse();
+        part.SentenceFieldShown.Should().BeFalse();
+        part.ConnectModelShown.Should().BeFalse();
+        part.SentenceOffShown.Should().BeFalse();
+        part.TryShown.Should().BeFalse();
+        part.Own.Should().ContainSingle();
+        RuleWords.Sentence(part.Own.Single()).Should().Contain(Sentence);
+    }
+
+    [Fact]
+    public async Task A_sentence_rule_opened_to_change_keeps_its_sentence_as_one_condition()
+    {
+        const string Sentence = "Always ask me before sending an email.";
+        var rule = Rule(Sentence, RuleWords.BeforeTool, "ask", new RuleConditionBody("judged") { Statement = Sentence, MinConfidence = 0.8 });
+        Server.Answer("GET", $"{bot}/rules", (BotRuleResponse[])[rule]);
+        var editor = await OpenEditor("Rules, 1 rule");
+        editor.Toggle(Rules, true);
+        var part = editor.RulesPart;
+
+        part.Edit(rule);
+
+        var condition = part.Draft!.Conditions.Should().ContainSingle().Subject;
+        condition.Kind.Should().Be("judged");
+        condition.Statement.Should().Be(Sentence);
+        part.ConditionChoices(condition).Select(choice => choice.Value).Should().Contain("judged");
+        part.SentenceDraft.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task How_sure_outside_50_to_99_is_not_sent()
+    {
+        const string Sentence = "Always ask me before sending an email.";
+        Server.Answer("POST", $"{bot}/rules/read-sentence", new SentenceReading(new BotRuleBody(Sentence, true, RuleWords.BeforeTool, "ask", [new("judged") { Statement = Sentence }])));
+        var editor = await OpenEditor();
+        editor.Toggle(Rules, true);
+        var part = editor.RulesPart;
+        part.TypeSentence(Sentence);
+        await part.AddSentence();
+        part.Change(() => part.SentenceDraft!.Confidence = "10");
+
+        await part.Save();
+
+        part.Problem.Should().Be(RulesSectionViewModel.HowSureProblem);
+        Server.Sent("POST", $"{bot}/rules").Should().BeEmpty();
     }
 
     [Fact]

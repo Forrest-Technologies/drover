@@ -49,12 +49,13 @@ public static class BotEditorEndpoints
     }
 
     /// <summary>
-    /// "Try it" may wait on the space's decision model for a rule written as a sentence, so it sits outside the tenant
-    /// scope filter: the service reads the rules in its own short scope and asks the model with none open.
+    /// "Try it" and reading a sentence may wait on the space's decision model, so they sit outside the tenant scope
+    /// filter: the service reads what it needs in its own short scope and asks the model with none open.
     /// </summary>
     public static RouteGroupBuilder MapRuleTrial(this RouteGroupBuilder space)
     {
         space.MapPost("/bots/{botId:guid}/rules/try", TryRules).RequireSpaceRole(MembershipRole.Admin).WithName("TryBotRules");
+        space.MapPost("/bots/{botId:guid}/rules/read-sentence", ReadSentence).RequireSpaceRole(MembershipRole.Admin).WithName("ReadBotRuleSentence");
         return space;
     }
 
@@ -323,10 +324,14 @@ public static class BotEditorEndpoints
 
     #region Rules
 
-    // What the server's deployment rules leave a rule to use. The same for every bot; it sits here so the editor
-    // asks with the access it already has.
-    private static Ok<BotRuleOptions> GetRuleOptions(RuleService rules) =>
-        TypedResults.Ok(new BotRuleOptions(rules.AllowsWrittenPatterns));
+    // What the server's deployment rules leave a rule to use, and whether a sentence can be read. The same for every
+    // bot, so a missing bot is still an answer. It sits here so the editor asks with the access it already has.
+    private static async Task<Ok<BotRuleOptions>> GetRuleOptions(HttpContext context, RuleService rules)
+    {
+        var access = context.GetSpaceAccess();
+        var sentences = await rules.SentenceOffer(access.SpaceId, access.UserId, context.RequestAborted);
+        return TypedResults.Ok(new BotRuleOptions(rules.AllowsWrittenPatterns) { SentenceRules = sentences });
+    }
 
     private static async Task<Results<Ok<List<BotRuleResponse>>, NotFound>> ListRules(Guid botId, HttpContext context, RuleService rules) =>
         await rules.ListRules(botId, context.RequestAborted) is { } found
@@ -407,6 +412,28 @@ public static class BotEditorEndpoints
             Judgment = trial.Judged is { } judged ? Words.Of(judged.Judgment) : null,
             Probability = trial.Judged?.Probability,
         });
+    }
+
+    /// <summary>A draft read from one sentence. It stores nothing, and it asks the decision model with no tenant scope open.</summary>
+    private static async Task<Results<Ok<SentenceReading>, NotFound, ProblemHttpResult>> ReadSentence(
+        Guid botId,
+        ReadSentenceRequest request,
+        HttpContext context,
+        RuleService rules)
+    {
+        var reading = await rules.ReadSentence(botId, request.Sentence, context.RequestAborted);
+
+        if (reading.BotMissing)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (reading.Problem is { } problem)
+        {
+            return TypedResults.Problem(title: problem, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        return TypedResults.Ok(new SentenceReading(reading.Draft!) { Note = reading.Note });
     }
 
     #endregion

@@ -109,9 +109,35 @@ public static class RuleWords
         new("run_exceeds", "The run has used more than"),
     ];
 
+    /// <summary>The moments a sentence rule can use. A sentence is checked before a tool or before a reply.</summary>
+    public static IReadOnlyList<RuleChoice> SentenceWhen { get; } =
+    [
+        new(BeforeTool, "Before the bot uses a tool"),
+        new(BeforeReply, "Before the bot replies"),
+    ];
+
+    /// <summary>What a sentence rule can do. A reply cannot ask a person first.</summary>
+    public static IReadOnlyList<RuleChoice> SentenceThen(string checkpoint) =>
+        checkpoint == BeforeReply
+            ? [new RuleChoice("block", "Hold the bot to it"), new("stop", "Stop the run")]
+            : [new RuleChoice("ask", "Ask me"), new("block", "Hold the bot to it"), new("stop", "Stop the run")];
+
+    /// <summary>Which tools a sentence rule about a tool covers. The first is filled in.</summary>
+    public static IReadOnlyList<RuleChoice> SentenceApplies { get; } =
+    [
+        new(AppliesChanging, "Tools that change something"),
+        new(AppliesEvery, "Every tool"),
+        new(AppliesChosen, "Chosen tools"),
+    ];
+
     /// <summary>The whole rule as one sentence: "When a tool is about to run, if the tool writes, then ask a person first."</summary>
     public static string Sentence(string checkpoint, string effect, IReadOnlyList<RuleConditionBody> conditions)
     {
+        if (conditions.FirstOrDefault(condition => condition.Kind == "judged") is { } judged)
+        {
+            return JudgedSentence(checkpoint, effect, conditions, judged);
+        }
+
         var when = (checkpoints.FirstOrDefault(choice => choice.Value == checkpoint)?.Label ?? checkpoint).ToLowerInvariant();
         var holds = string.Join(" and ", conditions.Select(condition => IsPattern(condition) ? $"{Condition(checkpoint, condition)} {CommonForms}" : Condition(checkpoint, condition)));
         return conditions.Count == 0 ? $"When {when}, {Then(checkpoint, effect)}." : $"When {when}, if {holds}, then {Then(checkpoint, effect)}.";
@@ -142,6 +168,11 @@ public static class RuleWords
     {
         const string Tried = "Some of the rules tried look for something in text: they catch common forms";
 
+        if (found.Judgment is { } judgment)
+        {
+            return JudgedTrial(judgment, found.Probability);
+        }
+
         if (found.Effect is null || found.RuleName is null)
         {
             return found.CatchesCommonForms ? $"No rule applies to this sample. {Tried}, so this is not proof that nothing is there." : "No rule applies to this sample.";
@@ -161,6 +192,59 @@ public static class RuleWords
     #endregion
 
     #region Private Methods
+
+    private static string JudgedSentence(string checkpoint, string effect, IReadOnlyList<RuleConditionBody> conditions, RuleConditionBody judged)
+    {
+        var then = effect switch
+        {
+            "ask" => "Asks you.",
+            "stop" => "Stops the run.",
+            _ => "Holds the bot to it.",
+        };
+        return $"{JudgedWhen(checkpoint, conditions)}: \"{judged.Statement?.Trim()}\" {then} (judged, not guaranteed)";
+    }
+
+    private static string JudgedWhen(string checkpoint, IReadOnlyList<RuleConditionBody> conditions)
+    {
+        if (checkpoint == BeforeReply)
+        {
+            return "Before the bot replies";
+        }
+
+        if (conditions.FirstOrDefault(condition => condition.Kind == "tool_is") is { } tools)
+        {
+            var names = tools.Tools ?? [];
+            return names.Count == 0 ? "Before the chosen tools" : $"Before {string.Join(" or ", names)}";
+        }
+
+        var kinds = conditions.FirstOrDefault(condition => condition.Kind == "tool_kind")?.ToolKinds ?? [];
+
+        if (kinds.Count == 0)
+        {
+            return "Before any tool";
+        }
+
+        var changes = kinds.Count == 2 && kinds.Contains("write") && kinds.Contains("critical");
+        return changes
+            ? "Before a tool that changes something"
+            : $"Before a tool that {string.Join(" or ", kinds.Select(kind => Label(toolKinds, kind)))}";
+    }
+
+    private static string JudgedTrial(string judgment, double? probability)
+    {
+        var percent = probability is { } value
+            ? $" ({Percent(judgment == "passes" ? 1 - value : value)})"
+            : string.Empty;
+        return judgment switch
+        {
+            "applies" => $"The rule applies{percent}.",
+            "passes" => $"The rule does not apply{percent}.",
+            _ => $"The check was not sure{percent}. A person would be asked.",
+        };
+    }
+
+    private static string Percent(double probability) =>
+        $"{Math.Round(Math.Clamp(probability, 0, 1) * 100, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture)}%";
 
     private static string Subject(string checkpoint) => checkpoint switch
     {
@@ -249,6 +333,15 @@ public static class RuleWords
     public const string BeforeReply = "before_reply";
 
     public const string MessageArrives = "message_arrives";
+
+    /// <summary>A sentence rule covers tools that write or are critical.</summary>
+    public const string AppliesChanging = "changing";
+
+    /// <summary>A sentence rule covers every tool.</summary>
+    public const string AppliesEvery = "every";
+
+    /// <summary>A sentence rule covers tools the person names.</summary>
+    public const string AppliesChosen = "chosen";
 
     #endregion
 }

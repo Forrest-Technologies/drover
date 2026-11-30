@@ -54,6 +54,7 @@ public sealed partial class NativeInterfaceRuleTests
         ("Pages/ImportForm.cs", "bot and extension import form"),
         ("Pages/Bots/BotEditorPage.xaml.cs", "bot editor save bar"),
         ("Pages/Bots/Parts/RuleForm.cs", "bot editor rule form"),
+        ("Pages/Bots/Parts/SentenceRuleForm.cs", "bot editor sentence rule form"),
         ("Pages/Bots/Parts/RoutinesSectionView.cs", "bot editor routine form"),
         ("Pages/Bots/Parts/RoutineForm.cs", "bot editor routine form"),
         ("Pages/Bots/Parts/SandboxSectionView.cs", "bot editor sandbox form, #682"),

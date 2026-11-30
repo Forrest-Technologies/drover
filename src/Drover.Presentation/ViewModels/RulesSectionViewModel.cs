@@ -1,9 +1,11 @@
 namespace Drover.Presentation.ViewModels;
 
 /// <summary>The Rules section of the bot editor: limits a person writes as "when, if, then" and the server enforces.</summary>
-public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi api, ILogger logger)
+public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi api, SessionState session, ILogger logger)
 {
     #region Private Fields
+
+    private const int MaxSentenceLength = 200;
 
     private IReadOnlyList<RuleStarter> starters = RuleStarters.For(TimeZone);
 
@@ -14,6 +16,8 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
     private string tryTool = string.Empty;
 
     private RuleFocus? focus;
+
+    private string sentence = string.Empty;
 
     #endregion
 
@@ -27,7 +31,33 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
 
     public static string SwitchLabel => "On";
 
-    public static string WriteRule => "Write a rule";
+    public static string WriteRule => "Write conditions";
+
+    public static string SentenceLabel => "Write a rule";
+
+    public static string AddSentenceLabel => "Add";
+
+    public static string SaveSentence => "Save rule";
+
+    public static string HowSureLabel => "How sure";
+
+    public static string MoreLabel => "More";
+
+    public static string AppliesLabel => "Applies to";
+
+    public static string SentencePlaceholder => "Example: Always ask me before sending an email.";
+
+    public static string SentenceStatementLabel => "Sentence";
+
+    public static string SuggestLabel => "Suggest rules from what I say";
+
+    public static string ConnectModelLine => "To write rules as sentences, connect a decision model.";
+
+    public static string SentenceRulesOffLine => "Rules written as a sentence are turned off on this server.";
+
+    public static string HowSureProblem => "How sure is a percent from 50 to 99.";
+
+    public static string SentenceLineProblem => "Write the rule as one line of up to 200 characters.";
 
     public static string StartersLegend => "Starters. Each adds a rule you can then change.";
 
@@ -113,6 +143,35 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
 
     public bool WrittenPatterns => editor.WrittenPatterns;
 
+    /// <summary>Owners and admins write rules. Everyone else reads them.</summary>
+    public bool CanChange => session.Space?.Role is "owner" or "admin";
+
+    /// <summary>The sentence a person is writing. Nothing is stored until they save the preview.</summary>
+    public string Sentence => sentence;
+
+    /// <summary>The preview read from <see cref="Sentence"/>, or null until Add.</summary>
+    public RuleDraft? SentenceDraft { get; private set; }
+
+    /// <summary>Set when the decision model could not read the sentence. The preview is still the default.</summary>
+    public string? ReadingNote { get; private set; }
+
+    /// <summary>Suggesting rules from what a person says waits until that route exists, so no switch is shown.</summary>
+    public bool SuggestShown => false;
+
+    public bool SentenceFieldShown => CanChange && editor.SentenceRules == SentenceRuleOffer.Available && Draft is null && SentenceDraft is null;
+
+    public bool ConnectModelShown => CanChange && editor.SentenceRules == SentenceRuleOffer.NoDecisionModel && Draft is null && SentenceDraft is null;
+
+    public bool SentenceOffShown => CanChange && editor.SentenceRules == SentenceRuleOffer.TurnedOff && Draft is null && SentenceDraft is null;
+
+    public string SentencePreview => SentenceDraft is null
+        ? string.Empty
+        : RuleWords.Sentence(SentenceDraft.Checkpoint, SentenceDraft.Effect, SentenceDraft.ToBody().Conditions!);
+
+    public bool AppliesShown => SentenceDraft?.Checkpoint == RuleWords.BeforeTool;
+
+    public bool ChosenToolsShown => AppliesShown && SentenceDraft!.Applies == RuleWords.AppliesChosen;
+
     public IReadOnlyList<BotRuleResponse> Inherited => [.. editor.Rules!.Where(rule => rule.Inherited)];
 
     public IReadOnlyList<BotRuleResponse> Own => [.. editor.Rules!.Where(rule => !rule.Inherited)];
@@ -148,11 +207,11 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
 
     public string Preview => RuleWords.Sentence(Draft!.Checkpoint, Draft.Effect, Draft.ToBody().Conditions!);
 
-    /// <summary>The trial is offered once there is a rule to try, or one being written.</summary>
-    public bool TryShown => editor.Rules!.Count > 0 || Draft is not null;
+    /// <summary>The trial is offered once there is a rule to try, or one being written. A member reads rules and does not try them.</summary>
+    public bool TryShown => CanChange && (editor.Rules!.Count > 0 || Draft is not null || SentenceDraft is not null);
 
     public string TryHint =>
-        $"The server checks a sample against these rules, the way a run would. Nothing is run or saved.{(Draft is not null && EditedId is null ? " The rule being written is tried too." : null)}";
+        $"The server checks a sample against these rules, the way a run would. Nothing is run or saved.{(SentenceDraft is not null || (Draft is not null && EditedId is null) ? " The rule being written is tried too." : null)}";
 
     public IReadOnlyList<string> ToolNames =>
         [.. (editor.Tools ?? []).Where(tool => tool.Grant != "off").Select(tool => tool.Name).Order(StringComparer.Ordinal)];
@@ -190,6 +249,8 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
 
     public static string PutBackFailed(string sentence) => $"The rule could not be put back. {sentence}";
 
+    public static string RepliesWhole(string bot) => $"{bot}'s replies will appear whole, not word by word, while this rule is on.";
+
     public static string ConditionName(int number) => $"Condition {number}";
 
     public static string IfLabel(int number) => number == 1 ? "If" : "And if";
@@ -197,15 +258,89 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
     public static string RemoveConditionLabel(int number) => $"Remove condition {number}";
 
     /// <summary>The kinds a condition may be. A rule that already has a written pattern keeps showing it, so opening the rule does not change it unseen.</summary>
-    public IReadOnlyList<RuleChoice> ConditionChoices(ConditionDraft condition) =>
-        RuleWords.Conditions(Draft!.Checkpoint, WrittenPatterns || condition.Kind is "text_matches");
+    public IReadOnlyList<RuleChoice> ConditionChoices(ConditionDraft condition)
+    {
+        var choices = RuleWords.Conditions(Draft!.Checkpoint, WrittenPatterns || condition.Kind is "text_matches");
+        return condition.Kind == "judged" ? [new RuleChoice("judged", "The sentence"), .. choices] : choices;
+    }
+
+    public void TypeSentence(string text) => Change(() => sentence = text);
 
     public void Add()
     {
         Draft = new RuleDraft();
         Draft.Conditions.Add(new ConditionDraft { Kind = "tool_kind", TimeZone = TimeZone });
         EditedId = null;
+        SentenceDraft = null;
+        ReadingNote = null;
         Problem = null;
+        editor.Notify();
+    }
+
+    public async Task AddSentence()
+    {
+        var text = sentence.Trim();
+        if (text.Length == 0 || text.Length > MaxSentenceLength || text.Any(char.IsControl))
+        {
+            Problem = SentenceLineProblem;
+            editor.Notify();
+            return;
+        }
+
+        Busy = true;
+        Problem = null;
+        editor.Notify();
+
+        try
+        {
+            var reading = await api.ReadBotRuleSentence(editor.SpaceId, editor.BotId, text);
+            Draft = null;
+            EditedId = null;
+            SentenceDraft = RuleDraft.FromSentence(reading.Draft);
+            ReadingNote = reading.Note;
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(exception, "A request to the server failed on the {Screen} screen", nameof(RulesSectionViewModel));
+            Problem = Failures.Sentence(exception, "Check that the server is running.");
+        }
+        finally
+        {
+            Busy = false;
+            editor.Notify();
+        }
+    }
+
+    public void MoveSentenceTo(string checkpoint)
+    {
+        var draft = SentenceDraft!;
+        draft.Checkpoint = checkpoint;
+
+        if (checkpoint == RuleWords.BeforeReply && draft.Effect == "ask")
+        {
+            draft.Effect = "block";
+        }
+
+        editor.Notify();
+    }
+
+    public void ChooseSentenceThen(string effect)
+    {
+        var draft = SentenceDraft!;
+        draft.Effect = draft.Checkpoint == RuleWords.BeforeReply && effect == "ask" ? "block" : effect;
+        editor.Notify();
+    }
+
+    public void ChooseSentenceApplies(string applies)
+    {
+        SentenceDraft!.Applies = applies;
+        editor.Notify();
+    }
+
+    public void CancelSentence()
+    {
+        SentenceDraft = null;
+        ReadingNote = null;
         editor.Notify();
     }
 
@@ -213,6 +348,8 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
     {
         Draft = RuleDraft.Of(rule, TimeZone);
         EditedId = rule.Id;
+        SentenceDraft = null;
+        ReadingNote = null;
         Problem = null;
         editor.Notify();
     }
@@ -290,10 +427,33 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
 
     public Task Save()
     {
-        var body = Draft!.ToBody();
+        if (SentenceDraft is { } writing)
+        {
+            if (!RuleDraft.ConfidenceHolds(writing.Confidence))
+            {
+                Problem = HowSureProblem;
+                editor.Notify();
+                return Task.CompletedTask;
+            }
+
+            var body = writing.ToBody();
+            var tell = FirstReply(body);
+            return Send(async () =>
+            {
+                var saved = EditedId is { } id ? await api.UpdateBotRule(editor.SpaceId, editor.BotId, id, body) : await api.CreateBotRule(editor.SpaceId, editor.BotId, body);
+                var said = Said($"Rule saved. {RuleWords.Sentence(saved)}", saved);
+                Announcement = tell ? $"{said} {RepliesWhole(editor.Saved?.Name ?? "This bot")}" : said;
+                SentenceDraft = null;
+                ReadingNote = null;
+                sentence = string.Empty;
+                return With(editor.Rules!, saved);
+            });
+        }
+
+        var hard = Draft!.ToBody();
         return Send(async () =>
         {
-            var saved = EditedId is { } id ? await api.UpdateBotRule(editor.SpaceId, editor.BotId, id, body) : await api.CreateBotRule(editor.SpaceId, editor.BotId, body);
+            var saved = EditedId is { } id ? await api.UpdateBotRule(editor.SpaceId, editor.BotId, id, hard) : await api.CreateBotRule(editor.SpaceId, editor.BotId, hard);
             Announcement = Said($"Rule saved. {RuleWords.Sentence(saved)}", saved);
             Draft = null;
             return With(editor.Rules!, saved);
@@ -336,6 +496,8 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
             if (EditedId == rule.Id)
             {
                 Draft = null;
+                SentenceDraft = null;
+                ReadingNote = null;
             }
 
             return [.. editor.Rules!.Where(other => other.Id != rule.Id)];
@@ -356,7 +518,7 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
                 tool,
                 TryOnTool ? TrySample : null,
                 TryOnTool ? null : TrySample,
-                Draft is not null && EditedId is null ? Draft.ToBody() : null);
+                SentenceDraft is not null ? SentenceDraft.ToBody() : Draft is not null && EditedId is null ? Draft.ToBody() : null);
             Trial = await api.TryBotRules(editor.SpaceId, editor.BotId, sample);
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
@@ -375,13 +537,19 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
     public void Reset()
     {
         (starters, offered) = (RuleStarters.For(TimeZone), null);
-        (Draft, EditedId, Busy, Problem, Announcement, focus) = (null, null, false, null, null, null);
+        (Draft, SentenceDraft, sentence, ReadingNote, EditedId, Busy, Problem, Announcement, focus) = (null, null, string.Empty, null, null, false, null, null, null);
         (TryCheckpoint, tryTool, TrySample, Trying, TryProblem, Trial) = (RuleWords.BeforeTool, string.Empty, string.Empty, false, null, null);
     }
 
     #endregion
 
     #region Private Methods
+
+    // The first sentence rule that runs before a reply is the one that makes replies appear whole.
+    private bool FirstReply(BotRuleBody body) =>
+        body.Checkpoint == RuleWords.BeforeReply
+        && body.Conditions?.Any(condition => condition.Kind == "judged") == true
+        && !(editor.Rules ?? []).Any(rule => rule.Id != EditedId && rule.Checkpoint == RuleWords.BeforeReply);
 
     // What is read out about a saved rule: what was done, and whatever the server notes about the rule.
     private static string Said(string done, BotRuleResponse saved) => string.Join(' ', [done, .. saved.Notes]);

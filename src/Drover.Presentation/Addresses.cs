@@ -94,6 +94,9 @@ public static class Addresses
     /// <summary>One project: its instructions, its files, and its conversations.</summary>
     public static string Project(Guid projectId) => $"/projects/{projectId}";
 
+    /// <summary>A bot's editor with its Rules section open.</summary>
+    public static string BotRules(Guid botId) => $"/bots/{botId}?section=rules";
+
     /// <summary>A bot's editor with its Memory section open.</summary>
     public static string BotMemory(Guid botId) => $"/bots/{botId}?section=memory";
 
