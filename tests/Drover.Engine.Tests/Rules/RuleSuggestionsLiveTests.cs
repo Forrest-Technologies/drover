@@ -58,11 +58,9 @@ public sealed class RuleSuggestionsLiveTests(PostgresServer postgres)
         var caught = picked.Count(sample => sample.StandingRule);
         var falsePositives = picked.Where(sample => !sample.StandingRule).ToList();
 
+        var falsePositiveList = falsePositives.Count > 0 ? $" ({string.Join(", ", falsePositives.Select(sample => sample.Label))})" : string.Empty;
         TestContext.Current.SendDiagnosticMessage(
-            $"Screened {asked} labeled samples against {kind.DisplayName} ({model}). " +
-            $"Standing rules caught: {caught}/{rules.Count}. " +
-            $"Non-rules suggested: {falsePositives.Count}/{nonRules.Count}" +
-            (falsePositives.Count > 0 ? $" ({string.Join(", ", falsePositives.Select(sample => sample.Label))})." : "."));
+            $"Screened {asked} labeled samples against {kind.DisplayName} ({model}). Standing rules caught: {caught}/{rules.Count}. Non-rules suggested: {falsePositives.Count}/{nonRules.Count}{falsePositiveList}.");
 
         caught.Should().BeGreaterThan(0, "the canary: at least the clearest standing rule is caught, or nothing works at all");
     }

@@ -48,7 +48,7 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
         var many = string.Join(' ', Enumerable.Range(1, 30).Select(number => $"Sentence number {number} ends here."));
         RuleSuggestions.SplitSentences(many).Should().HaveCount(RuleSuggestions.MaxSentences);
 
-        var tooLong = string.Concat(new string('a', RuleSuggestions.MaxStatementCharacters + 1), ".");
+        var tooLong = $"{new string('a', RuleSuggestions.MaxStatementCharacters + 1)}.";
         RuleSuggestions.SplitSentences($"{tooLong} Short one.").Should().Equal("Short one.");
     }
 
