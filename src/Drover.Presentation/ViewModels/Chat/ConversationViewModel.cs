@@ -671,6 +671,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
             sending = false;
             inFlight = [];
+            Changed();
         }
 
         await TakeReportedChanges();

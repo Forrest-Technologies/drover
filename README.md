@@ -234,14 +234,14 @@ More detail: [solution layout](docs/architecture/01-solution-layout.md), [run li
 
 The plan is in [docs/roadmap.md](docs/roadmap.md). Each piece of work is an issue under the [roadmap label](https://github.com/Forrest-Technologies/droverhand/issues?q=label%3Aroadmap), and the issue holds its status. [ROADMAP.md](ROADMAP.md) has the larger phases.
 
-The shared card contracts are in place: one shape for every kind a bot can send, its limits and its fallback as plain text ([#924](https://github.com/Forrest-Technologies/droverhand/issues/924)). The tool, answering and drawing are still to come.
+Cards have moved past the shared contracts: `conversation.show` validates each reply against policy ceilings, people answer with the words shown on a card, and the conversation draws the stored card ([design](docs/ux/agent-cards.md), [#880](https://github.com/Forrest-Technologies/droverhand/issues/880)). Board links must use an absolute `https` address with an ASCII authority and are normalized before storage.
 
 A few things people ask about, none of them built yet:
 
 - Bot looks beyond the built-in characters: a picture you upload or a generated head ([#877](https://github.com/Forrest-Technologies/droverhand/issues/877)), then animated looks made from any face, even a realistic one, with a loop for thinking, running a tool, waiting, and getting bored ([#878](https://github.com/Forrest-Technologies/droverhand/issues/878)).
 - Emoji reactions in both directions, so a thumbs up or a check mark reaches the bot ([#361](https://github.com/Forrest-Technologies/droverhand/issues/361), [#730](https://github.com/Forrest-Technologies/droverhand/issues/730)).
 - An output pane next to the conversation that keeps the draft or code a bot is working on in view ([#879](https://github.com/Forrest-Technologies/droverhand/issues/879)).
-- Cards in a reply: quick replies, a picker, a short form, a checklist, a table or a board of figures, each in one frame, where a press sends exactly the words it shows ([design](docs/ux/agent-cards.md), [#905](https://github.com/Forrest-Technologies/droverhand/issues/905), [#880](https://github.com/Forrest-Technologies/droverhand/issues/880)), and a tool server's answer as an interactive card ([#510](https://github.com/Forrest-Technologies/droverhand/issues/510)).
+- A tool server's answer as an interactive card in the conversation ([#510](https://github.com/Forrest-Technologies/droverhand/issues/510)).
 - Code and output that read the same everywhere they show: one block with copy, wrap, save and collapse, folding JSON, whole commands, and before and after as one difference ([design](docs/ux/pretty-display.md), [#595](https://github.com/Forrest-Technologies/droverhand/issues/595)).
 - A bot can ask you a question with choices or your own words, and ask for a credential it can use but never read. ([#544](https://github.com/Forrest-Technologies/droverhand/issues/544), [#207](https://github.com/Forrest-Technologies/droverhand/issues/207), [#885](https://github.com/Forrest-Technologies/droverhand/issues/885))
 

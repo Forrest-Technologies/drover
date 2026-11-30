@@ -7,9 +7,17 @@ public sealed class RunContext(RunExecution execution, IRunGovernor governor, Ru
 
     private readonly ConcurrentDictionary<string, bool> errors = new(StringComparer.Ordinal);
 
-    private readonly ConcurrentDictionary<string, TaskCompletionSource> finished = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<RequestedCall, TaskCompletionSource> finished = [];
 
-    private readonly ConcurrentDictionary<string, IReadOnlyList<FunctionCallContent>> batches = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<RequestedCall, IReadOnlyList<FunctionCallContent>> batches = [];
+
+    private readonly object requestedCallsLock = new();
+
+    private readonly Dictionary<RequestedCall, int> earlierCallsOfSameTool = [];
+
+    private readonly Dictionary<string, int> requestedCallsOfTool = [];
+
+    private readonly HashSet<RequestedCall> notedCalls = [];
 
     private ShownImage? imageForNextCall;
 
@@ -53,20 +61,132 @@ public sealed class RunContext(RunExecution execution, IRunGovernor governor, Ru
     /// <summary>Remembers the tool calls one model response asked for, in the order it listed them.</summary>
     public void NoteRequestedCalls(IReadOnlyList<FunctionCallContent> calls)
     {
-        foreach (var call in calls)
+        lock (requestedCallsLock)
         {
-            batches[call.CallId] = calls;
+            foreach (var call in calls)
+            {
+                var requested = new RequestedCall(call.Name, call.CallId);
+                batches[requested] = calls;
+                NoteRequestedCallCount(requested);
+            }
+        }
+    }
+
+    /// <summary>Records a call entering the gate when no history provider recorded its response batch.</summary>
+    public void EnsureRequestedCall(string toolName, string callId)
+    {
+        var requested = new RequestedCall(toolName, callId);
+
+        lock (requestedCallsLock)
+        {
+            if (notedCalls.Contains(requested))
+            {
+                return;
+            }
+
+            batches[requested] = [new FunctionCallContent(callId, toolName)];
+            NoteRequestedCallCount(requested);
+        }
+    }
+
+    /// <summary>Restores requested calls from this run's persisted assistant messages after a pause or restart.</summary>
+    public void RestoreRequestedCalls(IEnumerable<Message> messages, IReadOnlySet<Guid> finishedToolCallIds)
+    {
+        List<RequestedCall> requested = [];
+
+        foreach (var message in messages.Where(message => message.RunId == execution.RunId))
+        {
+            if (message.Role is MessageRole.Assistant)
+            {
+                var calls = message.ToChatMessage().Contents.OfType<FunctionCallContent>().ToList();
+                NoteRequestedCalls(calls);
+
+                foreach (var call in calls)
+                {
+                    var restored = new RequestedCall(call.Name, call.CallId);
+                    if (!requested.Contains(restored))
+                    {
+                        requested.Add(restored);
+                    }
+                }
+            }
+
+            foreach (var result in message.Parts.OfType<ToolResultPart>())
+            {
+                var index = requested.FindIndex(call => call.CallId == result.CallId && !HasFinished(call));
+                if (index >= 0)
+                {
+                    MarkFinished(requested[index]);
+                }
+            }
+        }
+
+        foreach (var toolCallId in finishedToolCallIds)
+        {
+            var index = requested.FindLastIndex(call =>
+                ToolCallIds.For(execution.RunId, call.CallId) == toolCallId && !HasFinished(call));
+            if (index >= 0)
+            {
+                MarkFinished(requested[index]);
+            }
         }
     }
 
     /// <summary>The calls listed before this one in the same model response.</summary>
-    public IEnumerable<FunctionCallContent> CallsRequestedBefore(string callId) =>
-        batches.TryGetValue(callId, out var calls) ? calls.TakeWhile(call => call.CallId != callId) : [];
+    public IEnumerable<FunctionCallContent> CallsRequestedBefore(string toolName, string callId)
+    {
+        var requested = new RequestedCall(toolName, callId);
+        return batches.TryGetValue(requested, out var calls)
+            ? calls.TakeWhile(call => new RequestedCall(call.Name, call.CallId) != requested)
+            : throw new InvalidOperationException(
+                $"Tool call {callId} for {toolName} was not recorded in its model response.");
+    }
+
+    /// <summary>Counts earlier requests for the same tool across every response in this run.</summary>
+    public int EarlierCallsOfSameTool(string toolName, string callId)
+    {
+        lock (requestedCallsLock)
+        {
+            return earlierCallsOfSameTool.TryGetValue(new RequestedCall(toolName, callId), out var count)
+                ? count
+                : throw new InvalidOperationException(
+                    $"Tool call {callId} for {toolName} has no recorded request count.");
+        }
+    }
 
     /// <summary>Completes when the call with this id has finished, whether it ran, failed, or was refused.</summary>
-    public Task Finished(string callId) => Completion(callId).Task;
+    public Task Finished(string toolName, string callId) => Completion(new RequestedCall(toolName, callId)).Task;
 
-    public void MarkFinished(string callId) => Completion(callId).TrySetResult();
+    public void MarkFinished(string toolName, string callId) => MarkFinished(new RequestedCall(toolName, callId));
+
+    /// <summary>Completes a current call when its result has no catalog completion path.</summary>
+    public void MarkFinishedFromResult(string callId)
+    {
+        lock (requestedCallsLock)
+        {
+            var matching = notedCalls.Where(call => call.CallId == callId).ToList();
+            if (matching.Count == 0)
+            {
+                return;
+            }
+
+            var pending = matching.Where(call => !HasFinished(call)).ToList();
+            if (pending.Count != 1)
+            {
+                return;
+            }
+
+            var call = pending[0];
+            if (FindTool(call.ToolName) is not null)
+            {
+                return;
+            }
+
+            // Catalog calls finish through the gate or through history repair. A framework rejection can be stale
+            // while one of those calls is replaying, so only settle a call that has no catalog completion path.
+            MarkFinished(call);
+        }
+    }
 
     /// <summary>
     /// Keeps a tool's picture for the model's next call. Only the latest is kept: an older screenshot shows a screen
@@ -82,8 +202,31 @@ public sealed class RunContext(RunExecution execution, IRunGovernor governor, Ru
 
     #region Private Methods
 
-    private TaskCompletionSource Completion(string callId) =>
-        finished.GetOrAdd(callId, _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+    private TaskCompletionSource Completion(RequestedCall call) =>
+        finished.GetOrAdd(call, _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+
+    private bool HasFinished(RequestedCall call) =>
+        finished.TryGetValue(call, out var completion) && completion.Task.IsCompleted;
+
+    private void MarkFinished(RequestedCall call) => Completion(call).TrySetResult();
+
+    private void NoteRequestedCallCount(RequestedCall requested)
+    {
+        if (!notedCalls.Add(requested))
+        {
+            return;
+        }
+
+        var earlierCount = requestedCallsOfTool.GetValueOrDefault(requested.ToolName);
+        earlierCallsOfSameTool[requested] = earlierCount;
+        requestedCallsOfTool[requested.ToolName] = earlierCount + 1;
+    }
+
+    #endregion
+
+    #region Nested Types
+
+    private readonly record struct RequestedCall(string ToolName, string CallId);
 
     #endregion
 }

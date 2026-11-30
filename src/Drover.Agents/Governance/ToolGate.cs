@@ -27,15 +27,17 @@ public sealed class ToolGate(RunContext run, ILogger logger)
         CancellationToken cancellationToken)
     {
         var callId = context.CallContent.CallId;
+        var toolName = context.Function.Name;
 
         try
         {
+            run.EnsureRequestedCall(toolName, callId);
             await WaitForEarlierCalls(context);
             return await Decide(context, next, cancellationToken);
         }
         finally
         {
-            run.MarkFinished(callId);
+            run.MarkFinished(toolName, callId);
         }
     }
 
@@ -173,8 +175,9 @@ public sealed class ToolGate(RunContext run, ILogger logger)
             return;
         }
 
-        var earlier = run.CallsRequestedBefore(context.CallContent.CallId).Where(call => !run.IsReadOnly(call.Name));
-        await Task.WhenAll(earlier.Select(call => run.Finished(call.CallId)));
+        var earlier = run.CallsRequestedBefore(context.Function.Name, context.CallContent.CallId)
+            .Where(call => !run.IsReadOnly(call.Name));
+        await Task.WhenAll(earlier.Select(call => run.Finished(call.Name, call.CallId)));
     }
 
     #endregion

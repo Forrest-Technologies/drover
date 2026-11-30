@@ -49,7 +49,7 @@ public sealed record BuiltinToolCall(
     /// <summary>Whether the person approved this exact tool call.</summary>
     public bool Approved { get; init; }
 
-    /// <summary>How many times this model response asked for the same tool before this call.</summary>
+    /// <summary>How many earlier requests for the same tool came before this call in the run.</summary>
     public int EarlierCallsOfSameTool { get; init; }
 
     /// <summary>
