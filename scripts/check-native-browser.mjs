@@ -1650,15 +1650,31 @@ try {
             await tap(trySideChats);
             const deleteRow = page.getByRole('button', { name: 'Delete Sample side chat', exact: true });
             await tap(deleteRow);
-            await tap(page.getByRole('button', { name: 'Keep it', exact: true }));
+            const keepSideChat = page.getByRole('button', { name: 'Keep it', exact: true });
+            await keepSideChat.waitFor({ state: 'visible' });
+            await focusSettled(page);
+            // Use Uno's accessibility activation for popups, as in the main conversation menu checks.
+            await keepSideChat.dispatchEvent('click');
+            await keepSideChat.waitFor({ state: 'hidden' });
             assert.equal(sideChatDeleted, false, 'Keeping the chat preserves it.');
             await page.getByRole('link', { name: /Sample side chat/ }).click();
             await page.waitForURL(`${origin}/talk/${botId}/side/${sideLinkThread.id}`);
-            await tap(page.getByRole('button', { name: 'More side chat actions', exact: true }));
-            await tap(page.getByRole('menuitem', { name: 'Delete side chat', exact: true }));
-            await page.getByRole('button', { name: 'Keep it', exact: true }).waitFor({ state: 'visible' });
+            const sideChat = page.getByRole('region', { name: 'Side chats with Sample bot', exact: true });
+            await sideChat.getByRole('textbox', { name: 'Message to Sample bot', exact: true }).waitFor({ state: 'visible' });
+            await focusSettled(page);
+            try {
+                await page.getByRole('button', { name: 'More side chat actions', exact: true }).dispatchEvent('click');
+                await page.getByRole('menuitem', { name: 'Save conversation as Markdown', exact: true }).waitFor({ state: 'visible' });
+                const deleteMenuItem = page.getByRole('menuitem', { name: 'Delete side chat', exact: true });
+                await deleteMenuItem.waitFor({ state: 'visible' });
+                await deleteMenuItem.dispatchEvent('click');
+                await keepSideChat.waitFor({ state: 'visible' });
+            } catch (error) {
+                await captureSideChats('side-chat-actions-failure');
+                throw error;
+            }
             await captureSideChats('side-chat-delete');
-            await tap(page.getByRole('button', { name: 'Delete side chat', exact: true }));
+            await page.getByRole('button', { name: 'Delete side chat', exact: true }).dispatchEvent('click');
             await page.waitForURL(`${origin}/talk/${botId}/side`);
             assert.equal(sideChatDeleted, true, 'Confirming the deletion removes the side chat.');
             await deleteRow.waitFor({ state: 'hidden' });
