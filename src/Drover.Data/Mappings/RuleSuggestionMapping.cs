@@ -43,10 +43,10 @@ public sealed class RuleSuggestionMapping : IEntityTypeConfiguration<RuleSuggest
 
         // The suggestion belongs to the message and to the thread: removing either takes the suggestion with it.
         // It reaches anyone the thread reaches, so an audience that cannot see the thread cannot see the suggestion.
-        builder.WithinSpace<RuleSuggestion, ChatThread>(nameof(RuleSuggestion.ThreadId), audience: true, DeleteBehavior.Cascade);
-        builder.WithinSpace<RuleSuggestion, Message>(nameof(RuleSuggestion.MessageId), audience: true, DeleteBehavior.Cascade);
-        builder.WithinSpace<RuleSuggestion, Bot>(nameof(RuleSuggestion.BotId));
-        builder.ReferencesUser(nameof(RuleSuggestion.UserId));
+        builder.WithinSpace<RuleSuggestion, ChatThread>(nameof(RuleSuggestion.ThreadId), true, DeleteBehavior.Cascade, "fk_rule_suggestions_threads_thread_id_audience_user_id");
+        builder.WithinSpace<RuleSuggestion, Message>(nameof(RuleSuggestion.MessageId), true, DeleteBehavior.Cascade, "fk_rule_suggestions_messages_message_id_audience_user_id");
+        builder.WithinSpace<RuleSuggestion, Bot>(nameof(RuleSuggestion.BotId), constraintName: "fk_rule_suggestions_bots_space_id_bot_id");
+        builder.ReferencesUser(nameof(RuleSuggestion.UserId), "fk_rule_suggestions_asp_net_users_user_id");
     }
 
     #endregion

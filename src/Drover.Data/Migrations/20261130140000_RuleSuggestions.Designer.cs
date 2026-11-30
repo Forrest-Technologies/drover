@@ -1915,6 +1915,18 @@ partial class _20261130140000_RuleSuggestions
                     .HasFilter("status = 'waiting'")
                     .HasDatabaseName("ux_rule_suggestions_waiting_thread");
 
+                b.HasIndex("SpaceId", "ThreadId", "AudienceUserId")
+                    .HasDatabaseName("ix_rule_suggestions_space_id_thread_id_audience_user_id");
+
+                b.HasIndex("SpaceId", "MessageId", "AudienceUserId")
+                    .HasDatabaseName("ix_rule_suggestions_space_id_message_id_audience_user_id");
+
+                b.HasIndex("SpaceId", "BotId")
+                    .HasDatabaseName("ix_rule_suggestions_space_id_bot_id");
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_rule_suggestions_user_id");
+
                 b.ToTable("rule_suggestions", t =>
                     {
                         t.HasCheckConstraint("ck_rule_suggestions_closed_reason", "closed_reason IS NULL OR closed_reason IN ('bot_removed', 'no_longer_editor', 'judged_rules_off')");

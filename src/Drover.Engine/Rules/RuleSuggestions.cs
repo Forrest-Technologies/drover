@@ -374,8 +374,8 @@ public sealed partial class RuleSuggestions(
                     var suggestions = services.GetRequiredService<RuleSuggestionRepository>();
 
                     // Another message may have earned one while the model was answering; its card waits its turn.
-                    if (await suggestions.AnyWaiting(request.ThreadId, cancellationToken)
-                        || await suggestions.DeclinedBefore(request.BotId, decision.StatementKey, cancellationToken))
+                    // Declined sentences were already filtered before the model was asked, so only that check is owed.
+                    if (await suggestions.AnyWaiting(request.ThreadId, cancellationToken))
                     {
                         return;
                     }

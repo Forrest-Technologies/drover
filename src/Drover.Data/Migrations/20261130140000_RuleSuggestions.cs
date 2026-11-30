@@ -91,6 +91,26 @@ public partial class _20261130140000_RuleSuggestions : Migration
             columns: new[] { "space_id", "message_id" });
 
         migrationBuilder.CreateIndex(
+            name: "ix_rule_suggestions_space_id_thread_id_audience_user_id",
+            table: "rule_suggestions",
+            columns: new[] { "space_id", "thread_id", "audience_user_id" });
+
+        migrationBuilder.CreateIndex(
+            name: "ix_rule_suggestions_space_id_message_id_audience_user_id",
+            table: "rule_suggestions",
+            columns: new[] { "space_id", "message_id", "audience_user_id" });
+
+        migrationBuilder.CreateIndex(
+            name: "ix_rule_suggestions_space_id_bot_id",
+            table: "rule_suggestions",
+            columns: new[] { "space_id", "bot_id" });
+
+        migrationBuilder.CreateIndex(
+            name: "ix_rule_suggestions_user_id",
+            table: "rule_suggestions",
+            columns: new[] { "user_id" });
+
+        migrationBuilder.CreateIndex(
             name: "ux_rule_suggestions_waiting_thread",
             table: "rule_suggestions",
             columns: new[] { "space_id", "thread_id" },
