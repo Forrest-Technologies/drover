@@ -1942,7 +1942,7 @@ partial class _20261130140000_RuleSuggestions
 
                         t.HasCheckConstraint("ck_rule_suggestions_status", "status IN ('waiting', 'added', 'declined', 'closed')");
 
-                        t.HasCheckConstraint("ck_rule_suggestions_tool_scope", "tool_scope IS NULL OR tool_scope IN ('changes', 'all')");
+                        t.HasCheckConstraint("ck_rule_suggestions_tool_scope", "tool_scope IN ('changes', 'all')");
                     });
             });
 

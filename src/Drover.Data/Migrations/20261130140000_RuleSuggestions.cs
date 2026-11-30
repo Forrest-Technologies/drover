@@ -50,7 +50,7 @@ public partial class _20261130140000_RuleSuggestions : Migration
                 table.CheckConstraint("ck_rule_suggestions_effect", "effect IN ('redact', 'ask', 'block', 'stop')");
                 table.CheckConstraint("ck_rule_suggestions_effect_allowed", "effect IN ('ask', 'block', 'stop')");
                 table.CheckConstraint("ck_rule_suggestions_status", "status IN ('waiting', 'added', 'declined', 'closed')");
-                table.CheckConstraint("ck_rule_suggestions_tool_scope", "tool_scope IS NULL OR tool_scope IN ('changes', 'all')");
+                table.CheckConstraint("ck_rule_suggestions_tool_scope", "tool_scope IN ('changes', 'all')");
                 table.CheckConstraint("ck_rule_suggestions_closed_reason", "closed_reason IS NULL OR closed_reason IN ('bot_removed', 'no_longer_editor', 'judged_rules_off')");
                 table.ForeignKey(
                     name: "fk_rule_suggestions_asp_net_users_user_id",

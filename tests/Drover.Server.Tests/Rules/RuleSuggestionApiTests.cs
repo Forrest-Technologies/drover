@@ -27,16 +27,16 @@ public abstract class RuleSuggestionApiTestBase(PostgresServer postgres) : Serve
 
     #region Helpers
 
-    private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
+    protected static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 
-    private async Task<ApiClient> SignIn(string email, string password)
+    protected async Task<ApiClient> SignIn(string email, string password)
     {
         var client = NewClient();
         (await client.SignIn(email, password)).EnsureSuccessStatusCode();
         return client;
     }
 
-    private static async Task<BotSummary> CreateBot(ApiClient client, Guid spaceId)
+    protected static async Task<BotSummary> CreateBot(ApiClient client, Guid spaceId)
     {
         var connection = await PostFor<ModelConnectionSummary>(
             client,
@@ -46,14 +46,14 @@ public abstract class RuleSuggestionApiTestBase(PostgresServer postgres) : Serve
         return await PostFor<BotSummary>(client, $"{Space(spaceId)}/bots", new CreateBotRequest("Helper", "Answer briefly.", connection.Id, null), HttpStatusCode.Created);
     }
 
-    private static async Task<ThreadSummary> OpenMain(ApiClient client, Guid spaceId, Guid botId)
+    protected static async Task<ThreadSummary> OpenMain(ApiClient client, Guid spaceId, Guid botId)
     {
         var response = await client.Put($"{Space(spaceId)}/bots/{botId}/main-thread");
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Token));
         return (await response.Content.ReadFromJsonAsync<ThreadSummary>(Token))!;
     }
 
-    private static async Task WaitForRun(ApiClient client, Guid spaceId, Guid runId)
+    protected static async Task WaitForRun(ApiClient client, Guid spaceId, Guid runId)
     {
         var watch = Stopwatch.StartNew();
 
@@ -72,7 +72,7 @@ public abstract class RuleSuggestionApiTestBase(PostgresServer postgres) : Serve
         }
     }
 
-    private static async Task<SendMessageResponse> SendAndWait(ApiClient client, Guid spaceId, Guid threadId, string text)
+    protected static async Task<SendMessageResponse> SendAndWait(ApiClient client, Guid spaceId, Guid threadId, string text)
     {
         var sent = await PostFor<SendMessageResponse>(client, $"{Space(spaceId)}/threads/{threadId}/messages", new SendMessageRequest(text), HttpStatusCode.Accepted);
         var watch = Stopwatch.StartNew();
@@ -92,14 +92,14 @@ public abstract class RuleSuggestionApiTestBase(PostgresServer postgres) : Serve
         }
     }
 
-    private async Task InSpace(Guid spaceId, Guid userId, Func<IServiceProvider, Task> work) =>
+    protected async Task InSpace(Guid spaceId, Guid userId, Func<IServiceProvider, Task> work) =>
         await InSpace<object?>(spaceId, userId, async services =>
         {
             await work(services);
             return null;
         });
 
-    private async Task<T> InSpace<T>(Guid spaceId, Guid userId, Func<IServiceProvider, Task<T>> work)
+    protected async Task<T> InSpace<T>(Guid spaceId, Guid userId, Func<IServiceProvider, Task<T>> work)
     {
         await using var scope = Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<TenantContext>().Set(spaceId, userId);
@@ -109,7 +109,7 @@ public abstract class RuleSuggestionApiTestBase(PostgresServer postgres) : Serve
         return result;
     }
 
-    private Task ShareWithTheSpace(Guid spaceId, Guid ownerId, Guid threadId) =>
+    protected Task ShareWithTheSpace(Guid spaceId, Guid ownerId, Guid threadId) =>
         InSpace(spaceId, ownerId, async services =>
         {
             var db = services.GetRequiredService<DroverDbContext>();
@@ -117,7 +117,7 @@ public abstract class RuleSuggestionApiTestBase(PostgresServer postgres) : Serve
                 .ExecuteUpdateAsync(set => set.SetProperty(thread => thread.AudienceUserId, Audience.Everyone), Token);
         });
 
-    private Task SeedSuggestion(
+    protected Task SeedSuggestion(
         (string Email, string Password, Guid UserId, Guid SpaceId) person,
         Guid threadId,
         Guid messageId,
@@ -149,21 +149,21 @@ public abstract class RuleSuggestionApiTestBase(PostgresServer postgres) : Serve
             await db.SaveChangesAsync(Token);
         });
 
-    private Task<RuleSuggestion> ReadSuggestion((string Email, string Password, Guid UserId, Guid SpaceId) person, Guid messageId) =>
+    protected Task<RuleSuggestion> ReadSuggestion((string Email, string Password, Guid UserId, Guid SpaceId) person, Guid messageId) =>
         InSpace(person.SpaceId, person.UserId, services =>
             services.GetRequiredService<DroverDbContext>().RuleSuggestions.SingleAsync(suggestion => suggestion.MessageId == messageId, Token));
 
-    private static string StatementKey(string statement) =>
+    protected static string StatementKey(string statement) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(statement.Trim().ToLowerInvariant()))).ToLowerInvariant();
 
-    private static async Task<T> PostFor<T>(ApiClient client, string path, object body, HttpStatusCode expected)
+    protected static async Task<T> PostFor<T>(ApiClient client, string path, object body, HttpStatusCode expected)
     {
         var response = await client.Post(path, body);
         response.StatusCode.Should().Be(expected, await response.Content.ReadAsStringAsync(Token));
         return (await response.Content.ReadFromJsonAsync<T>(Token))!;
     }
 
-    private static async Task<T> GetFor<T>(ApiClient client, string path)
+    protected static async Task<T> GetFor<T>(ApiClient client, string path)
     {
         var response = await client.Get(path);
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Token));
