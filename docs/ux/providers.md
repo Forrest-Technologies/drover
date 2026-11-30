@@ -225,6 +225,14 @@ The tools in the Tools section and their Off, Ask, Allow settings do not change 
 
 In a conversation, the status line above the message field reads `{model} on {runtime}` when the runtime is not the default (`conversation-display.md`). Nothing is added under a reply.
 
+## 5. Rule checks (#1023)
+
+An owner or admin connects the one model that checks rules, and sees whether it works. **Rule checks** sits below the model connections. Members can see the provider, model, key status, and last test. When deployment policy disables rule checks, the section says so.
+
+**Connect a decision model** asks for the provider first. The server supplies the choices and says whether the provider needs an account, an address, or a key. TypeSafe starts with `jev-latest`. Cloudflare Workers AI starts with `clef-flash` and offers `clef`. Changing providers clears the previous provider's fields. The form says what a rule check sends and names the receiving provider.
+
+**Test** saves the connection and checks it with the server's fixed question. The result uses the server's measured time or its reason for failure. A failed test keeps the form open so the admin can correct it. **Replace key** opens a blank key field and leaves the connection pending until the next test. **Disconnect** reads the number of affected rules from the server before asking for confirmation.
+
 ## Layout at each width
 
 - The provider choice is a `SegmentedControl` for up to four choices and a `Select` for five or more. A segmented control never breaks a word, so each column is as wide as its widest word; when the choices need more width than the form's own column has (the setup form and the sheet are 400 px wide with padding, so four choices with long names often do not fit), the same choices are drawn as the `Select`. The rule measures the control's own available width, not the window.
