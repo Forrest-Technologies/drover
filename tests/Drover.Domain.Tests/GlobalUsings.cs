@@ -1,6 +1,7 @@
 global using System;
 global using System.Collections.Generic;
 global using System.Diagnostics;
+global using System.Threading.Tasks;
 global using System.Globalization;
 global using System.IO;
 global using System.Linq;
@@ -15,6 +16,7 @@ global using Drover.Contracts.Permissions;
 global using Drover.Domain.Bots;
 global using Drover.Domain.Decisions;
 global using Drover.Domain.Files;
+global using Drover.Domain.Git;
 global using Drover.Domain.Models;
 global using Drover.Domain.Permissions;
 global using Drover.Domain.Policy;

@@ -30,6 +30,7 @@ Drover.slnx
     Drover.Adapters.WebPush          IPushChannel for browsers and UnifiedPush
     Drover.Adapters.Honcho          IMemoryProvider over the Honcho v3 API
     Drover.Adapters.SearXng          IWebSearch over an operator's own SearXNG instance
+    Drover.Adapters.GitHub           IGitHost for GitHub through the operator's GitHub App, plain HTTP
     Drover.Adapters.SystemOne        IDecisionModelProvider for the state-and-questions API, five kinds, plain HTTP
     Drover.Adapters.LocalFiles       IFileStore on a volume
     Drover.Adapters.DataProtection   ISecretVault over ASP.NET Core Data Protection, ciphertext through Data's SecretRepository
