@@ -481,14 +481,15 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
             });
         }
 
-        if (!JudgedConfidenceHolds(Draft!))
+        var hardDraft = Draft!;
+        if (!JudgedConfidenceHolds(hardDraft))
         {
             Problem = HowSureProblem;
             editor.Notify();
             return Task.CompletedTask;
         }
 
-        var hard = Draft.ToBody();
+        var hard = hardDraft.ToBody();
         return Send(async () =>
         {
             var saved = EditedId is { } id ? await api.UpdateBotRule(editor.SpaceId, editor.BotId, id, hard) : await api.CreateBotRule(editor.SpaceId, editor.BotId, hard);
