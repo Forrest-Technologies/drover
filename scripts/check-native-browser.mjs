@@ -431,6 +431,7 @@ const screens = [
     ['sentence-rule-unsure', `/bots/${botId}?section=rules`, 'Sample bot'],
     ['sentence-rule-no-model', `/bots/${botId}?section=rules`, 'Sample bot'],
     ['sentence-rule-off', `/bots/${botId}?section=rules`, 'Sample bot'],
+    ['sentence-rule-reply', `/bots/${botId}?section=rules`, 'Sample bot'],
     ['bot-editor-tools', `/bots/${botId}`, 'Sample bot'],
     ['bot-new', '/bots/new', 'New bot'],
     ['sandbox-terminal', `/bots/${botId}/sandbox?tab=terminal`, "Sample bot's sandbox"],
@@ -1082,18 +1083,37 @@ try {
                 else if (address.endsWith('/rules/read-sentence') && method === 'POST') {
                     const sent = route.request().postDataJSON() ?? {};
                     const sentence = typeof sent.sentence === 'string' ? sent.sentence : '';
+                    const reply = current === 'sentence-rule-reply';
                     body = {
                         draft: {
                             name: sentence.slice(0, 100),
                             enabled: true,
-                            checkpoint: 'before_tool',
-                            effect: 'ask',
-                            conditions: [
-                                { kind: 'tool_kind', toolKinds: ['write', 'critical'] },
-                                { kind: 'judged', statement: sentence },
-                            ],
+                            checkpoint: reply ? 'before_reply' : 'before_tool',
+                            effect: reply ? 'block' : 'ask',
+                            conditions: reply
+                                ? [{ kind: 'judged', statement: sentence }]
+                                : [
+                                    { kind: 'tool_kind', toolKinds: ['write', 'critical'] },
+                                    { kind: 'judged', statement: sentence },
+                                ],
                         },
                         note: current === 'sentence-rule-unread' ? 'The reading could not be made.' : null,
+                    };
+                }
+                else if (address.endsWith('/rules') && method === 'POST' && current === 'sentence-rule-reply') {
+                    const sent = route.request().postDataJSON() ?? {};
+                    body = {
+                        id: '0196f1a0-0000-7000-8000-0000000000a8',
+                        botId,
+                        botName: 'Sample bot',
+                        inherited: false,
+                        name: typeof sent.name === 'string' ? sent.name : 'Always ask me before sending an email.',
+                        enabled: sent.enabled !== false,
+                        position: 0,
+                        checkpoint: sent.checkpoint ?? 'before_reply',
+                        effect: sent.effect ?? 'block',
+                        conditions: Array.isArray(sent.conditions) ? sent.conditions : [],
+                        notes: [],
                     };
                 }
                 else if (address.endsWith('/rules/try') && method === 'POST') {
@@ -1215,6 +1235,7 @@ try {
                 const target = address;
                 if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'rule-checks-member'
                     || name === 'rule-checks-off' || name === 'sentence-rule-no-model' || name === 'sentence-rule-off'
+                    || name === 'sentence-rule-reply'
                     || name === 'conversation-load-failed'
                     || name === 'conversation-picker' || name === 'conversation-quick-replies'
                     || name === 'conversation-picker-answered-elsewhere' || name === 'conversation-approval' || name === 'conversation-form'
@@ -1414,14 +1435,25 @@ try {
                         await field.waitFor({ state: 'visible', timeout: 15000 });
                         if (name !== 'sentence-rule') {
                             await field.fill(sentence);
-                            // Enter commits the field, then adds the rule. Add alone reads the sentence before that commit.
-                            await field.press('Enter');
+                            // Add reads the field itself. The check clicks Add and does not press Enter.
+                            await page.getByRole('button', { name: 'Add', exact: true }).dispatchEvent('click');
                             await page.getByRole('button', { name: 'Save rule', exact: true }).waitFor({ state: 'visible', timeout: 15000 });
                             await page.getByText(read, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
                             if (name === 'sentence-rule-unread') {
                                 await page.getByText('The reading could not be made.', { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
                             }
                         }
+                    } else if (name === 'sentence-rule-reply') {
+                        const field = page.getByRole('textbox', { name: 'Write a rule', exact: true });
+                        await field.waitFor({ state: 'visible', timeout: 15000 });
+                        await field.fill(sentence);
+                        await page.getByRole('button', { name: 'Add', exact: true }).dispatchEvent('click');
+                        const replyRead = `Before the bot replies: "${sentence}" Holds the bot to it. (judged, not guaranteed)`;
+                        await page.getByRole('button', { name: 'Save rule', exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+                        await page.getByText(replyRead, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+                        await page.getByRole('button', { name: 'Save rule', exact: true }).dispatchEvent('click');
+                        const whole = "Sample bot's replies will appear whole, not word by word, while this rule is on.";
+                        await page.getByText(whole, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
                     } else {
                         await page.getByText(read, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
                         if (name !== 'sentence-rule-saved') {

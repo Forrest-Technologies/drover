@@ -17,6 +17,8 @@ public sealed class RulesSectionView : EditorPart
 
     private readonly NamedGroup own = new(RulesSectionViewModel.OwnName, null);
 
+    private readonly TextBlock replyNote = BotParts.Hint();
+
     private readonly StackPanel starts = new() { Spacing = Tokens.Number("DvSpace4") };
 
     private readonly FlowPanel starters = new() { Gap = Tokens.Number("DvSpace2") };
@@ -84,9 +86,9 @@ public sealed class RulesSectionView : EditorPart
         AutomationProperties.SetLiveSetting(loading, AutomationLiveSetting.Polite);
         sentenceField = new Field { Label = RulesSectionViewModel.SentenceLabel, Placeholder = RulesSectionViewModel.SentencePlaceholder };
         AutomationProperties.SetAutomationId(sentenceField, "SentenceRuleField");
-        sentenceField.Submitted += (_, _) => _ = part.AddSentence();
+        sentenceField.Submitted += (_, _) => AddSentence();
         sentenceField.OnChanged(Quiet, value => part.TypeSentence(value));
-        sentenceAdd = BotParts.Action(RulesSectionViewModel.AddSentenceLabel, () => _ = part.AddSentence());
+        sentenceAdd = BotParts.Action(RulesSectionViewModel.AddSentenceLabel, AddSentence);
         AutomationProperties.SetAutomationId(sentenceAdd, "SentenceRuleAdd");
         sentenceLink = new Link { Address = Addresses.Models, Text = RulesSectionViewModel.ConnectModelLine };
         AutomationProperties.SetName(sentenceLink, RulesSectionViewModel.ConnectModelLine);
@@ -95,6 +97,8 @@ public sealed class RulesSectionView : EditorPart
         sentenceOff.TextWrapping = TextWrapping.Wrap;
         AutomationProperties.SetName(sentenceOff, RulesSectionViewModel.SentenceRulesOffLine);
         AutomationProperties.SetAutomationId(sentenceOff, "SentenceRulesLine");
+        replyNote.TextWrapping = TextWrapping.Wrap;
+        AutomationProperties.SetAutomationId(replyNote, "ReplyWholeNote");
         sentenceOffer.Children.Add(sentenceField);
         sentenceOffer.Children.Add(sentenceAdd);
         sentenceOffer.Children.Add(sentenceLink);
@@ -123,7 +127,7 @@ public sealed class RulesSectionView : EditorPart
         tryFrame = new Border { Child = tryIt, Padding = new(0, Tokens.Number("DvSpace4"), 0, 0), BorderThickness = new(0, Tokens.Number("DvBorder"), 0, 0) };
         tryFrame.WhenShownOrRethemed(() => tryFrame.BorderBrush = Tokens.Brush(tryFrame, "DvLine"));
 
-        foreach (var child in new UIElement[] { BotParts.Hint(RuleWords.Intro), patternsOff, sentenceOffer, inherited, own, starts, form, tryFrame })
+        foreach (var child in new UIElement[] { BotParts.Hint(RuleWords.Intro), patternsOff, sentenceOffer, inherited, own, replyNote, starts, form, tryFrame })
         {
             loaded.Children.Add(child);
         }
@@ -151,11 +155,13 @@ public sealed class RulesSectionView : EditorPart
         patternsOff.Shown(!part.WrittenPatterns);
         ShowSentence(part);
         announcement.Say(part.Announcement);
+        replyNote.Shown(part.ReplyNote is not null).Show(part.ReplyNote);
+        AutomationProperties.SetName(replyNote, part.ReplyNote ?? string.Empty);
         ShowRules(inherited, part.Inherited, part.Busy);
         ShowRules(own, part.Own, part.Busy);
         starts.Shown(part.CanChange && part.Draft is null && part.SentenceDraft is null);
         ShowStarters(part);
-        startProblem.Show(part.Draft is null ? part.Problem : null);
+        startProblem.Show(part.Draft is null && part.SentenceDraft is null ? part.Problem : null);
         ShowForm(part);
         ShowTrial(part);
         MoveFocus(part);
@@ -225,8 +231,22 @@ public sealed class RulesSectionView : EditorPart
         if (part.SentenceFieldShown)
         {
             sentenceField.Show(part.Sentence);
+            sentenceField.Disabled = part.Busy;
+            sentenceField.Error = part.Problem;
             sentenceAdd.IsEnabled = !part.Busy;
         }
+        else
+        {
+            sentenceField.Error = null;
+        }
+    }
+
+    // Add reads the field now. A click can arrive before the field's change event has updated the sentence.
+    private void AddSentence()
+    {
+        var part = Editor.RulesPart;
+        part.TypeSentence(sentenceField.ReadValue());
+        _ = part.AddSentence();
     }
 
     // The form is built for each rule a person starts writing or opens, and kept while they work on it.

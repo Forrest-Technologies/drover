@@ -54,10 +54,10 @@ public sealed class SentenceRuleForm : StackPanel
         sentence.TextWrapping = TextWrapping.Wrap;
         note.TextWrapping = TextWrapping.Wrap;
         cancel = BotParts.Action(RulesSectionViewModel.Cancel, part.CancelSentence);
-        save = BotParts.Action(RulesSectionViewModel.SaveSentence, () => _ = part.Save(), ButtonKind.Primary);
+        save = BotParts.Action(RulesSectionViewModel.SaveSentence, Save, ButtonKind.Primary);
         AutomationProperties.SetAutomationId(this, "SentenceRulePreview");
 
-        var actions = new StackPanel { Spacing = Tokens.Number("DvSpace2") };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.Number("DvSpace1") };
         actions.Children.Add(cancel);
         actions.Children.Add(save);
 
@@ -95,6 +95,13 @@ public sealed class SentenceRuleForm : StackPanel
     #endregion
 
     #region Private Methods
+
+    // Save reads How sure now. A click can arrive before the field's change event has updated the draft.
+    private void Save()
+    {
+        part.Change(() => draft.Confidence = sure.ReadValue());
+        _ = part.Save();
+    }
 
     // The tool boxes are built once, the first time the sentence covers chosen tools.
     private void ShowTools()

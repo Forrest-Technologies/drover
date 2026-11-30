@@ -19,6 +19,9 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
 
     private string sentence = string.Empty;
 
+    /// <summary>Bumped when the section closes, so a reading that arrives afterwards is dropped.</summary>
+    private int sentenceReading;
+
     #endregion
 
     #region Properties
@@ -187,6 +190,12 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
 
     public string? Announcement { get; private set; }
 
+    /// <summary>
+    /// Shown on the rules section when the first enabled reply rule is saved. A later save clears it, and so does
+    /// closing the section. The same words are also read out.
+    /// </summary>
+    public string? ReplyNote { get; private set; }
+
     public string TryCheckpoint { get; set; } = RuleWords.BeforeTool;
 
     public string TrySample { get; set; } = string.Empty;
@@ -279,6 +288,11 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
 
     public async Task AddSentence()
     {
+        if (Busy)
+        {
+            return;
+        }
+
         var text = sentence.Trim();
         if (text.Length == 0 || text.Length > MaxSentenceLength || text.Any(char.IsControl))
         {
@@ -287,6 +301,7 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
             return;
         }
 
+        var readingId = sentenceReading;
         Busy = true;
         Problem = null;
         editor.Notify();
@@ -294,6 +309,11 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
         try
         {
             var reading = await api.ReadBotRuleSentence(editor.SpaceId, editor.BotId, text);
+            if (readingId != sentenceReading)
+            {
+                return;
+            }
+
             Draft = null;
             EditedId = null;
             SentenceDraft = RuleDraft.FromSentence(reading.Draft);
@@ -301,13 +321,21 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
+            if (readingId != sentenceReading)
+            {
+                return;
+            }
+
             logger.LogWarning(exception, "A request to the server failed on the {Screen} screen", nameof(RulesSectionViewModel));
             Problem = Failures.Sentence(exception, "Check that the server is running.");
         }
         finally
         {
-            Busy = false;
-            editor.Notify();
+            if (readingId == sentenceReading)
+            {
+                Busy = false;
+                editor.Notify();
+            }
         }
     }
 
@@ -341,6 +369,7 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
     {
         SentenceDraft = null;
         ReadingNote = null;
+        Problem = null;
         editor.Notify();
     }
 
@@ -429,7 +458,7 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
     {
         if (SentenceDraft is { } writing)
         {
-            if (!RuleDraft.ConfidenceHolds(writing.Confidence))
+            if (!JudgedConfidenceHolds(writing))
             {
                 Problem = HowSureProblem;
                 editor.Notify();
@@ -438,11 +467,13 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
 
             var body = writing.ToBody();
             var tell = FirstReply(body);
+            var whole = RepliesWhole(editor.Saved?.Name ?? "This bot");
             return Send(async () =>
             {
                 var saved = EditedId is { } id ? await api.UpdateBotRule(editor.SpaceId, editor.BotId, id, body) : await api.CreateBotRule(editor.SpaceId, editor.BotId, body);
                 var said = Said($"Rule saved. {RuleWords.Sentence(saved)}", saved);
-                Announcement = tell ? $"{said} {RepliesWhole(editor.Saved?.Name ?? "This bot")}" : said;
+                Announcement = tell ? $"{said} {whole}" : said;
+                ReplyNote = tell ? whole : null;
                 SentenceDraft = null;
                 ReadingNote = null;
                 sentence = string.Empty;
@@ -450,11 +481,19 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
             });
         }
 
-        var hard = Draft!.ToBody();
+        if (!JudgedConfidenceHolds(Draft!))
+        {
+            Problem = HowSureProblem;
+            editor.Notify();
+            return Task.CompletedTask;
+        }
+
+        var hard = Draft.ToBody();
         return Send(async () =>
         {
             var saved = EditedId is { } id ? await api.UpdateBotRule(editor.SpaceId, editor.BotId, id, hard) : await api.CreateBotRule(editor.SpaceId, editor.BotId, hard);
             Announcement = Said($"Rule saved. {RuleWords.Sentence(saved)}", saved);
+            ReplyNote = null;
             Draft = null;
             return With(editor.Rules!, saved);
         });
@@ -505,6 +544,15 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
 
     public async Task Try()
     {
+        var tried = SentenceDraft ?? (Draft is not null && EditedId is null ? Draft : null);
+        if (tried is not null && !JudgedConfidenceHolds(tried))
+        {
+            TryProblem = HowSureProblem;
+            Trial = null;
+            editor.Notify();
+            return;
+        }
+
         Trying = true;
         TryProblem = null;
         Trial = null;
@@ -536,6 +584,8 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
     /// <summary>The section was closed: the rule being written and what the section said go with it, as on the web.</summary>
     public void Reset()
     {
+        sentenceReading++;
+        ReplyNote = null;
         (starters, offered) = (RuleStarters.For(TimeZone), null);
         (Draft, SentenceDraft, sentence, ReadingNote, EditedId, Busy, Problem, Announcement, focus) = (null, null, string.Empty, null, null, false, null, null, null);
         (TryCheckpoint, tryTool, TrySample, Trying, TryProblem, Trial) = (RuleWords.BeforeTool, string.Empty, string.Empty, false, null, null);
@@ -545,11 +595,17 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
 
     #region Private Methods
 
-    // The first sentence rule that runs before a reply is the one that makes replies appear whole.
+    // The first enabled sentence rule that runs before a reply is the one that makes replies appear whole.
     private bool FirstReply(BotRuleBody body) =>
         body.Checkpoint == RuleWords.BeforeReply
         && body.Conditions?.Any(condition => condition.Kind == "judged") == true
-        && !(editor.Rules ?? []).Any(rule => rule.Id != EditedId && rule.Checkpoint == RuleWords.BeforeReply);
+        && !(editor.Rules ?? []).Any(rule => rule.Id != EditedId && rule.Enabled && rule.Checkpoint == RuleWords.BeforeReply);
+
+    // A sentence keeps how sure on the draft. The condition editor keeps it on each judged condition.
+    private bool JudgedConfidenceHolds(RuleDraft draft) =>
+        ReferenceEquals(draft, SentenceDraft)
+            ? RuleDraft.ConfidenceHolds(draft.Confidence)
+            : draft.Conditions.All(condition => condition.Kind != "judged" || RuleDraft.ConfidenceHolds(condition.Confidence));
 
     // What is read out about a saved rule: what was done, and whatever the server notes about the rule.
     private static string Said(string done, BotRuleResponse saved) => string.Join(' ', [done, .. saved.Notes]);
@@ -562,6 +618,7 @@ public sealed class RulesSectionViewModel(BotEditorViewModel editor, DroverApi a
     {
         Busy = true;
         Problem = null;
+        ReplyNote = null;
         editor.Notify();
 
         try
