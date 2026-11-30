@@ -372,7 +372,7 @@ public sealed class ThreadService(
         }
 
         var found = await suggestions.ListForMessages([.. sent.Select(message => message.Id)], userId, cancellationToken);
-        return found.ToDictionary(suggestion => suggestion.MessageId, RuleSuggestions.ToResponse);
+        return RuleSuggestions.ToBriefs(found);
     }
 
     /// <summary>The versions of each place in the thread that has more than one, by the id of every version.</summary>

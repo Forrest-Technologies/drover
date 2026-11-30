@@ -186,7 +186,7 @@ public sealed partial class RuleSuggestions(
             async services =>
             {
                 var found = await services.GetRequiredService<RuleSuggestionRepository>().ListForMessages(messageIds, userId, cancellationToken);
-                return (IReadOnlyDictionary<Guid, RuleSuggestionResponse>)found.ToDictionary(suggestion => suggestion.MessageId, ToResponse);
+                return ToBriefs(found);
             },
             cancellationToken);
     }
@@ -367,14 +367,21 @@ public sealed partial class RuleSuggestions(
 
         IReadOnlyList<RunEvent>? stored = null;
 
+        // The model was asked and answered: the call is on the run whatever became of the suggestion. It gets its
+        // own transaction, so the race for the conversation's one waiting slot cannot take it back out.
+        await scopes.For(request.SpaceId, request.UserId).Transact(
+            services =>
+            {
+                services.GetRequiredService<RunRepository>().Add(Usage(outcome.Value, request));
+                return Task.CompletedTask;
+            },
+            cancellationToken);
+
         try
         {
             await scopes.For(request.SpaceId, request.UserId).Transact(
                 async services =>
                 {
-                    // The model was asked and answered: the call is on the run whatever became of the answer.
-                    services.GetRequiredService<RunRepository>().Add(Usage(outcome.Value, request));
-
                     if (outcome.Value.Decision is not { } decision)
                     {
                         return;
@@ -718,6 +725,14 @@ public sealed partial class RuleSuggestions(
 
     private static string Truncate(string statement, int maximum) =>
         statement.Length <= maximum ? statement : $"{statement[..(maximum - 3)].TrimEnd()}...";
+
+    /// <summary>One suggestion per message, for the message list. Two rows for a message cannot happen; if one ever did, the newest wins.</summary>
+    internal static IReadOnlyDictionary<Guid, RuleSuggestionResponse> ToBriefs(IReadOnlyList<RuleSuggestion> found) =>
+        found
+            .GroupBy(suggestion => suggestion.MessageId)
+            .ToDictionary(
+                group => group.Key,
+                group => ToResponse(group.OrderByDescending(suggestion => suggestion.CreatedAt).First()));
 
     internal static RuleSuggestionResponse ToResponse(RuleSuggestion suggestion) =>
         new(
