@@ -260,14 +260,26 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
         var tools = new TestTools().Add("email.send", ToolSensitivity.Write);
         var script = new ScriptedModel([new ToolCallOutput("c1", "email_send", """{"to":"sam@example.org"}""")], [new TextOutput("I will ask first.")]);
         var judge = new ScriptedDecisionModel { Answer = Answer() };
+        var modelCalled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var beforeFirstCall = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var world = await RunWorld.Create(postgres, script, tools);
         await GrantEveryTool(world);
-        world.Model.BeforeCall = call => call == 0 ? beforeFirstCall.Task : Task.CompletedTask;
+        // Rules are read when this call starts, so the rule is added after that and before the tool.
+        world.Model.BeforeCall = call =>
+        {
+            if (call != 0)
+            {
+                return Task.CompletedTask;
+            }
+
+            modelCalled.TrySetResult();
+            return beforeFirstCall.Task;
+        };
         var host = world.StartHost(replaceServices: judge.InEverySpace());
         var thread = await world.NewThread();
 
         var post = await world.PostRaw(thread, $"{Sentence} Please mail Sam the invoice.", through: host);
+        await modelCalled.Task.WaitAsync(patience, RunWorld.Token);
         var suggestion = (await WaitForSuggestions(world, post.Message!.Id)).Should().ContainSingle().Subject;
         var answered = await world.WithService<RuleSuggestions, SuggestionAnswer>(
             services => services.Answer(world.SpaceId, world.UserId, MembershipRole.Owner, suggestion.Id, yes: true, RunWorld.Token));
@@ -277,10 +289,9 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
         answered.Suggestion.RuleId.Should().NotBeNull();
         beforeFirstCall.SetResult();
         var runId = post.Run!.Id;
-        (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed, RunStatus.Waiting)).Status.Should().Be(RunStatus.Waiting,
-            "the rule the yes created holds the tool call behind an approval, so the run waits rather than finishing");
+        (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
 
-        tools.Count("email.send").Should().Be(0, "the rule was in place before the bot used the tool, so the call waits for a person");
+        tools.Count("email.send").Should().Be(0, "the rule was in place before the bot used the tool, so the call was refused");
         var rule = (await world.Transact(services => services.GetRequiredService<RuleService>().ListRules(world.BotId, RunWorld.Token)))!
             .Should().ContainSingle().Subject.Rule;
         rule.Checkpoint.Should().Be(RuleCheckpoint.BeforeTool);
@@ -570,20 +581,15 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
             await started.Task.WaitAsync(patience, RunWorld.Token);
             await world.Transact(async services =>
             {
-                var message = await services.GetRequiredService<DroverDbContext>().Messages
-                    .SingleAsync(found => found.Id == messageId, RunWorld.Token);
-
                 if (withhold)
                 {
+                    var message = await services.GetRequiredService<DroverDbContext>().Messages
+                        .SingleAsync(found => found.Id == messageId, RunWorld.Token);
                     message.Withheld = true;
-                }
-                else
-                {
-                    // A person deletes a message by shelving it; the check constraint holds both columns.
-                    message.ShelvedAt = DateTimeOffset.UtcNow;
-                    message.DeletedAt = DateTimeOffset.UtcNow;
+                    return true;
                 }
 
+                await services.GetRequiredService<MessageRepository>().MarkDeleted(thread, [messageId], DateTimeOffset.UtcNow, RunWorld.Token);
                 return true;
             });
         }
