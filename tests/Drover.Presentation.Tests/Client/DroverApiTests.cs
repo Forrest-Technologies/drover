@@ -80,6 +80,34 @@ public sealed class DroverApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Conversation_model_calls_request_all_connections_and_send_the_exact_connection()
+    {
+        var spaceId = Guid.NewGuid();
+        var threadId = Guid.NewGuid();
+        var connectionId = Guid.NewGuid();
+        var path = $"/api/spaces/{spaceId}/threads/{threadId}";
+        var choice = new ConversationModelChoice("sample-default", "Sample default", null, []);
+        server.Answer("GET", $"{path}/models", choice);
+        server.Answer("PUT", $"{path}/model", choice);
+        var api = server.CreateApi();
+
+        await api.GetConversationModelsAcrossConnections(spaceId, threadId, Xunit.TestContext.Current.CancellationToken);
+        await api.ChooseConversationModelAcrossConnections(
+            spaceId,
+            threadId,
+            "shared-model",
+            connectionId,
+            Xunit.TestContext.Current.CancellationToken);
+
+        server.Addresses.Should().Equal(
+            $"GET {path}/models?allConnections=true",
+            $"PUT {path}/model?allConnections=true");
+        var request = JsonElement.Parse(server.Requests.Last().Body);
+        request.GetProperty("model").GetString().Should().Be("shared-model");
+        request.GetProperty("connectionId").GetGuid().Should().Be(connectionId);
+    }
+
+    [Fact]
     public async Task The_sandbox_controls_go_to_the_bots_sandbox_and_every_post_carries_the_antiforgery_token()
     {
         var spaceId = Guid.NewGuid();

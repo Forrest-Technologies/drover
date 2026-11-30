@@ -1,16 +1,26 @@
 namespace Drover.Engine.Threads;
 
+/// <summary>A model and the connection through which a conversation answers.</summary>
+public sealed record ConversationModelSelection(Guid ConnectionId, string Model);
+
+/// <summary>An allowed model and the connection name shown to the person choosing it.</summary>
+public sealed record ConversationModelCandidate(ModelCatalogEntry Entry, string Provider);
+
 /// <summary>
-/// The models a conversation with a bot may answer with in place of the bot's own. A bot names one model connection,
-/// so its allowance is the models of that connection that are still offered and that fit the space's cost limits.
-/// Limits only narrow: a model that could make one run cost more than the space lets a run tree cost is left out.
-/// Runs in the tenant scope the caller opened.
+/// The models a conversation with a bot may answer with in place of the bot's own. An older caller stays on the bot's
+/// connection. A caller that opts in may choose an offered model on any connection in the space. Limits only narrow.
 /// </summary>
-public sealed class ConversationModels(ModelConnectionRepository connections, PolicyService policies)
+public sealed class ConversationModels(
+    ModelConnectionRepository connections,
+    ModelConnectionCredentialRepository signIns,
+    ModelCredentials credentials,
+    ModelProviderCatalog providers,
+    PolicyService policies,
+    TenantContext tenant)
 {
     #region Public Methods
 
-    /// <summary>The models the bot's conversations may choose, by name.</summary>
+    /// <summary>The models the bot's conversations may choose on its own connection, by name.</summary>
     public async Task<List<ModelCatalogEntry>> ListAllowed(Bot bot, CancellationToken cancellationToken)
     {
         var catalog = await connections.ListCatalog(bot.ModelConnectionId, cancellationToken);
@@ -18,17 +28,77 @@ public sealed class ConversationModels(ModelConnectionRepository connections, Po
         return [.. catalog.Where(entry => entry.State is AvailabilityState.Available && Fits(entry.EffectivePricing, budget))];
     }
 
-    /// <summary>
-    /// Why the bot's conversations may not answer with <paramref name="model"/>, in words for the person who chose it.
-    /// Null when they may.
-    /// </summary>
-    public async Task<string?> FindProblem(Bot bot, string model, CancellationToken cancellationToken)
+    /// <summary>Every offered model the conversation may choose, with its connection's name.</summary>
+    public async Task<List<ConversationModelCandidate>> ListAllowedAcrossConnections(
+        Bot bot,
+        CancellationToken cancellationToken)
     {
-        var entry = await connections.FindCatalogEntry(bot.ModelConnectionId, model, cancellationToken);
+        var allConnections = await connections.ListConnections(cancellationToken);
+        var usableSignIns = await UsableSignIns(allConnections, cancellationToken);
+        var listedConnections = allConnections
+            .Where(connection => IsUsable(connection, usableSignIns))
+            .ToDictionary(connection => connection.Id);
+        var catalog = await connections.ListAvailableCatalog(cancellationToken);
+        var budget = await Budget(bot, cancellationToken);
+        return
+        [
+            .. catalog
+                .Where(entry => listedConnections.ContainsKey(entry.ModelConnectionId)
+                    && IsChatModel(entry)
+                    && Fits(entry.EffectivePricing, budget))
+                .Select(entry => new ConversationModelCandidate(entry, listedConnections[entry.ModelConnectionId].Name)),
+        ];
+    }
+
+    /// <summary>
+    /// Why the conversation may not answer through <paramref name="connectionId"/> with <paramref name="model"/>,
+    /// in words for the person who chose it. Null when it may.
+    /// </summary>
+    public async Task<string?> FindProblem(
+        Bot bot,
+        Guid connectionId,
+        string model,
+        bool allConnections,
+        CancellationToken cancellationToken)
+    {
+        if (!allConnections && connectionId != bot.ModelConnectionId)
+        {
+            return $"{bot.Name} cannot answer with {model}: it is not one of the models on the bot's model connection.";
+        }
+
+        if (await connections.FindConnection(connectionId, cancellationToken) is not { } connection)
+        {
+            return "That model connection is not available in this space.";
+        }
+
+        if (allConnections && ProviderProblem(connection) is { } refusal)
+        {
+            return refusal;
+        }
+
+        if (allConnections && connection.Status is ConnectionStatus.Disabled)
+        {
+            return "That model connection is disabled.";
+        }
+
+        if (allConnections && credentials.FindSignIn(connection.Kind) is not null
+            && !await HasActiveSignIn(connection.Id, cancellationToken))
+        {
+            return $"Sign in to {connection.Name} before using its models.";
+        }
+
+        var entry = await connections.FindCatalogEntry(connectionId, model, cancellationToken);
 
         if (entry is not { State: AvailabilityState.Available })
         {
-            return $"{bot.Name} cannot answer with {model}: it is not one of the models on the bot's model connection.";
+            return allConnections
+                ? "That model is not offered by that connection."
+                : $"{bot.Name} cannot answer with {model}: it is not one of the models on the bot's model connection.";
+        }
+
+        if (allConnections && !IsChatModel(entry))
+        {
+            return "That model is for voice calls, not written conversations.";
         }
 
         var budget = await Budget(bot, cancellationToken);
@@ -38,13 +108,24 @@ public sealed class ConversationModels(ModelConnectionRepository connections, Po
     }
 
     /// <summary>
-    /// The model a run in the conversation answers with: the one the conversation chose while the bot may still use
-    /// it, and the bot's own otherwise.
+    /// The connection and model a run in the conversation answers with. A stored choice is checked again because a
+    /// catalog, provider policy, or cost limit may have changed since it was made.
     /// </summary>
-    public async Task<string> ModelFor(ChatThread? thread, Bot bot, CancellationToken cancellationToken) =>
-        thread?.Model is { } chosen && chosen != bot.Model && await FindProblem(bot, chosen, cancellationToken) is null
-            ? chosen
-            : bot.Model;
+    public async Task<ConversationModelSelection> SelectionFor(
+        ChatThread? thread,
+        Bot bot,
+        CancellationToken cancellationToken)
+    {
+        if (thread?.Model is not { } chosen)
+        {
+            return new(bot.ModelConnectionId, bot.Model);
+        }
+
+        var connectionId = thread.ModelConnectionId ?? bot.ModelConnectionId;
+        return await FindProblem(bot, connectionId, chosen, allConnections: true, cancellationToken) is null
+            ? new(connectionId, chosen)
+            : new(bot.ModelConnectionId, bot.Model);
+    }
 
     #endregion
 
@@ -65,6 +146,41 @@ public sealed class ConversationModels(ModelConnectionRepository connections, Po
     /// </summary>
     private static bool Fits(ModelPricing pricing, (int MaxTokens, decimal MaxCost) budget) =>
         Math.Max(pricing.InputPerMillion ?? 0, pricing.OutputPerMillion ?? 0) * budget.MaxTokens / 1_000_000m <= budget.MaxCost;
+
+    private static bool IsChatModel(ModelCatalogEntry entry) =>
+        !entry.Traits.Contains("voice-only", StringComparer.Ordinal);
+
+    private string? ProviderProblem(ModelConnection connection) =>
+        credentials.FindSignIn(connection.Kind) is { } signIn
+            ? credentials.FindRefusal(signIn)
+            : providers.Resolve(connection.Kind).Refusal;
+
+    private bool IsUsable(ModelConnection connection, HashSet<Guid> usableSignIns) =>
+        connection.Status is not ConnectionStatus.Disabled
+        && ProviderProblem(connection) is null
+        && (credentials.FindSignIn(connection.Kind) is null || usableSignIns.Contains(connection.Id));
+
+    private async Task<HashSet<Guid>> UsableSignIns(
+        IReadOnlyCollection<ModelConnection> listed,
+        CancellationToken cancellationToken)
+    {
+        List<Guid> ids = [.. listed.Where(connection => credentials.FindSignIn(connection.Kind) is not null)
+            .Select(connection => connection.Id)];
+
+        if (ids.Count == 0 || tenant.UserId is not { } userId || userId == Audience.Everyone)
+        {
+            return [];
+        }
+
+        return [.. (await signIns.ListCredentials(ids, cancellationToken))
+            .Where(credential => credential.Status is ModelSignInStatus.Active)
+            .Select(credential => credential.ModelConnectionId)];
+    }
+
+    private async Task<bool> HasActiveSignIn(Guid connectionId, CancellationToken cancellationToken) =>
+        tenant.UserId is { } userId
+        && userId != Audience.Everyone
+        && await signIns.GetCredential(connectionId, userId, cancellationToken) is { Status: ModelSignInStatus.Active };
 
     #endregion
 }

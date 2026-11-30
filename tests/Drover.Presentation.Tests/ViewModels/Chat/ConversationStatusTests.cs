@@ -92,6 +92,31 @@ public sealed class ConversationStatusTests
         settings.Recent(person, Guid.NewGuid()).Should().BeEmpty();
     }
 
+    [Fact]
+    public void The_combined_recent_models_stay_short_and_include_a_legacy_servers_choice()
+    {
+        var settings = new ConversationDisplaySettings(new MemorySettings(), NullLogger<ConversationDisplaySettings>.Instance);
+        var person = Guid.NewGuid();
+        var botConnection = Guid.NewGuid();
+        var legacy = new ModelOption("legacy-model", "Legacy model");
+        List<ModelOption> offered = [legacy];
+        settings.Remember(person, botConnection, legacy.Value);
+        settings.Recent(person, botConnection, offered).Should().Equal(legacy);
+
+        for (var index = 1; index <= 6; index++)
+        {
+            var option = new ModelOption($"model-{index}", $"Model {index}", Guid.NewGuid(), $"Provider {index}");
+            offered.Add(option);
+            settings.Remember(person, option.ConnectionId!.Value, option.Value);
+        }
+
+        var recent = settings.Recent(person, botConnection, offered);
+
+        recent.Should().HaveCount(5);
+        recent.Select(option => option.Value).Should().Equal("model-6", "model-5", "model-4", "model-3", "model-2");
+        recent.Should().OnlyContain(option => offered.Contains(option));
+    }
+
     #endregion
 
     #region While A Run Works
