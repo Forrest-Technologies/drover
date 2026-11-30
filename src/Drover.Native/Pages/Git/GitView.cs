@@ -189,6 +189,11 @@ internal sealed class GitView : StackPanel
         }
 
         column.Children.Add(new StatusNote { Text = GitViewModel.WaitingWords, Kind = NoteKind.Info });
+        if (model.SignInSentence is { } retrying)
+        {
+            column.Children.Add(new StatusNote { Text = retrying, Kind = NoteKind.Info });
+        }
+
         column.Children.Add(BotParts.Action(GitViewModel.CancelWords, model.CancelSignIn));
         return column;
     }
