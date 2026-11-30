@@ -1,7 +1,7 @@
 namespace Drover.Engine.Files;
 
 /// <summary>
-/// Removes conversation uploads that stayed unsent for one day. Cross-space discovery returns ids only. Each file
+/// Expires unsent conversation uploads and retries stored-byte deletion for removed conversation files. Each file
 /// is re-read and removed inside its own tenant transaction, while stored bytes are deleted between transactions.
 /// </summary>
 public sealed class UploadCleanup(RunScopes scopes, ILogger<UploadCleanup> logger)
@@ -71,7 +71,7 @@ public sealed class UploadCleanup(RunScopes scopes, ILogger<UploadCleanup> logge
             {
                 logger.LogWarning(
                     failure,
-                    "Stored bytes for abandoned upload {FileId} remain for a later retry",
+                    "Stored bytes for conversation file {FileId} remain for a later retry",
                     deletion.FileId);
             }
         }

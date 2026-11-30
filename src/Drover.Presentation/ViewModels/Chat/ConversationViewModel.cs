@@ -309,6 +309,37 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         return Ready = ReadAgain();
     }
 
+    /// <summary>
+    /// Makes this conversation's thread when a call needs it before a message or file does. A refusal is shown in
+    /// the conversation and leaves the call unopened.
+    /// </summary>
+    public async Task<Guid?> OpenForCall()
+    {
+        if (ReadOnly || loading || missing || LoadFailed || gone)
+        {
+            return null;
+        }
+
+        problem = null;
+        try
+        {
+            return (await OpenThread()).Id;
+        }
+        catch (OperationCanceledException) when (left.IsCancellationRequested)
+        {
+            logger.LogDebug("Stopped opening a call for thread {ThreadId}", thread?.Id);
+            problem = "The call was not started. This conversation is no longer open.";
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(exception, "A conversation could not be opened for a call in the {Screen}", nameof(ConversationViewModel));
+            problem = $"The call was not started. {Failures.Sentence(exception, "Check that the server is running.")}";
+        }
+
+        Changed();
+        return null;
+    }
+
     #endregion
 
     #region Loading
@@ -379,6 +410,11 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
             await Task.WhenAll(said, tools, models);
             (stored, history) = (await said, await tools);
             Composer.ShowModels(await models);
+
+            if (!Main)
+            {
+                await Tell(OnThreadChanged, thread);
+            }
 
             ResumeActiveRun(thread);
             await ReportBusy();
@@ -699,7 +735,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     // The first message of a new side chat makes its thread, and the address follows.
     private async Task<ThreadSummary> StartSideChat()
     {
-        var made = await api.CreateThread(SpaceId, Bot.Id);
+        var made = await api.CreateThread(SpaceId, Bot.Id, cancellationToken: left);
         returnToComposer = true;
         await Tell(OnThreadStarted, made);
         return made;

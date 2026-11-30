@@ -543,7 +543,7 @@ A schedule row holds a cron expression, a time zone, a prompt, a thread mode, an
    | `thread_mode` | Conversation |
    | --- | --- |
    | `new_thread` | A new thread each time, private to the owner, `origin = schedule`, named after the prompt |
-   | `same_thread` | The owner's main thread with the bot ([Conversation summaries](#conversation-summaries) and [02-data-model.md](02-data-model.md)), made then if they have none |
+   | `same_thread` | The owner's main thread with the bot (the default for new routines in the app) ([Conversation summaries](#conversation-summaries) and [02-data-model.md](02-data-model.md)), made then if they have none |
    | `only_when_needed` | A private check that opens a new conversation when it has a report, fails, or waits for a person |
    | `daily_review` | A private review of recent chat that opens a new conversation for a suggestion or failure |
 

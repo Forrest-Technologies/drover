@@ -11,6 +11,8 @@ public static class AuditTargets
 
     public const string Project = "project";
 
+    public const string Thread = "thread";
+
     public const string SandboxSecret = "sandbox_secret";
 
     public const string AllowAllWindow = "allow_all_window";

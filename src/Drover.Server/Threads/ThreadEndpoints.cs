@@ -42,6 +42,10 @@ public static class ThreadEndpoints
             .WithName("ExportConversation")
             .WithSummary("The conversation as a file to keep: format=markdown (the default) or format=json, the versioned ConversationExport. Tool calls are listed by name and outcome, files by name and size.");
 
+        space.MapDelete("/threads/{threadId:guid}", DeleteSideChat)
+            .WithName("DeleteSideChat")
+            .WithSummary("Permanently deletes a private side chat owned by the caller when no run is active.");
+
         space.MapPost("/threads/{threadId:guid}/messages", PostMessage)
             .WithName("PostMessage")
             .WithSummary("Stores the message and returns the run that answers it. While a run is active the message is pending: it steers that run or waits for it to end, as whenBusy says.");
@@ -109,6 +113,26 @@ public static class ThreadEndpoints
         await threads.FindThread(threadId, context.GetSpaceAccess().UserId, context.RequestAborted) is { } view
             ? TypedResults.Ok(view.Thread.ToSummary(view.ActiveRunId, view.Attention))
             : TypedResults.NotFound();
+
+    private static async Task<Results<NoContent, NotFound, ForbidHttpResult, ProblemHttpResult>> DeleteSideChat(
+        Guid threadId,
+        HttpContext context,
+        ThreadService threads)
+    {
+        var outcome = await threads.DeleteSideChat(threadId, context.GetSpaceAccess().UserId, context.RequestAborted);
+        return outcome switch
+        {
+            ThreadDeletionOutcome.Deleted => TypedResults.NoContent(),
+            ThreadDeletionOutcome.NotFound => TypedResults.NotFound(),
+            ThreadDeletionOutcome.Forbidden => TypedResults.Forbid(),
+            ThreadDeletionOutcome.Protected => TypedResults.Problem(
+                title: "Only side chats can be deleted.",
+                statusCode: StatusCodes.Status409Conflict),
+            _ => TypedResults.Problem(
+                title: "Wait for the bot to finish, or stop it, then try again.",
+                statusCode: StatusCodes.Status409Conflict),
+        };
+    }
 
     private static async Task<Results<Ok<ThreadSummary>, NotFound, ForbidHttpResult>> SetProject(
         Guid threadId,

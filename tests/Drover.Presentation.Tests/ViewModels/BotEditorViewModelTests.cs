@@ -1241,6 +1241,7 @@ public sealed class BotEditorViewModelTests : ViewModelTest
         var part = editor.RoutinesPart;
 
         part.Add();
+        part.ThreadMode.Should().Be("same_thread", "a routine starts in the person's main conversation");
         part.TakeFocus().Should().Be(RoutineFocus.Form, "focus moves into the form that took the button's place");
         part.Prompt = "Sample prompt";
         await part.ChangeWhen(RoutineWhenFields.ChooseRhythm(part.When, "Weekdays"));
@@ -1254,7 +1255,8 @@ public sealed class BotEditorViewModelTests : ViewModelTest
         var row = part.Row(part.Schedules.Single());
         row.Sentence.Should().Be("Every weekday at 09:30, Berlin time");
         Server.Sent("POST", $"{bot}/schedules").Should().ContainSingle().Which.Should()
-            .Contain("\"cron\":\"30 9 * * 1-5\"").And.Contain("\"timeZone\":\"Europe/Berlin\"").And.Contain("\"enabled\":false");
+            .Contain("\"cron\":\"30 9 * * 1-5\"").And.Contain("\"timeZone\":\"Europe/Berlin\"")
+            .And.Contain("\"threadMode\":\"same_thread\"").And.Contain("\"enabled\":false");
         row.Prompt.Should().Be("Sample prompt");
         part.Announcement.Should().StartWith("Routine added, turned off");
         part.TakeFocus().Should().Be(RoutineFocus.Add);

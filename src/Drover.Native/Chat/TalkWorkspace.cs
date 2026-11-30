@@ -74,6 +74,8 @@ internal sealed class TalkWorkspace : Grid
 
     private readonly TextBlock title = Styles.Text(null, "DvTextH3");
 
+    private readonly PlainButton botSettings = new() { HoverFill = null, Radius = null, Padding = new(0) };
+
     private readonly Badge paused = new() { Text = "Paused", Kind = BadgeKind.Warn };
 
     private readonly ContentPresenter more = new() { VerticalAlignment = VerticalAlignment.Center };
@@ -88,6 +90,8 @@ internal sealed class TalkWorkspace : Grid
 
     private readonly CallSurface callSurface;
 
+    private readonly CallSurface sideCallSurface;
+
     private readonly ContentPresenter mainBody = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
 
     private readonly Border railHeader = new();
@@ -98,7 +102,32 @@ internal sealed class TalkWorkspace : Grid
 
     private readonly TextBlock railSlash = Styles.Text("/", "DvTextMono");
 
+    private readonly Menu sideActions = new()
+    {
+        TriggerIcon = IconName.More,
+        Label = "More",
+        AccessibleLabel = "More side chat actions",
+        ShowTriggerLabel = false,
+        Visibility = Visibility.Collapsed,
+    };
+
+    private readonly MenuItem deleteSideChatItem = new() { Content = "Delete side chat", OpensFlyout = true };
+
+    private readonly Dialog deleteSideChatDialog;
+
+    private readonly TextBlock deleteSideChatQuestion = Styles.Text(null, "DvTextParagraph");
+
+    private readonly Button confirmSideChatDelete = new() { Content = "Delete side chat", Kind = ButtonKind.Danger };
+
     private readonly TextBlock railTitle = Styles.Text(null);
+
+    private readonly IconButton sideCallButton = new()
+    {
+        Icon = IconName.Phone,
+        Label = VoiceWords.Call,
+        VerticalAlignment = VerticalAlignment.Center,
+        Visibility = Visibility.Collapsed,
+    };
 
     private readonly ContentPresenter railBody = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
 
@@ -129,6 +158,8 @@ internal sealed class TalkWorkspace : Grid
     // The rail was closed from the keyboard: the focus goes back to the way that opened it, once it is drawn.
     private bool focusOpener;
 
+    private bool endingHiddenCall;
+
     #endregion
 
     #region Constructors
@@ -138,6 +169,7 @@ internal sealed class TalkWorkspace : Grid
         this.model = model;
         call = Pieces.Make<CallViewModel>(this);
         callSurface = new(call);
+        sideCallSurface = new(call);
         crewDivider = new(shell, "Resize the crew sidebar", () => crewColumn.ActualWidth, ResizeCrew, growsLeft: false);
         railDivider = new(shell, "Resize the right panel", () => railColumn.ActualWidth, ResizeRail, growsLeft: true);
         shell.ColumnDefinitions.Add(crewColumn);
@@ -159,6 +191,8 @@ internal sealed class TalkWorkspace : Grid
         shell.Children.Add(railBox);
         gate.Body = shell;
         Children.Add(gate);
+        deleteSideChatDialog = BuildDeleteSideChatDialog();
+        Children.Add(deleteSideChatDialog);
 
         model.PropertyChanged += (_, _) => QueueDraw();
         call.PropertyChanged += (_, _) => QueueDraw();
@@ -278,18 +312,29 @@ internal sealed class TalkWorkspace : Grid
         // every way to what opens beside the conversation, on every width; the side chats also have a button of their
         // own beside it, since a person goes there often.
         var auto = GridLength.Auto;
-        GridLength[] widths = [auto, auto, new(1, GridUnitType.Star), auto, auto, auto, auto];
+        var bot = new Grid { ColumnSpacing = Tokens.Number("DvSpace2") };
+        bot.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        bot.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        SetColumn(title, 1);
+        bot.Children.Add(head);
+        bot.Children.Add(title);
+        botSettings.Content = bot;
+        botSettings.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        botSettings.Click += (_, _) => model.OpenBotSettings();
+
+        GridLength[] widths = [auto, new(1, GridUnitType.Star), auto, auto, auto, auto];
         foreach (var width in widths)
         {
             mainHeaderRow.ColumnDefinitions.Add(new() { Width = width });
         }
 
         AutomationProperties.SetAutomationId(back, "TalkBack");
+        AutomationProperties.SetAutomationId(botSettings, "TalkBotSettings");
         AutomationProperties.SetAutomationId(sideChats, "TalkSideChats");
         AutomationProperties.SetAutomationId(callButton, "TalkCall");
         sideChats.Click += (_, _) => OpenSideChats();
         callButton.Click += async (_, _) => await StartCall();
-        FrameworkElement[] parts = [back, head, title, paused, callButton, sideChats, more];
+        FrameworkElement[] parts = [back, botSettings, paused, callButton, sideChats, more];
         foreach (var part in parts)
         {
             SetColumn(part, mainHeaderRow.Children.Count);
@@ -320,13 +365,20 @@ internal sealed class TalkWorkspace : Grid
         railTitle.FontWeight = (Windows.UI.Text.FontWeight)Tokens.Dictionary["DvWeightLabel"];
         AutomationProperties.SetHeadingLevel(railTitle, AutomationHeadingLevel.Level1);
         AutomationProperties.SetAccessibilityView(railSlash, AccessibilityView.Raw);
+        AutomationProperties.SetAutomationId(sideCallButton, "SideChatCall");
+        sideCallButton.Click += async (_, _) => await StartSideCall();
+        sideActions.Items.Add(SaveItem(ConversationSaver.MarkdownLabel, ExportFormats.Markdown, side: true));
+        sideActions.Items.Add(SaveItem(ConversationSaver.JsonLabel, ExportFormats.Json, side: true));
+        deleteSideChatItem.Selected += (_, _) => model.AskToDeleteOpenSideChat();
 
         var row = new Grid { ColumnSpacing = Tokens.Number("DvSpace2") };
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-        FrameworkElement[] parts = [railUp, railBot, railSlash, railTitle];
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        FrameworkElement[] parts = [railUp, railBot, railSlash, railTitle, sideCallButton, sideActions];
         foreach (var part in parts)
         {
             SetColumn(part, row.Children.Count);
@@ -339,12 +391,35 @@ internal sealed class TalkWorkspace : Grid
 
         var column = new Grid();
         column.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        column.RowDefinitions.Add(new() { Height = GridLength.Auto });
         column.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
-        SetRow(railBody, 1);
+        SetRow(sideCallSurface, 1);
+        SetRow(railBody, 2);
         column.Children.Add(railHeader);
+        column.Children.Add(sideCallSurface);
         column.Children.Add(railBody);
         railBox.Child = column;
         AutomationProperties.SetLandmarkType(railBox, AutomationLandmarkType.Custom);
+    }
+
+    private Dialog BuildDeleteSideChatDialog()
+    {
+        var keep = new Button { Content = "Keep it" };
+        keep.Click += (_, _) => model.KeepSideChat();
+        confirmSideChatDelete.Click += async (_, _) => await model.DeleteSideChat();
+        var actions = new FlowPanel { Gap = Tokens.Number("DvSpace2"), Children = { keep, confirmSideChatDelete } };
+        return new Dialog
+        {
+            Title = "Delete this side chat",
+            Body = deleteSideChatQuestion,
+            Actions = actions,
+            InitialFocus = keep,
+            Closing = () =>
+            {
+                model.KeepSideChat();
+                return !model.DeletingSideChat;
+            },
+        };
     }
 
     // One height for all three bars, set by the bot's head in the conversation's header, so their lines meet.
@@ -414,6 +489,8 @@ internal sealed class TalkWorkspace : Grid
         DrawCrew();
         DrawMain();
         DrawRail();
+        KeepCallOnScreen();
+        DrawSideChatDelete();
         Fit();
         FitMenu();
         Paint();
@@ -429,6 +506,63 @@ internal sealed class TalkWorkspace : Grid
         {
             focusOpener = false;
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FocusOpener);
+        }
+    }
+
+    private void DrawSideChatDelete()
+    {
+        sideActions.Visibility = Shown(model.Side is SideView.Chat && model.SidePane?.ThreadId is not null);
+        var callUsesSideChat = call.InCall && call.ThreadId == model.SidePane?.ThreadId;
+        if (model.CanDeleteOpenSideChat && !callUsesSideChat && !sideActions.Items.Contains(deleteSideChatItem))
+        {
+            sideActions.Items.Add(deleteSideChatItem);
+        }
+        else if (!model.CanDeleteOpenSideChat || callUsesSideChat)
+        {
+            sideActions.Items.Remove(deleteSideChatItem);
+        }
+
+        confirmSideChatDelete.IsEnabled = !model.DeletingSideChat;
+        var name = model.SideChatToDelete;
+        deleteSideChatQuestion.Text = name is null ? null : $"Everything in “{name}” will be permanently deleted.";
+        deleteSideChatDialog.Open = name is not null;
+    }
+
+    private void KeepCallOnScreen()
+    {
+        if (!call.Active || call.ThreadId is not { } threadId)
+        {
+            return;
+        }
+
+        var mainThread = model.MainPane?.ThreadId;
+        var sideThread = model.Side is SideView.Chat or SideView.New ? model.SidePane?.ThreadId : null;
+        if (threadId == mainThread || threadId == sideThread)
+        {
+            return;
+        }
+
+        if (call.InCall && !endingHiddenCall)
+        {
+            _ = EndHiddenCall();
+        }
+        else if (!call.InCall)
+        {
+            call.Close();
+        }
+    }
+
+    private async Task EndHiddenCall()
+    {
+        endingHiddenCall = true;
+        try
+        {
+            await call.HangUp();
+            call.Close();
+        }
+        finally
+        {
+            endingHiddenCall = false;
         }
     }
 
@@ -479,10 +613,12 @@ internal sealed class TalkWorkspace : Grid
         head.Hue = BotIdentity.Hue(shown.Id);
         head.State = model.MainBusy ? AvatarState.Thinking : AvatarState.Rest;
         title.Text = shown.Name;
+        AutomationProperties.SetName(botSettings, $"Open {shown.Name} settings");
         AutomationProperties.SetHeadingLevel(title, model.At is "main" ? AutomationHeadingLevel.Level1 : AutomationHeadingLevel.Level2);
         paused.Visibility = Shown(ChatRows.IsPaused(shown));
         sideChats.Label = model.SideChatsLabel;
         callButton.Visibility = Shown(call.OffersCall && model.MainPane is { ReadOnly: false });
+        callSurface.ThreadId = model.MainPane?.ThreadId;
         DrawMenu(shown);
     }
 
@@ -492,6 +628,23 @@ internal sealed class TalkWorkspace : Grid
         if (model.Shown is { } shown && model.MainPane is { } pane)
         {
             await call.Start(shown, pane.ThreadId);
+        }
+    }
+
+    private async Task StartSideCall()
+    {
+        if (model.Shown is not { } shown || model.SidePane is not { } pane)
+        {
+            return;
+        }
+
+        var threadId = await pane.OpenForCall();
+        var stillShown = model.Shown?.Id == shown.Id
+            && ReferenceEquals(model.SidePane, pane)
+            && model.Side is SideView.Chat or SideView.New;
+        if (threadId is { } thread && stillShown)
+        {
+            await call.Start(shown, thread);
         }
     }
 
@@ -563,11 +716,11 @@ internal sealed class TalkWorkspace : Grid
         }
     }
 
-    // Saves the main conversation shown when the item is chosen, through the platform's own way of saving a file.
-    private MenuItem SaveItem(string label, string format)
+    private MenuItem SaveItem(string label, string format, bool side = false)
     {
         var item = new MenuItem { Content = label };
-        item.Selected += async (_, _) => await saver.Save(model.MainPane?.ThreadId, format, PlatformFiles.SaveText);
+        item.Selected += async (_, _) =>
+            await saver.Save((side ? model.SidePane : model.MainPane)?.ThreadId, format, PlatformFiles.SaveText);
         return item;
     }
 
@@ -586,6 +739,10 @@ internal sealed class TalkWorkspace : Grid
         railUp.Address = model.RailUp(shown.Id);
         railBot.Text = model.Side is SideView.Work ? model.WorkName : shown.Name;
         railTitle.Text = model.SideTitle;
+        var callPane = model.Side is SideView.Chat or SideView.New ? model.SidePane : null;
+        var offersCall = callPane is { ReadOnly: false, Loading: false, LoadFailed: false, Missing: false };
+        sideCallButton.Visibility = Shown(call.OffersCall && offersCall);
+        sideCallSurface.ThreadId = offersCall ? callPane?.ThreadId : null;
 
         // What is beside the conversation is made again for a different bot, and a conversation for a different one.
         var pane = model.Side is SideView.Work ? model.WorkPane : model.SidePane;
@@ -650,6 +807,8 @@ internal sealed class TalkWorkspace : Grid
         var hint = Styles.Text(null, "DvTextSecondary");
         var hintBox = new Border { Child = hint, Padding = Tokens.Space("DvSpace3", "DvSpace2") };
         var chats = new SideChatList();
+        chats.LoadMoreRequested += () => _ = model.LoadMoreSideChats();
+        chats.DeleteRequested += model.AskToDeleteSideChat;
 
         var add = NewSideChatLink();
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.Number("DvSpace2") };
@@ -672,8 +831,11 @@ internal sealed class TalkWorkspace : Grid
         ((TextBlock)((Border)column.Children[0]).Child).Text = model.SideChatsHint;
         var chats = (SideChatList)column.Children[1];
         var listed = model.SideChats;
-        chats.Visibility = Shown(listed.Count > 0);
+        chats.Visibility = Shown(listed.Count > 0 || model.LoadingSideChats || model.SideChatsProblem is not null);
         chats.Chats = listed;
+        chats.HasMore = model.HasMoreSideChats;
+        chats.LoadingMore = model.LoadingSideChats;
+        chats.Problem = model.SideChatsProblem;
         ((FacetLink)column.Children[2]).Address = Addresses.NewSideChat(shown.Id);
     }
 

@@ -16,3 +16,9 @@ public sealed record ThreadSummary(
     bool IsMain = false,
     ThreadAttention? Attention = null,
     Guid? ProjectId = null);
+
+/// <summary>The stable position immediately after one page of a bot's side chats.</summary>
+public sealed record SideChatCursor(DateTimeOffset LastActivityAt, Guid Id);
+
+/// <summary>One newest-first page of a bot's side chats, and where to ask for the older page.</summary>
+public sealed record SideChatPage(IReadOnlyList<ThreadSummary> Chats, SideChatCursor? Older);

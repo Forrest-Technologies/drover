@@ -26,6 +26,23 @@ public sealed partial class DroverApi
     public Task<List<ThreadSummary>> ListThreads(Guid spaceId, Guid botId, CancellationToken cancellationToken = default) =>
         Get<List<ThreadSummary>>($"{Space(spaceId)}/bots/{botId}/threads", cancellationToken);
 
+    /// <summary>One newest-first page of the caller's side chats with one bot.</summary>
+    public Task<SideChatPage> ListSideChats(
+        Guid spaceId,
+        Guid botId,
+        SideChatCursor? before = null,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"{Space(spaceId)}/bots/{botId}/side-chats";
+        if (before is not null)
+        {
+            var activity = Uri.EscapeDataString(before.LastActivityAt.ToString("O"));
+            path = $"{path}?beforeActivityAt={activity}&beforeId={before.Id}";
+        }
+
+        return Get<SideChatPage>(path, cancellationToken);
+    }
+
     public Task<ThreadSummary> CreateThread(Guid spaceId, Guid botId, string? title = null, CancellationToken cancellationToken = default) =>
         CreateThread(spaceId, botId, title, projectId: null, cancellationToken);
 
@@ -55,6 +72,10 @@ public sealed partial class DroverApi
     /// <summary>One thread. <see cref="ThreadSummary.ActiveRunId"/> is the run to watch, if one is still working.</summary>
     public Task<ThreadSummary> GetThread(Guid spaceId, Guid threadId, CancellationToken cancellationToken = default) =>
         Get<ThreadSummary>($"{Space(spaceId)}/threads/{threadId}", cancellationToken);
+
+    /// <summary>Permanently deletes a private side chat owned by the caller.</summary>
+    public Task DeleteSideChat(Guid spaceId, Guid threadId, CancellationToken cancellationToken = default) =>
+        SendForNothing(HttpMethod.Delete, $"{Space(spaceId)}/threads/{threadId}", cancellationToken);
 
     /// <summary>
     /// The server's running summary of a main thread. <see cref="ConversationSummary.Text"/> is null until the first
