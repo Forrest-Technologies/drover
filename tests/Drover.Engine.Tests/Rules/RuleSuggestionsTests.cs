@@ -138,13 +138,7 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
         await using var world = await RunWorld.Create(postgres, new ScriptedModel([new TextOutput("Noted.")]), new TestTools());
         var host = world.IdleHost(replaceServices: judge.InEverySpace());
         var thread = await world.NewThread();
-        await world.Transact(async services =>
-        {
-            var db = services.GetRequiredService<DroverDbContext>();
-            db.RuleSuggestions.Add(Suggestion(world, thread, Sentence, RuleSuggestionStatus.Declined));
-            await db.SaveChangesAsync(RunWorld.Token);
-            return true;
-        });
+        await StoreSuggestion(world, thread, Sentence, RuleSuggestionStatus.Declined);
 
         var stored = await ScreenIn(world, host, thread, Sentence, null, null, null);
 
@@ -158,13 +152,7 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
         await using var world = await RunWorld.Create(postgres, new ScriptedModel([new TextOutput("Noted.")]), new TestTools());
         var host = world.IdleHost(replaceServices: judge.InEverySpace());
         var thread = await world.NewThread();
-        await world.Transact(async services =>
-        {
-            var db = services.GetRequiredService<DroverDbContext>();
-            db.RuleSuggestions.Add(Suggestion(world, thread, "Always tell me before you delete anything.", RuleSuggestionStatus.Waiting));
-            await db.SaveChangesAsync(RunWorld.Token);
-            return true;
-        });
+        await StoreSuggestion(world, thread, "Always tell me before you delete anything.", RuleSuggestionStatus.Waiting);
 
         var stored = await ScreenIn(world, host, thread, Sentence, null, null, null);
 
@@ -426,24 +414,47 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
     private static string StatementKey(string statement) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(statement.Trim().ToLowerInvariant()))).ToLowerInvariant();
 
-    private static RuleSuggestion Suggestion(RunWorld world, Guid threadId, string statement, RuleSuggestionStatus status) =>
-        new()
+    /// <summary>
+    /// Stores a suggestion on a real message of the thread. The foreign key requires that message, and the same
+    /// audience as the thread.
+    /// </summary>
+    private static Task StoreSuggestion(RunWorld world, Guid threadId, string statement, RuleSuggestionStatus status) =>
+        world.Transact(async services =>
         {
-            SpaceId = world.SpaceId,
-            AudienceUserId = world.UserId,
-            ThreadId = threadId,
-            MessageId = Guid.CreateVersion7(),
-            BotId = world.BotId,
-            UserId = world.UserId,
-            Statement = statement,
-            StatementKey = StatementKey(statement),
-            Checkpoint = RuleCheckpoint.BeforeTool,
-            Effect = RuleEffect.Ask,
-            ToolScope = RuleSuggestionScope.Changes,
-            Status = status,
-            DecidedAt = status is RuleSuggestionStatus.Waiting ? null : DateTimeOffset.UtcNow,
-            CreatedAt = DateTimeOffset.UtcNow,
-        };
+            var db = services.GetRequiredService<DroverDbContext>();
+            var thread = await db.Threads.SingleAsync(found => found.Id == threadId, RunWorld.Token);
+            var message = new Message
+            {
+                SpaceId = world.SpaceId,
+                AudienceUserId = thread.AudienceUserId,
+                ThreadId = thread.Id,
+                Position = 2,
+                Role = MessageRole.User,
+                AuthorUserId = world.UserId,
+                Parts = [new TextPart(statement)],
+                CreatedAt = DateTimeOffset.UtcNow,
+            };
+            db.Messages.Add(message);
+            db.RuleSuggestions.Add(new RuleSuggestion
+            {
+                SpaceId = world.SpaceId,
+                AudienceUserId = thread.AudienceUserId,
+                ThreadId = thread.Id,
+                MessageId = message.Id,
+                BotId = world.BotId,
+                UserId = world.UserId,
+                Statement = statement,
+                StatementKey = StatementKey(statement),
+                Checkpoint = RuleCheckpoint.BeforeTool,
+                Effect = RuleEffect.Ask,
+                ToolScope = RuleSuggestionScope.Changes,
+                Status = status,
+                DecidedAt = status is RuleSuggestionStatus.Waiting ? null : DateTimeOffset.UtcNow,
+                CreatedAt = DateTimeOffset.UtcNow,
+            });
+            await db.SaveChangesAsync(RunWorld.Token);
+            return true;
+        });
 
     private async Task<List<RuleSuggestion>> ScreenInNewThread(
         Func<DecisionRequest, CancellationToken, Task<DecisionAnswer>> answer,
