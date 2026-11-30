@@ -418,7 +418,7 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
     /// Stores a suggestion on a real message of the thread. The foreign key requires that message, and the same
     /// audience as the thread.
     /// </summary>
-    private static Task StoreSuggestion(RunWorld world, Guid threadId, string statement, RuleSuggestionStatus status) =>
+    private static Task<bool> StoreSuggestion(RunWorld world, Guid threadId, string statement, RuleSuggestionStatus status) =>
         world.Transact(async services =>
         {
             var db = services.GetRequiredService<DroverDbContext>();
