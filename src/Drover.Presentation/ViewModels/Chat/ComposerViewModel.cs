@@ -46,6 +46,7 @@ public sealed partial class ComposerViewModel : ObservableObject
     private IReadOnlyList<ModelOption> modelOptions = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasModelChoice))]
     private string chosenModel = BotsOwnModel;
 
     [ObservableProperty]
@@ -70,8 +71,8 @@ public sealed partial class ComposerViewModel : ObservableObject
     /// <summary>A chosen file taken off before sending.</summary>
     public Func<Guid, Task>? OnRemoveFile { get; set; }
 
-    /// <summary>The model the person chose for the conversation's next replies, or null for the bot's own.</summary>
-    public Func<string?, Task>? OnModelChosen { get; set; }
+    /// <summary>The model and connection chosen for the conversation's next replies, or nulls for the bot's own.</summary>
+    public Func<string?, Guid?, Task>? OnModelChosen { get; set; }
 
     /// <summary>Stops the whole run, including work it handed to other bots.</summary>
     public Func<Task>? OnCancel { get; set; }
@@ -100,14 +101,16 @@ public sealed partial class ComposerViewModel : ObservableObject
 
     public string? ActiveModelName { get; private set; }
 
+    public Guid? ChosenModelConnectionId { get; private set; }
+
     public string? ModelConnectionName { get; set; }
 
-    public Func<IReadOnlyList<string>>? RecentModels { get; set; }
+    public Func<IReadOnlyList<ModelOption>>? RecentModels { get; set; }
 
     public static string ModelLabel => "Model for this conversation";
 
-    /// <summary>The choice is offered only when there is one to make.</summary>
-    public bool HasModelChoice => ModelOptions.Count > 1;
+    /// <summary>The picker can change an offered model or reset a saved choice to the bot's default.</summary>
+    public bool HasModelChoice => ModelOptions.Count > 0 && (ModelOptions.Count > 1 || ChosenModel != BotsOwnModel);
 
     /// <summary>Whether the conversation takes files now. Attach, a paste of files and a drop all follow it.</summary>
     public bool TakesFiles
@@ -163,19 +166,27 @@ public sealed partial class ComposerViewModel : ObservableObject
             :
             [
                 new(BotsOwnModel, "Use the bot's default"),
-                .. choice.Models.Where(option => option.Model != choice.BotModel).Select(option => new ModelOption(option.Model, option.Name)),
+                .. choice.Models
+                    .Where(option => option.Model != choice.BotModel
+                        || option.ConnectionId != choice.BotModelConnectionId)
+                    .Select(option => new ModelOption(option.Model, option.Name, option.ConnectionId, option.Provider)),
             ];
         ChosenModel = choice?.Chosen ?? BotsOwnModel;
+        ChosenModelConnectionId = choice?.ChosenConnectionId;
         ActiveModelName = choice is null ? null
             : ChosenModel == BotsOwnModel ? choice.BotModelName
-            : ModelOptions.FirstOrDefault(option => option.Value == ChosenModel)?.Label ?? ChosenModel;
+            : ModelOptions.FirstOrDefault(option => IsChosen(option))?.Label ?? ChosenModel;
         OnPropertyChanged(nameof(ActiveModelName));
     }
 
     /// <summary>The person picked a model. The conversation asks the server, which may refuse it.</summary>
-    public async Task ChooseModel(string value)
+    public Task ChooseModel(string value) =>
+        ChooseModel(ModelOptions.First(option => option.Value == value));
+
+    /// <summary>The person picked an exact model and connection pair.</summary>
+    public async Task ChooseModel(ModelOption option)
     {
-        if (ChoosingModel || value == ChosenModel)
+        if (ChoosingModel || IsChosen(option))
         {
             return;
         }
@@ -183,8 +194,11 @@ public sealed partial class ComposerViewModel : ObservableObject
         ChoosingModel = true;
         try
         {
-            ChosenModel = value;
-            await (OnModelChosen?.Invoke(value == BotsOwnModel ? null : value) ?? Task.CompletedTask);
+            ChosenModel = option.Value;
+            ChosenModelConnectionId = option.ConnectionId;
+            await (OnModelChosen?.Invoke(
+                option.Value == BotsOwnModel ? null : option.Value,
+                option.Value == BotsOwnModel ? null : option.ConnectionId) ?? Task.CompletedTask);
         }
         finally
         {
@@ -315,6 +329,9 @@ public sealed partial class ComposerViewModel : ObservableObject
     #endregion
 
     #region Private Methods
+
+    private bool IsChosen(ModelOption option) =>
+        option.Value == ChosenModel && option.ConnectionId == ChosenModelConnectionId;
 
     // Reading what was handed over can take a while. A conversation that stops taking files meanwhile (it was left,
     // or could not be read) gets none of them.

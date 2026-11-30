@@ -66,45 +66,10 @@ public sealed class ReadAloudViewModel : ObservableObject, IDisposable
     /// Plays what <paramref name="speak"/> asks for under a key of the caller's, or stops it when that is what is
     /// playing. Whatever else was playing stops first.
     /// </summary>
-    public async Task Press(string key, SpeakRequest speak)
-    {
-        var wasThis = playingKey == key;
-        Stop();
+    public Task Press(string key, SpeakRequest speak) =>
+        Play(key, (space, cancellation) => api.Speak(space, speak with { Format = ClipPlayback.Format }, cancellation));
 
-        if (wasThis || session.Space?.Id is not { } space)
-        {
-            return;
-        }
-
-        using var asked = playing = new();
-        playingKey = key;
-        OnPropertyChanged(nameof(Playing));
-
-        try
-        {
-            using var answer = await api.Speak(space, speak with { Format = ClipPlayback.Format }, asked.Token);
-            await using var audio = await answer.Content.ReadAsStreamAsync(asked.Token);
-            await playback.PlayClip(audio, answer.Content.Headers.ContentType?.MediaType ?? PcmAudio.WavMediaType, asked.Token);
-        }
-        catch (OperationCanceledException stopped) when (asked.IsCancellationRequested)
-        {
-            logger.LogDebug(stopped, "Reading aloud was stopped by the person, or by the next thing to play");
-        }
-        catch (Exception failure) when (Failures.IsReportable(failure) || failure is DeviceCallFailedException or IOException)
-        {
-            logger.LogWarning("Reading aloud failed ({Reason})", failure.GetType().Name);
-            toasts.Show(VoiceWords.Sentence(failure), ToastKind.Error);
-        }
-        finally
-        {
-            if (ReferenceEquals(playing, asked))
-            {
-                playing = null;
-                playingKey = null;
-                OnPropertyChanged(nameof(Playing));
-            }
-        }
-    }
+    public Task PressLiveSample(string key) => Play(key, api.SampleLive);
 
     /// <summary>Stops whatever is being read.</summary>
     public void Stop()
@@ -131,6 +96,46 @@ public sealed class ReadAloudViewModel : ObservableObject, IDisposable
     #endregion
 
     #region Private Methods
+
+    private async Task Play(string key, Func<Guid, CancellationToken, Task<HttpResponseMessage>> request)
+    {
+        var wasThis = playingKey == key;
+        Stop();
+
+        if (wasThis || session.Space?.Id is not { } space)
+        {
+            return;
+        }
+
+        using var asked = playing = new();
+        playingKey = key;
+        OnPropertyChanged(nameof(Playing));
+
+        try
+        {
+            using var answer = await request(space, asked.Token);
+            await using var audio = await answer.Content.ReadAsStreamAsync(asked.Token);
+            await playback.PlayClip(audio, answer.Content.Headers.ContentType?.MediaType ?? PcmAudio.WavMediaType, asked.Token);
+        }
+        catch (OperationCanceledException stopped) when (asked.IsCancellationRequested)
+        {
+            logger.LogDebug(stopped, "Reading aloud was stopped by the person, or by the next thing to play");
+        }
+        catch (Exception failure) when (Failures.IsReportable(failure) || failure is DeviceCallFailedException or IOException)
+        {
+            logger.LogWarning("Reading aloud failed ({Reason})", failure.GetType().Name);
+            toasts.Show(VoiceWords.Sentence(failure), ToastKind.Error);
+        }
+        finally
+        {
+            if (ReferenceEquals(playing, asked))
+            {
+                playing = null;
+                playingKey = null;
+                OnPropertyChanged(nameof(Playing));
+            }
+        }
+    }
 
     private static string Key(Guid messageId) => $"message:{messageId}";
 

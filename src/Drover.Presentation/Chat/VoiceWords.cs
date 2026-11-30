@@ -135,6 +135,10 @@ public static class VoiceWords
 
     public const string StopSample = "Stop the sample";
 
+    public const string PlayLiveSample = "Play a live voice sample";
+
+    public const string StopLiveSample = "Stop the live voice sample";
+
     public const string SampleText = "This is a sample of this voice.";
 
     public const string NeedsModel = "Voice needs a speech model.";

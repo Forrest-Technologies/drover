@@ -412,16 +412,24 @@ public sealed class ThreadService(
     private bool ServerWrites => deployment.Value.Rules.AllowConversationSummaries;
 
     /// <summary>The models the conversation may answer with, or null when the caller may not see the thread.</summary>
-    public async Task<ConversationModelChoice?> GetModels(Guid threadId, CancellationToken cancellationToken) =>
+    public async Task<ConversationModelChoice?> GetModels(
+        Guid threadId,
+        bool allConnections,
+        CancellationToken cancellationToken) =>
         await threads.FindThread(threadId, cancellationToken) is { } thread && await bots.FindBot(thread.BotId, cancellationToken) is { } bot
-            ? await DescribeModels(thread, bot, cancellationToken)
+            ? await DescribeModels(thread, bot, allConnections, cancellationToken)
             : null;
 
     /// <summary>
     /// Makes the conversation answer with <paramref name="model"/> from its next run, for anyone who may write in it.
     /// The bot's own model, or none, goes back to the bot's. A model the bot may not use is refused with the reason.
     /// </summary>
-    public async Task<ModelChoice> ChooseModel(Guid threadId, string? model, CancellationToken cancellationToken)
+    public async Task<ModelChoice> ChooseModel(
+        Guid threadId,
+        string? model,
+        Guid? modelConnectionId,
+        bool allConnections,
+        CancellationToken cancellationToken)
     {
         if (await threads.GetThreadForUpdate(threadId, cancellationToken) is not { } thread
             || await bots.FindBot(thread.BotId, cancellationToken) is not { } bot)
@@ -429,20 +437,37 @@ public sealed class ThreadService(
             return new ModelChoice(null);
         }
 
-        var chosen = string.IsNullOrWhiteSpace(model) || model.Trim() == bot.Model ? null : model.Trim();
+        var connectionId = modelConnectionId ?? bot.ModelConnectionId;
+        var chosen = string.IsNullOrWhiteSpace(model)
+            || model.Trim() == bot.Model && connectionId == bot.ModelConnectionId
+                ? null
+                : model.Trim();
+        var storedCrossProvider = thread.ModelConnectionId is { } storedConnectionId
+            && storedConnectionId != bot.ModelConnectionId;
+        var requestedCrossProvider = chosen is not null && connectionId != bot.ModelConnectionId;
+
+        if ((storedCrossProvider || requestedCrossProvider)
+            && await runs.FindActiveRun(threadId, cancellationToken) is not null)
+        {
+            return new ModelChoice(null, "Wait for this reply to finish before changing its model provider.");
+        }
 
         if (chosen is { Length: > BotService.MaxModelLength })
         {
             return new ModelChoice(null, $"A model's name is at most {BotService.MaxModelLength} characters.");
         }
 
-        if (chosen is not null && await models.FindProblem(bot, chosen, cancellationToken) is { } problem)
+        if (chosen is not null
+            && await models.FindProblem(bot, connectionId, chosen, allConnections, cancellationToken) is { } problem)
         {
             return new ModelChoice(null, problem);
         }
 
         thread.Model = chosen;
-        return new ModelChoice(await DescribeModels(thread, bot, cancellationToken));
+        thread.ModelConnectionId = chosen is not null && allConnections && modelConnectionId is not null
+            ? connectionId
+            : null;
+        return new ModelChoice(await DescribeModels(thread, bot, allConnections, cancellationToken));
     }
 
     public static string? Shorten(string? title) =>
@@ -555,16 +580,72 @@ public sealed class ThreadService(
     }
 
     // A choice the bot may no longer use is not shown as chosen: its runs answer with the bot's own model.
-    private async Task<ConversationModelChoice> DescribeModels(ChatThread thread, Bot bot, CancellationToken cancellationToken)
+    private async Task<ConversationModelChoice> DescribeModels(
+        ChatThread thread,
+        Bot bot,
+        bool allConnections,
+        CancellationToken cancellationToken)
     {
-        var allowed = await models.ListAllowed(bot, cancellationToken);
-        var answering = await models.ModelFor(thread, bot, cancellationToken);
-        var botModelName = allowed.FirstOrDefault(entry => entry.Model == bot.Model)?.DisplayName ?? bot.Model;
+        var own = await models.ListAllowed(bot, cancellationToken);
+        var answering = await models.SelectionFor(thread, bot, cancellationToken);
+        var botModelName = own.FirstOrDefault(entry => entry.Model == bot.Model)?.DisplayName ?? bot.Model;
+        var chosen = answering == new ConversationModelSelection(bot.ModelConnectionId, bot.Model) ? null : answering.Model;
+
+        if (!allConnections)
+        {
+            var options = own.Select(entry => new ConversationModelOption(entry.Model, entry.DisplayName)).ToList();
+
+            if (chosen is not null && answering.ConnectionId != bot.ModelConnectionId)
+            {
+                var current = (await models.ListAllowedAcrossConnections(bot, cancellationToken))
+                    .FirstOrDefault(candidate => candidate.Entry.ModelConnectionId == answering.ConnectionId
+                        && candidate.Entry.Model == answering.Model);
+
+                if (current is null)
+                {
+                    chosen = null;
+                }
+                else
+                {
+                    options.RemoveAll(option => option.Model == answering.Model);
+                    chosen = answering.Model == bot.Model
+                        ? UniqueLegacyValue(answering.ConnectionId, options)
+                        : answering.Model;
+                    options.Add(new(chosen, $"{current.Entry.DisplayName} ({current.Provider})"));
+                }
+            }
+
+            return new ConversationModelChoice(
+                bot.Model,
+                botModelName,
+                chosen,
+                options);
+        }
+
+        var allowed = await models.ListAllowedAcrossConnections(bot, cancellationToken);
         return new ConversationModelChoice(
             bot.Model,
             botModelName,
-            answering == bot.Model ? null : answering,
-            [.. allowed.Select(entry => new ConversationModelOption(entry.Model, entry.DisplayName))]);
+            chosen,
+            [.. allowed.Select(candidate => new ConversationModelOption(
+                candidate.Entry.Model,
+                candidate.Entry.DisplayName,
+                candidate.Entry.ModelConnectionId,
+                candidate.Provider))],
+            bot.ModelConnectionId,
+            chosen is null ? null : answering.ConnectionId);
+    }
+
+    private static string UniqueLegacyValue(Guid connectionId, IReadOnlyCollection<ConversationModelOption> options)
+    {
+        var value = $"connection-{connectionId:N}";
+
+        while (options.Any(option => option.Model == value))
+        {
+            value = $"_{value}";
+        }
+
+        return value;
     }
 
     private async Task<ThreadView> WithAttention(ChatThread thread, Guid userId, CancellationToken cancellationToken)

@@ -61,10 +61,11 @@ public sealed class SpeechTextTests
     #region Providers
 
     [Fact]
-    public void One_provider_takes_short_pieces_and_answers_only_in_wav_and_several_pieces_elsewhere_are_mp3()
+    public void Format_for_multiple_pieces_matches_the_provider_and_remains_playable_when_joined()
     {
         var shortPieces = new Uri("https://api.groq.com/openai/v1");
-        var other = new Uri("https://api.openai.com/v1");
+        var openAI = new Uri("https://api.openai.com/v1");
+        var other = new Uri("https://speech.example.test/v1");
 
         SpeechText.PieceCharactersFor(shortPieces).Should().Be(200);
         SpeechText.PieceCharactersFor(other).Should().Be(4000);
@@ -73,6 +74,9 @@ public sealed class SpeechTextTests
         VoiceService.ChooseFormat(SpeechFormat.Wav, other, 1).Should().Be(SpeechFormat.Wav);
         VoiceService.ChooseFormat(SpeechFormat.Wav, other, 2).Should().Be(SpeechFormat.Mp3, "WAV answers cannot simply be put end to end");
         VoiceService.ChooseFormat(SpeechFormat.Pcm, other, 2).Should().Be(SpeechFormat.Mp3);
+        VoiceService.ChooseFormat(SpeechFormat.Wav, openAI, 2).Should().Be(SpeechFormat.Pcm);
+        VoiceService.ChooseFormat(SpeechFormat.Pcm, openAI, 2).Should().Be(SpeechFormat.Pcm);
+        VoiceService.ChooseFormat(SpeechFormat.Mp3, openAI, 2).Should().Be(SpeechFormat.Mp3);
     }
 
     #endregion

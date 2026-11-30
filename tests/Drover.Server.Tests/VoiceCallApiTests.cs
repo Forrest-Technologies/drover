@@ -18,6 +18,35 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
     #region A Call
 
     [Fact]
+    public async Task A_live_sample_uses_the_selected_voice_without_opening_a_conversation()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var connection = await CreateConnection(client, alice.SpaceId);
+        await SeedModels(alice.SpaceId, alice.UserId, connection.Id, ("preview", new ModelCapabilities { RealtimeVoice = true }));
+        var path = $"{Space(alice.SpaceId)}/voice";
+        var settings = new VoiceSettingsRequest(null, null, new VoiceChoiceBody(connection.Id, "preview", "sage"));
+        (await client.Put($"{path}/settings", settings)).EnsureSuccessStatusCode();
+
+        var pending = client.Post($"{path}/live-sample");
+        await WaitFor(() => !Speech.Calls.IsEmpty);
+        var call = Speech.Calls.Single();
+        call.Does(new RealtimeAudioOut(new byte[] { 1, 2, 3, 4 }), new RealtimeBotSaid("Voice sample."));
+
+        using var response = await pending.WaitAsync(Patience, Token);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("audio/pcm");
+        response.Headers.CacheControl!.NoStore.Should().BeTrue();
+        (await response.Content.ReadAsByteArrayAsync(Token)).Should().Equal(1, 2, 3, 4);
+        call.Options.Model.Should().Be("preview");
+        call.Options.Voice.Should().Be("sage");
+        call.Options.SampleText.Should().Be("This is a sample of this voice.");
+        call.Options.History.Should().BeEmpty();
+        call.HungUp.Should().BeTrue();
+        Speech.Spoken.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_call_carries_audio_both_ways_and_leaves_its_words_in_the_conversation()
     {
         var alice = await SeedPerson("alice");

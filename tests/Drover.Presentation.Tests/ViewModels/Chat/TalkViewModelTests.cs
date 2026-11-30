@@ -2609,6 +2609,8 @@ public sealed class TalkViewModelTests : WorkspaceTest
 
         await Until(() => MainPane.Composer.ChosenModel.Should().Be("sample-stronger"));
         Server.Sent("PUT", $"{Space}/threads/{threadId}/model").Single().Should().Contain("sample-stronger");
+        Server.Addresses.Should().Contain($"GET {Space}/threads/{threadId}/models?allConnections=true");
+        Server.Addresses.Should().Contain($"PUT {Space}/threads/{threadId}/model?allConnections=true");
     }
 
     [Fact]

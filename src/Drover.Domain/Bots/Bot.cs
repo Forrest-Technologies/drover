@@ -63,9 +63,10 @@ public sealed class Bot : ISpaceOwned
     /// A copy of the bot for one run that answers with <paramref name="model"/>, as a conversation that chose another
     /// of the bot's models does. The copy is not stored: the bot keeps its own model.
     /// </summary>
-    public Bot AnsweringWith(string model)
+    public Bot AnsweringWith(Guid modelConnectionId, string model)
     {
         var copy = (Bot)MemberwiseClone();
+        copy.ModelConnectionId = modelConnectionId;
         copy.Model = model;
         return copy;
     }

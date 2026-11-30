@@ -88,12 +88,35 @@ public sealed partial class DroverApi
     public Task<ConversationModelChoice> GetConversationModels(Guid spaceId, Guid threadId, CancellationToken cancellationToken = default) =>
         Get<ConversationModelChoice>($"{Space(spaceId)}/threads/{threadId}/models", cancellationToken);
 
+    /// <summary>The conversation's allowed models across every model connection in the space.</summary>
+    public Task<ConversationModelChoice> GetConversationModelsAcrossConnections(
+        Guid spaceId,
+        Guid threadId,
+        CancellationToken cancellationToken = default) =>
+        Get<ConversationModelChoice>($"{Space(spaceId)}/threads/{threadId}/models?allConnections=true", cancellationToken);
+
     /// <summary>
     /// Makes the conversation answer with <paramref name="model"/> from its next run; null goes back to the bot's own.
     /// A model the bot may not use is refused with the reason.
     /// </summary>
     public Task<ConversationModelChoice> ChooseConversationModel(Guid spaceId, Guid threadId, string? model, CancellationToken cancellationToken = default) =>
         Send<ConversationModelChoice>(HttpMethod.Put, $"{Space(spaceId)}/threads/{threadId}/model", new ChooseModelRequest(model), cancellationToken);
+
+    /// <summary>
+    /// Makes the conversation answer through <paramref name="connectionId"/> with <paramref name="model"/>. Null
+    /// values go back to the bot's own model.
+    /// </summary>
+    public Task<ConversationModelChoice> ChooseConversationModelAcrossConnections(
+        Guid spaceId,
+        Guid threadId,
+        string? model,
+        Guid? connectionId,
+        CancellationToken cancellationToken = default) =>
+        Send<ConversationModelChoice>(
+            HttpMethod.Put,
+            $"{Space(spaceId)}/threads/{threadId}/model?allConnections=true",
+            new ChooseModelRequest(model, connectionId),
+            cancellationToken);
 
     /// <summary>
     /// The messages of the conversations the caller may read whose words match <paramref name="words"/>, best match

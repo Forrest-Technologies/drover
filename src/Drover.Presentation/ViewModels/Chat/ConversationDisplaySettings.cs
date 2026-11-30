@@ -16,6 +16,8 @@ public sealed class ConversationDisplaySettings(IDeviceSettings device, ILogger<
 
     private readonly Dictionary<(Guid User, Guid Connection), IReadOnlyList<string>> recent = [];
 
+    private readonly Dictionary<Guid, IReadOnlyList<(Guid Connection, string Model)>> recentAcrossConnections = [];
+
     #endregion
 
     #region Properties
@@ -48,8 +50,27 @@ public sealed class ConversationDisplaySettings(IDeviceSettings device, ILogger<
 
     public IReadOnlyList<string> Recent(Guid user, Guid connection) => recent.GetValueOrDefault((user, connection)) ?? [];
 
-    public void Remember(Guid user, Guid connection, string model) =>
+    /// <summary>Recent choices that are still offered, with legacy choices assigned to the bot's connection.</summary>
+    public IReadOnlyList<ModelOption> Recent(
+        Guid user,
+        Guid botConnection,
+        IReadOnlyList<ModelOption> offered) =>
+        [.. recentAcrossConnections.GetValueOrDefault(user, [])
+            .Select(recent => offered.FirstOrDefault(option => option.Value == recent.Model
+                && (option.ConnectionId ?? botConnection) == recent.Connection))
+            .OfType<ModelOption>()];
+
+    public void Remember(Guid user, Guid connection, string model)
+    {
         recent[(user, connection)] = [model, .. Recent(user, connection).Where(value => value != model).Take(RecentLimit - 1)];
+        recentAcrossConnections[user] =
+        [
+            (connection, model),
+            .. recentAcrossConnections.GetValueOrDefault(user, [])
+                .Where(value => value != (connection, model))
+                .Take(RecentLimit - 1),
+        ];
+    }
 
     #endregion
 

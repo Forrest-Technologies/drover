@@ -163,18 +163,28 @@ public static class ThreadEndpoints
             ? TypedResults.Ok(summary)
             : TypedResults.NotFound();
 
-    private static async Task<Results<Ok<ConversationModelChoice>, NotFound>> GetModels(Guid threadId, HttpContext context, ThreadService threads) =>
-        await threads.GetModels(threadId, context.RequestAborted) is { } choice
+    private static async Task<Results<Ok<ConversationModelChoice>, NotFound>> GetModels(
+        Guid threadId,
+        bool? allConnections,
+        HttpContext context,
+        ThreadService threads) =>
+        await threads.GetModels(threadId, allConnections is true, context.RequestAborted) is { } choice
             ? TypedResults.Ok(choice)
             : TypedResults.NotFound();
 
     private static async Task<Results<Ok<ConversationModelChoice>, NotFound, ProblemHttpResult>> ChooseModel(
         Guid threadId,
         ChooseModelRequest request,
+        bool? allConnections,
         HttpContext context,
         ThreadService threads)
     {
-        var outcome = await threads.ChooseModel(threadId, request.Model, context.RequestAborted);
+        var outcome = await threads.ChooseModel(
+            threadId,
+            request.Model,
+            request.ConnectionId,
+            allConnections is true,
+            context.RequestAborted);
         return outcome switch
         {
             { Choice: { } choice } => TypedResults.Ok(choice),

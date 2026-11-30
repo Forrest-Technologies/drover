@@ -84,6 +84,8 @@ const previewApiRequests = [];
 const unsettledRequests = new Set();
 const botId = '0196f1a0-0000-7000-8000-000000000004';
 const connectionId = '0196f1a0-0000-7000-8000-000000000003';
+const fastConnectionId = '0196f1a0-0000-7000-8000-000000000013';
+const largeConnectionId = '0196f1a0-0000-7000-8000-000000000023';
 const htmlFileId = '0196f1a0-0000-7000-8000-0000000000f1';
 const person = { userId: '00000000-0000-7000-8000-0000000000a1', email: 'sample@example.test', displayName: 'Sample person', spaces: [{ id: spaceId, kind: 'personal', name: 'Sample space', handle: 'sample', role: 'owner' }] };
 const connection = { id: connectionId, name: 'Sample connection', kind: 'venice', baseUrl: null, hasKey: true, status: 'ready', defaultModel: 'sample-model', balances: [], balanceReadAt: null, lastCheckedAt: null };
@@ -127,9 +129,9 @@ const botDetail = {
 };
 const longBotInstructions = Array.from({ length: 45 }, (_, index) => `Sample instruction ${index + 1}.`).join('\n');
 const conversationModels = [
-    { model: bot.model, name: 'Sample default' },
-    { model: 'sample-provider/fast', name: 'Sample fast model' },
-    { model: 'another-provider/large', name: 'Sample large model' },
+    { model: bot.model, name: 'Sample default', connectionId, provider: 'Sample connection' },
+    { model: 'shared-model', name: 'Sample fast model', connectionId: fastConnectionId, provider: 'sample-provider' },
+    { model: 'shared-model', name: 'Sample large model', connectionId: largeConnectionId, provider: 'another-provider' },
 ];
 const thread = { id: '0196f1a0-0000-7000-8000-000000000005', botId, lastActivityAt: '2026-11-18T00:00:00Z', isMain: true };
 const sideLinkThread = {
@@ -597,6 +599,7 @@ try {
             let botCreates = 0;
             let acceptsBotRequests;
             let chosenConversationModel = null;
+            let chosenConversationConnection = null;
             // The files the conversation uploaded, in order, by name and bytes: each pasted or dropped file adds one.
             const uploadedFiles = [];
             let projectMoved = false;
@@ -772,12 +775,22 @@ try {
                 else if ([thread.id, sideLinkThread.id].some(id => address === `/api/spaces/${spaceId}/threads/${id}/models`)
                     && method === 'GET') {
                     body = current === 'conversation-status'
-                        ? { botModel: bot.model, botModelName: 'Sample default', chosen: chosenConversationModel, models: conversationModels }
+                        ? {
+                            botModel: bot.model, botModelName: 'Sample default', chosen: chosenConversationModel,
+                            models: conversationModels, botModelConnectionId: connectionId,
+                            chosenConnectionId: chosenConversationConnection,
+                        }
                         : { botModel: bot.model, botModelName: bot.model, chosen: null, models: [{ model: bot.model, name: bot.model }] };
                 }
                 else if (current === 'conversation-status' && address.endsWith(`/threads/${thread.id}/model`) && method === 'PUT') {
-                    chosenConversationModel = route.request().postDataJSON().model ?? null;
-                    body = { botModel: bot.model, botModelName: 'Sample default', chosen: chosenConversationModel, models: conversationModels };
+                    const choice = route.request().postDataJSON();
+                    chosenConversationModel = choice.model ?? null;
+                    chosenConversationConnection = choice.connectionId ?? null;
+                    body = {
+                        botModel: bot.model, botModelName: 'Sample default', chosen: chosenConversationModel,
+                        models: conversationModels, botModelConnectionId: connectionId,
+                        chosenConnectionId: chosenConversationConnection,
+                    };
                 }
                 else if (current === 'conversation-status' && address.endsWith(`/runs/${heldRun.id}/usage`)) {
                     body = { runId: heldRun.id, currency: 'USD', own: { inputTokens: 148180, outputTokens: 33921, cost: 0.03 } };
@@ -1308,7 +1321,9 @@ try {
                     for (const row of ['Listens with', 'Speaks with', 'Live calls with']) {
                         await page.getByRole('combobox', { name: row, exact: true }).waitFor({ state: 'attached', timeout: 10000 });
                     }
-                    await page.getByRole('button', { name: 'Play a sample', exact: true }).waitFor({ state: 'attached', timeout: 5000 });
+                    for (const name of ['Play a sample', 'Play a live voice sample']) {
+                        await page.getByRole('button', { name, exact: true }).waitFor({ state: 'attached', timeout: 5000 });
+                    }
                 }
                 assert.equal(errors.length, 0, errors.join('\n'));
                 await page.screenshot({ path: path.join(pictures, `${name}-${width}-${theme}.png`) });
@@ -2888,14 +2903,18 @@ async function checkConversationStatus(page, width, theme) {
     await search.fill('no-such-model');
     await waitForShown(page, 'No matching models. Try a different search.');
     await capture('conversation-status-models-empty');
+    await search.fill('another-provider');
+    await button('Sample large model, another-provider').waitFor({ state: 'visible' });
     await search.fill('fast');
-    await click(button('Sample fast model'));
+    await click(button('Sample fast model, sample-provider'));
     await search.waitFor({ state: 'hidden' });
     await model('Sample fast model').waitFor({ state: 'visible' });
 
     await model('Sample fast model').press('Enter');
     await search.waitFor({ state: 'visible' });
     await page.getByRole('heading', { name: 'Recent models', exact: true }).waitFor({ state: 'visible' });
+    assert(await page.getByText('sample-provider', { exact: true }).count() >= 2,
+        'A recent model shows its provider below the Recent models heading.');
     await capture('conversation-status-models');
     await page.keyboard.press('Escape');
     await search.waitFor({ state: 'hidden' });

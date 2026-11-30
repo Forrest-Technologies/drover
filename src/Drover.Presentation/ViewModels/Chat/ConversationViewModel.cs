@@ -120,8 +120,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         this.display = display;
         display?.PropertyChanged += DisplayChanged;
 
-        Composer.RecentModels = () => session.Current is { } person
-            ? display?.Recent(person.UserId, Bot.ModelConnectionId) ?? []
+        Composer.RecentModels = () => session.Current is { } person && display is not null
+            ? display.Recent(person.UserId, Bot.ModelConnectionId, Composer.ModelOptions)
             : [];
         seenThreadRevision = pendingThreadRevision = parameters.ThreadRevision;
         Composer.OnSend = text => Rendered(Send(text));
@@ -129,7 +129,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         Composer.OnFiles = files => Rendered(Attach(files));
         Composer.OnNotice = (words, kind) => toasts.Show(words, kind);
         Composer.OnRemoveFile = id => Rendered(RemoveFile(id));
-        Composer.OnModelChosen = model => Rendered(ChooseModel(model));
+        Composer.OnModelChosen = (model, connectionId) => Rendered(ChooseModel(model, connectionId));
         List.OnRetry = () => Rendered(Retry());
         List.OnShowVersion = messageId => Rendered(ShowVersion(messageId));
         List.OnRegenerate = replyId => Rendered(Regenerate(replyId));
@@ -554,7 +554,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     {
         try
         {
-            return await api.GetConversationModels(SpaceId, threadId);
+            return await api.GetConversationModelsAcrossConnections(SpaceId, threadId);
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
@@ -564,7 +564,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     }
 
     // The server decides whether the bot may answer with the model. A refusal says why, and the choice goes back.
-    private async Task ChooseModel(string? model)
+    private async Task ChooseModel(string? model, Guid? connectionId)
     {
         if (thread is not { } shown)
         {
@@ -573,11 +573,12 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
         try
         {
-            var choice = await api.ChooseConversationModel(SpaceId, shown.Id, model);
+            var choice = await api.ChooseConversationModelAcrossConnections(SpaceId, shown.Id, model, connectionId);
             Composer.ShowModels(choice);
-            if (session.Current is { } person && model is not null && choice.Chosen == model)
+            if (session.Current is { } person && model is not null
+                && choice.Chosen == model && choice.ChosenConnectionId == connectionId)
             {
-                display?.Remember(person.UserId, Bot.ModelConnectionId, model);
+                display?.Remember(person.UserId, connectionId ?? Bot.ModelConnectionId, model);
             }
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
