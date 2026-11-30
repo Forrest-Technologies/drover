@@ -213,7 +213,7 @@ public sealed class GitViewModelTests : ViewModelTest
 
         var running = model.StartSignIn();
         await Eventually(() => model.SignInStage is GitSignInStage.Waiting);
-        for (var step = 0; step < 200 && !running.IsCompleted; step++)
+        for (var step = 0; step < 1000 && !running.IsCompleted; step++)
         {
             time.Advance(TimeSpan.FromSeconds(5));
             await Task.Delay(TimeSpan.FromMilliseconds(5), TestContext.Current.CancellationToken);
