@@ -86,6 +86,20 @@ public sealed class SandboxSectionViewModel(BotEditorViewModel editor)
 
     public string SandboxAddress => Addresses.BotSandbox(editor.BotId);
 
+    /// <summary>The git accounts the bot may use, in one line: "Git: acme (write), beta-labs (read)". Null when it has none.</summary>
+    public string? GitLine => editor.GitAccess.Count == 0
+        ? null
+        : $"Git: {string.Join(", ", editor.GitAccess.Select(access => $"{access.Login} ({access.Access})"))}";
+
+    /// <summary>Owners and admins manage git on its own screen; a member only reads the line.</summary>
+    public bool ManagesGit => GitLine is not null && editor.SpaceRole is "owner" or "admin";
+
+    public static string ManageGit => "Manage";
+
+    public static string ManageGitName => "Manage git access";
+
+    public static string GitAddress => Addresses.Git;
+
     public string Meaning => Draft.SandboxPolicy switch
     {
         "private" => "Only this bot uses its sandbox. Nothing another bot does can touch its files.",
