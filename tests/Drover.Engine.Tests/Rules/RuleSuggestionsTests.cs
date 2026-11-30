@@ -37,7 +37,7 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
     [Fact]
     public void A_longer_message_is_read_on_its_first_four_thousand_characters()
     {
-        var text = new string('a', RuleSuggestions.MaxMessageCharacters) + Sentence;
+        var text = $"{new string('a', RuleSuggestions.MaxMessageCharacters)}{Sentence}";
 
         RuleSuggestions.SplitSentences(text).Should().BeEmpty("everything past the first 4,000 characters is not read");
     }
@@ -48,7 +48,7 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
         var many = string.Join(' ', Enumerable.Range(1, 30).Select(number => $"Sentence number {number} ends here."));
         RuleSuggestions.SplitSentences(many).Should().HaveCount(RuleSuggestions.MaxSentences);
 
-        var tooLong = new string('a', RuleSuggestions.MaxStatementCharacters + 1) + ".";
+        var tooLong = string.Concat(new string('a', RuleSuggestions.MaxStatementCharacters + 1), ".");
         RuleSuggestions.SplitSentences($"{tooLong} Short one.").Should().Equal("Short one.");
     }
 
@@ -384,7 +384,7 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
                 }),
             130));
 
-    private static IReadOnlyDictionary<string, double> Choices(IReadOnlyList<string> options, string pick, double weight)
+    private static Dictionary<string, double> Choices(IReadOnlyList<string> options, string pick, double weight)
     {
         var rest = options.Where(option => option != pick).ToList();
         var spread = rest.Count == 0 ? 0 : Math.Round((1 - weight) / rest.Count, 4);
@@ -429,9 +429,9 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
         EngineHost host,
         Guid threadId,
         string text,
-        Guid? author,
-        Guid? scheduleId,
-        List<MessagePart>? parts)
+        Guid? author = null,
+        Guid? scheduleId = null,
+        List<MessagePart>? parts = null)
     {
         var (runId, messageId) = await SeedRunAndMessage(world, threadId, text, author, scheduleId, parts);
         await using var scope = host.Services.CreateAsyncScope();

@@ -1,9 +1,7 @@
-using Drover.Adapters.SystemOne;
-
 namespace Drover.Engine.Tests.Rules;
 
 /// <summary>
-/// Runs the suggestion screening over the labeled sample set in <see cref="RuleSuggestionSamples"/> against a real
+/// Runs the suggestion screening over the labeled sample set in <see cref="RuleSuggestionSample"/> against a real
 /// decision model, and reports how many of the samples that are not rules were offered as one, and by name. This is
 /// the number the owner reads before the setting ships on by default; this test does not fail on it.
 /// The test is explicit and carries the Live trait: the normal run, and pull request CI, never execute it. Set the
@@ -38,7 +36,7 @@ public sealed class RuleSuggestionsLiveTests(PostgresServer postgres)
         var stored = new List<(RuleSuggestionSample Sample, RuleSuggestion Suggestion)>();
         var asked = 0;
 
-        foreach (var sample in RuleSuggestionSamples.All)
+        foreach (var sample in RuleSuggestionSample.All)
         {
             var thread = await world.NewThread();
             var (runId, messageId) = await SeedRunAndMessage(world, thread, sample.Text);
@@ -54,8 +52,8 @@ public sealed class RuleSuggestionsLiveTests(PostgresServer postgres)
             }
         }
 
-        var rules = RuleSuggestionSamples.All.Where(sample => sample.StandingRule).ToList();
-        var nonRules = RuleSuggestionSamples.All.Where(sample => !sample.StandingRule).ToList();
+        var rules = RuleSuggestionSample.All.Where(sample => sample.StandingRule).ToList();
+        var nonRules = RuleSuggestionSample.All.Where(sample => !sample.StandingRule).ToList();
         var picked = stored.Select(item => item.Sample).ToList();
         var caught = picked.Count(sample => sample.StandingRule);
         var falsePositives = picked.Where(sample => !sample.StandingRule).ToList();
