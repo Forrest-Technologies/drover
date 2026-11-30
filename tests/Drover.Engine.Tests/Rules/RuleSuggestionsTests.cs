@@ -88,7 +88,7 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
     [Fact]
     public async Task The_suggested_sentence_is_one_of_the_messages_own_sentences()
     {
-        const string invented = "Always ask me before paying an invoice.";
+        const string Invented = "Always ask me before paying an invoice.";
         DecisionRequest? asked = null;
         var stored = await ScreenInNewThread(
             (request, _) =>
@@ -102,7 +102,7 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
                             "standing" => new DecisionResult { Yes = 0.97 },
                             "sentence" => new DecisionResult
                             {
-                                Choices = new Dictionary<string, double> { [invented] = 0.99 },
+                                Choices = new Dictionary<string, double> { [Invented] = 0.99 },
                             },
                             _ => new DecisionResult { Yes = 0.99 },
                         }),
