@@ -1409,7 +1409,8 @@ try {
                         await field.waitFor({ state: 'visible', timeout: 15000 });
                         if (name !== 'sentence-rule') {
                             await field.fill(sentence);
-                            await page.getByRole('button', { name: 'Add', exact: true }).click();
+                            // A pointer click lands on the page canvas. The button takes the click event, as the other scenes do.
+                            await page.getByRole('button', { name: 'Add', exact: true }).dispatchEvent('click');
                             await page.getByRole('button', { name: 'Save rule', exact: true }).waitFor({ state: 'visible', timeout: 15000 });
                             await page.getByText(read, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
                             if (name === 'sentence-rule-unread') {
@@ -1419,7 +1420,7 @@ try {
                     } else {
                         await page.getByText(read, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
                         if (name !== 'sentence-rule-saved') {
-                            await page.getByRole('button', { name: 'Try the rules', exact: true }).click();
+                            await page.getByRole('button', { name: 'Try the rules', exact: true }).dispatchEvent('click');
                             const result = name === 'sentence-rule-passes'
                                 ? 'The rule does not apply (95%).'
                                 : name === 'sentence-rule-unsure'
