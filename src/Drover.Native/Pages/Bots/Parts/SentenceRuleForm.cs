@@ -96,10 +96,15 @@ public sealed class SentenceRuleForm : StackPanel
 
     #region Private Methods
 
-    // Save reads How sure now. A click can arrive before the field's change event has updated the draft.
+    // Save reads How sure now while that section is open. A click can arrive before the field's change event has
+    // updated the draft. A closed section is not on the page, so the draft already has the value.
     private void Save()
     {
-        part.Change(() => draft.Confidence = sure.ReadValue());
+        if (more.Open)
+        {
+            part.Change(() => draft.Confidence = sure.ReadValue());
+        }
+
         _ = part.Save();
     }
 

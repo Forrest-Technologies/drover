@@ -1101,20 +1101,25 @@ try {
                     };
                 }
                 else if (address.endsWith('/rules') && method === 'POST' && current === 'sentence-rule-reply') {
-                    const sent = route.request().postDataJSON() ?? {};
-                    body = {
-                        id: '0196f1a0-0000-7000-8000-0000000000a8',
-                        botId,
-                        botName: 'Sample bot',
-                        inherited: false,
-                        name: typeof sent.name === 'string' ? sent.name : 'Always ask me before sending an email.',
-                        enabled: sent.enabled !== false,
-                        position: 0,
-                        checkpoint: sent.checkpoint ?? 'before_reply',
-                        effect: sent.effect ?? 'block',
-                        conditions: Array.isArray(sent.conditions) ? sent.conditions : [],
-                        notes: [],
-                    };
+                    // The same shape as a rule the list returns. Copying the request back can add properties the
+                    // page cannot read, and then the saved rule, including the whole-reply note, never appears.
+                    await route.fulfill({
+                        status: 201,
+                        json: {
+                            id: '0196f1a0-0000-7000-8000-0000000000a8',
+                            botId,
+                            botName: 'Sample bot',
+                            inherited: false,
+                            name: 'Always ask me before sending an email.',
+                            enabled: true,
+                            position: 0,
+                            checkpoint: 'before_reply',
+                            effect: 'block',
+                            conditions: [{ kind: 'judged', statement: 'Always ask me before sending an email.' }],
+                            notes: [],
+                        },
+                    });
+                    return;
                 }
                 else if (address.endsWith('/rules/try') && method === 'POST') {
                     const outcome = current === 'sentence-rule-passes'
@@ -1453,7 +1458,14 @@ try {
                         await page.getByText(replyRead, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
                         await page.getByRole('button', { name: 'Save rule', exact: true }).dispatchEvent('click');
                         const whole = "Sample bot's replies will appear whole, not word by word, while this rule is on.";
-                        await page.getByText(whole, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+                        try {
+                            await page.getByText(whole, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+                        } catch (error) {
+                            const tree = await page.locator('#uno-semantics-root').innerText().catch(() => '');
+                            const lines = tree.split('\n').map(line => line.trim()).filter(line =>
+                                /repl|How sure|could not|server sent|Rule saved|Save rule|Before the bot replies/i.test(line));
+                            throw new Error([`${name}: ${error.message}`, ...lines, ...errors].join('\n'), { cause: error });
+                        }
                     } else {
                         await page.getByText(read, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
                         if (name !== 'sentence-rule-saved') {
