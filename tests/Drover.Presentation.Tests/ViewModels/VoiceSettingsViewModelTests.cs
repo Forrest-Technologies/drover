@@ -56,7 +56,7 @@ public sealed class VoiceSettingsViewModelTests : VoiceTest
 
         var live = model.Rows[2];
         live.CanChooseVoice.Should().BeTrue();
-        live.CanSample.Should().BeFalse();
+        live.CanSample.Should().BeTrue();
     }
 
     [Fact]
@@ -155,25 +155,49 @@ public sealed class VoiceSettingsViewModelTests : VoiceTest
     }
 
     [Fact]
+    public async Task Live_sample_uses_its_own_route_and_playback_state()
+    {
+        Offer(speak: Filled("sample-tts"), live: Filled("sample-realtime", "custom-voice"));
+        Server.Answer("GET", voices, new List<VoiceOptionResponse> { new("sample-voice", "Sample voice") });
+        Server.AnswerBytes("POST", $"{Space}/voice/live-sample", [1, 2], "audio/pcm");
+        var model = await Opened();
+
+        var row = model.Rows.Single(row => row.Slot is VoiceSlot.Live);
+        row.CanSample.Should().BeTrue();
+        row.Voice.Should().Be("custom-voice");
+        row.Voices.Select(voice => voice.Value).Should().Equal("custom-voice", "sample-voice");
+        var playing = model.PlaySample(VoiceSlot.Live);
+        await Eventually(() => Playback.Playing);
+
+        model.SamplePlaying(VoiceSlot.Live).Should().BeTrue();
+        model.SamplePlaying(VoiceSlot.Speak).Should().BeFalse();
+        Server.Sent("POST", $"{Space}/voice/speak").Should().BeEmpty();
+
+        model.Leave();
+        await playing;
+        model.SamplePlaying(VoiceSlot.Live).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Play_a_sample_reads_a_sample_text_in_the_chosen_voice_and_stops_on_the_next_press()
     {
         Offer(speak: Filled("sample-tts", "sample-voice"));
         Server.Answer("GET", voices, new List<VoiceOptionResponse> { new("sample-voice", "Sample voice") });
         Server.AnswerBytes("POST", $"{Space}/voice/speak", [1, 2], "audio/pcm");
         var model = await Opened();
-        model.SampleLabel.Should().Be("Play a sample");
+        model.SampleLabel(VoiceSlot.Speak).Should().Be("Play a sample");
 
-        var playing = model.PlaySample();
+        var playing = model.PlaySample(VoiceSlot.Speak);
         await Eventually(() => Playback.Playing);
 
-        model.SamplePlaying.Should().BeTrue();
-        model.SampleLabel.Should().Be("Stop the sample");
+        model.SamplePlaying(VoiceSlot.Speak).Should().BeTrue();
+        model.SampleLabel(VoiceSlot.Speak).Should().Be("Stop the sample");
         Server.Sent("POST", $"{Space}/voice/speak").Single().Should().Be(
             """{"messageId":null,"text":"This is a sample of this voice.","voice":"sample-voice","format":"wav"}""");
 
-        await model.PlaySample();
+        await model.PlaySample(VoiceSlot.Speak);
         await playing;
-        model.SamplePlaying.Should().BeFalse();
+        model.SamplePlaying(VoiceSlot.Speak).Should().BeFalse();
         Playback.Output!.Flushes.Should().Be(1);
     }
 
