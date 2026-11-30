@@ -687,12 +687,6 @@ public sealed class TalkViewModel(
         CancellationToken cancellationToken,
         bool reportChanges = false)
     {
-        var paged = sideChatPageIds.Values
-            .SelectMany(ids => ids)
-            .Distinct()
-            .Select(threads.GetValueOrDefault)
-            .OfType<ThreadSummary>()
-            .ToList();
         Dictionary<Guid, ThreadSummary> found = [];
         foreach (var threadsOfBot in await Task.WhenAll(crew.Select(bot => api.ListThreads(SpaceId, bot.Id, cancellationToken))))
         {
@@ -702,9 +696,19 @@ public sealed class TalkViewModel(
             }
         }
 
+        if (reportChanges)
+        {
+            InvalidateSideChatPages();
+        }
+
         threads.Clear();
         foreach (var (id, thread) in found)
         {
+            if (deletedSideChats.Contains(id))
+            {
+                continue;
+            }
+
             threads[id] = thread;
             if (reportChanges)
             {
@@ -716,15 +720,24 @@ public sealed class TalkViewModel(
             }
         }
 
-        foreach (var thread in paged)
-        {
-            threads.TryAdd(thread.Id, thread);
-        }
-
-        foreach (var removed in threadRevisions.Keys.Except(threads.Keys).ToList())
+        foreach (var removed in threadRevisions.Keys.Except(threads.Keys).Where(id => id != ThreadId).ToList())
         {
             threadRevisions.Remove(removed);
         }
+    }
+
+    private void InvalidateSideChatPages()
+    {
+        foreach (var botId in sideChatsLoading)
+        {
+            sideChatLoadVersions[botId]++;
+        }
+
+        sideChatsLoading.Clear();
+        sideChatsLoaded.Clear();
+        sideChatCursors.Clear();
+        sideChatPageIds.Clear();
+        sideChatProblems.Clear();
     }
 
     private async Task LoadSideChats(bool refresh)
@@ -790,13 +803,20 @@ public sealed class TalkViewModel(
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
             logger.LogWarning(exception, "Side chats for bot {BotId} could not be read on the {Screen} screen", shown.Id, nameof(TalkViewModel));
-            sideChatProblems[shown.Id] = Failures.Sentence(exception, "Try loading more side chats again.");
+            if (sideChatLoadVersions.GetValueOrDefault(shown.Id) == version)
+            {
+                sideChatProblems[shown.Id] = Failures.Sentence(exception, "Try loading more side chats again.");
+            }
         }
         finally
         {
             if (sideChatLoadVersions.GetValueOrDefault(shown.Id) == version)
             {
                 sideChatsLoading.Remove(shown.Id);
+            }
+
+            if (sideChatLoads.GetValueOrDefault(shown.Id) == stop)
+            {
                 sideChatLoads.Remove(shown.Id);
             }
 
@@ -893,6 +913,12 @@ public sealed class TalkViewModel(
                 await LoadThreads(crew, cancellationToken, reportChanges: true);
                 bots = crew;
 
+                await RefreshOpenSideChat(cancellationToken);
+                if (Side is SideView.List)
+                {
+                    await LoadSideChats(refresh: false);
+                }
+
                 // A connection that came back may have missed the answers these panes waited for. Reading them again
                 // here fixes the screen without asking the person to press anything.
                 Changed();
@@ -934,6 +960,25 @@ public sealed class TalkViewModel(
         {
             // The crew keeps what it showed; the next signal or reconnection reads it again.
             logger.LogWarning(exception, "A thread could not be read again on the {Screen} screen", nameof(TalkViewModel));
+        }
+    }
+
+    private async Task RefreshOpenSideChat(CancellationToken cancellationToken)
+    {
+        if (Side is not SideView.Chat || ThreadId is not { } id || Shown is not { } bot || threads.ContainsKey(id))
+        {
+            return;
+        }
+
+        try
+        {
+            Remember(await api.GetThread(SpaceId, id, cancellationToken));
+            threadRevisions[id] = threadRevisions.GetValueOrDefault(id) + 1;
+        }
+        catch (DroverApiException exception) when (exception.StatusCode is HttpStatusCode.NotFound)
+        {
+            logger.LogInformation(exception, "Side chat {ThreadId} disappeared while signals were disconnected", id);
+            ui.Post(() => ForgetDeletedSideChat(id, bot.Id));
         }
     }
 

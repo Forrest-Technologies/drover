@@ -1444,6 +1444,43 @@ public sealed class TalkViewModelTests : WorkspaceTest
     }
 
     [Fact]
+    public async Task Reconnecting_reloads_cached_side_chat_pages_after_a_delete()
+    {
+        var signals = Server.Stream($"{Space}/stream");
+        var botThreads = $"{Space}/bots/{botId}/threads";
+        var pages = $"{Space}/bots/{botId}/side-chats";
+        Server.Answer("GET", botThreads, new[] { Thread(null), Side });
+        Server.AnswerInTurn("GET", pages, new SideChatPage([Side], null), new SideChatPage([], null));
+
+        await Go(Addresses.SideChats(botId));
+        await Until(() => Talk.SideChats.Should().ContainSingle().Which.Id.Should().Be(sideId));
+        Server.Answer("GET", botThreads, new[] { Thread(null) });
+
+        await signals.Send(new UserSignal(UserSignalKinds.Reconnected, null, null));
+
+        await Until(() => Server.Sent("GET", pages).Should().HaveCount(2));
+        await Until(() => Talk.SideChats.Should().BeEmpty());
+    }
+
+    [Fact]
+    public async Task Reconnecting_leaves_a_side_chat_deleted_while_disconnected()
+    {
+        var signals = Server.Stream($"{Space}/stream");
+        var path = $"{Space}/threads/{sideId}";
+        Server.Answer("GET", path, Side);
+        Server.Answer("GET", $"{path}/messages", Array.Empty<MessageResponse>());
+
+        await Go(Addresses.SideChat(botId, sideId));
+        await Until(() => Talk.CanDeleteOpenSideChat.Should().BeTrue());
+        Server.Answer("GET", path, HttpStatusCode.NotFound);
+
+        await signals.Send(new UserSignal(UserSignalKinds.Reconnected, null, null));
+
+        await Until(() => Navigator.Current.Should().Be(Addresses.SideChats(botId)));
+        Talk.SidePane.Should().BeNull();
+    }
+
+    [Fact]
     public async Task A_side_chat_shows_its_own_messages_under_its_title_with_a_way_back_to_the_others()
     {
         Server.Answer("GET", $"{Space}/bots/{botId}/threads", new[] { Thread(null), Side });

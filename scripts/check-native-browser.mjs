@@ -135,6 +135,10 @@ const thread = { id: '0196f1a0-0000-7000-8000-000000000005', botId, lastActivity
 const sideLinkThread = {
     ...thread, id: '0196f1a0-0000-7000-8000-000000000098', isMain: false, title: 'Sample side chat',
 };
+const olderSideChat = {
+    ...sideLinkThread, id: '0196f1a0-0000-7000-8000-000000000097',
+    title: 'Sample older side chat', lastActivityAt: '2026-11-17T00:00:00Z',
+};
 const messages = [{
     id: '0196f1a0-0000-7000-8000-000000000006', threadId: thread.id, position: 1, role: 'assistant',
     parts: [{ kind: 'text', text: 'Sample reply from the conversation history.' }], createdAt: thread.lastActivityAt,
@@ -627,6 +631,8 @@ try {
             let sideChatReads = 0;
             let finishSideChatRead;
             const sideChatReadGate = new Promise(resolve => { finishSideChatRead = resolve; });
+            let finishOlderSideChatRead;
+            const olderSideChatReadGate = new Promise(resolve => { finishOlderSideChatRead = resolve; });
             await page.route('**/api/**', async route => {
                 const address = new URL(route.request().url()).pathname;
                 let body;
@@ -739,7 +745,17 @@ try {
                         await route.fulfill({ status: 503, json: { title: 'The sample side chats could not load.' } });
                         return;
                     }
-                    body = { chats: current === 'side-chat-actions' && !sideChatDeleted ? [sideLinkThread] : [], older: null };
+                    if (current === 'side-chat-pages') {
+                        const cursor = new URL(route.request().url()).searchParams.get('beforeId');
+                        if (cursor === sideLinkThread.id) {
+                            await olderSideChatReadGate;
+                            body = { chats: [olderSideChat], older: null };
+                        } else {
+                            body = { chats: [sideLinkThread], older: { id: sideLinkThread.id, lastActivityAt: sideLinkThread.lastActivityAt } };
+                        }
+                    } else {
+                        body = { chats: current === 'side-chat-actions' && !sideChatDeleted ? [sideLinkThread] : [], older: null };
+                    }
                 }
                 else if (address.endsWith(`/threads/${sideLinkThread.id}`) && method === 'DELETE') {
                     sideChatDeleted = true;
@@ -806,7 +822,8 @@ try {
                 else if (address.endsWith('/seen')) { await route.fulfill({ status: 204 }); return; }
                 else if (address.endsWith('/stream')) {
                     if (current === 'conversation-load-failed' || current === 'conversation-unusable-tool-request'
-                        || current === 'conversation-status') {
+                        || current === 'conversation-status' || current === 'side-chat-actions'
+                        || current === 'side-chat-pages') {
                         // A stream that ends triggers a reconnect and redraw. Keep these scenes on the same frame
                         // as they exercise retry, regenerated replies, and the composer and model popups.
                         return;
@@ -1647,6 +1664,15 @@ try {
             await deleteRow.waitFor({ state: 'hidden' });
             await captureSideChats('side-chats-empty');
             progress(`side chat actions ${width} ${theme}`);
+
+            current = 'side-chat-pages';
+            await loadLinks('/side');
+            await tap(page.getByRole('button', { name: 'Older side chats', exact: true }));
+            await page.getByRole('button', { name: 'Loading older side chats', exact: true }).waitFor({ state: 'visible' });
+            finishOlderSideChatRead();
+            await page.getByRole('link', { name: /Sample older side chat/ }).waitFor({ state: 'visible' });
+            progress(`side chat pages ${width} ${theme}`);
+
             current = 'conversation-status';
             await loadLinks();
             await checkConversationStatus(page, width, theme);

@@ -832,6 +832,8 @@ internal sealed class TalkWorkspace : Grid
         var chats = (SideChatList)column.Children[1];
         var listed = model.SideChats;
         chats.Visibility = Shown(listed.Count > 0 || model.LoadingSideChats || model.SideChatsProblem is not null);
+        // Keep the loading state through the row update so a completed page can advance the window.
+        chats.LoadingMore |= model.LoadingSideChats;
         chats.Chats = listed;
         chats.HasMore = model.HasMoreSideChats;
         chats.LoadingMore = model.LoadingSideChats;
