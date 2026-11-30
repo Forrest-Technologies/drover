@@ -22,7 +22,7 @@ public sealed class RuleSuggestionMapping : IEntityTypeConfiguration<RuleSuggest
         builder.HasKey(suggestion => suggestion.Id);
         builder.Property(suggestion => suggestion.Id).ValueGeneratedNever();
         builder.Property(suggestion => suggestion.Statement).HasMaxLength(200);
-        builder.Property(suggestion => suggestion.StatementKey).HasMaxLength(64).IsFixedLength();
+        builder.Property(suggestion => suggestion.StatementKey).HasMaxLength(64);
         builder.Property(suggestion => suggestion.ClosedReason).HasMaxLength(40);
         builder.Property(suggestion => suggestion.CreatedAt).HasDefaultValueSql("now()");
         builder.HasEnumColumn(suggestion => suggestion.Checkpoint);

@@ -30,7 +30,7 @@ public partial class _20261130140000_RuleSuggestions : Migration
                 bot_id = table.Column<Guid>(type: "uuid", nullable: false),
                 user_id = table.Column<Guid>(type: "uuid", nullable: false),
                 statement = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
-                statement_key = table.Column<string>(type: "character(64)", fixedLength: true, maxLength: 64, nullable: false),
+                statement_key = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                 checkpoint = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
                 effect = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
                 tool_scope = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: true),

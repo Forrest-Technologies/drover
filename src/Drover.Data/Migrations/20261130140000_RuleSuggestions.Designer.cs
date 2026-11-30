@@ -1878,8 +1878,7 @@ partial class _20261130140000_RuleSuggestions
                 b.Property<string>("StatementKey")
                     .IsRequired()
                     .HasMaxLength(64)
-                    .IsFixedLength()
-                    .HasColumnType("character(64)")
+                    .HasColumnType("character varying(64)")
                     .HasColumnName("statement_key");
 
                 b.Property<string>("Status")
