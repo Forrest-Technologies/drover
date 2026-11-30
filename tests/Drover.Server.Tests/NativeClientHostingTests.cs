@@ -52,6 +52,7 @@ public sealed class NativeClientTests(PostgresServer postgres) : ServerTestBase(
         var response = await NewClient().Get(path);
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        response.Headers.CacheControl!.NoStore.Should().BeTrue();
     }
 
     [Theory]
@@ -98,6 +99,31 @@ public sealed class NativeClientTests(PostgresServer postgres) : ServerTestBase(
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         response.Headers.GetValues("Cache-Control").Single().Should().Be("public, max-age=31536000, immutable");
+    }
+
+    [Fact]
+    public async Task A_fingerprinted_files_cache_policy_survives_revalidation_and_range_requests()
+    {
+        var client = NewClient();
+        var path = $"/_framework/{Framework}";
+        var response = await client.Get(path);
+        var unchanged = await client.Get(path, "If-None-Match", response.Headers.ETag!.ToString());
+        var partial = await client.Get(path, "Range", "bytes=0-3");
+
+        unchanged.StatusCode.Should().Be(HttpStatusCode.NotModified);
+        partial.StatusCode.Should().Be(HttpStatusCode.PartialContent);
+        unchanged.Headers.GetValues("Cache-Control").Single().Should().Be("public, max-age=31536000, immutable");
+        partial.Headers.GetValues("Cache-Control").Single().Should().Be("public, max-age=31536000, immutable");
+    }
+
+    [Fact]
+    public async Task A_client_page_under_a_package_path_is_not_immutable()
+    {
+        var response = await NewClient().Get($"/{Package}/missing");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Headers.CacheControl!.NoStore.Should().BeTrue();
+        (await response.Content.ReadAsStringAsync(Token)).Should().Be(Page);
     }
 
     [Theory]
@@ -167,6 +193,23 @@ public sealed class NativeClientTests(PostgresServer postgres) : ServerTestBase(
         setup.Headers.GetValues("Cache-Control").Single().Should().Be("no-store");
         missing.StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await missing.Content.ReadAsStringAsync(Token)).Should().NotBe(Page);
+    }
+
+    [Theory]
+    [InlineData("//api/sign-in")]
+    [InlineData("///API/sign-in")]
+    [InlineData("/api//sign-in")]
+    public async Task Api_paths_with_empty_segments_never_reach_the_client_fallback(string path)
+    {
+        var client = NewClient();
+        var address = $"https://localhost{path}";
+        var get = await client.Get(address);
+        var post = await client.PostWithoutToken(address);
+
+        get.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        post.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        get.Headers.CacheControl!.NoStore.Should().BeTrue();
+        post.Headers.CacheControl!.NoStore.Should().BeTrue();
     }
 
     [Theory]
