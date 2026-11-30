@@ -684,7 +684,7 @@ public sealed partial class RuleSuggestions(
     private static string Truncate(string statement, int maximum) =>
         statement.Length <= maximum ? statement : $"{statement[..(maximum - 3)].TrimEnd()}...";
 
-    private RuleSuggestionResponse ToResponse(RuleSuggestion suggestion) =>
+    private static RuleSuggestionResponse ToResponse(RuleSuggestion suggestion) =>
         new(
             suggestion.Id,
             suggestion.MessageId,
