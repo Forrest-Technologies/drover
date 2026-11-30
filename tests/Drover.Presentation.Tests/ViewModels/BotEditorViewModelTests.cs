@@ -1629,8 +1629,8 @@ public sealed class BotEditorViewModelTests : ViewModelTest
         Server.Answer("GET", $"{bot}/rules", (BotRuleResponse[])[disabled]);
         var body = new BotRuleBody(Sentence, true, RuleWords.BeforeReply, "block", [new("judged") { Statement = Sentence }]);
         Server.Answer("POST", $"{bot}/rules/read-sentence", new SentenceReading(body));
-        var saved = Rule("A second rule", RuleWords.BeforeReply, "block", new RuleConditionBody("judged") { Statement = Sentence })
-            with { Id = Guid.Parse("0196f1a0-0000-7000-8000-0000000000a9") };
+        var saved = Rule("A second rule", RuleWords.BeforeReply, "block", new RuleConditionBody("judged") { Statement = Sentence });
+        saved = saved with { Id = Guid.Parse("0196f1a0-0000-7000-8000-0000000000a9") };
         Server.Answer("POST", $"{bot}/rules", saved, HttpStatusCode.Created);
         var editor = await OpenEditor("Rules, 1 rule");
         editor.Toggle(Rules, true);
