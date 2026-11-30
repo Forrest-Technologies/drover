@@ -457,6 +457,10 @@ Every screen of the retired web client has moved; the steps below were how, and 
 6. **Add its samples to the gallery** if it brings a control the gallery does not show.
 7. **Screenshot it** at 1280 and 360, dark and light, and each state. Put the pictures in the pull request.
 
+### Rule checks on Models
+
+`RuleChecksSection` uses a separate `RuleChecksViewModel` to keep the space's decision model independent of its bot model connections. The view model reads the kinds, policy and affected-rule count from `DroverApi`. Owners and admins can save and test a connection, replace its key, or disconnect it. The server still authorizes each change. The provider test returns the status and outcome shown by the section. Its gallery samples reach only the in-process sample server.
+
 ## Pitfalls found
 
 - **This app uses static font cuts.** `Assets/Fonts/Inter.ttf.manifest` maps weights 400, 500, 600 to static files, and large headings use the display cut through `DvFontDisplay`. The old foundation note that Skia cannot vary fonts is obsolete: the resolved 7.0.65 `SkiaFontProvider` applies OpenType variation axes. Variable-font parity still needs a runtime comparison before changing the bundled font strategy.

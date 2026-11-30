@@ -6,6 +6,7 @@
 // DROVER_LIVE_SCENES against that server's real data, signed in as DROVER_LIVE_EMAIL / DROVER_LIVE_PASSWORD when given:
 // <scene>-<width>-<theme>.png under the folder in argv[2]. See captureLive at the end of this file.
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
@@ -428,6 +429,9 @@ const screens = [
     ['conversation-load-failed', `/talk/${botId}`, 'Sample bot'],
     ['share-empty', '/share', 'Share to DroverHand'],
     ['models', '/models', 'Model connections'],
+    ['rule-checks-loading', '/models?sample=loading', 'Model connections'],
+    ['rule-checks-member', '/models?sample=member', 'Model connections'],
+    ['rule-checks-off', '/models?sample=off', 'Model connections'],
     ['status', '/status', 'Status'],
     ['tools-empty', '/tools', 'Tool connections'],
     ['tools', '/tools', 'Tool connections'],
@@ -495,6 +499,18 @@ try {
                 }
                 errors.push(String(error));
             });
+            const decisionPath = `/api/spaces/${spaceId}/decision-model`;
+            const decisionKinds = [
+                { kind: 'typesafe', displayName: 'TypeSafe', keyRule: 'required', addressRule: 'fixed', defaultModel: 'jev-latest' },
+                { kind: 'cloudflare_workers_ai', displayName: 'Cloudflare Workers AI', keyRule: 'required', addressRule: 'account',
+                    defaultModel: 'clef-flash', modelChoices: ['clef-flash', 'clef'], keyLabel: 'API token' },
+            ];
+            const readyDecision = { kind: 'typesafe', displayName: 'TypeSafe', model: 'jev-latest', hasKey: true,
+                status: 'ready', testedAt: '2026-11-28T14:05:00Z' };
+            let decisionConnection = null;
+            let decisionTests = 0;
+            let finishDecisionTest;
+            const decisionTestGate = new Promise(resolve => { finishDecisionTest = resolve; });
             let externalPreviewRequests = 0;
             previewApiRequests.length = 0;
             unsettledRequests.clear();
@@ -609,7 +625,7 @@ try {
                 const method = route.request().method();
                 if (address === '/api/session' && current === 'sign-in') { await route.fulfill({ status: 401 }); return; }
                 if (address === '/api/session') {
-                    body = current === 'project-member'
+                    body = (current === 'project-member' || current === 'rule-checks-member')
                         ? { ...person, spaces: [{ ...person.spaces[0], role: 'member' }] }
                         : person;
                 }
@@ -646,6 +662,36 @@ try {
                     return;
                 }
                 else if (address === '/api/model-provider-kinds') { body = current === 'connect-model-few-kinds' ? fewProviderKinds : current === 'connect-model-many-kinds' ? manyProviderKinds : providerKinds; }
+                else if (address === decisionPath) {
+                    if (current === 'rule-checks-loading') { heldRoute = route; return; }
+                    if (method === 'DELETE') {
+                        decisionConnection = null;
+                        await route.fulfill({ status: 204 });
+                        return;
+                    }
+                    if (method === 'PUT') {
+                        decisionConnection = { ...readyDecision, status: 'pending', testedAt: null };
+                        body = decisionConnection;
+                    } else {
+                        body = { connection: current === 'rule-checks-member' ? readyDecision : decisionConnection,
+                            judgedRules: 2, kinds: decisionKinds, judgedRulesAllowed: current !== 'rule-checks-off' };
+                    }
+                }
+                else if (address === `${decisionPath}/test`) {
+                    if (++decisionTests === 1) {
+                        await decisionTestGate;
+                        const message = 'The sample provider refused the key. Check the key and try again.';
+                        decisionConnection = { ...readyDecision, status: 'failed', lastError: message };
+                        body = { succeeded: false, failure: 'invalid_key', message, connection: decisionConnection };
+                    } else {
+                        decisionConnection = readyDecision;
+                        body = { succeeded: true, message: 'Connected. Answered in 37 ms.', connection: decisionConnection };
+                    }
+                }
+                else if (address === `${decisionPath}/key`) {
+                    decisionConnection = { ...readyDecision, status: 'pending', testedAt: null };
+                    body = decisionConnection;
+                }
                 else if (address.endsWith('/model-connections')) { body = current === 'meet-bot-empty' ? [] : [connection]; }
                 else if (address.endsWith(`/model-connections/${connectionId}/models`)) { body = []; }
                 else if (address.endsWith('/bots') && route.request().method() === 'POST') {
@@ -1042,7 +1088,8 @@ try {
                         && new URL(response.url()).pathname === `/api/spaces/${spaceId}/bots/${botId}/sandbox`)
                     : null;
                 const target = address;
-                if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'conversation-load-failed'
+                if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'rule-checks-member'
+                    || name === 'rule-checks-off' || name === 'conversation-load-failed'
                     || name === 'conversation-picker' || name === 'conversation-quick-replies'
                     || name === 'conversation-picker-answered-elsewhere' || name === 'conversation-approval' || name === 'conversation-form'
                     || Object.hasOwn(displayCalls, name)) {
@@ -1199,6 +1246,20 @@ try {
                         description: /^Available when the conversation has loaded\.$/,
                     });
                     await waitingField.waitFor({ state: 'attached', timeout: 5000 });
+                }
+                if (name === 'models') {
+                    await checkRuleChecks(page, width, theme, finishDecisionTest);
+                }
+                if (name === 'rule-checks-loading') {
+                    await waitForShown(page, 'Loading rule checks.');
+                }
+                if (name === 'rule-checks-member' || name === 'rule-checks-off') {
+                    await waitForShown(page, name === 'rule-checks-member'
+                        ? 'TypeSafe · jev-latest · key stored · Connected'
+                        : 'Rule checks are turned off on this server.');
+                    for (const action of ['Connect a decision model', 'Test', 'Replace key', 'Disconnect']) {
+                        assert.equal(await page.getByRole('button', { name: action, exact: true }).count(), 0);
+                    }
                 }
                 if (name === 'voice-nothing') {
                     await waitForShown(page, 'Voice needs a speech model.');
@@ -1402,7 +1463,13 @@ try {
                 process.stdout.write(`${name} ${width} ${theme}: passed\n`);
                 progress(`${name} ${width} ${theme}`);
                 if (heldRoute) {
-                    await heldRoute.fulfill({ status: 503, json: { title: 'Sample server is unavailable.', status: 503 } });
+                    if (name === 'rule-checks-loading') {
+                        await heldRoute.fulfill({
+                            json: { connection: null, judgedRules: 0, kinds: decisionKinds, judgedRulesAllowed: true },
+                        });
+                    } else {
+                        await heldRoute.fulfill({ status: 503, json: { title: 'Sample server is unavailable.', status: 503 } });
+                    }
                     heldRoute = null;
                 }
             }
@@ -2415,6 +2482,79 @@ function shown(page, words) {
     const named = `[id^="uno-semantics-"][aria-label="${words}"]`;
     const drawn = `[id^="uno-semantics-"][data-uno-standalone-text="true"]:text-is("${words}")`;
     return page.locator(`${named}, ${drawn}`);
+}
+
+async function checkRuleChecks(page, width, theme, finishTest) {
+    const capture = name => page.screenshot({ path: path.join(pictures, `rule-checks-${name}-${width}-${theme}.png`) });
+    const button = name => page.getByRole('button', { name, exact: true });
+    const connect = button('Connect a decision model');
+    const provider = page.getByRole('combobox', { name: 'Provider', exact: true });
+    const key = page.getByLabel('API key', { exact: true });
+    const model = page.getByRole('textbox', { name: 'Model', exact: true });
+    const payload = randomUUID();
+
+    await page.getByRole('heading', { name: 'Rule checks', exact: true }).waitFor({ state: 'attached' });
+    await connect.waitFor({ state: 'attached' });
+    await capture('empty');
+    await connect.press('Enter');
+    await provider.waitFor({ state: 'attached' });
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Provider');
+    await page.keyboard.press('Tab');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'API key');
+    assert.equal(await model.inputValue(), 'jev-latest');
+    assert.equal(await page.getByLabel('Account ID', { exact: true }).count(), 0);
+    await capture('form');
+    const formFits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+    assert(formFits, 'Rule checks must not add horizontal overflow');
+    for (const control of [provider, key, model, button('Test')]) {
+        const bounds = await control.boundingBox();
+        assert(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width + 1,
+            'Decision model form controls must fit in the window');
+    }
+    await page.keyboard.press('Escape');
+    await provider.waitFor({ state: 'detached' });
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Connect a decision model');
+
+    await connect.press('Enter');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Provider');
+    await page.keyboard.press('Tab');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'API key');
+    await page.keyboard.type(payload);
+    assert.equal(await key.inputValue(), payload);
+    await page.keyboard.press('Tab');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Model');
+    const request = page.waitForRequest(sent => sent.method() === 'PUT' && new URL(sent.url()).pathname.endsWith('/decision-model'));
+    await button('Test').press('Enter');
+    assert.deepEqual((await request).postDataJSON(), {
+        kind: 'typesafe', address: null, account: null, model: 'jev-latest', apiKey: payload, inputPricePerMillion: null,
+    });
+    await waitForShown(page, 'Testing the decision model.');
+    await capture('testing');
+    finishTest();
+    await waitForShown(page, 'The sample provider refused the key. Check the key and try again.');
+    assert.equal(await key.inputValue(), payload);
+    await capture('failed');
+
+    await button('Test').last().press('Enter');
+    await waitForShown(page, 'Connected. Answered in 37 ms.');
+    await provider.waitFor({ state: 'detached' });
+    await capture('connected');
+    await button('Replace key').press('Enter');
+    const newKey = page.getByLabel('New key', { exact: true });
+    assert.equal(await newKey.inputValue(), '');
+    await capture('replace-key');
+    await page.keyboard.press('Escape');
+    await newKey.waitFor({ state: 'detached' });
+
+    await button('Disconnect').press('Enter');
+    await waitForShown(page, '2 rules will stop being checked.');
+    await capture('disconnect');
+    await button('Keep connection').press('Enter');
+    await waitForShown(page, 'TypeSafe · jev-latest · key stored · Connected');
+    await button('Disconnect').press('Enter');
+    await waitForShown(page, '2 rules will stop being checked.');
+    await button('Disconnect').last().press('Enter');
+    await connect.waitFor({ state: 'attached' });
 }
 
 async function waitForShown(page, words) {

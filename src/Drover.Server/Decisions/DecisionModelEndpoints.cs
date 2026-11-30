@@ -98,7 +98,10 @@ public static class DecisionModelEndpoints
             connection.InputPricePerMillion);
 
     private static DecisionModelKindResponse ToKind(IDecisionModelProvider kind) =>
-        new(kind.Kind, kind.DisplayName, kind.KeyRule.ToString().ToLowerInvariant(), kind.AddressRule.ToString().ToLowerInvariant());
+        new(
+            kind.Kind, kind.DisplayName, kind.KeyRule.ToString().ToLowerInvariant(),
+            kind.AddressRule.ToString().ToLowerInvariant(), kind.DefaultModel, kind.ModelChoices, kind.AddressLabel,
+            kind.KeyLabel);
 
     #endregion
 }

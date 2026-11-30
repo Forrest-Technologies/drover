@@ -218,6 +218,10 @@ internal sealed partial class DialogSurface
         {
             field.TakeFocus();
         }
+        else if (element is Select select)
+        {
+            select.TakeFocus();
+        }
         else
         {
             element.Focus(FocusState.Keyboard);

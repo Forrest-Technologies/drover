@@ -133,6 +133,29 @@ public sealed class DecisionModelApiTests(PostgresServer postgres) : ServerTestB
     }
 
     [Fact]
+    public async Task The_connection_screen_gets_the_provider_defaults_and_fields()
+    {
+        var owner = await SeedPerson("owner");
+        var client = await SignIn(owner.Email, owner.Password);
+
+        var state = await Send<DecisionModelState>(client.Get(Route(owner.SpaceId)), HttpStatusCode.OK);
+
+        var typeSafe = state.Kinds.Should().ContainSingle(kind => kind.Kind == "typesafe").Which;
+        typeSafe.DefaultModel.Should().Be("jev-latest");
+        typeSafe.AddressRule.Should().Be("fixed");
+        typeSafe.ModelChoices.Should().BeEmpty();
+
+        var cloudflare = state.Kinds.Should().ContainSingle(kind => kind.Kind == "cloudflare_workers_ai").Which;
+        cloudflare.DefaultModel.Should().Be("clef-flash");
+        cloudflare.AddressRule.Should().Be("account");
+        cloudflare.KeyLabel.Should().Be("API token");
+        cloudflare.ModelChoices.Should().Equal("clef-flash", "clef");
+
+        var foundry = state.Kinds.Should().ContainSingle(kind => kind.Kind == "microsoft_foundry").Which;
+        foundry.AddressLabel.Should().Be("Resource address");
+    }
+
+    [Fact]
     public async Task Testing_or_changing_a_space_with_none_is_404_and_reading_it_says_none()
     {
         var owner = await SeedPerson("owner");

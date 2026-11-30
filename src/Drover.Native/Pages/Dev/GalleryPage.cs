@@ -172,6 +172,7 @@ public sealed class GalleryPage : Screen
             new StatusNote { Kind = NoteKind.Danger, Text = "The sample provider rejected the key. Check the key and test again." },
             new StatusNote { Text = "A sample note with nothing to act on." },
         ]),
+        new("Rule checks", "Sample decision-model connections and their setup states.", RuleChecksSamples.Make),
         new("Setup steps", null, () => [new SetupSteps { Current = 2, MinWidth = Tokens.Number("DvMenuWidth") }]),
         new("Disclosure", "Closed, it says what it is set to. Open, it holds its controls.", () =>
         [
