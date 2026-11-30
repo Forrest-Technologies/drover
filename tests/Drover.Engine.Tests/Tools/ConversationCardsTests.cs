@@ -42,7 +42,16 @@ public sealed class ConversationCardsTests
     [InlineData("""{"kind":"board","figures":[{"label":"Open","value":"1","state":"done"}],"states":[],"rows":[]}""", "A state is one of")]
     [InlineData("""{"kind":"board","figures":[{"label":"Open","value":"1"}],"states":[],"rows":[{"label":"Document","link":"http://example.test"}]}""", "only to an https address")]
     [InlineData("""{"kind":"board","figures":[{"label":"Open","value":"1"}],"states":[],"rows":[{"label":"Document","link":"https://trusted.example@other.test"}]}""", "only to an https address")]
-    [InlineData("""{"kind":"choices","choices":["Morn\ting","Evening"]}""", "no control characters")]
+    [InlineData(
+        """{"kind":"board","figures":[{"label":"A","value":"1"}],"states":[],"rows":[{"label":"\u202E"}]}""",
+        "no control or format characters")]
+    [InlineData(
+        """
+        {"kind":"board","figures":[{"label":"A","value":"1"}],"states":[],"rows":[{"label":"A",
+        "link":"https://\u202E"}]}
+        """,
+        "no control or format characters")]
+    [InlineData("""{"kind":"choices","choices":["Morn\ting","Evening"]}""", "no control or format characters")]
     public async Task Invalid_cards_are_refused_with_a_reason(string input, string reason)
     {
         var show = () => Show(input, defaults);
@@ -52,6 +61,11 @@ public sealed class ConversationCardsTests
     [Theory]
     [InlineData("https://@other.test")]
     [InlineData("https://trusted.example%40other.test/report")]
+    [InlineData("https://ex\u0430mple.test")]
+    [InlineData("https://example\u3002test")]
+    [InlineData("https://example\uFF0Etest")]
+    [InlineData("https://trusted\uFF20example.test")]
+    [InlineData("https://example\uFF0Fpath")]
     [InlineData("javascript:alert(1)")]
     [InlineData("data:text/html,hello")]
     [InlineData("report.pdf")]

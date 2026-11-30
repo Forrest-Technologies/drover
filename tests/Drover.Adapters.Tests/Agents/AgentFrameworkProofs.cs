@@ -55,6 +55,33 @@ public sealed class AgentFrameworkProofs(PostgresFixture postgres) : IAsyncLifet
 
     #endregion
 
+    #region Tool Result Completion
+
+    [Fact]
+    public async Task A_framework_result_does_not_finish_a_replayable_catalog_call_before_replay()
+    {
+        var execution = await world.NewRun("Look it up", [new ToolSpec("lookup")]);
+        var thread = await world.Read(db => db.Threads.SingleAsync(found => found.Id == execution.ThreadId));
+        var context = new RunContext(
+            execution,
+            new ScriptedGovernor(new ScriptedTools()),
+            Database(services),
+            thread);
+        Dictionary<string, object?> arguments = [];
+        var call = new FunctionCallContent("c1", "lookup", arguments);
+        context.NoteRequestedCalls([call]);
+
+        var completion = context.Finished(call.Name, call.CallId);
+        context.MarkFinishedFromResult(call.CallId);
+
+        completion.IsCompleted.Should().BeFalse(
+            "the history provider must finish a replayable catalog call after replay");
+        context.MarkFinished(call.Name, call.CallId);
+        completion.IsCompleted.Should().BeTrue("the call is released after its actual completion");
+    }
+
+    #endregion
+
     #region Proof 4: A Workflow Resumes From A PostgreSQL Checkpoint
 
     [Fact]

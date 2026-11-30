@@ -457,9 +457,9 @@ No new run event type. A card travels in the standard tool events and the stored
 | --- | --- |
 | `replies` without 2 to 4 replies, or one over 40 characters | `Quick replies need 2 to 4 replies of at most 40 characters.` |
 | `board` without a figure, or past a limit | `A board needs 1 to 4 figures, at most 6 states and at most 8 rows.` |
-| A board row link that is not an absolute `https` address without user information, or uses a backslash | `A board row can link only to an https address.` |
+| A board row link that is not an absolute `https` address without user information, uses a backslash or has a non-ASCII authority | `A board row can link only to an https address.` |
 | A state outside the closed set | `A state is one of to_do, doing, done, failed for a checklist, and ok, attention, failed, unknown for a board.` |
-| A control character in any text | `Card text is plain text with no control characters.` |
+| A control or format character in any text | `Card text is plain text with no control or format characters.` |
 | The card over 16 KiB | `A card is at most 16 KiB.` |
 
 ### 7.4 Answering
@@ -554,8 +554,10 @@ Built bottom up. Each issue is one pull request.
 - [ ] An answer naming a call from another conversation, a kind with no answer, an index out of range or twice, an undeclared or out of range form value, or a control character is refused and stores nothing (`CardAnswersTests.An_answer_that_breaks_a_check_is_refused`, one case per row of 7.4).
 - [ ] A press on a quick reply, a picker or a form sends exactly the words `CardText.Words` writes from the stored card, whatever the request's text says (`tests/Drover.Engine.Tests`, `CardAnswersTests.The_server_writes_the_words_from_the_stored_card`).
 - [ ] A card schema has no field that carries a value, an address or an action other than a board row's `https` link (`tests/Drover.Engine.Tests`, `ConversationCardsTests.An_option_has_one_string_and_no_hidden_value`).
-- [ ] An assistant reply cannot exceed the card limit when calls continue after an approval pause (`RunConversationTests.The_card_limit_carries_across_an_approval_pause_and_resume`).
-- [ ] Board links are absolute `https` addresses, normalized before storage, with parser-ambiguous and non-`https` forms refused (`ConversationCardsTests.Valid_https_board_links_are_stored_normalized`).
+- [ ] An assistant reply cannot exceed the card limit after an approval pause, a cut-off replay or reuse of a call ID by another tool (`RunConversationTests.The_card_limit_carries_across_an_approval_pause_and_resume`, `RunConversationTests.A_cut_off_fourth_card_stays_over_the_limit_when_it_runs_again`, `RunConversationTests.Reusing_an_unknown_tools_call_id_does_not_bypass_the_card_limit`).
+- [ ] A settled unknown tool call before an approval does not block resume (`RunConversationTests.A_settled_unknown_call_before_an_approval_does_not_block_resume`).
+- [ ] Board links are absolute `https` addresses, normalized before storage, with parser-ambiguous, non-ASCII authority and non-`https` forms refused (`ConversationCardsTests.Valid_https_board_links_are_stored_normalized`, `ConversationCardsTests.Unsafe_board_links_are_refused_before_storage`).
+- [ ] Card text rejects Unicode format characters such as bidirectional controls (`ConversationCardsTests.Invalid_cards_are_refused_with_a_reason`).
 - [ ] Every card default has a policy rule, hosted mode refuses raised card ceilings, and denied bots are not offered `conversation.show` (`CardCeilingsTests.Every_default_in_CardLimits_has_a_policy_rule_with_that_value`, `PolicyStartupTests.Hosted_rejects_raised_card_limits`, `RunEngineTests.A_denied_builtin_tool_is_not_in_the_tool_list_sent_to_the_model`).
 - [ ] Every limit of 1.3 refuses with its sentence, and no card is drawn.
 - [ ] A client given an unknown kind draws the title, the fallback and the Not shown note, with no buttons (`tests/Drover.Presentation.Tests`, `AgentCardTests.An_unknown_kind_shows_its_fallback_and_no_buttons`).

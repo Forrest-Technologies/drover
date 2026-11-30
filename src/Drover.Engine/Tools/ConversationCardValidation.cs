@@ -238,6 +238,7 @@ internal static partial class ConversationCardValidation
         var authorityEnd = link.IndexOfAny(['/', '?', '#'], authorityStart);
         var authority = authorityEnd < 0 ? link[authorityStart..] : link[authorityStart..authorityEnd];
         if (authority.Length == 0 || authority.Contains('@') || authority.Contains('%')
+            || authority.Any(character => character > 0x7f)
             || !Uri.TryCreate(link, UriKind.Absolute, out var address)
             || address.Scheme != Uri.UriSchemeHttps
             || address.Host.Length == 0
@@ -292,10 +293,24 @@ internal static partial class ConversationCardValidation
             throw new BuiltinToolException($"{name} is at most {max} characters.");
         }
 
-        if (text.Any(character => char.IsControl(character) && !(multiline && character is '\r' or '\n')))
+        if (text.Any(character => char.IsControl(character) && !(multiline && character is '\r' or '\n'))
+            || HasFormatCharacter(text))
         {
-            throw new BuiltinToolException("Card text is plain text with no control characters.");
+            throw new BuiltinToolException("Card text is plain text with no control or format characters.");
         }
+    }
+
+    private static bool HasFormatCharacter(string text)
+    {
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Format)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool Within<T>(IReadOnlyList<T>? items, int min, int max) =>

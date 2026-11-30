@@ -294,6 +294,125 @@ public sealed class RunConversationTests(PostgresServer postgres)
     }
 
     [Fact]
+    public async Task Reusing_an_unknown_tools_call_id_does_not_bypass_the_card_limit()
+    {
+        const string Card = """{"kind":"replies","title":"Next step","replies":["Yes","No"]}""";
+        var script = new ScriptedModel(
+            [
+                new ToolCallOutput("reused", "noop"),
+                new ToolCallOutput("card-1", "conversation_show", Card),
+                new ToolCallOutput("card-2", "conversation_show", Card),
+                new ToolCallOutput("card-3", "conversation_show", Card),
+                new ToolCallOutput("reused", "conversation_show", Card),
+            ],
+            [new TextOutput("Finished.")]);
+        await using var world = await RunWorld.Create(postgres, script);
+        world.StartHost();
+        var runId = await world.Post(await world.NewThread(), "Show the cards");
+
+        (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed)).Status
+            .Should().Be(RunStatus.Completed);
+        var calls = await world.ReadToolCalls(runId);
+        calls.Should().HaveCount(4, "an unknown tool has no row, while each card request does");
+        calls.Count(call => call.Status == ToolCallStatus.Completed).Should().Be(3);
+        var refused = calls.Single(call => call.Id == ToolCallIds.For(runId, "reused"));
+        refused.ToolName.Should().Be("conversation_show");
+        refused.Status.Should().Be(ToolCallStatus.Failed);
+        refused.Result!.Value.GetProperty("error").GetString().Should().Be("A reply can show at most 3 cards.");
+    }
+
+    [Fact]
+    public async Task A_cut_off_fourth_card_stays_over_the_limit_when_it_runs_again()
+    {
+        const string Card = """{"kind":"replies","title":"Next step","replies":["Yes","No"]}""";
+        var limits = PolicyService.Cards(new DeploymentPolicy());
+        var ordinaryShow = ConversationCards.Show(limits);
+        var firstThreeFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var fourthStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var earlierFinished = 0;
+        var fourthStarts = 0;
+        var cutOffShow = ordinaryShow with
+        {
+            Run = async (call, cancellationToken) =>
+            {
+                if (call.EarlierCallsOfSameTool < limits.MaxCardsPerReply)
+                {
+                    var result = await ordinaryShow.Run(call, cancellationToken);
+                    if (Interlocked.Increment(ref earlierFinished) == limits.MaxCardsPerReply)
+                    {
+                        firstThreeFinished.TrySetResult();
+                    }
+
+                    return result;
+                }
+
+                await firstThreeFinished.Task.WaitAsync(cancellationToken);
+                if (Interlocked.Increment(ref fourthStarts) == 1)
+                {
+                    fourthStarted.TrySetResult();
+                    await Task.Delay(Timeout.Infinite, cancellationToken);
+                }
+
+                return await ordinaryShow.Run(call, cancellationToken);
+            },
+        };
+        var replaceShow = (IServiceCollection services) =>
+            services.Insert(0, ServiceDescriptor.Singleton(cutOffShow));
+        var script = new ScriptedModel(
+            [
+                new ToolCallOutput("card-1", "conversation_show", Card),
+                new ToolCallOutput("card-2", "conversation_show", Card),
+                new ToolCallOutput("card-3", "conversation_show", Card),
+            ],
+            [
+                new ToolCallOutput("card-4", "conversation_show", Card),
+            ],
+            [new TextOutput("Finished.")]);
+        await using var world = await RunWorld.Create(postgres, script);
+        var first = world.StartHost(replaceServices: replaceShow);
+        var runId = await world.Post(await world.NewThread(), "Show the cards");
+        await fourthStarted.Task.WaitAsync(patience, RunWorld.Token);
+        var deadWorker = first.WorkerId;
+
+        await first.Kill();
+        world.StartHost(replaceServices: replaceShow);
+        await world.ExpireLeaseOf(deadWorker, runId);
+        var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
+
+        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
+        Volatile.Read(ref fourthStarts).Should().Be(2, "the replay keeps the fourth call's earlier-card count");
+        var calls = await world.ReadToolCalls(runId);
+        calls.Count(call => call.Status == ToolCallStatus.Completed).Should().Be(3);
+        calls.Single(call => call.Id == ToolCallIds.For(runId, "card-4")).Status.Should().Be(ToolCallStatus.Failed);
+    }
+
+    [Fact]
+    public async Task A_settled_unknown_call_before_an_approval_does_not_block_resume()
+    {
+        var tools = new TestTools().Add("test.ask", ToolSensitivity.Write, """{"written":true}""");
+        var script = new ScriptedModel(
+            [
+                new ToolCallOutput("unknown", "noop"),
+                new ToolCallOutput("approval", "test_ask"),
+            ],
+            [new TextOutput("Finished.")]);
+        await using var world = await RunWorld.Create(postgres, script, tools);
+        await world.Grant("test.ask", GrantEffect.Ask);
+        world.StartHost();
+        var runId = await world.Post(await world.NewThread(), "Try both calls");
+        (await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Failed)).StatusReason
+            .Should().Be(RunReasons.AwaitingApproval);
+        var approval = (await world.ReadToolCalls(runId)).Should().ContainSingle().Subject;
+
+        (await world.Decide(approval.Id, approved: true)).Outcome.Should().Be(DecisionOutcome.Recorded);
+
+        var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
+        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
+        tools.Count("test.ask").Should().Be(1);
+        (await world.ReadToolCalls(runId)).Should().ContainSingle().Which.Status.Should().Be(ToolCallStatus.Completed);
+    }
+
+    [Fact]
     public async Task A_denied_call_never_runs_and_the_model_is_told_why()
     {
         var tools = new TestTools().Add("test.write", ToolSensitivity.Write);
@@ -461,7 +580,9 @@ public sealed class RunConversationTests(PostgresServer postgres)
     public async Task An_admin_stops_a_waiting_run_in_a_private_thread_they_cannot_see()
     {
         var tools = new TestTools().Add("test.write", ToolSensitivity.Write);
-        var script = new ScriptedModel([new ToolCallOutput("c1", "test_write")]);
+        var script = new ScriptedModel(
+            [new ToolCallOutput("c1", "test_write")],
+            [new TextOutput("Hello again.")]);
         await using var world = await RunWorld.Create(postgres, script, tools);
         await world.Grant("test.write", GrantEffect.Ask);
         var admin = await world.AddMember(MembershipRole.Admin);
@@ -480,6 +601,8 @@ public sealed class RunConversationTests(PostgresServer postgres)
         (await world.ReadEvents(runId))[^1].Type.Should().Be(RunEventTypes.RunCancelled);
         var again = await world.Post(threadId, "Hello again");
         again.Should().NotBe(runId, "the thread is free for its next message");
+        (await world.WaitForStatus(again, RunStatus.Completed, RunStatus.Failed)).Status
+            .Should().Be(RunStatus.Completed);
     }
 
     #endregion
