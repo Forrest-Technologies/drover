@@ -64,7 +64,7 @@ The server refuses a card past these limits with a sentence the bot reads (secti
 
 | What | Limit |
 | --- | --- |
-| Cards in one assistant reply, including responses after approval | 3 |
+| Cards in one assistant reply, including approval pauses and interruption retries | 3 |
 | Title | 1 to 200 characters, one paragraph |
 | Text under the title | 0 to 500 characters |
 | `replies` | 2 to 4 replies, each 1 to 40 characters |
