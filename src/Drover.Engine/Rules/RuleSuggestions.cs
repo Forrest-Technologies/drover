@@ -121,9 +121,10 @@ public sealed partial class RuleSuggestions(
     #region Public Methods
 
     /// <summary>
-    /// Screens a person's accepted message in the background, and reports on the run it joined or started. Nothing
+    /// Screens a person's accepted message in the background, and reports on the run that message started. Nothing
     /// waits on this: the run starts with or without the answer, and nothing is stored unless the model is sure. Any
-    /// failure is logged and ends the screening quietly.
+    /// failure is logged and ends the screening quietly. A message that is only waiting behind another run is not
+    /// screened until the run it starts is queued.
     /// </summary>
     public void ScreenLater(Message message, Run run)
     {
@@ -131,7 +132,8 @@ public sealed partial class RuleSuggestions(
             || message.ScheduleId is not null
             || message.AuthorUserId is not { } authorId
             || message.Withheld
-            || message.ShelvedAt is not null)
+            || message.ShelvedAt is not null
+            || IsCardAnswer(message))
         {
             return;
         }
@@ -283,7 +285,8 @@ public sealed partial class RuleSuggestions(
 
                 if (message is not { Role: MessageRole.User, ScheduleId: null, Withheld: false, ShelvedAt: null, DeletedAt: null }
                     || message.AuthorUserId != request.UserId
-                    || message.ThreadId != thread.Id)
+                    || message.ThreadId != thread.Id
+                    || IsCardAnswer(message))
                 {
                     return null;
                 }
@@ -314,6 +317,12 @@ public sealed partial class RuleSuggestions(
                 }
 
                 var text = Text(message);
+
+                if (text.Length > MaxMessageCharacters)
+                {
+                    text = text[..MaxMessageCharacters];
+                }
+
                 var sentences = SplitSentences(text);
 
                 if (sentences.Count == 0)
@@ -321,18 +330,19 @@ public sealed partial class RuleSuggestions(
                     return null;
                 }
 
-                // A sentence the person declined before is not offered again, so it never reaches the model.
+                // Every sentence already declined means there is nothing new to ask. A mix still sends every sentence,
+                // and a pick of one that was declined is dropped after the call.
                 var keys = sentences.Select(StatementKey).ToList();
                 var declined = (await suggestions.DeclinedKeys(request.BotId, keys, cancellationToken)).ToHashSet(StringComparer.Ordinal);
-                var fresh = sentences.Where(sentence => !declined.Contains(StatementKey(sentence))).ToList();
 
-                if (fresh.Count == 0)
+                if (sentences.All(sentence => declined.Contains(StatementKey(sentence))))
                 {
                     return null;
                 }
 
                 var rules = await services.GetRequiredService<BotRuleRepository>().ListRulesAlongPath(request.BotId, cancellationToken);
-                return new Gate(text, RuleLines(rules), fresh);
+                var policy = await services.GetRequiredService<PolicyService>().GetEffective(request.SpaceId, cancellationToken);
+                return new Gate(text, RuleLines(rules), sentences, declined, policy);
             },
             cancellationToken);
 
@@ -341,7 +351,6 @@ public sealed partial class RuleSuggestions(
             return;
         }
 
-        var sentences = gate.Sentences;
         var model = await findDecisionModel(request.SpaceId, request.UserId, cancellationToken);
 
         if (model is null)
@@ -349,7 +358,7 @@ public sealed partial class RuleSuggestions(
             return;
         }
 
-        var outcome = await Ask(model, gate, sentences, cancellationToken);
+        var outcome = await Ask(model, gate, cancellationToken);
 
         if (outcome is null)
         {
@@ -374,8 +383,13 @@ public sealed partial class RuleSuggestions(
                     var suggestions = services.GetRequiredService<RuleSuggestionRepository>();
 
                     // Another message may have earned one while the model was answering; its card waits its turn.
-                    // Declined sentences were already filtered before the model was asked, so only that check is owed.
                     if (await suggestions.AnyWaiting(request.ThreadId, cancellationToken))
+                    {
+                        return;
+                    }
+
+                    // A declined sentence stays in the choices, so the model can still name it. That pick stores nothing.
+                    if (gate.Declined.Contains(decision.StatementKey))
                     {
                         return;
                     }
@@ -383,6 +397,13 @@ public sealed partial class RuleSuggestions(
                     var thread = await services.GetRequiredService<ThreadRepository>().FindThread(request.ThreadId, cancellationToken);
 
                     if (thread is null)
+                    {
+                        return;
+                    }
+
+                    var current = await services.GetRequiredService<MessageRepository>().FindMessage(request.MessageId, cancellationToken);
+
+                    if (current is not { DeletedAt: null, Withheld: false })
                     {
                         return;
                     }
@@ -424,21 +445,22 @@ public sealed partial class RuleSuggestions(
         }
     }
 
-    private async Task<Outcome?> Ask(SpaceDecisionModel model, Gate gate, IReadOnlyList<string> sentences, CancellationToken cancellationToken)
+    private async Task<Outcome?> Ask(SpaceDecisionModel model, Gate gate, CancellationToken cancellationToken)
     {
         Func<string, string> redact = new Redactor([]).Redact;
         Dictionary<string, string> state = new(StringComparer.Ordinal)
         {
             ["message"] = redact(gate.Text),
             ["rules"] = redact(gate.Rules),
+            ["sentences"] = Numbered(gate.Sentences, redact),
         };
         var request = new DecisionRequest(
             state,
             [
                 new DecisionQuestion(StandingQuestion, "Read \"message\". Does it state a standing instruction about how the bot must act from now on, rather than a request about this one task?"),
-                new DecisionQuestion(SentenceQuestion, "Which one sentence of \"message\" states the standing instruction? Answer with that sentence exactly as it appears there.")
+                new DecisionQuestion(SentenceQuestion, "Which numbered sentence in \"sentences\" states the standing instruction? Answer with its key, such as s1.")
                 {
-                    Choices = sentences,
+                    Choices = SentenceKeys(gate.Sentences.Count),
                 },
                 new DecisionQuestion(SelfContainedQuestion, "Does the sentence you chose make sense on its own, without the rest of \"message\" or the conversation it came from?"),
                 new DecisionQuestion(CoveredQuestion, "Do any of the rules in \"rules\" already say the same thing as the sentence you chose? Answer yes only if one of them does."),
@@ -461,6 +483,7 @@ public sealed partial class RuleSuggestions(
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(Math.Max(1, deployment.Value.Rules.MaxJudgedRuleSeconds)), time);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+            using var outbound = OutboundAttempt.Begin(gate.Policy);
             answer = await model.Client.Decide(request, linked.Token).WaitAsync(linked.Token);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
@@ -470,7 +493,7 @@ public sealed partial class RuleSuggestions(
         }
 
         // The tokens the answer cost are recorded whether or not what it said passes the thresholds.
-        var parts = Read(answer, sentences);
+        var parts = Read(answer, gate.Sentences, redact);
 
         if (parts is null)
         {
@@ -482,7 +505,10 @@ public sealed partial class RuleSuggestions(
     }
 
     // The thresholds, read in one place. Anything unreadable, missing, or under the line is no suggestion.
-    private static (string Statement, RuleCheckpoint Checkpoint, RuleEffect Effect, RuleSuggestionScope? Scope)? Read(DecisionAnswer? answer, IReadOnlyList<string> sentences)
+    private static (string Statement, RuleCheckpoint Checkpoint, RuleEffect Effect, RuleSuggestionScope? Scope)? Read(
+        DecisionAnswer? answer,
+        IReadOnlyList<string> sentences,
+        Func<string, string> redact)
     {
         if (answer is null)
         {
@@ -494,9 +520,13 @@ public sealed partial class RuleSuggestions(
             return null;
         }
 
+        // The model names a key such as s1. A sentence whose text had to be redacted is not stored: the rule's
+        // sentence is the person's own words, and a secret never leaves as one.
         if (Pick(answer, SentenceQuestion) is not { } picked
-            || !sentences.Contains(picked, StringComparer.Ordinal)
-            || Probability(answer, SentenceQuestion, picked) is not { } pickedAt || pickedAt < SentenceThreshold)
+            || SentenceAt(sentences, picked) is not { } statement
+            || !string.Equals(redact(statement), statement, StringComparison.Ordinal)
+            || Probability(answer, SentenceQuestion, picked) is not { } pickedAt
+            || pickedAt < SentenceThreshold)
         {
             return null;
         }
@@ -549,7 +579,7 @@ public sealed partial class RuleSuggestions(
             }
         }
 
-        return (picked, checkpoint, effectValue, scope);
+        return (statement, checkpoint, effectValue, scope);
     }
 
     private static double? Yes(DecisionAnswer answer, string question) =>
@@ -561,7 +591,7 @@ public sealed partial class RuleSuggestions(
     private static string? Pick(DecisionAnswer answer, string question) =>
         answer.Answers.TryGetValue(question, out var result) && result.Choices is { Count: > 0 } choices
         && choices.OrderByDescending(choice => choice.Value).First() is { } top
-        && double.IsFinite(top.Value) && top.Value >= PickThreshold
+        && double.IsFinite(top.Value) && top.Value > PickThreshold
             ? top.Key
             : null;
 
@@ -649,6 +679,11 @@ public sealed partial class RuleSuggestions(
 
         foreach (var found in rules)
         {
+            if (!found.Rule.Enabled)
+            {
+                continue;
+            }
+
             if (lines >= MaxRulesInPrompt || builder.Length >= MaxRulesCharacters)
             {
                 break;
@@ -684,7 +719,7 @@ public sealed partial class RuleSuggestions(
     private static string Truncate(string statement, int maximum) =>
         statement.Length <= maximum ? statement : $"{statement[..(maximum - 3)].TrimEnd()}...";
 
-    private static RuleSuggestionResponse ToResponse(RuleSuggestion suggestion) =>
+    internal static RuleSuggestionResponse ToResponse(RuleSuggestion suggestion) =>
         new(
             suggestion.Id,
             suggestion.MessageId,
@@ -726,11 +761,55 @@ public sealed partial class RuleSuggestions(
         _ => "This suggestion can no longer be added.",
     };
 
+    /// <summary>The sentences as <c>s1</c>, <c>s2</c>, and so on, each already redacted. The choice keys name these lines.</summary>
+    private static string Numbered(IReadOnlyList<string> sentences, Func<string, string> redact)
+    {
+        var builder = new StringBuilder();
+
+        for (var index = 0; index < sentences.Count; index++)
+        {
+            builder.AppendLine($"s{index + 1}. {redact(sentences[index])}");
+        }
+
+        return builder.ToString().TrimEnd();
+    }
+
+    private static List<string> SentenceKeys(int count)
+    {
+        List<string> keys = [];
+
+        for (var index = 1; index <= count; index++)
+        {
+            keys.Add($"s{index}");
+        }
+
+        return keys;
+    }
+
+    /// <summary><c>s1</c> is the first sentence. Anything else is not a sentence of this message.</summary>
+    private static string? SentenceAt(IReadOnlyList<string> sentences, string key)
+    {
+        if (key.Length < 2 || key[0] != 's' || !int.TryParse(key.AsSpan(1), out var number))
+        {
+            return null;
+        }
+
+        var index = number - 1;
+        return (uint)index < (uint)sentences.Count ? sentences[index] : null;
+    }
+
+    private static bool IsCardAnswer(Message message) => message.Parts.Any(part => part is AnswerPart);
+
     #endregion
 
     #region Nested Types
 
-    private sealed record Gate(string Text, string Rules, IReadOnlyList<string> Sentences);
+    private sealed record Gate(
+        string Text,
+        string Rules,
+        IReadOnlyList<string> Sentences,
+        IReadOnlySet<string> Declined,
+        EffectivePolicy Policy);
 
     private sealed record Decision(string Statement, string StatementKey, RuleCheckpoint Checkpoint, RuleEffect Effect, RuleSuggestionScope? ToolScope, long InputTokens, SpaceDecisionModel Model);
 

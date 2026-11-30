@@ -128,6 +128,7 @@ public sealed partial class RunService(
         Message message;
         Run run;
         IReadOnlyList<RunEvent> appended = [];
+        var startedHere = false;
 
         await using (var work = await scope.Begin(cancellationToken))
         {
@@ -185,6 +186,7 @@ public sealed partial class RunService(
                 await messages.AppendMessages(thread, [message], cancellationToken);
                 TitleFromFirstMessage(thread, string.IsNullOrWhiteSpace(text) ? attached.Files[0].Name : text);
                 (run, appended) = await queue.Queue(thread, message, userId, cancellationToken);
+                startedHere = true;
             }
 
             foreach (var file in attached.Files)
@@ -198,8 +200,13 @@ public sealed partial class RunService(
         hub.Publish(run.RootRunId, appended);
         signal.Wake();
         Tell(run, UserSignalKinds.ThreadChanged);
-        // A person's own message may state a standing rule; screening is fired beside the run, never in its way.
-        suggestions.ScreenLater(message, run);
+
+        // Screening belongs to the run this message started. A message that only waits behind another run is screened
+        // when that run ends and this one is queued.
+        if (startedHere)
+        {
+            suggestions.ScreenLater(message, run);
+        }
         logger.LogInformation("Message {MessageId} stored for thread {ThreadId}; run {RunId} answers it", message.Id, threadId, run.Id);
         return new MessagePost(message, run);
     }
@@ -278,6 +285,11 @@ public sealed partial class RunService(
         {
             hub.Publish(next.Run.RootRunId, next.Events);
             Tell(next.Run, UserSignalKinds.ThreadChanged);
+
+            if (next.Trigger is { } trigger)
+            {
+                suggestions.ScreenLater(trigger, next.Run);
+            }
         }
 
         logger.LogInformation("Cancel requested for run {RunId}; status is now {Status}", runId, run.Status);

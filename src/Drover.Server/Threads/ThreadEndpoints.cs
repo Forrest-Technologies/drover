@@ -196,8 +196,7 @@ public static class ThreadEndpoints
     private static async Task<Results<Ok<List<MessageResponse>>, NotFound>> ListMessages(
         Guid threadId,
         HttpContext context,
-        ThreadService threads,
-        RuleSuggestions suggestions)
+        ThreadService threads)
     {
         if (await threads.ListMessages(threadId, context.RequestAborted) is not { } messages)
         {
@@ -205,7 +204,7 @@ public static class ThreadEndpoints
         }
 
         var access = context.GetSpaceAccess();
-        var briefs = await suggestions.Briefs(access.SpaceId, [.. messages.Select(message => message.Id)], access.UserId, context.RequestAborted);
+        var briefs = await threads.SuggestionBriefs(messages, access.UserId, context.RequestAborted);
         var crons = await threads.ListScheduleCrons(messages, context.RequestAborted);
         var principals = await threads.ListRunPrincipals(messages, context.RequestAborted);
         var versions = await threads.ListVersions(threadId, context.RequestAborted);

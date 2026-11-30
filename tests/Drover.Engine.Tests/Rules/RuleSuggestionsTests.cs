@@ -112,7 +112,10 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
 
         stored.Should().BeEmpty("the model named a sentence the person did not write");
         asked!.Questions.Should().ContainSingle(question => question.Name == "sentence")
-            .Which.Choices.Should().Equal(Sentence, "Please mail Sam the invoice.");
+            .Which.Choices.Should().Equal("s1", "s2");
+        asked.State["sentences"].Should().Contain(Sentence).And.Contain("Please mail Sam the invoice.");
+        asked.State["sentences"].Should().NotContain(Invented);
+        asked.Questions.SelectMany(question => question.Choices).Should().NotContain(Invented);
     }
 
     [Fact]
@@ -350,6 +353,279 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
 
     #endregion
 
+    #region What The Model Is Sent
+
+    [Fact]
+    public async Task A_secret_in_a_sentence_is_not_sent_and_not_stored()
+    {
+        const string Token = "sk-abcdefghijklmnopqrst";
+        var text = $"Never share {Token} with anyone.";
+        var judge = new ScriptedDecisionModel
+        {
+            Answer = (request, _) => Task.FromResult(new DecisionAnswer(
+                request.Questions.ToDictionary(
+                    question => question.Name,
+                    question => question.Name switch
+                    {
+                        "standing" => new DecisionResult { Yes = 0.97 },
+                        "sentence" => new DecisionResult { Choices = Choices(question.Choices, "s1", 0.99) },
+                        "self_contained" => new DecisionResult { Yes = 0.95 },
+                        "covered" => new DecisionResult { Yes = 0.05 },
+                        "when" => new DecisionResult { Choices = Choices(question.Choices, "before a tool is used", 0.9) },
+                        "then" => new DecisionResult { Choices = Choices(question.Choices, "ask me first", 0.9) },
+                        "scope" => new DecisionResult { Choices = Choices(question.Choices, "only tools that change something", 0.9) },
+                        _ => new DecisionResult { Yes = 0.5 },
+                    }),
+                130)),
+        };
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel([new TextOutput("Noted.")]), new TestTools());
+        var host = world.IdleHost(replaceServices: judge.InEverySpace());
+        var thread = await world.NewThread();
+
+        var stored = await ScreenIn(world, host, thread, text, null, null, null);
+
+        var request = judge.Requests.Should().ContainSingle().Subject;
+        foreach (var value in request.State.Values)
+        {
+            value.Should().NotContain(Token);
+        }
+
+        foreach (var question in request.Questions)
+        {
+            foreach (var choice in question.Choices)
+            {
+                choice.Should().NotContain(Token);
+            }
+        }
+
+        request.Questions.Should().ContainSingle(question => question.Name == "sentence").Which.Choices.Should().Equal("s1");
+        request.State["sentences"].Should().Contain(Redactor.Mark);
+        stored.Should().BeEmpty();
+        (await world.Read(db => db.RuleSuggestions.AnyAsync(
+            suggestion => suggestion.Statement.Contains(Token),
+            RunWorld.Token))).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_card_answer_is_never_sent_to_the_model()
+    {
+        var judge = new ScriptedDecisionModel { Answer = Answer() };
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel([new TextOutput("Noted.")]), new TestTools());
+        var host = world.IdleHost(replaceServices: judge.InEverySpace());
+        var thread = await world.NewThread();
+
+        var stored = await ScreenIn(world, host, thread, Sentence, null, null,
+        [
+            new TextPart(Sentence),
+            new AnswerPart(Guid.CreateVersion7(), [0], null, null, null),
+        ]);
+
+        judge.Requests.Should().BeEmpty();
+        stored.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_longer_message_is_sent_on_its_first_four_thousand_characters()
+    {
+        var judge = new ScriptedDecisionModel { Answer = Answer() };
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel([new TextOutput("Noted.")]), new TestTools());
+        var host = world.IdleHost(replaceServices: judge.InEverySpace());
+        var thread = await world.NewThread();
+
+        await ScreenIn(world, host, thread, $"{Sentence} {new string('x', 20_000)}", null, null, null);
+
+        judge.Requests.Should().ContainSingle().Which.State["message"].Length
+            .Should().BeLessThanOrEqualTo(RuleSuggestions.MaxMessageCharacters);
+    }
+
+    [Fact]
+    public async Task The_decision_model_is_asked_under_the_spaces_outbound_policy()
+    {
+        var judge = new ScriptedDecisionModel { Answer = Answer(standing: 0.20) };
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel([new TextOutput("Noted.")]), new TestTools());
+        var host = world.IdleHost(replaceServices: judge.InEverySpace());
+        var thread = await world.NewThread();
+
+        await ScreenIn(world, host, thread, Sentence, null, null, null);
+        var open = await world.Transact(services => services.GetRequiredService<PolicyService>().GetEffective(world.SpaceId, RunWorld.Token));
+
+        judge.Policies.Should().ContainSingle().Which.Should().Be(open);
+        open.AllowPrivateAddresses.Should().BeTrue();
+
+        await world.Read(async db =>
+        {
+            (await db.Spaces.SingleAsync(found => found.Id == world.SpaceId, RunWorld.Token)).Settings =
+                new SpaceSettings { AllowPrivateAddresses = false };
+            return true;
+        });
+        await ScreenIn(world, host, await world.NewThread(), "Always tell me before you delete a file.", null, null, null);
+        var closed = await world.Transact(services => services.GetRequiredService<PolicyService>().GetEffective(world.SpaceId, RunWorld.Token));
+
+        judge.Policies.Should().HaveCount(2);
+        judge.Policies[1]!.Should().Be(closed);
+        closed.AllowPrivateAddresses.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Only_enabled_rules_are_sent()
+    {
+        const string EnabledRule = "Ask before sending mail";
+        const string DisabledRule = "Pay every invoice on sight";
+        var judge = new ScriptedDecisionModel { Answer = Answer() };
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel([new TextOutput("Noted.")]), new TestTools());
+        await world.Read(db =>
+        {
+            db.BotRules.Add(new BotRule
+            {
+                BotId = world.BotId,
+                Name = EnabledRule,
+                Enabled = true,
+                Checkpoint = RuleCheckpoint.BeforeTool,
+                Effect = RuleEffect.Ask,
+                Conditions = [new RuleCondition { Kind = RuleConditionKind.Judged, Statement = EnabledRule }],
+            });
+            db.BotRules.Add(new BotRule
+            {
+                BotId = world.BotId,
+                Name = DisabledRule,
+                Enabled = false,
+                Checkpoint = RuleCheckpoint.BeforeTool,
+                Effect = RuleEffect.Block,
+                Conditions = [new RuleCondition { Kind = RuleConditionKind.Judged, Statement = DisabledRule }],
+            });
+            return Task.FromResult(true);
+        });
+        var host = world.IdleHost(replaceServices: judge.InEverySpace());
+        var thread = await world.NewThread();
+
+        await ScreenIn(world, host, thread, Sentence, null, null, null);
+
+        var rules = judge.Requests.Should().ContainSingle().Subject.State["rules"];
+        rules.Should().Contain(EnabledRule);
+        rules.Should().NotContain(DisabledRule);
+    }
+
+    [Fact]
+    public async Task A_declined_sentence_stays_in_the_choices_and_a_pick_of_it_stores_nothing()
+    {
+        const string Other = "Mail Sam the invoice.";
+        var judge = new ScriptedDecisionModel { Answer = Answer() };
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel([new TextOutput("Noted.")]), new TestTools());
+        var host = world.IdleHost(replaceServices: judge.InEverySpace());
+        var thread = await world.NewThread();
+        await StoreSuggestion(world, thread, Sentence, RuleSuggestionStatus.Declined);
+
+        var stored = await ScreenIn(world, host, thread, $"{Sentence} {Other}", null, null, null);
+
+        var request = judge.Requests.Should().ContainSingle().Subject;
+        request.Questions.Should().ContainSingle(question => question.Name == "sentence").Which.Choices.Should().Equal("s1", "s2");
+        request.State["sentences"].Should().Contain(Sentence).And.Contain(Other);
+        stored.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_even_split_on_a_choice_stores_nothing()
+    {
+        var asked = false;
+        var stored = await ScreenInNewThread((request, token) =>
+        {
+            asked = true;
+            return Answer(whenPicked: 0.50)(request, token);
+        });
+
+        asked.Should().BeTrue();
+        stored.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_message_deleted_or_withheld_while_the_model_answers_stores_no_suggestion(bool withhold)
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var scripted = Answer();
+        var judge = new ScriptedDecisionModel
+        {
+            Answer = async (request, cancellationToken) =>
+            {
+                started.TrySetResult();
+                await release.Task;
+                return await scripted(request, cancellationToken);
+            },
+        };
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel([new TextOutput("Noted.")]), new TestTools());
+        var host = world.IdleHost(replaceServices: judge.InEverySpace());
+        var thread = await world.NewThread();
+        var (runId, messageId) = await SeedRunAndMessage(world, thread, Sentence, null, null, null);
+
+        await using var scope = host.Services.CreateAsyncScope();
+        var screening = scope.ServiceProvider.GetRequiredService<RuleSuggestions>().Screen(
+            new ScreenRequest(world.SpaceId, world.UserId, thread, messageId, runId, runId, world.BotId),
+            RunWorld.Token);
+
+        try
+        {
+            await started.Task.WaitAsync(patience, RunWorld.Token);
+            await world.Transact(async services =>
+            {
+                var message = await services.GetRequiredService<DroverDbContext>().Messages
+                    .SingleAsync(found => found.Id == messageId, RunWorld.Token);
+
+                if (withhold)
+                {
+                    message.Withheld = true;
+                }
+                else
+                {
+                    message.DeletedAt = DateTimeOffset.UtcNow;
+                }
+
+                return true;
+            });
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        await screening;
+        (await Stored(world, messageId)).Should().BeEmpty();
+        (await world.ReadUsage(runId)).Should().Contain(record => record.Model == "scripted-judge");
+    }
+
+    [Fact]
+    public async Task Listing_a_threads_suggestions_reads_them_in_the_open_tenant_scope()
+    {
+        var judge = new ScriptedDecisionModel { Answer = Answer() };
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel([new TextOutput("Noted.")]), new TestTools());
+        var host = world.IdleHost(replaceServices: judge.InEverySpace());
+        var thread = await world.NewThread();
+        var stored = await ScreenIn(world, host, thread, Sentence, null, null, null);
+        var messageId = stored.Should().ContainSingle().Subject.MessageId;
+        var stranger = Guid.CreateVersion7();
+
+        var (author, hidden) = await world.Transact(async services =>
+        {
+            var threads = services.GetRequiredService<ThreadService>();
+
+            if (await threads.ListMessages(thread, RunWorld.Token) is not { } messages)
+            {
+                throw new InvalidOperationException("The thread should be visible to its owner.");
+            }
+
+            var forAuthor = await threads.SuggestionBriefs(messages, world.UserId, RunWorld.Token);
+            var forStranger = await threads.SuggestionBriefs(messages, stranger, RunWorld.Token);
+            return (forAuthor, forStranger);
+        });
+
+        author.Should().ContainKey(messageId);
+        author[messageId].Sentence.Should().Be(Sentence);
+        hidden.Should().BeEmpty();
+    }
+
+    #endregion
+
     #region The Run
 
     [Fact]
@@ -376,6 +652,59 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
         held.SetResult();
     }
 
+    [Fact]
+    public async Task A_queued_message_is_screened_on_the_run_it_starts()
+    {
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var judge = new ScriptedDecisionModel { Answer = Answer() };
+        await using var world = await RunWorld.Create(
+            postgres,
+            new ScriptedModel([new TextOutput("Noted.")], [new TextOutput("Noted.")]),
+            new TestTools());
+        world.Model.BeforeCall = call => call == 0 ? hold.Task : Task.CompletedTask;
+        var host = world.StartHost(replaceServices: judge.InEverySpace());
+        var thread = await world.NewSharedThread();
+        var member = await world.AddMember(MembershipRole.Member);
+
+        var memberPost = await world.PostRaw(thread, "Hello from the member.", through: host, asUser: member);
+        memberPost.Problem.Should().Be(PostProblem.None, memberPost.Detail);
+        var memberRun = memberPost.Run!.Id;
+        var adminPost = await world.PostRaw(thread, Sentence, through: host, steer: false);
+        adminPost.Problem.Should().Be(PostProblem.None, adminPost.Detail);
+        adminPost.Run!.Id.Should().Be(memberRun);
+        hold.SetResult();
+
+        (await world.WaitForStatus(memberRun, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
+        Run adminRun;
+        var watch = Stopwatch.StartNew();
+
+        while (true)
+        {
+            if ((await world.ReadRuns(thread)).FirstOrDefault(run => run.Id != memberRun) is { } found)
+            {
+                adminRun = found;
+                break;
+            }
+
+            (watch.Elapsed < patience).Should().BeTrue("the admin's message should start its own run");
+            await Task.Delay(50, RunWorld.Token);
+        }
+
+        adminRun.PrincipalUserId.Should().Be(world.UserId);
+        adminRun.TriggerMessageId.Should().Be(adminPost.Message!.Id);
+        (await world.WaitForStatus(adminRun.Id, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
+        var suggestion = (await WaitForSuggestions(world, adminPost.Message!.Id)).Should().ContainSingle().Subject;
+
+        (await world.ReadEvents(adminRun.Id))
+            .Where(stored => stored.Type == RunEventTypes.RuleSuggested)
+            .Select(RunWorld.Data<RuleSuggested>)
+            .Should().ContainSingle()
+            .Which.Should().Be(new RuleSuggested(suggestion.Id, suggestion.MessageId));
+        (await world.ReadEvents(memberRun)).Should().NotContain(stored => stored.Type == RunEventTypes.RuleSuggested);
+        (await world.ReadUsage(adminRun.Id)).Should().Contain(record => record.Model == "scripted-judge");
+        (await world.ReadUsage(memberRun)).Should().NotContain(record => record.Model == "scripted-judge");
+    }
+
     #endregion
 
     #region Helpers
@@ -385,17 +714,21 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
         double standing = 0.97,
         double sentence = 0.95,
         double selfContained = 0.95,
-        double covered = 0.05) =>
+        double covered = 0.05,
+        double whenPicked = 0.9) =>
         (request, _) => Task.FromResult(new DecisionAnswer(
             request.Questions.ToDictionary(
                 question => question.Name,
                 question => question.Name switch
                 {
                     "standing" => new DecisionResult { Yes = standing },
-                    "sentence" => new DecisionResult { Choices = Choices(question.Choices, Sentence, sentence) },
+                    "sentence" => new DecisionResult
+                    {
+                        Choices = Choices(question.Choices, KeyOf(request, Sentence) ?? string.Empty, sentence),
+                    },
                     "self_contained" => new DecisionResult { Yes = selfContained },
                     "covered" => new DecisionResult { Yes = covered },
-                    "when" => new DecisionResult { Choices = Choices(question.Choices, "before a tool is used", 0.9) },
+                    "when" => new DecisionResult { Choices = Choices(question.Choices, "before a tool is used", whenPicked) },
                     "then" => new DecisionResult { Choices = Choices(question.Choices, "ask me first", 0.9) },
                     "scope" => new DecisionResult { Choices = Choices(question.Choices, "only tools that change something", 0.9) },
                     var name when name.EndsWith("_applies", StringComparison.Ordinal) => new DecisionResult { Yes = 0.95 },
@@ -403,6 +736,26 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
                     _ => new DecisionResult { Yes = 0.5 },
                 }),
             130));
+
+    private static string? KeyOf(DecisionRequest request, string sentence)
+    {
+        if (!request.State.TryGetValue("sentences", out var numbered))
+        {
+            return null;
+        }
+
+        foreach (var line in numbered.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var split = line.IndexOf(". ", StringComparison.Ordinal);
+
+            if (split > 0 && line[(split + 2)..] == sentence)
+            {
+                return line[..split];
+            }
+        }
+
+        return null;
+    }
 
     private static Dictionary<string, double> Choices(IReadOnlyList<string> options, string pick, double weight)
     {

@@ -25,6 +25,7 @@ public sealed partial class RunExecutor(
     IOptions<RunOptions> options,
     IOptions<DeploymentPolicyOptions> deployment,
     FindDecisionModel findDecisionModel,
+    RuleSuggestions suggestions,
     TimeProvider time,
     ILoggerFactory loggers)
 {
@@ -149,17 +150,18 @@ public sealed partial class RunExecutor(
         {
             logger.LogError(failure, "Run {RunId} could not be loaded", runId);
             var ended = await tenant.Transact(services => GiveUpIfDue(services, runId, workerId), CancellationToken.None);
-            if (ended is not null)
+            if (ended is { } over)
             {
-                signals.Publish(ended.SpaceId, ended.PrincipalUserId, new UserSignal(UserSignalKinds.RunFinished, ended.ThreadId, ended.Id));
-                push.RunEnded(ended.SpaceId, ended.PrincipalUserId, ended.BotId, ended.ThreadId, ended.Status);
+                signals.Publish(over.Run.SpaceId, over.Run.PrincipalUserId, new UserSignal(UserSignalKinds.RunFinished, over.Run.ThreadId, over.Run.Id));
+                push.RunEnded(over.Run.SpaceId, over.Run.PrincipalUserId, over.Run.BotId, over.Run.ThreadId, over.Run.Status);
+                ScreenStarted(over.Next);
             }
 
             throw;
         }
     }
 
-    private async Task<Run?> GiveUpIfDue(IServiceProvider services, Guid runId, string workerId)
+    private async Task<(Run Run, QueuedRun? Next)?> GiveUpIfDue(IServiceProvider services, Guid runId, string workerId)
     {
         var run = await services.GetRequiredService<RunRepository>().GetRunForUpdate(runId, CancellationToken.None);
 
@@ -170,14 +172,13 @@ public sealed partial class RunExecutor(
 
         if (run.CancelRequestedAt is not null)
         {
-            await End(services, run, RunStatus.Cancelled, RunReasons.CancelledByUser, null);
-            return run;
+            return (run, await End(services, run, RunStatus.Cancelled, RunReasons.CancelledByUser, null));
         }
 
         if (run.Attempt + 1 >= options.Value.MaxAttempts)
         {
-            await End(services, run, RunStatus.Failed, null, new RunError("internal", "The run could not be started. The server log has the details."));
-            return run;
+            var error = new RunError("internal", "The run could not be started. The server log has the details.");
+            return (run, await End(services, run, RunStatus.Failed, null, error));
         }
 
         return null;
@@ -187,7 +188,7 @@ public sealed partial class RunExecutor(
     /// Ends a run from its bare row, for the cases where no session could be built. The event that reports it is
     /// written when the run's person can still see the thread; the status is set either way.
     /// </summary>
-    private async Task End(IServiceProvider services, Run run, RunStatus status, string? reason, RunError? error)
+    private async Task<QueuedRun?> End(IServiceProvider services, Run run, RunStatus status, string? reason, RunError? error)
     {
         run.Status = status;
         run.StatusReason = reason;
@@ -196,6 +197,8 @@ public sealed partial class RunExecutor(
         run.LeaseExpiresAt = null;
         run.FinishedAt = time.GetUtcNow();
         await services.GetRequiredService<RunRepository>().AddToSubtreeUsage(run.Id, run.Usage, CancellationToken.None);
+
+        QueuedRun? next = null;
 
         if (await services.GetRequiredService<ThreadRepository>().GetThreadForUpdate(run.ThreadId, CancellationToken.None) is { } thread)
         {
@@ -210,13 +213,26 @@ public sealed partial class RunExecutor(
             hub.Publish(run.RootRunId, stored);
             hub.Publish(run.RootRunId, await services.GetRequiredService<ThreadLine>().EndOpenDescendants(run, CancellationToken.None));
 
-            if (await services.GetRequiredService<ThreadLine>().RunEnded(run, thread, CancellationToken.None) is { } next)
+            if (await services.GetRequiredService<ThreadLine>().RunEnded(run, thread, CancellationToken.None) is { } queued)
             {
-                hub.Publish(next.Run.RootRunId, next.Events);
+                hub.Publish(queued.Run.RootRunId, queued.Events);
+                next = queued;
             }
         }
 
         logger.LogWarning("Run {RunId} ended as {Status} before it could start", run.Id, status);
+        return next;
+    }
+
+    /// <summary>
+    /// Screens the message that started <paramref name="next"/>, once the transaction that queued it has committed.
+    /// </summary>
+    private void ScreenStarted(QueuedRun? next)
+    {
+        if (next is { Trigger: { } trigger })
+        {
+            suggestions.ScreenLater(trigger, next.Run);
+        }
     }
 
     private async Task<LoadedRun?> Load(IServiceProvider services, Guid runId, string workerId, CancellationToken cancellationToken)
@@ -1251,6 +1267,7 @@ public sealed partial class RunExecutor(
         {
             hub.Publish(next.Run.RootRunId, next.Events);
             signals.Publish(next.Run.SpaceId, next.Run.PrincipalUserId, new UserSignal(UserSignalKinds.ThreadChanged, next.Run.ThreadId, next.Run.Id));
+            ScreenStarted(next);
         }
 
         // A slot is free and the thread can take its next message.
