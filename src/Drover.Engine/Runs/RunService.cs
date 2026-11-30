@@ -185,7 +185,7 @@ public sealed partial class RunService(
 
                 await messages.AppendMessages(thread, [message], cancellationToken);
                 TitleFromFirstMessage(thread, string.IsNullOrWhiteSpace(text) ? attached.Files[0].Name : text);
-                (run, appended) = await queue.Queue(thread, message, userId, cancellationToken);
+                (run, appended, _) = await queue.Queue(thread, message, userId, cancellationToken);
                 startedHere = true;
             }
 
