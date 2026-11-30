@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Drover.Data.Migrations;
 
 /// <inheritdoc />
-public partial class _20261130123241_ConversationModelConnections : Migration
+public partial class _20261130133307_ConversationModelConnections : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

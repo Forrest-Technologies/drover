@@ -18,7 +18,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261130123241_ConversationModelConnections";
+    public override string LastMigrationId => "20261130133307_ConversationModelConnections";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1017,6 +1017,127 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("ck_files_project_audience", "project_id IS NULL OR (message_id IS NULL AND audience_user_id = sys.everyone())");
 
                         t.HasCheckConstraint("ck_files_size", "size >= 0");
+                    });
+            });
+
+        modelBuilder.Entity("Drover.Domain.Git.GitAccess", b =>
+            {
+                b.Property<Guid>("SpaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("space_id");
+
+                b.Property<Guid>("GitAccountId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("git_account_id");
+
+                b.Property<Guid>("BotId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("bot_id");
+
+                b.Property<string>("Access")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("access");
+
+                b.Property<DateTimeOffset>("GrantedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("granted_at")
+                    .HasDefaultValueSql("now()");
+
+                b.Property<Guid>("GrantedByUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("granted_by_user_id");
+
+                b.Property<List<string>>("Repositories")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("text[]")
+                    .HasColumnName("repositories")
+                    .HasDefaultValueSql("'{}'::text[]");
+
+                b.HasKey("SpaceId", "GitAccountId", "BotId")
+                    .HasName("pk_git_access");
+
+                b.HasIndex("GrantedByUserId")
+                    .HasDatabaseName("ix_git_access_granted_by_user_id");
+
+                b.HasIndex("SpaceId", "BotId")
+                    .HasDatabaseName("ix_git_access_space_id_bot_id");
+
+                b.ToTable("git_access", t =>
+                    {
+                        t.HasCheckConstraint("ck_git_access_access", "access IN ('read', 'write')");
+
+                        t.HasCheckConstraint("ck_git_access_repositories", "cardinality(repositories) <= 100");
+                    });
+            });
+
+        modelBuilder.Entity("Drover.Domain.Git.GitAccount", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("ConnectedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("connected_at")
+                    .HasDefaultValueSql("now()");
+
+                b.Property<Guid>("ConnectedByUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("connected_by_user_id");
+
+                b.Property<string>("ExternalId")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("external_id");
+
+                b.Property<string>("Host")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("host");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("kind");
+
+                b.Property<string>("Login")
+                    .IsRequired()
+                    .HasMaxLength(39)
+                    .HasColumnType("character varying(39)")
+                    .HasColumnName("login");
+
+                b.Property<Guid>("SpaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("space_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_git_accounts");
+
+                b.HasAlternateKey("SpaceId", "Id")
+                    .HasName("ak_git_accounts_space_id_id");
+
+                b.HasIndex("ConnectedByUserId")
+                    .HasDatabaseName("ix_git_accounts_connected_by_user_id");
+
+                b.HasIndex("SpaceId", "Host", "ExternalId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_git_accounts_space_id_host_external_id");
+
+                b.ToTable("git_accounts", t =>
+                    {
+                        t.HasCheckConstraint("ck_git_accounts_host", "host ~ '^[a-z][a-z0-9_]{0,31}$'");
+
+                        t.HasCheckConstraint("ck_git_accounts_kind", "kind IN ('user', 'organization')");
+
+                        t.HasCheckConstraint("ck_git_accounts_login", "login ~ '^[a-z0-9](?:[a-z0-9-]{0,38})$'");
                     });
             });
 
@@ -3275,6 +3396,42 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasPrincipalKey("SpaceId", "Id", "AudienceUserId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .HasConstraintName("fk_files_threads_space_id_thread_id_audience_user_id");
+            });
+
+        modelBuilder.Entity("Drover.Domain.Git.GitAccess", b =>
+            {
+                b.HasOne("Drover.Data.Identity.User", null)
+                    .WithMany()
+                    .HasForeignKey("GrantedByUserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_git_access_asp_net_users_granted_by_user_id");
+
+                b.HasOne("Drover.Domain.Bots.Bot", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "BotId")
+                    .HasPrincipalKey("SpaceId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_git_access_bots_space_id_bot_id");
+
+                b.HasOne("Drover.Domain.Git.GitAccount", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "GitAccountId")
+                    .HasPrincipalKey("SpaceId", "Id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_git_access_git_accounts_space_id_git_account_id");
+            });
+
+        modelBuilder.Entity("Drover.Domain.Git.GitAccount", b =>
+            {
+                b.HasOne("Drover.Data.Identity.User", null)
+                    .WithMany()
+                    .HasForeignKey("ConnectedByUserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_git_accounts_asp_net_users_connected_by_user_id");
             });
 
         modelBuilder.Entity("Drover.Domain.Memory.MemoryNote", b =>

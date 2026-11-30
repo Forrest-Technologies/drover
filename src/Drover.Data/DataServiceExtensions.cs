@@ -44,6 +44,7 @@ public static class DataServiceExtensions
         services.AddScoped<BotScheduleRepository>();
         services.AddScoped<BotRuleRepository>();
         services.AddScoped<SandboxSecretRepository>();
+        services.AddScoped<GitAccountRepository>();
         services.AddScoped<AllowAllWindowRepository>();
         services.AddScoped<ExtensionRepository>();
         services.AddScoped<SandboxRepository>();

@@ -12,9 +12,9 @@ public sealed class ConversationModelConnectionMigrationTests(PostgresFixture po
         await using var provider = scratch.BuildServices();
         var world = await TenantWorld.Seed(provider);
         var threadId = await SeedLegacyChoice(provider, world);
-        await MigrateTo(scratch, "20261129152856_LivenessStyle");
+        await MigrateTo(scratch, "20261130112057_GitAccounts");
         var before = await ThreadFileNode(scratch);
-        await MigrateTo(scratch, "20261130123241_ConversationModelConnections");
+        await MigrateTo(scratch, "20261130133307_ConversationModelConnections");
         var after = await ThreadFileNode(scratch);
 
         await using var session = await TenantSession.Open(provider, world.SpaceA, world.UserA1);

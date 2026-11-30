@@ -60,6 +60,12 @@ public sealed record BuiltinToolCall(
 
     public Func<JsonElement, JsonElement> RedactJson { get; init; } = value => value;
 
+    /// <summary>
+    /// Tells the run about a secret a tool handed to a command, such as a git credential, so the run scrubs it from
+    /// every later result and event.
+    /// </summary>
+    public Action<string> RememberSecret { get; init; } = _ => { };
+
     /// <summary>Whether the run has read text from an untrusted source, as it stands when the tool asks.</summary>
     public Func<bool> IsTainted { get; init; } = () => false;
 
