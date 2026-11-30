@@ -179,12 +179,14 @@ public sealed class ConversationModelApiTests(PostgresServer postgres) : ServerT
         var bot = await CreateBot(client, alice.SpaceId);
         var other = await CreateConnection(client, alice.SpaceId, "Other");
         await SeedModel(alice, other.Id, "other", "Other");
+        await SeedModel(alice, other.Id, "gone", "Gone", state: AvailabilityState.Missing);
         var thread = await PostFor<ThreadSummary>(
             client,
             $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads",
             new CreateThreadRequest(null),
             HttpStatusCode.Created);
         var path = $"{Space(alice.SpaceId)}/threads/{thread.Id}";
+        await SetStoredChoice(alice, thread.Id, "gone", other.Id);
         var sent = await PostFor<SendMessageResponse>(
             client,
             $"{path}/messages",
@@ -199,7 +201,7 @@ public sealed class ConversationModelApiTests(PostgresServer postgres) : ServerT
 
         changed.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await changed.Content.ReadAsStringAsync(Token)).Should().Contain("finish before changing its model provider");
-        (await StoredChoice(alice, thread.Id)).Should().Be((null, null));
+        (await StoredChoice(alice, thread.Id)).Should().Be(("gone", (Guid?)other.Id));
     }
 
     #endregion
@@ -296,6 +298,72 @@ public sealed class ConversationModelApiTests(PostgresServer postgres) : ServerT
         aliceModels.Should().ContainSingle(candidate => candidate.Entry.ModelConnectionId == personalConnectionId);
         memberModels.Should().NotContain(candidate => candidate.Entry.ModelConnectionId == personalConnectionId);
         memberSelection.Should().Be(new ConversationModelSelection(bot.ModelConnectionId, bot.Model));
+    }
+
+    [Fact]
+    public async Task Cross_provider_models_must_honor_the_bots_model_settings()
+    {
+        script = new ScriptedModel([new TextOutput("{}")], [new TextOutput("{}")]);
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        await SetModelSettings(alice, bot.Id, new ModelSettings
+        {
+            MaxOutputTokens = 1_000,
+            ReasoningEffort = "high",
+            WebSearch = WebSearchMode.On,
+            StructuredOutput = true,
+        });
+        var other = await CreateConnection(client, alice.SpaceId, "Other");
+        await SeedModel(alice, other.Id, "incompatible", "Incompatible", capabilities: new ModelCapabilities
+        {
+            MaxOutputTokens = 500,
+        });
+        await SeedModel(alice, other.Id, "compatible", "Compatible", capabilities: new ModelCapabilities
+        {
+            MaxOutputTokens = 2_000,
+            Reasoning = true,
+            ReasoningEfforts = ["high"],
+            WebSearch = true,
+            StructuredOutput = true,
+        });
+        var thread = await PostFor<ThreadSummary>(
+            client,
+            $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads",
+            new CreateThreadRequest(null),
+            HttpStatusCode.Created);
+        var path = $"{Space(alice.SpaceId)}/threads/{thread.Id}";
+
+        var listed = await GetFor<ConversationModelChoice>(client, $"{path}/models?allConnections=true");
+        var refused = await client.Put(
+            $"{path}/model?allConnections=true",
+            new ChooseModelRequest("incompatible", other.Id));
+        await SetStoredChoice(alice, thread.Id, "incompatible", other.Id);
+        var fallbackRun = await PostFor<SendMessageResponse>(
+            client,
+            $"{path}/messages",
+            new SendMessageRequest("Use the safe default."),
+            HttpStatusCode.Accepted);
+        (await WaitForRun(client, alice.SpaceId, fallbackRun.Run.Id)).Status.Should().Be("completed");
+        var chosen = await PutFor<ConversationModelChoice>(
+            client,
+            $"{path}/model?allConnections=true",
+            new ChooseModelRequest("compatible", other.Id));
+        var compatibleRun = await PostFor<SendMessageResponse>(
+            client,
+            $"{path}/messages",
+            new SendMessageRequest("Use the compatible model."),
+            HttpStatusCode.Accepted);
+        (await WaitForRun(client, alice.SpaceId, compatibleRun.Run.Id)).Status.Should().Be("completed");
+
+        listed.Models.Should().Contain(option => option.ConnectionId == other.Id && option.Model == "compatible");
+        listed.Models.Should().NotContain(option => option.ConnectionId == other.Id && option.Model == "incompatible");
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await refused.Content.ReadAsStringAsync(Token)).Should().Contain("writes at most 500 tokens");
+        (await MeteredConnections(alice, fallbackRun.Run.Id)).Should().Equal((Guid?)bot.ModelConnectionId);
+        chosen.Should().Match<ConversationModelChoice>(choice =>
+            choice.Chosen == "compatible" && choice.ChosenConnectionId == other.Id);
+        (await MeteredConnections(alice, compatibleRun.Run.Id)).Should().Equal((Guid?)other.Id);
     }
 
     [Fact]
@@ -404,7 +472,8 @@ public sealed class ConversationModelApiTests(PostgresServer postgres) : ServerT
         string name,
         ModelPricing? pricing = null,
         AvailabilityState state = AvailabilityState.Available,
-        string[]? traits = null) =>
+        string[]? traits = null,
+        ModelCapabilities? capabilities = null) =>
         InSpace(person, services =>
         {
             services.GetRequiredService<DroverDbContext>().ModelCatalog.Add(new ModelCatalogEntry
@@ -413,6 +482,7 @@ public sealed class ConversationModelApiTests(PostgresServer postgres) : ServerT
                 Model = modelId,
                 DisplayName = name,
                 Pricing = pricing ?? new(),
+                Capabilities = capabilities ?? new(),
                 Traits = traits ?? [],
                 State = state,
                 LastSeenAt = Time.GetUtcNow(),
@@ -466,6 +536,29 @@ public sealed class ConversationModelApiTests(PostgresServer postgres) : ServerT
         {
             var bot = await services.GetRequiredService<DroverDbContext>().Bots.SingleAsync(row => row.Id == botId, Token);
             bot.RunLimits = limits;
+        });
+
+    private Task SetModelSettings(
+        (string Email, string Password, Guid UserId, Guid SpaceId) person,
+        Guid botId,
+        ModelSettings settings) =>
+        InSpace(person, async services =>
+        {
+            var bot = await services.GetRequiredService<DroverDbContext>().Bots.SingleAsync(row => row.Id == botId, Token);
+            bot.ModelSettings = settings;
+        });
+
+    private Task SetStoredChoice(
+        (string Email, string Password, Guid UserId, Guid SpaceId) person,
+        Guid threadId,
+        string model,
+        Guid connectionId) =>
+        InSpace(person, async services =>
+        {
+            var thread = await services.GetRequiredService<DroverDbContext>().Threads
+                .SingleAsync(row => row.Id == threadId, Token);
+            thread.Model = model;
+            thread.ModelConnectionId = connectionId;
         });
 
     private async Task<(string? Model, Guid? ConnectionId)> StoredChoice(

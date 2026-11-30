@@ -45,6 +45,7 @@ public sealed class ConversationModels(
             .. catalog
                 .Where(entry => listedConnections.ContainsKey(entry.ModelConnectionId)
                     && IsChatModel(entry)
+                    && ModelSettingsRules.FindProblem(bot.ModelSettings, entry) is null
                     && Fits(entry.EffectivePricing, budget))
                 .Select(entry => new ConversationModelCandidate(entry, listedConnections[entry.ModelConnectionId].Name)),
         ];
@@ -101,6 +102,11 @@ public sealed class ConversationModels(
             return "That model is for voice calls, not written conversations.";
         }
 
+        if (allConnections && ModelSettingsRules.FindProblem(bot.ModelSettings, entry) is { } capabilityProblem)
+        {
+            return capabilityProblem;
+        }
+
         var budget = await Budget(bot, cancellationToken);
         return Fits(entry.EffectivePricing, budget)
             ? null
@@ -122,7 +128,12 @@ public sealed class ConversationModels(
         }
 
         var connectionId = thread.ModelConnectionId ?? bot.ModelConnectionId;
-        return await FindProblem(bot, connectionId, chosen, allConnections: true, cancellationToken) is null
+        return await FindProblem(
+            bot,
+            connectionId,
+            chosen,
+            allConnections: thread.ModelConnectionId is not null,
+            cancellationToken) is null
             ? new(connectionId, chosen)
             : new(bot.ModelConnectionId, bot.Model);
     }

@@ -171,8 +171,9 @@ Notes:
 - `threads.model` and `threads.model_connection_id` name the model and connection the conversation answers with.
   A null model uses the bot's default. A saved model with a null connection uses the bot's connection, so choices
   from before the migration continue to work without a backfill. The application role may update both columns.
-  The picker offers available chat catalog models from eligible connections in the space. A run that uses every
-  token the bot's runs may use at the model's higher price per million must fit the space's run-tree cost limit.
+  The picker offers available chat catalog models that support the bot's model settings, from eligible connections
+  in the space. A run that uses every token the bot's runs may use at the model's higher price per million must fit
+  the space's run-tree cost limit.
   A model with no known price is treated the same way as in the bot editor. `ConversationModels` checks the
   allowance when a choice is made and when a run loads. A personal sign-in must be active for the person making
   the choice or starting the run. If the saved choice is no longer eligible for that person, the run uses the

@@ -369,6 +369,25 @@ public sealed class ChatViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task A_saved_choice_outside_the_offered_catalog_can_still_be_reset()
+    {
+        var composer = Composer();
+        List<(string? Model, Guid? ConnectionId)> chosen = [];
+        composer.OnModelChosen = (model, connectionId) =>
+        {
+            chosen.Add((model, connectionId));
+            return Task.CompletedTask;
+        };
+        composer.ShowModels(new("sample-default", "Sample default", "previous-model", []));
+
+        composer.HasModelChoice.Should().BeTrue();
+        await composer.ChooseModel(composer.ModelOptions.Single());
+
+        chosen.Should().Equal([(null, null)]);
+        composer.HasModelChoice.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Models_with_the_same_id_on_different_connections_remain_distinct_choices()
     {
         var botConnection = Guid.NewGuid();

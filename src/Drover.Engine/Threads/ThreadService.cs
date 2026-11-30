@@ -432,10 +432,11 @@ public sealed class ThreadService(
             || model.Trim() == bot.Model && connectionId == bot.ModelConnectionId
                 ? null
                 : model.Trim();
-        var currentConnectionId = thread.ModelConnectionId ?? bot.ModelConnectionId;
-        var chosenConnectionId = chosen is null ? bot.ModelConnectionId : connectionId;
+        var storedCrossProvider = thread.ModelConnectionId is { } storedConnectionId
+            && storedConnectionId != bot.ModelConnectionId;
+        var requestedCrossProvider = chosen is not null && connectionId != bot.ModelConnectionId;
 
-        if (chosenConnectionId != currentConnectionId
+        if ((storedCrossProvider || requestedCrossProvider)
             && await runs.FindActiveRun(threadId, cancellationToken) is not null)
         {
             return new ModelChoice(null, "Wait for this reply to finish before changing its model provider.");

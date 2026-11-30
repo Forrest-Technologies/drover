@@ -46,6 +46,7 @@ public sealed partial class ComposerViewModel : ObservableObject
     private IReadOnlyList<ModelOption> modelOptions = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasModelChoice))]
     private string chosenModel = BotsOwnModel;
 
     [ObservableProperty]
@@ -108,8 +109,8 @@ public sealed partial class ComposerViewModel : ObservableObject
 
     public static string ModelLabel => "Model for this conversation";
 
-    /// <summary>The choice is offered only when there is one to make.</summary>
-    public bool HasModelChoice => ModelOptions.Count > 1;
+    /// <summary>The picker can change an offered model or reset a saved choice to the bot's default.</summary>
+    public bool HasModelChoice => ModelOptions.Count > 0 && (ModelOptions.Count > 1 || ChosenModel != BotsOwnModel);
 
     /// <summary>Whether the conversation takes files now. Attach, a paste of files and a drop all follow it.</summary>
     public bool TakesFiles
