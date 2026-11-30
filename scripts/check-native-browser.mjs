@@ -749,7 +749,12 @@ try {
                     const sentenceRules = current === 'sentence-rule-no-model' ? 'no_decision_model'
                         : current === 'sentence-rule-off' ? 'turned_off'
                             : 'available';
-                    body = { writtenPatterns: true, sentenceRules };
+                    // A later scene asks this again. The browser must not reuse the previous answer.
+                    await route.fulfill({
+                        json: { writtenPatterns: true, sentenceRules },
+                        headers: { 'cache-control': 'no-store' },
+                    });
+                    return;
                 }
                 else if (address.endsWith('/limits/options')) {
                     body = current === 'bot-editor-limits'
@@ -1209,7 +1214,8 @@ try {
                     : null;
                 const target = address;
                 if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'rule-checks-member'
-                    || name === 'rule-checks-off' || name === 'conversation-load-failed'
+                    || name === 'rule-checks-off' || name === 'sentence-rule-no-model' || name === 'sentence-rule-off'
+                    || name === 'conversation-load-failed'
                     || name === 'conversation-picker' || name === 'conversation-quick-replies'
                     || name === 'conversation-picker-answered-elsewhere' || name === 'conversation-approval' || name === 'conversation-form'
                     || Object.hasOwn(displayCalls, name)) {
@@ -1401,8 +1407,7 @@ try {
                             .waitFor({ state: 'visible', timeout: 15000 });
                         assert.equal(await page.getByRole('textbox', { name: 'Write a rule', exact: true }).count(), 0);
                     } else if (name === 'sentence-rule-off') {
-                        await page.getByText('Rules written as a sentence are turned off on this server.', { exact: true })
-                            .waitFor({ state: 'visible', timeout: 15000 });
+                        await waitForShown(page, 'Rules written as a sentence are turned off on this server.');
                         assert.equal(await page.getByRole('textbox', { name: 'Write a rule', exact: true }).count(), 0);
                     } else if (name === 'sentence-rule' || name === 'sentence-rule-preview' || name === 'sentence-rule-unread') {
                         const field = page.getByRole('textbox', { name: 'Write a rule', exact: true });

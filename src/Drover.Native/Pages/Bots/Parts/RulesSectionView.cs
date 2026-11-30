@@ -93,6 +93,7 @@ public sealed class RulesSectionView : EditorPart
         AutomationProperties.SetAutomationId(sentenceLink, "SentenceRulesLink");
         sentenceOff = BotParts.Hint(RulesSectionViewModel.SentenceRulesOffLine);
         sentenceOff.TextWrapping = TextWrapping.Wrap;
+        AutomationProperties.SetName(sentenceOff, RulesSectionViewModel.SentenceRulesOffLine);
         AutomationProperties.SetAutomationId(sentenceOff, "SentenceRulesLine");
         sentenceOffer.Children.Add(sentenceField);
         sentenceOffer.Children.Add(sentenceAdd);
