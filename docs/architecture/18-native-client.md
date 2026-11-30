@@ -23,6 +23,10 @@ The Blazor web client (`Drover.Ui`, `Drover.Web`) and the MAUI Android shell (`D
 
 `Drover.Native` has its own solution file because it needs workloads the main solution's build does not have (`wasm-tools`, Android). The [Android preview workflow](../android-preview.md) builds and signs the Uno Android head on protected preview tags.
 
+The Android host selects OpenGL ES while the Vulkan rotation bug is outstanding. On model `CPH2749`, it selects
+software rasterization. OpenGL ES left the app surface black after scrolling a long conversation and rotating that
+device. The software path kept the conversation and draft visible through the same sequence.
+
 ```
 src/Drover.Native/
   Drover.Native.csproj     targets, switches, linked transport
