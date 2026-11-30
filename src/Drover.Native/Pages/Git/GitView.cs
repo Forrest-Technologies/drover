@@ -183,12 +183,17 @@ internal sealed class GitView : StackPanel
         var column = PageParts.Column(Styles.Text(model.EnterCodeWords), codeRow);
         if (model.CodePage is { } page)
         {
-            var open = new Link { Text = model.OpenHostWords, Address = page, MinHeight = Targets.Minimum };
+            var open = new Link { Text = model.OpenHostWords, Address = page, OpensBeside = true, MinHeight = Targets.Minimum };
             AutomationProperties.SetName(open, model.OpenHostWords);
             column.Children.Add(open);
         }
 
         column.Children.Add(new StatusNote { Text = GitViewModel.WaitingWords, Kind = NoteKind.Info });
+        if (model.SignInSentence is { } retrying)
+        {
+            column.Children.Add(new StatusNote { Text = retrying, Kind = NoteKind.Info });
+        }
+
         column.Children.Add(BotParts.Action(GitViewModel.CancelWords, model.CancelSignIn));
         return column;
     }
@@ -212,7 +217,7 @@ internal sealed class GitView : StackPanel
         {
             if (model.InstallAddress is { } install)
             {
-                var add = new Link { Text = model.AddAppWords, Address = install, MinHeight = Targets.Minimum };
+                var add = new Link { Text = model.AddAppWords, Address = install, OpensBeside = true, MinHeight = Targets.Minimum };
                 AutomationProperties.SetName(add, model.AddAppWords);
                 actions.Children.Add(add);
             }

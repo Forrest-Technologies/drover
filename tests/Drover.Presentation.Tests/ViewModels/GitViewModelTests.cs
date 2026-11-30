@@ -169,6 +169,53 @@ public sealed class GitViewModelTests : ViewModelTest
     }
 
     [Fact]
+    public async Task A_check_that_does_not_reach_the_server_is_asked_again_and_the_sign_in_finishes()
+    {
+        Server.Answer("GET", $"{git}/sign-in/{attemptId}", new GitSignInProgress("done", [new("acme-id", "acme", "organization", false)], null));
+        var model = Model();
+        await model.Open();
+
+        var running = model.StartSignIn();
+        await Eventually(() => model.SignInStage is GitSignInStage.Waiting);
+
+        // The person is in the browser approving; the phone drops the request this app had open.
+        Server.Unreachable = true;
+        time.Advance(TimeSpan.FromSeconds(5));
+        await Eventually(() => model.SignInSentence is not null);
+        model.SignInStage.Should().Be(GitSignInStage.Waiting, "a dropped check does not end the sign-in");
+        model.SignInSentence.Should().Be(GitViewModel.RetryingWords);
+
+        Server.Unreachable = false;
+        time.Advance(TimeSpan.FromSeconds(5));
+        await running;
+
+        model.SignInStage.Should().Be(GitSignInStage.Done);
+        model.SignInSentence.Should().BeNull("the note goes once a check gets through");
+        model.Found.Should().ContainSingle().Which.Login.Should().Be("acme");
+    }
+
+    [Fact]
+    public async Task A_server_that_stays_unreachable_ends_the_sign_in_with_why_once_the_code_runs_out()
+    {
+        var model = Model();
+        await model.Open();
+
+        var running = model.StartSignIn();
+        await Eventually(() => model.SignInStage is GitSignInStage.Waiting);
+        Server.Unreachable = true;
+
+        while (!running.IsCompleted)
+        {
+            time.Advance(TimeSpan.FromMinutes(1));
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        await running;
+        model.SignInStage.Should().Be(GitSignInStage.Ended);
+        model.SignInSentence.Should().Be(Failures.Unreachable);
+    }
+
+    [Fact]
     public async Task A_sign_in_that_reaches_no_account_says_the_app_is_not_installed_and_offers_both_ways_on()
     {
         Server.Answer("GET", $"{git}/sign-in/{attemptId}", new GitSignInProgress("done", [], null));

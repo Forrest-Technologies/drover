@@ -46,6 +46,12 @@ public sealed class Link : PlainButton
         set => SetValue(TextProperty, value);
     }
 
+    /// <summary>
+    /// Opens an outside address beside the app instead of in its place: in a browser, a new tab. For a page a person
+    /// visits and comes back from by hand, such as a host's page for a sign-in code, while the app keeps waiting.
+    /// </summary>
+    public bool OpensBeside { get; init; }
+
     /// <summary>Takes an address inside the app to its screen. The app sets it once, at startup.</summary>
     public static Action<string>? Opener { get; set; }
 
@@ -59,6 +65,26 @@ public sealed class Link : PlainButton
         if (OperatingSystem.IsBrowser())
         {
             Browser.OpenOutside(address.AbsoluteUri);
+            return Task.CompletedTask;
+        }
+#endif
+        return Launcher.LaunchUriAsync(address).AsTask();
+    }
+
+    /// <summary>
+    /// Opens an outside address beside the app: a new tab in a browser, the device's own browser elsewhere. A browser
+    /// that blocks the new tab gets the address in this one, so the link never does nothing.
+    /// </summary>
+    internal static Task OpenBeside(Uri address)
+    {
+#if __WASM__
+        if (OperatingSystem.IsBrowser())
+        {
+            if (!Browser.OpenNewTab(address.AbsoluteUri))
+            {
+                Browser.OpenOutside(address.AbsoluteUri);
+            }
+
             return Task.CompletedTask;
         }
 #endif
@@ -80,7 +106,7 @@ public sealed class Link : PlainButton
 
         if (Uri.TryCreate(address, UriKind.Absolute, out var outside) && outside.Scheme is "http" or "https" or "mailto")
         {
-            _ = OpenOutside(outside);
+            _ = OpensBeside ? OpenBeside(outside) : OpenOutside(outside);
             return;
         }
 

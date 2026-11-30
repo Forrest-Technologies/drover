@@ -69,6 +69,8 @@ public sealed partial class GitViewModel(DroverApi api, SessionState session, Ti
 
     public const string WaitingWords = "Waiting for you to approve. This screen updates by itself.";
 
+    public const string RetryingWords = "The last check did not reach the server. This screen keeps asking until the code runs out.";
+
     public const string CancelWords = "Cancel";
 
     public const string SignInAgainWords = "Sign in again";
@@ -365,19 +367,38 @@ public sealed partial class GitViewModel(DroverApi api, SessionState session, Ti
 
     private string Refused => $"{HostName} did not sign you in. Sign in again to try once more.";
 
-    // The server says when the code runs out; one pause past that, the screen stops asking and says so.
+    // The server says when the code runs out; one pause past that, the screen stops asking and says so. A check that
+    // does not reach the server is asked again: on a phone, the person approves in the browser while this app is in
+    // the background, and a request it had open then is often dropped. The sign-in itself is still waiting there.
     private async Task Follow(GitSignInStarted started, CancellationToken stop)
     {
+        string? lastProblem = null;
+
         while (true)
         {
             await Task.Delay(Pause(started), time, stop);
             if (time.GetUtcNow() > started.ExpiresAt + Pause(started))
             {
-                EndSignIn(CodeRanOut);
+                EndSignIn(lastProblem ?? CodeRanOut);
                 return;
             }
 
-            var progress = await api.CheckGitSignIn(SpaceId, started.AttemptId, stop);
+            GitSignInProgress progress;
+
+            try
+            {
+                progress = await api.CheckGitSignIn(SpaceId, started.AttemptId, stop);
+            }
+            catch (Exception exception) when (Failures.IsUnreachable(exception) && !stop.IsCancellationRequested)
+            {
+                logger.LogInformation(exception, "A git sign-in check did not reach the server; it is asked again");
+                lastProblem = Failures.Sentence(exception);
+                ShowRetrying(RetryingWords);
+                continue;
+            }
+
+            lastProblem = null;
+            ShowRetrying(null);
 
             switch (progress.State)
             {
@@ -397,6 +418,15 @@ public sealed partial class GitViewModel(DroverApi api, SessionState session, Ti
 
     private static TimeSpan Pause(GitSignInStarted started) =>
         TimeSpan.FromSeconds(Math.Max(started.IntervalSeconds, shortestPause.TotalSeconds));
+
+    private void ShowRetrying(string? sentence)
+    {
+        if (SignInSentence != sentence)
+        {
+            SignInSentence = sentence;
+            Changed();
+        }
+    }
 
     private void EndSignIn(string sentence)
     {
