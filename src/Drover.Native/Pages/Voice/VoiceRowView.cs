@@ -52,7 +52,7 @@ internal sealed class VoiceRowView : Grid
                 await model.ChooseVoice(slot, voices.Value);
             }
         });
-        sample.Click += async (_, _) => await model.PlaySample();
+        sample.Click += async (_, _) => await model.PlaySample(slot);
     }
 
     #endregion
@@ -73,8 +73,8 @@ internal sealed class VoiceRowView : Grid
         voices.Disabled = !row.CanChooseVoice;
         voices.Visibility = row.Voices.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         sample.Visibility = row.CanSample ? Visibility.Visible : Visibility.Collapsed;
-        sample.Icon = model.SamplePlaying ? IconName.Stop : IconName.Play;
-        sample.Label = model.SampleLabel;
+        sample.Icon = model.SamplePlaying(row.Slot) ? IconName.Stop : IconName.Play;
+        sample.Label = model.SampleLabel(row.Slot);
         voiceRow.Visibility = row.Voices.Count > 0 || row.CanSample ? Visibility.Visible : Visibility.Collapsed;
         telling = false;
     }

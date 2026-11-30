@@ -133,6 +133,11 @@ internal sealed class GeminiLiveSession(ClientWebSocket socket) : IRealtimeVoice
             throw ModelProviderException.FromMalformedResponse();
         }
 
+        if (options.SampleText is { } sample)
+        {
+            await Send(new { realtimeInput = new { text = sample } }, cancellation);
+        }
+
         if (options.History.Count > 0)
         {
             await Send(new

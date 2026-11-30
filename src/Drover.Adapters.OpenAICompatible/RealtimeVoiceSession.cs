@@ -25,6 +25,8 @@ internal sealed class RealtimeVoiceSession(VoiceSocket socket, RealtimeDialect d
     // True from the provider starting an answer until it says the answer is done, finished or cut off.
     private volatile bool responding;
 
+    private bool preview;
+
     #endregion
 
     #region Interface Implementations
@@ -86,6 +88,7 @@ internal sealed class RealtimeVoiceSession(VoiceSocket socket, RealtimeDialect d
     /// <summary>Tells the provider the voice, the bot's instructions and the audio format, then replays the earlier conversation.</summary>
     public async Task Configure(RealtimeVoiceOptions options, CancellationToken cancellationToken)
     {
+        preview = options.SampleText is not null;
         var format = new { type = RealtimeAudio.MediaType, rate = RealtimeAudio.SampleRate };
         Dictionary<string, object?> turns = new()
         {
@@ -142,6 +145,23 @@ internal sealed class RealtimeVoiceSession(VoiceSocket socket, RealtimeDialect d
                     },
                 },
                 cancellationToken);
+        }
+
+        if (options.SampleText is { } sample)
+        {
+            await socket.Send(
+                new
+                {
+                    type = "conversation.item.create",
+                    item = new
+                    {
+                        type = "message",
+                        role = "user",
+                        content = new[] { new { type = "input_text", text = sample } },
+                    },
+                },
+                cancellationToken);
+            await socket.Send(new { type = "response.create" }, cancellationToken);
         }
     }
 
@@ -200,7 +220,7 @@ internal sealed class RealtimeVoiceSession(VoiceSocket socket, RealtimeDialect d
                 var said = spoken.ToString().Trim();
                 spoken.Clear();
 
-                if (said.Length > 0)
+                if (preview || said.Length > 0)
                 {
                     yield return new RealtimeBotSaid(said);
                 }
