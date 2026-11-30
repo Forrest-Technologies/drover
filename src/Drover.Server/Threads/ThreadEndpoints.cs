@@ -54,6 +54,15 @@ public static class ThreadEndpoints
         space.MapPost("/threads/{threadId:guid}/messages/{messageId:guid}/show", ShowVersion)
             .WithName("ShowMessageVersion")
             .WithSummary("Shows this version of its place in the conversation, with what followed it, in place of the version shown. The next run reads the version shown.");
+        space.MapDelete("/threads/{threadId:guid}/messages/{messageId:guid}", DeleteMessage)
+            .WithName("DeleteMessage")
+            .WithSummary("Deletes the caller's message, or a reply written for them with the messages of its run. It leaves the conversation, the model's history, search, and exports, and can be put back for ten minutes. Only while no run works on the thread, except an unsent message, which is unsent and cannot be put back.");
+        space.MapPost("/threads/{threadId:guid}/messages/{messageId:guid}/restore", RestoreMessage)
+            .WithName("RestoreMessage")
+            .WithSummary("Puts back a message the caller deleted, within ten minutes and only while the conversation is as the deletion left it.");
+        space.MapPut("/threads/{threadId:guid}/messages/{messageId:guid}", ChangeMessage)
+            .WithName("ChangeMessage")
+            .WithSummary("Rewrites the words of a reply written for the caller, in place: no new version, no new run. An unsent message of theirs may be rewritten too; a sent one is edited and sent again.");
         space.MapPut("/threads/{threadId:guid}/seen", MarkThreadSeen)
             .WithName("MarkThreadSeen")
             .WithSummary("Marks the thread seen by the caller as far as its newest message, on every screen of theirs.");
@@ -203,6 +212,41 @@ public static class ThreadEndpoints
         return Started(access, await runs.Edit(threadId, messageId, request.Text ?? string.Empty, access.UserId, context.RequestAborted));
     }
 
+    private static async Task<Results<Ok<DeletedMessagesResponse>, NotFound, ForbidHttpResult, ProblemHttpResult>> DeleteMessage(
+        Guid threadId,
+        Guid messageId,
+        HttpContext context,
+        RunService runs)
+    {
+        var change = await runs.DeleteMessage(threadId, messageId, context.GetSpaceAccess().UserId, context.RequestAborted);
+        return change.Outcome is MessageChangeOutcome.Done
+            ? TypedResults.Ok(new DeletedMessagesResponse(change.Ids ?? [], change.UndoUntil))
+            : ChangeRefused<DeletedMessagesResponse>(change);
+    }
+
+    private static async Task<Results<NoContent, NotFound, ForbidHttpResult, ProblemHttpResult>> RestoreMessage(
+        Guid threadId,
+        Guid messageId,
+        HttpContext context,
+        RunService runs)
+    {
+        var change = await runs.RestoreMessage(threadId, messageId, context.GetSpaceAccess().UserId, context.RequestAborted);
+        return change.Outcome is MessageChangeOutcome.Done ? TypedResults.NoContent() : ChangeRefused(change);
+    }
+
+    private static async Task<Results<Ok<MessageResponse>, NotFound, ForbidHttpResult, ProblemHttpResult>> ChangeMessage(
+        Guid threadId,
+        Guid messageId,
+        ChangeMessageRequest request,
+        HttpContext context,
+        RunService runs)
+    {
+        var change = await runs.ChangeText(threadId, messageId, request.Text ?? string.Empty, request.Was, context.GetSpaceAccess().UserId, context.RequestAborted);
+        return change.Outcome is MessageChangeOutcome.Done
+            ? TypedResults.Ok(change.Message!.ToResponse())
+            : ChangeRefused<MessageResponse>(change);
+    }
+
     private static async Task<Results<NoContent, NotFound, ProblemHttpResult>> ShowVersion(
         Guid threadId,
         Guid messageId,
@@ -285,14 +329,22 @@ public static class ThreadEndpoints
             return TypedResults.Problem(title: $"whenBusy is '{BusyModes.Steer}' or '{BusyModes.Queue}'.", statusCode: StatusCodes.Status400BadRequest);
         }
 
+        if (request.Answer is not null && (request.Text is not null || request.FileIds is not null))
+        {
+            return TypedResults.Problem(title: "Send a card answer by itself.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
         var access = context.GetSpaceAccess();
         var steer = request.WhenBusy is not BusyModes.Queue;
-        var post = await runs.PostMessage(threadId, request.Text ?? string.Empty, request.FileIds ?? [], steer, access.UserId, context.RequestAborted);
+        var post = await runs.PostMessage(
+            threadId, request.Text ?? string.Empty, request.FileIds ?? [], steer, access.UserId, context.RequestAborted, request.Answer);
 
         return post.Problem switch
         {
             PostProblem.NotFound => TypedResults.NotFound(),
             PostProblem.Invalid => TypedResults.Problem(title: post.Detail, statusCode: StatusCodes.Status400BadRequest),
+            PostProblem.Closed => TypedResults.Problem(title: post.Detail, statusCode: StatusCodes.Status409Conflict),
+            PostProblem.NotPrincipal => TypedResults.Problem(title: post.Detail, statusCode: StatusCodes.Status403Forbidden),
             PostProblem.ReadOnly => TypedResults.Problem(
                 title: RunService.HandoffIsReadOnly,
                 statusCode: StatusCodes.Status409Conflict),
@@ -315,6 +367,33 @@ public static class ThreadEndpoints
             VersionOutcome.NotFound => TypedResults.NotFound(),
             VersionOutcome.Forbidden => TypedResults.Forbid(),
             _ => VersionProblem(change),
+        };
+
+    private static Results<NoContent, NotFound, ForbidHttpResult, ProblemHttpResult> ChangeRefused(MessageChange change) =>
+        change.Outcome switch
+        {
+            MessageChangeOutcome.NotFound => TypedResults.NotFound(),
+            MessageChangeOutcome.Forbidden => TypedResults.Forbid(),
+            _ => ChangeProblem(change),
+        };
+
+    private static Results<Ok<T>, NotFound, ForbidHttpResult, ProblemHttpResult> ChangeRefused<T>(MessageChange change) =>
+        change.Outcome switch
+        {
+            MessageChangeOutcome.NotFound => TypedResults.NotFound(),
+            MessageChangeOutcome.Forbidden => TypedResults.Forbid(),
+            _ => ChangeProblem(change),
+        };
+
+    private static ProblemHttpResult ChangeProblem(MessageChange change) =>
+        change.Outcome switch
+        {
+            MessageChangeOutcome.Busy => TypedResults.Problem(
+                title: change.Detail ?? "The bot is working. Try again when it finishes.",
+                statusCode: StatusCodes.Status409Conflict),
+            MessageChangeOutcome.ReadOnly => TypedResults.Problem(title: RunService.HandoffIsReadOnly, statusCode: StatusCodes.Status409Conflict),
+            MessageChangeOutcome.Changed or MessageChangeOutcome.Expired => TypedResults.Problem(title: change.Detail, statusCode: StatusCodes.Status409Conflict),
+            _ => TypedResults.Problem(title: change.Detail, statusCode: StatusCodes.Status400BadRequest),
         };
 
     private static ProblemHttpResult VersionProblem(VersionChange change) =>

@@ -78,7 +78,9 @@ public static class RunViews
             message.ScheduleId is null ? null : scheduleCron,
             message.RunId is null ? null : runPrincipalUserId,
             message.Model,
-            versions);
+            versions,
+            message.EditedAt is not null,
+            message.Role is MessageRole.User ? message.AuthorUserId : null);
 
     /// <summary>A stored file as the API shows it.</summary>
     public static FileResponse ToResponse(this StoredFile file) =>
@@ -105,6 +107,10 @@ public static class RunViews
     private static MessagePartResponse ToResponse(MessagePart part) => part switch
     {
         TextPart text => new("text") { Text = text.Text },
+        AnswerPart answer => new("answer")
+        {
+            Answer = new(answer.ToolCallId, answer.Choices, answer.Text, answer.Values, answer.OtherFields),
+        },
         ReasoningPart reasoning => new("reasoning") { Text = reasoning.Text },
         SourcePart source => new("source") { Text = source.Title, Url = source.Url.AbsoluteUri },
         ToolCallPart call => new("tool_call") { ToolCallId = call.ToolCallId, ToolName = call.ToolName, Arguments = call.Arguments.GetRawText() },

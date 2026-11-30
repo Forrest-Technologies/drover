@@ -361,6 +361,28 @@ public sealed record DeploymentPolicy
     /// </summary>
     public int MaxStepsPerRun { get; init; } = SelfHostedMaxStepsPerRun;
 
+    public int MaxCardsPerReply { get; init; } = CardLimits.DefaultMaxCardsPerReply;
+
+    public int MaxCardBytes { get; init; } = CardLimits.DefaultMaxCardBytes;
+
+    public int MaxCardReplies { get; init; } = CardLimits.DefaultMaxReplies;
+
+    public int MaxCardChoices { get; init; } = CardLimits.DefaultMaxChoices;
+
+    public int MaxCardFormFields { get; init; } = CardLimits.DefaultMaxFields;
+
+    public int MaxCardChecklistItems { get; init; } = CardLimits.DefaultMaxChecklistItems;
+
+    public int MaxCardTableColumns { get; init; } = CardLimits.DefaultMaxTableColumns;
+
+    public int MaxCardTableRows { get; init; } = CardLimits.DefaultMaxTableRows;
+
+    public int MaxCardBoardFigures { get; init; } = CardLimits.DefaultMaxBoardFigures;
+
+    public int MaxCardBoardStates { get; init; } = CardLimits.DefaultMaxBoardStates;
+
+    public int MaxCardBoardRows { get; init; } = CardLimits.DefaultMaxBoardRows;
+
     /// <summary>
     /// The most model calls of one run, calls made by tools included, whose recorded usage is missing or is zero
     /// input and zero output tokens, before it is stopped with <c>unmetered_call_limit</c>. It counts all of them
@@ -550,6 +572,13 @@ public sealed record DeploymentPolicy
     public int MaxMemoryCharactersPerPerson { get; init; } = SelfHostedMaxMemoryCharactersPerPerson;
 
     /// <summary>
+    /// Whether this server may send private conversations to a configured memory service and recall what it knows.
+    /// Off in the hosted preset: a stranger's conversations would go to a service that reasons over them under the
+    /// operator's account. Off, no provider is registered and nothing is sent, whatever configuration says.
+    /// </summary>
+    public bool AllowMemoryService { get; init; } = true;
+
+    /// <summary>
     /// A bot granted the web tools may search the web and read a page by its address. Off in the hosted preset: every
     /// search and every page is a request from the operator's server, on the operator's address, made for a stranger.
     /// Off, neither tool is offered to a model and a call of one is refused in words naming this rule.
@@ -736,6 +765,61 @@ public sealed record DeploymentPolicy
             HostedMaxTokensPerRun,
             Enforcement.Now("RunSession, before every model call of a run")),
         PolicyRule.Limit(
+            nameof(MaxCardsPerReply),
+            policy => policy.MaxCardsPerReply,
+            CardLimits.DefaultMaxCardsPerReply,
+            Enforcement.Now("conversation.show, before a card is stored")),
+        PolicyRule.Limit(
+            nameof(MaxCardBytes),
+            policy => policy.MaxCardBytes,
+            CardLimits.DefaultMaxCardBytes,
+            Enforcement.Now("conversation.show, before a card is stored")),
+        PolicyRule.Limit(
+            nameof(MaxCardReplies),
+            policy => policy.MaxCardReplies,
+            CardLimits.DefaultMaxReplies,
+            Enforcement.Now("conversation.show, before a card is stored")),
+        PolicyRule.Limit(
+            nameof(MaxCardChoices),
+            policy => policy.MaxCardChoices,
+            CardLimits.DefaultMaxChoices,
+            Enforcement.Now("conversation.show, before a card is stored")),
+        PolicyRule.Limit(
+            nameof(MaxCardFormFields),
+            policy => policy.MaxCardFormFields,
+            CardLimits.DefaultMaxFields,
+            Enforcement.Now("conversation.show, before a card is stored")),
+        PolicyRule.Limit(
+            nameof(MaxCardChecklistItems),
+            policy => policy.MaxCardChecklistItems,
+            CardLimits.DefaultMaxChecklistItems,
+            Enforcement.Now("conversation.show, before a card is stored")),
+        PolicyRule.Limit(
+            nameof(MaxCardTableColumns),
+            policy => policy.MaxCardTableColumns,
+            CardLimits.DefaultMaxTableColumns,
+            Enforcement.Now("conversation.show, before a card is stored")),
+        PolicyRule.Limit(
+            nameof(MaxCardTableRows),
+            policy => policy.MaxCardTableRows,
+            CardLimits.DefaultMaxTableRows,
+            Enforcement.Now("conversation.show, before a card is stored")),
+        PolicyRule.Limit(
+            nameof(MaxCardBoardFigures),
+            policy => policy.MaxCardBoardFigures,
+            CardLimits.DefaultMaxBoardFigures,
+            Enforcement.Now("conversation.show, before a card is stored")),
+        PolicyRule.Limit(
+            nameof(MaxCardBoardStates),
+            policy => policy.MaxCardBoardStates,
+            CardLimits.DefaultMaxBoardStates,
+            Enforcement.Now("conversation.show, before a card is stored")),
+        PolicyRule.Limit(
+            nameof(MaxCardBoardRows),
+            policy => policy.MaxCardBoardRows,
+            CardLimits.DefaultMaxBoardRows,
+            Enforcement.Now("conversation.show, before a card is stored")),
+        PolicyRule.Limit(
             nameof(MaxVoiceRecordingBytes),
             policy => policy.MaxVoiceRecordingBytes,
             HostedMaxVoiceRecordingBytes,
@@ -865,6 +949,10 @@ public sealed record DeploymentPolicy
             policy => policy.MaxMemoryCharactersPerPerson,
             HostedMaxMemoryCharactersPerPerson,
             Enforcement.Now("MemoryService, on every note saved or changed and on every recall; BotService, when a bot is saved")),
+        PolicyRule.Permission(
+            nameof(AllowMemoryService),
+            policy => policy.AllowMemoryService,
+            Enforcement.Now("Memory service registration at server start, MemoryFeed, and RunExecutor")),
         PolicyRule.Permission(
             nameof(AllowWebTools),
             policy => policy.AllowWebTools,

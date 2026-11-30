@@ -172,9 +172,9 @@ public sealed partial class BotEditorViewModel : ObservableObject
 
     public string Title => (Saved, IsNew) switch
     {
-        (null, _) => "Bot · Drover",
-        (_, true) => "New bot · Drover",
-        _ => $"{Saved.Name} · Drover",
+        (null, _) => "Bot · DroverHand",
+        (_, true) => "New bot · DroverHand",
+        _ => $"{Saved.Name} · DroverHand",
     };
 
     public static string Back => "Back to bots";
@@ -185,7 +185,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
 
     public static string NoModelCause => "A bot needs a model, and this space has none yet. Connect a model first.";
 
-    public static string LoadFailedTitle => "Drover could not load this bot";
+    public static string LoadFailedTitle => "DroverHand could not load this bot";
 
     public static string TryAgain => "Try again";
 

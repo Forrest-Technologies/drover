@@ -43,13 +43,13 @@ internal sealed class DeviceSecrets(ILogger<DeviceSecrets> logger) : ISecureStor
         using var data = Security.SecKeyChain.QueryAsData(query, wantPersistentReference: false, out var status);
         if (status == Security.SecStatusCode.ItemNotFound || data is null)
         {
-            logger.LogDebug("No saved Drover session was found in the credential store");
+            logger.LogDebug("No saved DroverHand session was found in the credential store");
             return null;
         }
 
         if (status != Security.SecStatusCode.Success)
         {
-            throw new InvalidOperationException($"The iOS keychain could not read the Drover session ({status}).");
+            throw new InvalidOperationException($"The iOS keychain could not read the DroverHand session ({status}).");
         }
 
         return System.Text.Encoding.UTF8.GetString([.. data]);
@@ -76,7 +76,7 @@ internal sealed class DeviceSecrets(ILogger<DeviceSecrets> logger) : ISecureStor
 
         if (status != Security.SecStatusCode.Success)
         {
-            throw new InvalidOperationException($"The iOS keychain could not save the Drover session ({status}).");
+            throw new InvalidOperationException($"The iOS keychain could not save the DroverHand session ({status}).");
         }
     }
 
@@ -91,7 +91,7 @@ internal sealed class DeviceSecrets(ILogger<DeviceSecrets> logger) : ISecureStor
 
         if (status != Security.SecStatusCode.Success)
         {
-            throw new InvalidOperationException($"The iOS keychain could not remove the Drover session ({status}).");
+            throw new InvalidOperationException($"The iOS keychain could not remove the DroverHand session ({status}).");
         }
 
         return true;
@@ -107,7 +107,7 @@ internal sealed class DeviceSecrets(ILogger<DeviceSecrets> logger) : ISecureStor
     {
         if (Find(key) is not { } kept)
         {
-            logger.LogDebug("No saved Drover session was found in the credential store");
+            logger.LogDebug("No saved DroverHand session was found in the credential store");
             return null;
         }
 

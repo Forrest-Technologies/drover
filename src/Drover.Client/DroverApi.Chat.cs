@@ -135,6 +135,13 @@ public sealed partial class DroverApi
             new SendMessageRequest(text, whenBusy, fileIds is { Count: > 0 } ? fileIds : null),
             cancellationToken);
 
+    /// <summary>Sends a card's answer. The server writes the words from the stored card.</summary>
+    public Task<SendMessageResponse> SendMessage(Guid spaceId, Guid threadId, CardAnswer answer, CancellationToken cancellationToken = default) =>
+        Post<SendMessageResponse>(
+            $"{Space(spaceId)}/threads/{threadId}/messages",
+            new SendMessageRequest(null, Answer: answer),
+            cancellationToken);
+
     /// <summary>
     /// Answers again the person's message that <paramref name="replyId"/>, a bot's reply, answers. The reply and what
     /// followed it are kept as the earlier version. Returns that message and the new run. Throws
@@ -149,6 +156,25 @@ public sealed partial class DroverApi
     /// </summary>
     public Task<SendMessageResponse> EditMessage(Guid spaceId, Guid threadId, Guid messageId, string text, CancellationToken cancellationToken = default) =>
         Post<SendMessageResponse>($"{Space(spaceId)}/threads/{threadId}/messages/{messageId}/edit", new EditMessageRequest(text), cancellationToken);
+
+    /// <summary>
+    /// Deletes a message of the person's, or a reply written for them with the messages of its run. The answer says
+    /// until when it can be put back with <see cref="RestoreMessage"/>. Throws <see cref="DroverApiException"/> with
+    /// 409 while the bot works on the thread, and 403 for someone else's message.
+    /// </summary>
+    public Task<DeletedMessagesResponse> DeleteMessage(Guid spaceId, Guid threadId, Guid messageId, CancellationToken cancellationToken = default) =>
+        Send<DeletedMessagesResponse>(HttpMethod.Delete, $"{Space(spaceId)}/threads/{threadId}/messages/{messageId}", null, cancellationToken);
+
+    /// <summary>Puts back a message deleted a moment ago. Throws with 409 once the window has passed or the conversation moved on.</summary>
+    public Task RestoreMessage(Guid spaceId, Guid threadId, Guid messageId, CancellationToken cancellationToken = default) =>
+        SendForNothing(HttpMethod.Post, $"{Space(spaceId)}/threads/{threadId}/messages/{messageId}/restore", null, cancellationToken);
+
+    /// <summary>
+    /// Rewrites the words of a reply in place, with no new version and no new run. <paramref name="was"/> is the text
+    /// that was seen; a different text now is a 409.
+    /// </summary>
+    public Task<MessageResponse> ChangeMessage(Guid spaceId, Guid threadId, Guid messageId, string text, string? was, CancellationToken cancellationToken = default) =>
+        Send<MessageResponse>(HttpMethod.Put, $"{Space(spaceId)}/threads/{threadId}/messages/{messageId}", new ChangeMessageRequest(text, was), cancellationToken);
 
     /// <summary>
     /// Shows <paramref name="messageId"/>, one of the <see cref="MessageResponse.Versions"/> of its place, with what

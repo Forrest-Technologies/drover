@@ -208,7 +208,7 @@ internal sealed class WindowsSystemNotification : ISystemNotification
         window = CreateWindowEx(
             0,
             WindowClassName,
-            "Drover notifications",
+            "DroverHand notifications",
             0,
             0,
             0,
@@ -236,8 +236,8 @@ internal sealed class WindowsSystemNotification : ISystemNotification
         destinations[id] = new(id, address, version, Interlocked.Increment(ref sequence));
         var shown = Data(id, MessageFlag | IconFlag | TipFlag | InfoFlag);
         shown.Icon = LoadIcon(nint.Zero, new(32512));
-        shown.Tip = "Drover";
-        shown.InfoTitle = "Drover";
+        shown.Tip = "DroverHand";
+        shown.InfoTitle = "DroverHand";
         shown.Info = NotificationText.Cut(body, NotificationText.MaxCodeUnits);
         if (!ShellNotifyIcon(Add, ref shown))
         {
@@ -482,7 +482,7 @@ internal sealed class MacSystemNotification(Action<string, long> open) : ISystem
     {
         var id = Guid.NewGuid().ToString("N");
         var notification = Send(Send(Class("NSUserNotification"), Selector("alloc")), Selector("init"));
-        Send(notification, Selector("setTitle:"), NativeString("Drover"));
+        Send(notification, Selector("setTitle:"), NativeString("DroverHand"));
         Send(notification, Selector("setInformativeText:"), NativeString(body));
         var userInfo = Send(
             Class("NSDictionary"),
@@ -928,10 +928,10 @@ internal sealed class LinuxSystemNotification : ISystemNotification
     {
         using var writer = connection.GetMessageWriter();
         writer.WriteMethodCallHeader(Destination, Path, Interface, "Notify", "susssasa{sv}i");
-        writer.WriteString("Drover");
+        writer.WriteString("DroverHand");
         writer.WriteUInt32(0);
         writer.WriteString(string.Empty);
-        writer.WriteString("Drover");
+        writer.WriteString("DroverHand");
         writer.WriteString(body);
         writer.WriteArray(actions);
         writer.WriteDictionary(hints);

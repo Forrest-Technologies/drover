@@ -1,0 +1,173 @@
+namespace Drover.Engine.Tests.Tools;
+
+public sealed class ConversationCardsTests
+{
+    #region Private Fields
+
+    private static readonly CardCeilings defaults = PolicyService.Cards(new DeploymentPolicy());
+
+    #endregion
+
+    #region Public Methods
+
+    [Theory]
+    [InlineData("""{"kind":"replies","replies":["Yes","No"]}""", "1. Yes")]
+    [InlineData("""{"kind":"choices","choices":["Morning","Evening","Tomorrow"]}""", "4. Something else")]
+    [InlineData("""{"kind":"form","fields":[{"name":"day","label":"Date","type":"date"}]}""", "Date")]
+    [InlineData("""{"kind":"checklist","items":[{"label":"First","state":"done"}]}""", "First (Done)")]
+    [InlineData("""{"kind":"table","columns":["Name"],"rows":[["One"]]}""", "One")]
+    [InlineData("""{"kind":"board","figures":[{"label":"Open","value":"1"}],"states":[],"rows":[]}""", "Open")]
+    public async Task The_card_has_the_words_from_its_own_fields(string input, string words)
+    {
+        var result = await Show(input, defaults);
+        result.GetProperty("fallback").GetString().Should().Contain(words).And.NotContain("Injected fallback");
+        result.GetProperty("title").GetString().Should().Be("Sample card");
+    }
+
+    [Theory]
+    [InlineData("""{"kind":"unknown"}""", "A card is one of")]
+    [InlineData("""{"kind":"replies","replies":["Yes"]}""", "Quick replies need 2 to 4")]
+    [InlineData("""{"kind":"choices","choices":["Morning"]}""", "A choices card needs 2 to 8")]
+    [InlineData("""{"kind":"choices","choices":["Morning","MORNING"]}""", "Each choice must be different.")]
+    [InlineData("""{"kind":"choices","choices":["Morning","Something Else"]}""", "DroverHand adds it")]
+    [InlineData("""{"kind":"form","fields":[{"name":"x","label":"Password","type":"text"}]}""", "cannot ask for a credential")]
+    [InlineData("""{"kind":"form","fields":[{"name":"x","label":"Date","type":"choice","options":["One"]}]}""", "A choice field needs")]
+    [InlineData("""{"kind":"form","fields":[{"name":"x","label":"Day","type":"date"},{"name":"x","label":"Day","type":"date"}]}""", "each with its own name")]
+    [InlineData("""{"kind":"form","fields":[{"name":"bad-name","label":"Day","type":"date"}]}""", "each with its own name")]
+    [InlineData("""{"kind":"checklist","items":[]}""", "A checklist needs")]
+    [InlineData("""{"kind":"checklist","items":[{"label":"First","state":"ok"}]}""", "A state is one of")]
+    [InlineData("""{"kind":"table","columns":[],"rows":[["One"]]}""", "A table needs")]
+    [InlineData("""{"kind":"table","columns":["Name"],"rows":[["One","Two"]]}""", "at most one cell per column")]
+    [InlineData("""{"kind":"board","figures":[],"states":[],"rows":[]}""", "A board needs")]
+    [InlineData("""{"kind":"board","figures":[{"label":"Open","value":"1","state":"done"}],"states":[],"rows":[]}""", "A state is one of")]
+    [InlineData("""{"kind":"board","figures":[{"label":"Open","value":"1"}],"states":[],"rows":[{"label":"Document","link":"http://example.test"}]}""", "only to an https address")]
+    [InlineData("""{"kind":"board","figures":[{"label":"Open","value":"1"}],"states":[],"rows":[{"label":"Document","link":"https://trusted.example@other.test"}]}""", "only to an https address")]
+    [InlineData(
+        """{"kind":"board","figures":[{"label":"A","value":"1"}],"states":[],"rows":[{"label":"\u202E"}]}""",
+        "no control or format characters")]
+    [InlineData(
+        """
+        {"kind":"board","figures":[{"label":"A","value":"1"}],"states":[],"rows":[{"label":"A",
+        "link":"https://\u202E"}]}
+        """,
+        "no control or format characters")]
+    [InlineData("""{"kind":"choices","choices":["Morn\ting","Evening"]}""", "no control or format characters")]
+    public async Task Invalid_cards_are_refused_with_a_reason(string input, string reason)
+    {
+        var show = () => Show(input, defaults);
+        await show.Should().ThrowAsync<BuiltinToolException>().WithMessage($"*{reason}*");
+    }
+
+    [Theory]
+    [InlineData("https://@other.test")]
+    [InlineData("https://trusted.example%40other.test/report")]
+    [InlineData("https://ex\u0430mple.test")]
+    [InlineData("https://example\u3002test")]
+    [InlineData("https://example\uFF0Etest")]
+    [InlineData("https://trusted\uFF20example.test")]
+    [InlineData("https://example\uFF0Fpath")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("data:text/html,hello")]
+    [InlineData("report.pdf")]
+    [InlineData("//other.test/report")]
+    [InlineData("https://trusted.example\\@other.test")]
+    [InlineData("https:\\\\trusted.example@other.test")]
+    public async Task Unsafe_board_links_are_refused_before_storage(string link)
+    {
+        var linkJson = JsonSerializer.Serialize(link);
+        var input = $$"""
+            {"kind":"board","figures":[{"label":"Open","value":"1"}],"states":[],"rows":[{"label":"Document","link":{{linkJson}}}]}
+            """;
+        var show = () => Show(input, defaults);
+
+        await show.Should().ThrowAsync<BuiltinToolException>().WithMessage("*only to an https address*");
+    }
+
+    [Fact]
+    public async Task The_limits_apply_to_the_stored_bytes_and_card_position()
+    {
+        const string Input = """{"kind":"replies","replies":["Yes","No"]}""";
+        var tooLarge = () => Show(Input, defaults with { MaxCardBytes = 50 });
+        await tooLarge.Should().ThrowAsync<BuiltinToolException>().WithMessage("A card is at most 50 bytes.");
+
+        var tooMany = () => Show(Input, defaults, earlier: 3);
+        await tooMany.Should().ThrowAsync<BuiltinToolException>().WithMessage("A reply can show at most 3 cards.");
+
+        var result = await Show(Input, defaults with { MaxCardsPerReply = int.MaxValue }, earlier: 3);
+        result.GetProperty("kind").GetString().Should().Be("replies");
+    }
+
+    [Fact]
+    public async Task Valid_https_board_links_are_stored_normalized()
+    {
+        const string Input = """
+            {"kind":"board","figures":[{"label":"Open","value":"1"}],"states":[],"rows":[{"label":"Document","link":"HTTPS://EXAMPLE.TEST:443/a/../report"}]}
+            """;
+
+        var result = await Show(Input, defaults);
+
+        result.GetProperty("rows")[0].GetProperty("link").GetString().Should().Be("https://example.test/report");
+    }
+
+    [Fact]
+    public void An_option_has_one_string_and_no_hidden_value()
+    {
+        typeof(RepliesSpec).GetProperty(nameof(RepliesSpec.Replies))!.PropertyType
+            .Should().Be<IReadOnlyList<string>>();
+        typeof(ChoicesSpec).GetProperty(nameof(ChoicesSpec.Choices))!.PropertyType
+            .Should().Be<IReadOnlyList<string>>();
+        typeof(CardField).GetProperty(nameof(CardField.Options))!.PropertyType
+            .Should().Be<IReadOnlyList<string>>();
+
+        var properties = ConversationCards.Show(defaults).InputSchema.GetProperty("properties");
+        JsonElement[] optionSchemas =
+        [
+            properties.GetProperty("replies").GetProperty("items"),
+            properties.GetProperty("choices").GetProperty("items"),
+            properties.GetProperty("fields").GetProperty("items").GetProperty("properties")
+                .GetProperty("options").GetProperty("items"),
+        ];
+        foreach (var item in optionSchemas)
+        {
+            item.GetProperty("type").GetString().Should().Be("string");
+            item.TryGetProperty("value", out _).Should().BeFalse();
+            item.TryGetProperty("properties", out _).Should().BeFalse();
+        }
+    }
+
+    [Fact]
+    public async Task A_raised_count_is_used_for_both_the_schema_and_the_call()
+    {
+        const string Input = """{"kind":"choices","choices":["1","2","3","4","5","6","7","8","9"]}""";
+        var tooMany = () => Show(Input, defaults);
+        await tooMany.Should().ThrowAsync<BuiltinToolException>().WithMessage("A choices card needs 2 to 8 choices.");
+
+        var limits = defaults with { MaxCardChoices = 9, MaxCardReplies = int.MaxValue };
+        var result = await Show(Input, limits);
+        result.GetProperty("choices").GetArrayLength().Should().Be(9);
+        var properties = ConversationCards.Show(limits).InputSchema.GetProperty("properties");
+        properties.GetProperty("choices").GetProperty("maxItems").GetInt32().Should().Be(9);
+        properties.GetProperty("replies").TryGetProperty("maxItems", out _).Should().BeFalse();
+    }
+
+    #endregion
+
+    #region Private Methods
+
+    private static async Task<JsonElement> Show(string input, CardCeilings limits, int earlier = 0)
+    {
+        var arguments = JsonObject.Create(JsonElement.Parse(input))!;
+        arguments["title"] = "Sample card";
+        arguments["fallback"] = "Injected fallback";
+        var call = new BuiltinToolCall(
+            JsonSerializer.SerializeToElement(arguments), Guid.Empty, Guid.Empty, Guid.Empty, null!,
+            _ => Task.CompletedTask, () => Task.CompletedTask, _ => { })
+        {
+            EarlierCallsOfSameTool = earlier,
+        };
+
+        return await ConversationCards.Show(limits).Run(call, TestContext.Current.CancellationToken);
+    }
+
+    #endregion
+}

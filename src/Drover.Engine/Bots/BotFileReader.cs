@@ -95,8 +95,8 @@ public static class BotFileReader
 
     private static string NotABot(string? path) =>
         string.IsNullOrEmpty(path) || path is "$"
-            ? "This is not a bot file Drover can read."
-            : $"This is not a bot file Drover can read. The trouble is at {path}.";
+            ? "This is not a bot file DroverHand can read."
+            : $"This is not a bot file DroverHand can read. The trouble is at {path}.";
 
     /// <summary>An extension file has contents, and a bot file has no such field: told apart so the refusal can say where the file goes.</summary>
     private static bool IsExtension(string text)

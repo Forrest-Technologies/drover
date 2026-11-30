@@ -363,7 +363,6 @@
   <x:Double x:Key="DvOutputLines">12</x:Double>
   <x:Double x:Key="DvGridStep">16</x:Double>
   <!-- A share of the width. -->
-  <x:Double x:Key="DvTravelWidth">0.25</x:Double>
 
   <!-- Motion -->
   <x:Double x:Key="DvDur1">120</x:Double>

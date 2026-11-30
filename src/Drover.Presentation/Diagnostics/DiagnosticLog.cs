@@ -106,7 +106,7 @@ public sealed class DiagnosticLog(IDiagnosticStore store, TimeProvider time)
 
         var logged = $"{older}{newer}";
         return $"""
-            Drover diagnostic log
+            DroverHand diagnostic log
             App version: {app.Version}
             Platform: {app.Platform}
             Saved: {Stamp()}

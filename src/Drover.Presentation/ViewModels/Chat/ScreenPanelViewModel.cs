@@ -225,7 +225,7 @@ public sealed class ScreenPanelViewModel(
 
     #region Fixed Words
 
-    public const string FailedTitle = "Drover could not load the screen";
+    public const string FailedTitle = "DroverHand could not load the screen";
 
     public const string TryAgain = "Try again";
 

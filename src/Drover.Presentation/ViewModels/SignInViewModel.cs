@@ -23,7 +23,7 @@ public sealed partial class SignInViewModel(
 
     #region Properties
 
-    public static string Title => "Sign in to Drover";
+    public static string Title => "Sign in to DroverHand";
 
     public string SubmitLabel => Busy ? "Signing in" : "Sign in";
 

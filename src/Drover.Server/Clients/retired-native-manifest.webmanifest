@@ -1,6 +1,6 @@
 {
-  "name": "Drover",
-  "short_name": "Drover",
+  "name": "DroverHand",
+  "short_name": "DroverHand",
   "description": "Run your own crew of bots.",
   "id": "/native/",
   "start_url": "/",

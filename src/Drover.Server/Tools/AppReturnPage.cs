@@ -21,15 +21,15 @@ public static class AppReturnPage
                 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
                 <meta name="color-scheme" content="dark light" />
                 <meta http-equiv="refresh" content="0;url={address}" />
-                <title>Return to Drover</title>
+                <title>Return to DroverHand</title>
                 <link rel="icon" type="image/svg+xml" href="/icon.svg" />
                 <link rel="stylesheet" href="/boot.css" />
             </head>
             <body>
                 <main>
-                    <h1>Return to Drover</h1>
-                    <p>Go back to the Drover app to finish the sign-in.</p>
-                    <p><a href="{address}">Open Drover</a></p>
+                    <h1>Return to DroverHand</h1>
+                    <p>Go back to the DroverHand app to finish the sign-in.</p>
+                    <p><a href="{address}">Open DroverHand</a></p>
                 </main>
             </body>
             </html>

@@ -602,7 +602,7 @@ public static partial class ThemeFileReader
         {
             if (face is not null && !FontFaces.IsKnown(face))
             {
-                Problems.Add($"{path} names a face that Drover does not bundle");
+                Problems.Add($"{path} names a face that DroverHand does not bundle");
             }
         }
 

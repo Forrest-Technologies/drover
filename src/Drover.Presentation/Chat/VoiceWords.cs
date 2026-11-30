@@ -20,17 +20,17 @@ public static class VoiceWords
 
     public const string NothingHeard = "No words were heard in the recording. Record it again.";
 
-    public const string NoMicrophone = "This device has no microphone Drover can use. Connect one and try again.";
+    public const string NoMicrophone = "This device has no microphone DroverHand can use. Connect one and try again.";
 
     public const string MicrophoneFailed = "The microphone stopped working. Check it and try again.";
 
     /// <summary>The microphone was refused, with where to allow it on this kind of device.</summary>
     public static string MicrophoneRefused(AudioHead head) => head switch
     {
-        AudioHead.Browser => "Drover is not allowed to use the microphone. Allow it for this site in the browser's site settings, then try again.",
-        AudioHead.Android => "Drover is not allowed to use the microphone. Allow it for Drover in Android's settings, under Apps and Permissions, then try again.",
-        AudioHead.Apple => "Drover is not allowed to use the microphone. Allow it for Drover in Settings, under Privacy and Microphone, then try again.",
-        _ => "Drover is not allowed to use the microphone. Allow it for Drover in the system's privacy settings, then try again.",
+        AudioHead.Browser => "DroverHand is not allowed to use the microphone. Allow it for this site in the browser's site settings, then try again.",
+        AudioHead.Android => "DroverHand is not allowed to use the microphone. Allow it for DroverHand in Android's settings, under Apps and Permissions, then try again.",
+        AudioHead.Apple => "DroverHand is not allowed to use the microphone. Allow it for DroverHand in Settings, under Privacy and Microphone, then try again.",
+        _ => "DroverHand is not allowed to use the microphone. Allow it for DroverHand in the system's privacy settings, then try again.",
     };
 
     public static string CaptureFailed(AudioCaptureException failure, AudioHead head) => failure.Failure switch
@@ -141,7 +141,7 @@ public static class VoiceWords
 
     public const string Loading = "Loading the voice settings.";
 
-    public const string CouldNotLoad = "Drover could not load the voice settings";
+    public const string CouldNotLoad = "DroverHand could not load the voice settings";
 
     public const string MembersRead = "An owner or admin of the space can change these.";
 

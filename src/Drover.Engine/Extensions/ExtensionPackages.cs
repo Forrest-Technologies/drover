@@ -188,8 +188,8 @@ public static partial class ExtensionPackages
 
     private static string NotAnExtension(string? path) =>
         string.IsNullOrEmpty(path) || path is "$"
-            ? "This is not an extension file Drover can read."
-            : $"This is not an extension file Drover can read. The trouble is at {path}.";
+            ? "This is not an extension file DroverHand can read."
+            : $"This is not an extension file DroverHand can read. The trouble is at {path}.";
 
     /// <summary>
     /// What is wrong with the first part that names no kind, or a kind this server has no reader for. Found before
@@ -281,7 +281,7 @@ public static partial class ExtensionPackages
 
         if (!knownAuth.Contains(connection.Auth, StringComparer.Ordinal))
         {
-            return "The tool server in this extension must say how Drover proves who is calling: none, header, or oauth.";
+            return "The tool server in this extension must say how DroverHand proves who is calling: none, header, or oauth.";
         }
 
         if (connection.Auth is "header" != connection.HeaderName is not null
@@ -401,7 +401,7 @@ public static partial class ExtensionPackages
 
             if (ThemeIds.Reserved.Contains(id, StringComparer.Ordinal))
             {
-                return $"The theme id \"{id}\" is one of Drover's own. A theme in an extension needs another id.";
+                return $"The theme id \"{id}\" is one of DroverHand's own. A theme in an extension needs another id.";
             }
 
             if (!seen.Add(id))

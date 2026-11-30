@@ -62,6 +62,21 @@ public sealed class PolicyService(IOptions<DeploymentPolicyOptions> options, Acc
             MaxJudgedChecks = Lower(space.MaxJudgedChecksPerRun, Deployment.MaxJudgedChecksPerRun),
         };
 
+    /// <summary>The deployment limits on the cards a bot can store in a reply.</summary>
+    public static CardCeilings Cards(DeploymentPolicy deployment) =>
+        new(
+            deployment.MaxCardsPerReply,
+            deployment.MaxCardBytes,
+            deployment.MaxCardReplies,
+            deployment.MaxCardChoices,
+            deployment.MaxCardFormFields,
+            deployment.MaxCardChecklistItems,
+            deployment.MaxCardTableColumns,
+            deployment.MaxCardTableRows,
+            deployment.MaxCardBoardFigures,
+            deployment.MaxCardBoardStates,
+            deployment.MaxCardBoardRows);
+
     /// <summary>The space's limits on one run, read from its settings. Runs in the tenant scope the caller opened.</summary>
     public async Task<RunCeilings> GetRuns(Guid spaceId, CancellationToken cancellationToken) =>
         Runs((await accounts.GetSpace(spaceId, cancellationToken))?.Settings ?? new SpaceSettings());

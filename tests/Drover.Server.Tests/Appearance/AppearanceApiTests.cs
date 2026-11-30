@@ -13,6 +13,8 @@ public sealed class AppearanceApiTests(PostgresServer postgres) : ServerTestBase
         new("front-office\n", "dark", "theme"),
         new("front-office", "dim", "theme"),
         new("front-office", "dark", "purple"),
+        new("front-office", "dark", "theme", "circling"),
+        new("front-office", "dark", "theme", ""),
         new("an-id-that-runs-well-past-the-forty-characters-a-theme-may-have", "dark", "theme"),
     ];
 
@@ -25,7 +27,7 @@ public sealed class AppearanceApiTests(PostgresServer postgres) : ServerTestBase
     {
         var person = await SeedPerson("alice");
         var firstSession = await SignIn(person.Email, person.Password);
-        var choice = new AppearanceSetting("front-office", "black", "blue");
+        var choice = new AppearanceSetting("front-office", "black", "blue", "edge-ticker");
 
         (await firstSession.Put(Path, choice)).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
@@ -41,7 +43,7 @@ public sealed class AppearanceApiTests(PostgresServer postgres) : ServerTestBase
         var asAlice = await SignIn(alice.Email, alice.Password);
         var asMember = await SignIn(member.Email, member.Password);
         var aliceChoice = new AppearanceSetting("front-office", "black", "blue");
-        var memberChoice = new AppearanceSetting("night-yard", "light", "green");
+        var memberChoice = new AppearanceSetting("night-yard", "light", "green", "trail");
 
         (await asAlice.Put(Path, aliceChoice)).StatusCode.Should().Be(HttpStatusCode.NoContent);
         (await asMember.Get(Path)).StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -52,7 +54,7 @@ public sealed class AppearanceApiTests(PostgresServer postgres) : ServerTestBase
     }
 
     [Fact]
-    public async Task Rejects_invalid_theme_mode_accent_and_unauthenticated_requests()
+    public async Task Rejects_invalid_theme_mode_accent_liveness_and_unauthenticated_requests()
     {
         var stranger = NewClient();
         (await stranger.Get(Path)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);

@@ -18,6 +18,16 @@ public static class RoutineWhenFields
         new(nameof(RoutineRhythm.Custom), "Custom"),
     ];
 
+    private static readonly Lazy<IReadOnlyList<ChoiceOption>> timeZones = new(() =>
+    [
+        .. TimeZoneInfo.GetSystemTimeZones().Select(IanaId).OfType<string>()
+            .Where(id => id != "UTC")
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .Prepend("UTC")
+            .Select(TimeZoneOption),
+    ]);
+
     #endregion
 
     #region Properties
@@ -47,11 +57,17 @@ public static class RoutineWhenFields
 
     public static string TimeZoneLabel => "Time zone";
 
-    public static string TimeZoneHint => "A zone name, such as Europe/Berlin.";
+    public static string LocalTimeZone => IanaId(TimeZoneInfo.Local) ?? "UTC";
 
     #endregion
 
     #region Public Methods
+
+    /// <summary>Offers the device's named zones and keeps a saved zone even when it is absent from that list.</summary>
+    public static IReadOnlyList<ChoiceOption> TimeZones(string selected) =>
+        selected.Length == 0 || timeZones.Value.Any(option => option.Value == selected)
+            ? timeZones.Value
+            : [TimeZoneOption(selected), .. timeZones.Value];
 
     /// <summary>The time of day is asked for every rhythm but every few hours and a custom expression.</summary>
     public static bool AtShown(RoutineWhen when) => when.Rhythm is not (RoutineRhythm.EveryHours or RoutineRhythm.Custom);
@@ -65,7 +81,7 @@ public static class RoutineWhenFields
         (RoutineWords.Cron(when), serverProblem) switch
         {
             (null, _) when when.Rhythm is RoutineRhythm.ChosenDays => "Choose at least one day.",
-            (null, _) when when.Rhythm is RoutineRhythm.Custom => "Write the expression. Drover checks it as you type.",
+            (null, _) when when.Rhythm is RoutineRhythm.Custom => "Write the expression. DroverHand checks it as you type.",
             (null, _) => "That number is out of range.",
             ({ } cron, { Length: > 0 }) when RoutineWords.Describe(cron) is null => $"The expression {cron} cannot be saved as it is.",
             ({ } cron, _) when RoutineWords.Describe(cron) is null && next is { Count: > 0 } times =>
@@ -94,6 +110,11 @@ public static class RoutineWhenFields
     #endregion
 
     #region Private Methods
+
+    private static string? IanaId(TimeZoneInfo zone) =>
+        zone.HasIanaId ? zone.Id : TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, out var id) ? id : null;
+
+    private static ChoiceOption TimeZoneOption(string id) => new(id, id.Replace('_', ' '));
 
     private static int Whole(string text, int fallback) =>
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : fallback;

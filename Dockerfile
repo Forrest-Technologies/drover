@@ -27,6 +27,7 @@ COPY src/Drover.Adapters.DataProtection/Drover.Adapters.DataProtection.csproj sr
 COPY src/Drover.Adapters.LocalFiles/Drover.Adapters.LocalFiles.csproj src/Drover.Adapters.LocalFiles/
 COPY src/Drover.Adapters.Mcp/Drover.Adapters.Mcp.csproj src/Drover.Adapters.Mcp/
 COPY src/Drover.Adapters.OpenAICompatible/Drover.Adapters.OpenAICompatible.csproj src/Drover.Adapters.OpenAICompatible/
+COPY src/Drover.Adapters.Honcho/Drover.Adapters.Honcho.csproj src/Drover.Adapters.Honcho/
 COPY src/Drover.Adapters.SearXng/Drover.Adapters.SearXng.csproj src/Drover.Adapters.SearXng/
 COPY src/Drover.Adapters.SystemOne/Drover.Adapters.SystemOne.csproj src/Drover.Adapters.SystemOne/
 COPY src/Drover.Adapters.Venice/Drover.Adapters.Venice.csproj src/Drover.Adapters.Venice/

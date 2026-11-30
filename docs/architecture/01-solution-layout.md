@@ -17,7 +17,7 @@ Both use `.slnx`. Never keep a `.sln` beside a `.slnx`; the SDK treats that as a
 Drover.slnx
   src/
     Drover.Contracts              records shared by server and clients
-    Drover.Domain                 entities, enums, pure rules, Drover-owned interfaces
+    Drover.Domain                 entities, enums, pure rules, DroverHand-owned interfaces
     Drover.Data                   EF Core context, mappings, migrations, tenant scope
     Drover.Engine                 run loop, tool gate, grants, hierarchy, delegation, scheduling
     Drover.Agents                 the agent runtime on Microsoft Agent Framework: stores, governance, teams
@@ -28,6 +28,7 @@ Drover.slnx
     Drover.Adapters.Mcp              IToolSource over the MCP C# SDK
     Drover.Adapters.E2B              ISandboxProvider over E2B's HTTP API
     Drover.Adapters.WebPush          IPushChannel for browsers and UnifiedPush
+    Drover.Adapters.Honcho          IMemoryProvider over the Honcho v3 API
     Drover.Adapters.SearXng          IWebSearch over an operator's own SearXNG instance
     Drover.Adapters.SystemOne        IDecisionModelProvider for the state-and-questions API, five kinds, plain HTTP
     Drover.Adapters.LocalFiles       IFileStore on a volume
@@ -65,7 +66,7 @@ Drover.Native.slnx
 
 Later adapters get their own projects in the same pattern: `Drover.Adapters.Docker`, `Drover.Adapters.Apns`, `Drover.Adapters.S3`, and so on.
 
-The model transport uses Drover-owned records and `IModelChatClient` in `Domain`. `OpenAICompatible` owns the sole OpenAI SDK reference; Venice receives the shared protocol builder through a Domain delegate, never a project reference. `Drover.Agents` bridges the transport to `IChatClient`. The conversion source in `src/Shared/ModelChatMapping.cs` is linked only into those two SDK/framework boundary projects; it does not create another assembly or change dependency direction.
+The model transport uses DroverHand-owned records and `IModelChatClient` in `Domain`. `OpenAICompatible` owns the sole OpenAI SDK reference; Venice receives the shared protocol builder through a Domain delegate, never a project reference. `Drover.Agents` bridges the transport to `IChatClient`. The conversion source in `src/Shared/ModelChatMapping.cs` is linked only into those two SDK/framework boundary projects; it does not create another assembly or change dependency direction.
 
 ## What each project owns
 
@@ -76,7 +77,7 @@ The model transport uses Drover-owned records and `IModelChatClient` in `Domain`
 | `Drover.Data` | `DroverDbContext`, entity mappings, migrations, `TenantScope`, the row-level security migration helpers, the `sys` functions, and the **repositories**: every query in the product | Business rules |
 | `Drover.Engine` | The **services**. Everything that decides: run state machine, tool gate, effective grants, delegation, loop and budget checks, MCP catalog, scheduler, deployment policy | Vendor types, and queries. It reads and writes only through repositories. |
 | `Drover.Agents` | Everything built on the agent framework: building an agent from a bot, PostgreSQL history, session, and checkpoint stores, the tool gate middleware, `GovernedAgent`, team patterns. See [14-agent-framework.md](14-agent-framework.md). | Run lifecycle (claiming, leases, status), HTTP |
-| `Drover.Adapters.*` | One vendor each. Translation between the vendor's types and Drover's | Business rules, and database access of their own. An adapter whose store is a table (`Drover.Adapters.DataProtection`) reaches it only through a repository in `Drover.Data` and runs inside the caller's tenant scope. |
+| `Drover.Adapters.*` | One vendor each. Translation between the vendor's types and DroverHand's | Business rules, and database access of their own. An adapter whose store is a table (`Drover.Adapters.DataProtection`) reaches it only through a repository in `Drover.Data` and runs inside the caller's tenant scope. |
 | `Drover.Client` | `HttpClient`-based API client, SSE reader with resume, client-side run state reducer | UI |
 | `Drover.Presentation` | Everything about the interface that does not draw: words, drafts, tool cards, timelines, bot looks, icon shapes, the markdown node model, session state, toasts, view models, the router | Any UI framework type: no Razor, no XAML |
 | `Drover.Native` | The native client: tokens, controls, layouts, shell, pages, platform folders | Interface logic that could live in `Drover.Presentation`; direct `HttpClient` use outside its two `PlatformServices` files |
@@ -119,7 +120,7 @@ The browser client is the native client's WebAssembly build, published into the 
 
 Until 2026-11-20 the build was served at `/native/` beside the retired web client. That address sends the browser to the same address at `/` (or to `/` alone when the path is not plain segments), `/native/service-worker.js` is answered with a worker that removes the worker and stored shell a browser kept from there and hands its push subscription to the client at the root, and an app installed from there is moved to the root by a start page and a manifest that keeps its identity (`Clients/RetiredNativeAddress.cs`, [18-native-client.md](18-native-client.md)).
 
-Cost: a larger first download than server-side rendering. The shell is cached by the service worker after first load. The worker answers only GET requests for Drover's own files and pages: a page is asked of the server first and falls back to the stored shell, a file comes from the stored shell, and a request the worker cannot answer gets a network error response, never an unhandled rejection. The API and sign-in callbacks (`/api/`, `/health/`, `/openapi/`, `/oauth/`), the retired `/native/` address, anything that is not a GET, and every request to another host go to the network as if there were no worker, because a request the worker made itself would be held to the worker's own content security policy. `ServiceWorkerTests` and `RetiredNativeWorkerTests` (in `Drover.Presentation.Tests`) check this in a real Chromium against the published worker.
+Cost: a larger first download than server-side rendering. The shell is cached by the service worker after first load. The worker answers only GET requests for DroverHand's own files and pages: a page is asked of the server first and falls back to the stored shell, a file comes from the stored shell, and a request the worker cannot answer gets a network error response, never an unhandled rejection. The API and sign-in callbacks (`/api/`, `/health/`, `/openapi/`, `/oauth/`), the retired `/native/` address, anything that is not a GET, and every request to another host go to the network as if there were no worker, because a request the worker made itself would be held to the worker's own content security policy. `ServiceWorkerTests` and `RetiredNativeWorkerTests` (in `Drover.Presentation.Tests`) check this in a real Chromium against the published worker.
 
 ## Apple switch
 

@@ -199,7 +199,7 @@ internal sealed class TalkWorkspace : Grid
 
     private void BuildList()
     {
-        var word = Styles.Text("Drover", "DvTextH3");
+        var word = Styles.Text("DroverHand", "DvTextH3");
         word.CharacterSpacing = (int)Tokens.Dictionary["DvTracking"];
         word.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetHeadingLevel(word, AutomationHeadingLevel.None);

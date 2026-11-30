@@ -19,7 +19,7 @@ public sealed class RunLimitException(string reason, string message, string kind
 /// <summary>A catalog tool as one run sees it: the row, the effective grant at the start, and the name the model uses.</summary>
 public sealed record RunTool(Tool Tool, GrantEffect Effect, string ModelName, BuiltinTool? Builtin, ToolConnection? Connection = null)
 {
-    /// <summary>Drover knows this tool only reads: it is built in and marked so. A server's word for it is not enough.</summary>
+    /// <summary>DroverHand knows this tool only reads: it is built in and marked so. A server's word for it is not enough.</summary>
     public ToolSensitivity Sensitivity => Tool.SensitivityOn(Connection);
 
     public bool IsKnownToOnlyRead => Builtin is not null && Tool.Sensitivity is ToolSensitivity.Read;
@@ -28,7 +28,7 @@ public sealed record RunTool(Tool Tool, GrantEffect Effect, string ModelName, Bu
     public bool IsDelegation => Builtin?.Name is DelegateTool.Name or DelegateTool.MessageBotName;
 
     /// <summary>
-    /// A call cut off by a restart is asked again: it only reads, it resolves to the same child run, or Drover knows
+    /// A call cut off by a restart is asked again: it only reads, it resolves to the same child run, or DroverHand knows
     /// running it twice does what running it once did.
     /// </summary>
     public bool MayRunAgain => IsKnownToOnlyRead || IsDelegation || Builtin is { IsIdempotent: true };
@@ -129,6 +129,9 @@ public sealed class RunSession(
     public bool WaitsForAPersonAtTheScreen { get; private set; }
 
     public ChatThread Thread => thread;
+
+    public bool IsQuietRoutine => run.Trigger is RunTrigger.Schedule
+        && thread.Origin is ThreadOrigin.RoutineCheck or ThreadOrigin.DailyReview;
 
     public RunTenant Tenant => tenant;
 
@@ -354,8 +357,9 @@ public sealed class RunSession(
         openStep = null;
     }
 
+    // Quiet routines publish complete replies so the control response never streams into chat.
     public Task Delta(string kind, string text) =>
-        lastStep is { } current ? writer.Delta(RunId, current.MessageId, kind, text) : Task.CompletedTask;
+        !IsQuietRoutine && lastStep is { } current ? writer.Delta(RunId, current.MessageId, kind, text) : Task.CompletedTask;
 
     /// <summary>
     /// Emits <c>message.completed</c> for the last model call's message, once it is in the thread. The runtime stores
@@ -386,7 +390,7 @@ public sealed class RunSession(
 
             // A model call that produced nothing to store has no message; its step is closed as discarded instead.
             // Messages that steered the call were stored just before its reply, so they are announced before it.
-            var closed = stored is null
+            var closed = stored is null || IsQuietRoutine && QuietRoutine.IsSilentReply(stored)
                 ? RunEventWriter.Event(RunId, RunEventTypes.StepDiscarded, pending)
                 : RunEventWriter.Event(RunId, RunEventTypes.MessageCompleted, new MessageCompleted(stored.ToResponse(runPrincipalUserId: Tenant.UserId)));
             await writer.Write(null, [.. Delivered(taken), closed]);

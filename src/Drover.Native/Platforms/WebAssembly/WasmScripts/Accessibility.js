@@ -176,9 +176,28 @@
     wrapSemanticUpdates();
     document.addEventListener('focusin', prepareSemanticSelection);
 
+    // A rebuilt semantic scroll port keeps its handle, but the old DOM node can still deliver a queued scroll event.
+    // Detached nodes report zero offsets. Only pass on offsets that match the live port managed code will scroll.
+    let reportLiveScroll;
+    function wrapSemanticScroll(accessibility) {
+        const reportScroll = accessibility.managedOnScroll;
+        if (typeof reportScroll !== 'function' || reportScroll === reportLiveScroll) {
+            return;
+        }
+
+        reportLiveScroll = function (handle, left, top) {
+            const port = document.getElementById(`uno-semantics-${handle}`);
+            if (port && port.scrollLeft === left && port.scrollTop === top) {
+                reportScroll.call(this, handle, left, top);
+            }
+        };
+        accessibility.managedOnScroll = reportLiveScroll;
+    }
+
     globalThis.droverAccessibility = {
         refresh() {
             const accessibility = globalThis.Uno.UI.Runtime.Accessibility;
+            wrapSemanticScroll(accessibility);
             accessibility.managedDisableAccessibility();
             accessibility.managedEnableAccessibility();
 

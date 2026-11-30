@@ -80,8 +80,30 @@ public sealed class AgentRuntime(
             services => services.GetRequiredService<MessageRepository>().GetThread(execution.ThreadId, cancellationToken),
             cancellationToken);
 
-        return new RunContext(execution, governor, database, thread
-            ?? throw new InvalidOperationException($"Thread {execution.ThreadId} is not visible to the run's principal."));
+        var visibleThread = thread
+            ?? throw new InvalidOperationException($"Thread {execution.ThreadId} is not visible to the run's principal.");
+        var context = new RunContext(execution, governor, database, visibleThread);
+        var (messages, finishedToolCallIds) = await database.Transact(
+            async services =>
+            {
+                var messages = await services.GetRequiredService<MessageRepository>()
+                    .ListMessages(visibleThread.Id, cancellationToken);
+                var requestedCallIds = messages
+                    .Where(message => message.RunId == execution.RunId && message.Role is MessageRole.Assistant)
+                    .SelectMany(message => message.Parts.OfType<ToolCallPart>())
+                    .Select(call => ToolCallIds.For(execution.RunId, call.CallId))
+                    .ToList();
+                var finishedToolCallIds = (await services.GetRequiredService<ToolCallRepository>()
+                        .ListToolCalls(requestedCallIds, cancellationToken))
+                    .Where(call => call.FinishedAt is not null)
+                    .Select(call => call.Id)
+                    .ToHashSet();
+
+                return (messages, finishedToolCallIds);
+            },
+            cancellationToken);
+        context.RestoreRequestedCalls(messages, finishedToolCallIds);
+        return context;
     }
 
     private AIAgent BuildAgent(RunContext run) =>

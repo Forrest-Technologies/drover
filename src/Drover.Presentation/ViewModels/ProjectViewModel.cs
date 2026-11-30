@@ -13,11 +13,11 @@ public sealed partial class ProjectViewModel(
 {
     #region Private Fields
 
-    public const string Title = "Project · Drover";
+    public const string Title = "Project · DroverHand";
 
     public const string Loading = "Loading the project.";
 
-    public const string LoadFailedTitle = "Drover could not load the project";
+    public const string LoadFailedTitle = "DroverHand could not load the project";
 
     public const string TryAgain = "Try again";
 
@@ -75,7 +75,7 @@ public sealed partial class ProjectViewModel(
 
     public const string ChoosingFiles = "Choosing files.";
 
-    public const string ChooseFailed = "Drover could not open the file picker. Try again.";
+    public const string ChooseFailed = "DroverHand could not open the file picker. Try again.";
 
     public const string OwnConversationsOnly = "Only your own conversations can move out of this project.";
 
@@ -691,8 +691,8 @@ public sealed partial class ProjectViewModel(
 
     public static string TooLargeFor(long? limit) =>
         limit is { } bytes
-            ? $"That file is larger than {Words.Size(bytes)}. Drover did not upload it."
-            : "That file is larger than the server allows. Drover did not upload it.";
+            ? $"That file is larger than {Words.Size(bytes)}. DroverHand did not upload it."
+            : "That file is larger than the server allows. DroverHand did not upload it.";
 
     public static string FileLabel(ProjectFileResponse file) => $"{file.File.Name}, {Words.Size(file.File.Size)}";
 

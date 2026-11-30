@@ -1,4 +1,4 @@
-/* Drover design tokens, as CSS custom properties. Specified in docs/architecture/09-design-direction.md. Dark is
+/* DroverHand design tokens, as CSS custom properties. Specified in docs/architecture/09-design-direction.md. Dark is
    primary. This file is the specification Tokens.xaml restates, under a predictable name, and a test fails when the
    two differ (ADR 0015). It is not part of the app: the app draws with Tokens.xaml. */
 
@@ -132,7 +132,6 @@
   --dv-composer-lines: 8lh;
   --dv-output-lines: 12lh;
   --dv-grid-step: 16px;
-  --dv-travel-width: 25%;
 
   /* Motion */
   --dv-dur-1: 120ms;

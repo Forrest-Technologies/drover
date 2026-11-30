@@ -19,7 +19,7 @@ public interface IRealtimeVoice
     /// </summary>
     bool HandsWorkOver(string model) => false;
 
-    /// <summary>The voices Drover knows <paramref name="model"/> to offer. May be empty.</summary>
+    /// <summary>The voices DroverHand knows <paramref name="model"/> to offer. May be empty.</summary>
     IReadOnlyList<VoiceOption> ListVoices(string model);
 
     /// <summary>

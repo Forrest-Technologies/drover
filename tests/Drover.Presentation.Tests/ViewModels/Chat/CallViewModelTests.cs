@@ -246,8 +246,8 @@ public sealed class CallViewModelTests : VoiceTest
     }
 
     [Theory]
-    [InlineData(AudioCaptureFailure.PermissionRefused, "Drover is not allowed to use the microphone. Allow it for this site in the browser's site settings, then try again.")]
-    [InlineData(AudioCaptureFailure.NoMicrophone, "This device has no microphone Drover can use. Connect one and try again.")]
+    [InlineData(AudioCaptureFailure.PermissionRefused, "DroverHand is not allowed to use the microphone. Allow it for this site in the browser's site settings, then try again.")]
+    [InlineData(AudioCaptureFailure.NoMicrophone, "This device has no microphone DroverHand can use. Connect one and try again.")]
     public async Task A_microphone_that_cannot_be_used_ends_the_call_before_it_starts(AudioCaptureFailure failure, string sentence)
     {
         Capture.Refuses = failure;

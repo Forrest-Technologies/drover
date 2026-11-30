@@ -68,17 +68,21 @@ public sealed class ToolCallRepository(DroverDbContext db)
 
     public async Task<IReadOnlyList<ExportToolCallRow>> ListExportToolCalls(
         IReadOnlyCollection<Guid> ids,
+        string cardName,
+        string modelCardName,
         CancellationToken cancellationToken) =>
         ids.Count == 0
             ? []
             : await db.ToolCalls.AsNoTracking()
                 .Where(call => ids.Contains(call.Id))
-                .Select(call => new ExportToolCallRow(call.Id, call.ToolName, call.Status, call.IsError))
+                .Select(call => new ExportToolCallRow(
+                    call.Id, call.ToolName, call.Status, call.IsError,
+                    call.ToolName == cardName || call.ToolName == modelCardName ? call.Result : null))
                 .ToListAsync(cancellationToken);
 
     #endregion
 }
 
 
-/// <summary>The few fields an export shows about a tool call, leaving arguments and output unread.</summary>
-public sealed record ExportToolCallRow(Guid Id, string ToolName, ToolCallStatus Status, bool IsError);
+/// <summary>The fields an export shows about a tool call. Only a validated card brings its result.</summary>
+public sealed record ExportToolCallRow(Guid Id, string ToolName, ToolCallStatus Status, bool IsError, JsonElement? Card = null);

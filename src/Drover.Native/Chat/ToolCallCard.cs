@@ -2,8 +2,8 @@ namespace Drover.Native.Chat;
 
 /// <summary>
 /// A tool call: a compact card in the bot's turn. Closed, it reads what the bot did, its arguments on one line, and
-/// its state in words. Its frame carries the state: a line traveling around it while the tool runs, then a still top line in
-/// green or red once it has ended. A call that waits for a person is a question with its two answers instead.
+/// its state in words. Its frame carries the state: its edge is the theme's own color while the tool runs. A success seen as it
+/// happens turns the edge green for a moment, then it settles back to rest; a failure stays red. A call that waits for a person is a question with its two answers instead.
 /// </summary>
 public sealed class ToolCallCard : Grid
 {
@@ -20,7 +20,6 @@ public sealed class ToolCallCard : Grid
 
     private readonly Badge state = new() { Wraps = true };
 
-    private readonly Border endedEdge = new() { IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Top };
 
     private readonly StackPanel body = new() { Spacing = Tokens.Number("DvSpace4") };
 
@@ -47,15 +46,20 @@ public sealed class ToolCallCard : Grid
 
     private readonly ContentPresenter askDetails = new();
 
-    private readonly Button approve = new() { Kind = ButtonKind.Primary, Content = ToolCallCardViewModel.Approve, IsEnabled = false };
+    private readonly Button approve = new() { Kind = ButtonKind.Primary, Content = ToolCallCardViewModel.Approve };
 
-    private readonly Button deny = new() { Content = ToolCallCardViewModel.Deny, IsEnabled = false };
+    private readonly Button deny = new() { Content = ToolCallCardViewModel.Deny };
+
+    private readonly FlowPanel actions = new() { Visibility = Visibility.Collapsed, Gap = Tokens.Number("DvSpace2") };
 
     private readonly StatusNote problem = new() { Kind = NoteKind.Danger };
 
     private ToolCard? drawn;
 
     private bool drawnOpen;
+
+    // True while the card last showed its tool running, so a success seen as it happens is marked once.
+    private bool drawnRunning;
 
     #endregion
 
@@ -75,6 +79,10 @@ public sealed class ToolCallCard : Grid
     #endregion
 
     #region Properties
+
+    internal Guid? FocusedAnswer => approve.FocusState is not FocusState.Unfocused || deny.FocusState is not FocusState.Unfocused
+        ? drawn?.Id
+        : null;
 
     public static readonly DependencyProperty CardProperty = Dp.Register<ToolCallCard, ToolCard?>(nameof(Card), null, card => card.batch.Values());
 
@@ -153,12 +161,6 @@ public sealed class ToolCallCard : Grid
         section.Body = body;
         section.RegisterPropertyChangedCallback(Disclosure.OpenProperty, (_, _) => model.Open = section.Open);
 
-        // The still line of a tool that has ended lies on the frame's top edge, past its cut corner.
-        endedEdge.Height = Tokens.Number("DvFocusWidth");
-        endedEdge.Margin = new(Tokens.Number("DvCut"), 0, 0, 0);
-        var framed = new Grid();
-        framed.Children.Add(section);
-        framed.Children.Add(endedEdge);
 
         under.FontSize = Tokens.Number("DvText13");
         under.LineHeight = Tokens.Number("DvLine13");
@@ -171,7 +173,7 @@ public sealed class ToolCallCard : Grid
         note.Children.Add(noteLine);
         note.Children.Add(forgetProblem);
 
-        card.Children.Add(framed);
+        card.Children.Add(section);
         card.Children.Add(underBox);
         card.Children.Add(note);
     }
@@ -184,9 +186,8 @@ public sealed class ToolCallCard : Grid
         head.Children.Add(askTitle);
         head.Children.Add(askState);
 
-        approve.Click += async (_, _) => await model.Answer(true);
-        deny.Click += async (_, _) => await model.Answer(false);
-        var actions = new FlowPanel { Gap = Tokens.Number("DvSpace2") };
+        approve.Click += async (_, _) => await Answer(approve, true);
+        deny.Click += async (_, _) => await Answer(deny, false);
         actions.Children.Add(approve);
         actions.Children.Add(deny);
 
@@ -200,6 +201,16 @@ public sealed class ToolCallCard : Grid
         ask.Padding = new(Tokens.Number("DvSpace4"), Tokens.Number("DvSpace3"), Tokens.Number("DvSpace4"), Tokens.Number("DvSpace4"));
         ask.Children.Add(column);
         AutomationProperties.SetLabeledBy(ask, askTitle);
+    }
+
+    #endregion
+
+    #region Approval
+
+    private Task Answer(Button button, bool approved)
+    {
+        button.Focus(FocusState.Programmatic);
+        return model.Answer(approved);
     }
 
     #endregion
@@ -225,6 +236,7 @@ public sealed class ToolCallCard : Grid
             return;
         }
 
+        var answerHadFocus = !model.IsAsk && FocusedAnswer is not null;
         ask.Visibility = model.IsAsk ? Visibility.Visible : Visibility.Collapsed;
         card.Visibility = model.IsAsk ? Visibility.Collapsed : Visibility.Visible;
 
@@ -235,6 +247,10 @@ public sealed class ToolCallCard : Grid
         else
         {
             DrawCard();
+            if (answerHadFocus)
+            {
+                Pieces.FocusWhenShown(section, section.TakeFocus);
+            }
         }
 
         drawn = model.Card;
@@ -255,8 +271,8 @@ public sealed class ToolCallCard : Grid
         AutomationProperties.SetFullDescription(approve, model.AskTitle);
         AutomationProperties.SetName(deny, ToolCallCardViewModel.Deny);
         AutomationProperties.SetFullDescription(deny, model.AskTitle);
-        // The answers are offered only once the question says what they answer.
-        approve.IsEnabled = deny.IsEnabled = model.CanAnswer;
+        // Keep the focused button in the tab order while the answer is sent. Answer guards duplicate presses.
+        actions.Visibility = model.SaysWhatIsAsked ? Visibility.Visible : Visibility.Collapsed;
         problem.Text = model.Problem;
     }
 
@@ -292,8 +308,15 @@ public sealed class ToolCallCard : Grid
         state.Text = model.Card.State;
         state.Kind = model.StateKind;
 
-        endedEdge.Visibility = model.EndedEdge is null ? Visibility.Collapsed : Visibility.Visible;
-        endedEdge.Background = model.EndedEdge is { } edge ? Tokens.Brush(this, edge) : null;
+        // A success is marked for a moment as it happens, then the edge settles back to rest. A failure stays marked.
+        var succeeded = model.EndedEdge is ToolCallCardViewModel.SucceededEdge;
+        section.Edge = succeeded ? null : model.EndedEdge;
+        if (succeeded && drawnRunning)
+        {
+            section.Settle(ToolCallCardViewModel.SucceededEdge);
+        }
+
+        drawnRunning = model.Running;
 
         if (model.Open && (!ReferenceEquals(drawn, model.Card) || !drawnOpen))
         {

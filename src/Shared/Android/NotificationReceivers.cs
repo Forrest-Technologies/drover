@@ -48,7 +48,7 @@ internal static class NotificationReceivers
         }
         catch (Exception)
         {
-            services?.GetService<ILogger<UnifiedPushReceiver>>()?.LogWarning("Drover could not process a notification");
+            services?.GetService<ILogger<UnifiedPushReceiver>>()?.LogWarning("DroverHand could not process a notification");
         }
         finally
         {

@@ -15,7 +15,7 @@ public sealed class EntryLayout : Grid
 
     private readonly StackPanel body = new() { Spacing = Tokens.Number("DvSpace4") };
 
-    private readonly TextBlock word = Styles.Text("Drover", "DvTextH3");
+    private readonly TextBlock word = Styles.Text("DroverHand", "DvTextH3");
 
     #endregion
 

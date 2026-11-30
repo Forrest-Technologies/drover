@@ -269,7 +269,7 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
         signedOut.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         notASocket.StatusCode.Should().Be(HttpStatusCode.UpgradeRequired, "the call would have been let in, and nothing was opened for a plain request");
         badOrigin.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await Sentence(badOrigin)).Should().Be("A live call can only be opened from Drover itself.");
+        (await Sentence(badOrigin)).Should().Be("A live call can only be opened from DroverHand itself.");
         (await badOriginSocket.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("403");
         working.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await Sentence(working)).Should().Be(VoiceService.BotIsWorking);

@@ -1,7 +1,7 @@
 namespace Drover.Presentation.ViewModels;
 
 /// <summary>
-/// The sheet where an admin says what one model can do and costs. Its job: show what Drover knows about the model,
+/// The sheet where an admin says what one model can do and costs. Its job: show what DroverHand knows about the model,
 /// whether the provider said it or an admin did, and let the admin fill in what is wrong or missing. The form opens
 /// filled with the effective values, so a member is sent only when the admin changed it or had already set it:
 /// everything else stays the provider's.
@@ -64,7 +64,7 @@ public sealed class ModelSettingsForm
     public string Currency { get; set; } = "USD";
 
     /// <summary>The words under the sheet's title.</summary>
-    public string Intro => "What Drover knows about this model. Fill in what the provider did not report.";
+    public string Intro => "What DroverHand knows about this model. Fill in what the provider did not report.";
 
     /// <summary>Effort levels make sense only for a model that thinks before answering.</summary>
     public bool ShowsEfforts => Reasoning;

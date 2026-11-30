@@ -13,6 +13,8 @@ public sealed class ModelConnectionsPage : Screen
 
     private readonly ModelConnectionsViewModel model = Make<ModelConnectionsViewModel>();
 
+    private readonly RuleChecksSection ruleChecks = new(Make<RuleChecksViewModel>());
+
     private readonly Sheet addSheet = new() { Title = "Add a model connection" };
 
     private readonly Dialog replaceDialog = new();
@@ -245,6 +247,7 @@ public sealed class ModelConnectionsPage : Screen
         });
 
         layout.Body.Add(headerContent);
+        layout.Body.Add(ruleChecks);
         layout.Body.Add(addSheet);
         layout.Body.Add(replaceDialog);
         layout.Body.Add(settingsSheet);
@@ -258,7 +261,7 @@ public sealed class ModelConnectionsPage : Screen
 
     #region Properties
 
-    public override string Title => "Model connections · Drover";
+    public override string Title => "Model connections · DroverHand";
 
     #endregion
 
@@ -268,6 +271,7 @@ public sealed class ModelConnectionsPage : Screen
     {
         await model.Open();
         Refresh();
+        await ruleChecks.Load();
     }
 
     private void Refresh()
@@ -300,7 +304,7 @@ public sealed class ModelConnectionsPage : Screen
         {
             var failed = new EmptyState
             {
-                Title = "Drover could not load the model connections",
+                Title = "DroverHand could not load the model connections",
                 Cause = problem,
                 ActionLabel = "Try again",
             };

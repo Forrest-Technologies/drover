@@ -21,7 +21,7 @@ public sealed class CopyAuditTests
         ("Open its settings", "Open bot settings"),
         ("This space has no bots yet. An owner or admin of the space can make one.",
             "This space has no bots yet. An owner or admin of the space can create one."),
-        ("How Drover proves who is calling", "How Drover signs in to this server"),
+        ("How DroverHand proves who is calling", "How DroverHand signs in to this server"),
         ("The words are the same. What the tool accepts as input changed.",
             "The description is the same. The tool's input changed."),
         ("Only the runs that acted for you. An owner or admin sees the whole space.",

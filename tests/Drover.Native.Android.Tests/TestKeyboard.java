@@ -47,7 +47,7 @@ public final class TestKeyboard extends InputMethodService {
     @Override
     public View onCreateInputView() {
         var view = new TextView(this);
-        view.setText("Drover test keyboard");
+        view.setText("DroverHand test keyboard");
         view.setMinimumHeight(80);
         return view;
     }

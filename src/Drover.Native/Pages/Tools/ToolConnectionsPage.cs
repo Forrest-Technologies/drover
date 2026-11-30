@@ -23,7 +23,7 @@ public sealed class ToolConnectionsPage : Screen
 
     private readonly SegmentedControl kind = new()
     {
-        Label = "How Drover signs in to this server",
+        Label = "How DroverHand signs in to this server",
         Options = [new("none", "Nothing"), new("header", "A header"), new("oauth", "A sign-in")],
     };
 
@@ -111,7 +111,7 @@ public sealed class ToolConnectionsPage : Screen
         issuerField = Field("Sign-in service address", value => draft.Issuer = value, "url",
             "The service that gave out the client id. The id is sent nowhere else.");
         clientPart = PageParts.Column(clientIdField, clientSecretField, issuerField);
-        noClientNote = Styles.Text("Without one, Drover introduces itself to the server when someone first signs in.", "DvTextSecondary");
+        noClientNote = Styles.Text("Without one, DroverHand introduces itself to the server when someone first signs in.", "DvTextSecondary");
         oauthPart = PageParts.Column(signInScope, scopeNote, ownClient, clientPart, noClientNote);
 
         var kindName = Styles.Text(kind.Label, "DvTextLabel");
@@ -119,7 +119,7 @@ public sealed class ToolConnectionsPage : Screen
         kindPart = new StackPanel { Spacing = Tokens.Number("DvSpace2"), Children = { kindName, kind } };
         trust = Toggle("Trust this server’s output and tool annotations", value => draft.Trusted = value);
         protocol = Choice("Protocol", value => draft.ProtocolMode = value,
-            [new("automatic", "Chosen by Drover"), new("stateless_only", "Without sessions only"), new("session_only", "With sessions only")]);
+            [new("automatic", "Chosen by DroverHand"), new("stateless_only", "Without sessions only"), new("session_only", "With sessions only")]);
         var more = new Disclosure
         {
             Title = "More choices",
@@ -210,7 +210,7 @@ public sealed class ToolConnectionsPage : Screen
     // the browser build's own path.
     private static string? ReturnScheme => ((App)Application.Current).Services.GetService<AppSignInReturn>()?.ReturnTo;
 
-    public override string Title => "Tool connections · Drover";
+    public override string Title => "Tool connections · DroverHand";
 
     #endregion
 
@@ -251,7 +251,7 @@ public sealed class ToolConnectionsPage : Screen
         {
             var failed = new EmptyState
             {
-                Title = "Drover could not load the tool connections",
+                Title = "DroverHand could not load the tool connections",
                 Cause = problem,
                 ActionLabel = "Try again",
             };

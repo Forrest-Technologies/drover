@@ -50,7 +50,7 @@ public sealed class VoicePage : Screen
 
     #region Properties
 
-    public override string Title => "Voice · Drover";
+    public override string Title => "Voice · DroverHand";
 
     #endregion
 

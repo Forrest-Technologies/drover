@@ -36,14 +36,14 @@ Priority: optional
 Architecture: amd64
 Maintainer: Forrest Technologies
 Depends: libfontconfig1, libgl1, libx11-6, libxcursor1, libxi6, libxinerama1, libxrandr2
-Description: Native client for a self-hosted Drover server
+Description: Native client for a self-hosted DroverHand server
 EOF
 
 cat > "$root/usr/share/applications/drover.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
-Name=Drover
-Comment=Connect to a self-hosted Drover server
+Name=DroverHand
+Comment=Connect to a self-hosted DroverHand server
 Exec=drover
 Icon=drover
 Terminal=false

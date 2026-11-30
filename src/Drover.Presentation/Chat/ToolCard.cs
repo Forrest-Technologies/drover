@@ -53,6 +53,12 @@ public sealed record ToolCard(
     /// <summary>Set for a call that asks a person to take over the bot's screen, which shows as its own card.</summary>
     public Takeover? Takeover { get; init; }
 
+    /// <summary>A validated card returned by a successful conversation.show call.</summary>
+    public CardSpec? Card { get; init; }
+
+    /// <summary>What the conversation knows about who can answer and any answer already sent.</summary>
+    public CardStatus? CardStatus { get; init; }
+
     /// <summary>True while the bot is working on the call.</summary>
     public bool IsLive => Phase is ToolPhase.Starting or ToolPhase.Approved or ToolPhase.Running;
 

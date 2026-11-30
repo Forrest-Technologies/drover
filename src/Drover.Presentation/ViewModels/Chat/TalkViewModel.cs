@@ -12,7 +12,8 @@ public sealed class TalkViewModel(
     ToastService toasts,
     ShareInbox inbox,
     IUiThread ui,
-    ILoggerFactory loggers) : ObservableObject, IDisposable
+    ILoggerFactory loggers,
+    ConversationDisplaySettings? display = null) : ObservableObject, IDisposable
 {
     #region Private Fields
 
@@ -176,7 +177,7 @@ public sealed class TalkViewModel(
     /// </summary>
     public EmptyNotice? Notice => NotReady switch
     {
-        WorkspaceState.Failed => new("Drover could not load this space", spaceProblem!, "Try again", null),
+        WorkspaceState.Failed => new("DroverHand could not load this space", spaceProblem!, "Try again", null),
         WorkspaceState.NoModel => new(
             "No model is connected", "A bot needs a model, and this space has none yet.", "Connect a model", Addresses.SetupModel),
         WorkspaceState.NoBot => new("No bot yet", "A model is connected, and there is no bot to use it.", "Create your first bot", Addresses.SetupBot),
@@ -333,9 +334,9 @@ public sealed class TalkViewModel(
     public string PageName => AttentionWords.TabTitle(
         (bots, Shown, Side) switch
         {
-            (null, _, _) or (_, null, _) => "Drover",
-            (_, { } bot, SideView.Closed) => $"{bot.Name} · Drover",
-            (_, { } bot, _) => $"{SideTitle} · {bot.Name} · Drover",
+            (null, _, _) or (_, null, _) => "DroverHand",
+            (_, { } bot, SideView.Closed) => $"{bot.Name} · DroverHand",
+            (_, { } bot, _) => $"{SideTitle} · {bot.Name} · DroverHand",
         },
         AttentionWords.Waiting(ForYou));
 
@@ -775,15 +776,18 @@ public sealed class TalkViewModel(
             return null;
         }
 
+        var next = parameters();
+        next = next with { ModelConnectionName = connections?.FirstOrDefault(connection => connection.Id == next.Bot.ModelConnectionId)?.Name };
+
         if (current is null || !Equals(key, wanted))
         {
             current?.Dispose();
-            current = new(api, session, toasts, inbox, ui, loggers.CreateLogger<ConversationViewModel>(), parameters());
+            current = new(api, session, toasts, inbox, ui, loggers.CreateLogger<ConversationViewModel>(), next, display);
             listen(current);
             key = wanted;
         }
 
-        _ = current.SetParameters(parameters());
+        _ = current.SetParameters(next);
         return current;
     }
 

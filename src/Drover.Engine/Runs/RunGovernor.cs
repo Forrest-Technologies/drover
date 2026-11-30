@@ -481,6 +481,7 @@ public sealed class RunGovernor(
             ThreadId = session.Thread.Id,
             IsDelegated = session.RootRunId != session.RunId,
             Approved = toolCall.Approved,
+            EarlierCallsOfSameTool = toolCall.EarlierCallsOfSameTool,
             Redact = session.Redactor.Redact,
             RedactJson = session.Redactor.Redact,
             IsTainted = () => session.Tainted,

@@ -13,7 +13,7 @@ Goal: clone, `docker compose up`, open the browser, chat. No file to edit.
 | `database-init` | Built from source | Runs `--initialize-database` once as root with bootstrap and owner secrets, then exits. |
 | `drover` | Built from source | Serves API and web UI on localhost port 8080 as non-root, using only the application role. |
 
-Optional pieces are off by default. `ntfy`, a self-hosted notification server for Android push, sits behind the `push` profile (`docker compose --profile push up`); Drover sends to it once push lands in Phase 1. The HTTPS reverse proxy is an override file, `compose.proxy.yaml`, rather than a profile, because it must change the `drover` service too: see [Reaching Drover from another device](#reaching-drover-from-another-device).
+Optional pieces are off by default. `ntfy`, a self-hosted notification server for Android push, sits behind the `push` profile (`docker compose --profile push up`); DroverHand sends to it once push lands in Phase 1. The HTTPS reverse proxy is an override file, `compose.proxy.yaml`, rather than a profile, because it must change the `drover` service too: see [Reaching DroverHand from another device](#reaching-drover-from-another-device).
 
 Every service drops every Linux capability and adds back only what its job needs, cannot gain privileges (`no-new-privileges`), and runs on a read-only root filesystem with `tmpfs` where it needs scratch space. `drover` runs as uid 1654 with no capability at all. `init` keeps `CHOWN`, `FOWNER`, and `DAC_OVERRIDE` to hand each password file to its reader; `database-init` keeps `DAC_READ_SEARCH` to read them; `db` keeps what the PostgreSQL image needs to drop from root to its own user. Every image from elsewhere is pinned by digest, and every port of `compose.yaml` is bound to `127.0.0.1`. `ComposeFileTests` in `Drover.Server.Tests` reads both compose files and fails the build when one of these rules breaks.
 
@@ -60,7 +60,7 @@ Where `AllowMigrationCredentialInServer` is on (the self-hosted default) and the
 
 Web search is optional. Bots granted `web.fetch` can read a page by its address on every server; `web.search` needs a search service. Give the server the address of a SearXNG instance whose JSON output is on (`search.formats` lists `json` in its settings) as `Drover:WebSearch:SearXng:BaseUrl` (environment `Drover__WebSearch__SearXng__BaseUrl`); `compose.yaml` has a commented example. It needs no account and no key. The address is the operator's own, so it may be on the server's private network where the deployment allows private addresses; under the `hosted` preset it must be public, and the web tools are off there (`AllowWebTools`). An address that is not http or https stops the server and names the setting; no address means no `web.search`.
 
-Voice needs no setup of its own where a space has a speech model: any compatible connection whose models listen, speak or hold live calls is used ([15-model-providers.md](15-model-providers.md#voice)). For read aloud with no account anywhere, `docker compose -f compose.yaml -f compose.voice.yaml up -d` runs a speech container beside the server and names it as the server's own speech service (`Drover__Voice__Speech__BaseUrl`). An operator with a speech server of their own sets `Drover__Voice__Speech__BaseUrl` (and `__Model`, `__Voice`) for reading aloud and `Drover__Voice__Transcription__BaseUrl` with `Drover__Voice__Transcription__Model` for writing down recordings. Like the search address these are the operator's own, so they may be private where the deployment allows private addresses; a value that is not an http or https address, or a transcription address without a model, stops the server and names the setting. A live call is a WebSocket on the server's own address, so a reverse proxy in front of Drover must pass WebSocket upgrades for `/api/spaces/*/threads/*/call`.
+Voice needs no setup of its own where a space has a speech model: any compatible connection whose models listen, speak or hold live calls is used ([15-model-providers.md](15-model-providers.md#voice)). For read aloud with no account anywhere, `docker compose -f compose.yaml -f compose.voice.yaml up -d` runs a speech container beside the server and names it as the server's own speech service (`Drover__Voice__Speech__BaseUrl`). An operator with a speech server of their own sets `Drover__Voice__Speech__BaseUrl` (and `__Model`, `__Voice`) for reading aloud and `Drover__Voice__Transcription__BaseUrl` with `Drover__Voice__Transcription__Model` for writing down recordings. Like the search address these are the operator's own, so they may be private where the deployment allows private addresses; a value that is not an http or https address, or a transcription address without a model, stops the server and names the setting. A live call is a WebSocket on the server's own address, so a reverse proxy in front of DroverHand must pass WebSocket upgrades for `/api/spaces/*/threads/*/call`.
 
 Sandboxes are optional. Put `E2B_API_KEY=...` in `.env` beside `compose.yaml` and run `docker compose up -d`; the value reaches the server as `Drover__Sandbox__E2B__ApiKey`, and people who prefer a file can set `Drover__Sandbox__E2B__ApiKeyFile` instead, never both. The steps, the other settings and the limits are in [the self-hosting guide](../self-hosting.md#sandboxes).
 
@@ -97,9 +97,9 @@ The page calls nothing to build itself: each row says what was last seen. Each r
 
 Not yet: a "test now" button per connection, whether the public address is reachable from outside, a worker heartbeat, a confirmed key ring backup, whether the sandbox provider answers, and rows for push, search, and voice, each of which arrives with its feature.
 
-The first database row is worth its place: if someone points Drover at a superuser connection, isolation silently stops working. The status page turns red and the server logs an error at start.
+The first database row is worth its place: if someone points DroverHand at a superuser connection, isolation silently stops working. The status page turns red and the server logs an error at start.
 
-### Reaching Drover from another device
+### Reaching DroverHand from another device
 
 `compose.yaml` binds the server to `127.0.0.1:8080`, so only the machine it runs on can open it. To reach it from a phone or another computer, put HTTPS in front:
 
@@ -107,9 +107,9 @@ The first database row is worth its place: if someone points Drover at a superus
 DROVER_DOMAIN=drover.example.org docker compose -f compose.yaml -f compose.proxy.yaml up --build
 ```
 
-`compose.proxy.yaml` adds a `proxy` service (Caddy, pinned by digest) that obtains and renews a certificate for `DROVER_DOMAIN`, redirects HTTP to HTTPS, and forwards to `drover:8080` with `X-Forwarded-For` and `X-Forwarded-Proto`. The same file gives the compose network a fixed subnet (`DROVER_PROXY_SUBNET`, default `172.30.80.0/24`) and the proxy a fixed address in it (`DROVER_PROXY_ADDRESS`, default `172.30.80.250`), and tells Drover to trust exactly that address (`Drover:Proxy:TrustedAddresses`) and that its public address is `https://DROVER_DOMAIN`. Drover then counts the real client for the sign-in limit, sees the request as HTTPS, and sends tool server sign-ins back to the right address. Nothing else on the network can claim an address or a scheme. The proxy publishes 80 and 443 on every interface; Drover's own port stays on `127.0.0.1`.
+`compose.proxy.yaml` adds a `proxy` service (Caddy, pinned by digest) that obtains and renews a certificate for `DROVER_DOMAIN`, redirects HTTP to HTTPS, and forwards to `drover:8080` with `X-Forwarded-For` and `X-Forwarded-Proto`. The same file gives the compose network a fixed subnet (`DROVER_PROXY_SUBNET`, default `172.30.80.0/24`) and the proxy a fixed address in it (`DROVER_PROXY_ADDRESS`, default `172.30.80.250`), and tells Drover to trust exactly that address (`Drover:Proxy:TrustedAddresses`) and that its public address is `https://DROVER_DOMAIN`. Drover then counts the real client for the sign-in limit, sees the request as HTTPS, and sends tool server sign-ins back to the right address. Nothing else on the network can claim an address or a scheme. The proxy publishes 80 and 443 on every interface; DroverHand's own port stays on `127.0.0.1`.
 
-With a proxy of your own: set `DROVER_PUBLIC_URL` to the address people open, and `Drover__Proxy__TrustedAddresses__0` to the proxy's address or network as Drover sees it. Leaving the proxy untrusted still works, but every person then shares the proxy's address for the sign-in limit. Never turn on `ASPNETCORE_FORWARDEDHEADERS_ENABLED`; the server refuses to start with it.
+With a proxy of your own: set `DROVER_PUBLIC_URL` to the address people open, and `Drover__Proxy__TrustedAddresses__0` to the proxy's address or network as DroverHand sees it. Leaving the proxy untrusted still works, but every person then shares the proxy's address for the sign-in limit. Never turn on `ASPNETCORE_FORWARDEDHEADERS_ENABLED`; the server refuses to start with it.
 
 ### Build cost
 
@@ -177,9 +177,9 @@ public enum PushOutcome
 
 **One adapter covers every target that needs no publisher account.** UnifiedPush's server side is plain Web Push: an encrypted POST to the subscription's endpoint (verified against the current UnifiedPush specification). Some distributors require VAPID, so the adapter always signs. The library is `Lib.Net.Http.WebPush` (MIT), referenced only by `Drover.Adapters.WebPush`.
 
-The VAPID key pair belongs to the whole server, not to a space: a browser holds one subscription per site, made with the server's public key, whatever space its person works in. So it is not a space secret in the vault, whose ciphertext is bound to one space. It is generated at first start, encrypted with the key ring's Data Protection keys, and kept beside the key ring as `web-push-keys` (readable by its owner only), so the backup that holds the key ring holds it too and a database dump alone never reveals it. An existing file is never replaced, because a new pair would cut off every device subscribed with the old one. A new pair is written to a file of its own and moved into place only if none is there, so servers that start at once all read the one that won. A key ring folder the server cannot write, or a file the current key ring cannot read, turns push off, logs an error, and puts the fix on the status page (restore the key ring it was made with, or delete the file and have every device turn notifications on again); the server never makes a new pair on its own. The private key is never logged or returned; `GET /api/push/key` serves the public half. VAPID needs a contact for the push service, and Drover's is its public https address (`DROVER_PUBLIC_URL`): without one, push is off, and the status page and the notifications control say so.
+The VAPID key pair belongs to the whole server, not to a space: a browser holds one subscription per site, made with the server's public key, whatever space its person works in. So it is not a space secret in the vault, whose ciphertext is bound to one space. It is generated at first start, encrypted with the key ring's Data Protection keys, and kept beside the key ring as `web-push-keys` (readable by its owner only), so the backup that holds the key ring holds it too and a database dump alone never reveals it. An existing file is never replaced, because a new pair would cut off every device subscribed with the old one. A new pair is written to a file of its own and moved into place only if none is there, so servers that start at once all read the one that won. A key ring folder the server cannot write, or a file the current key ring cannot read, turns push off, logs an error, and puts the fix on the status page (restore the key ring it was made with, or delete the file and have every device turn notifications on again); the server never makes a new pair on its own. The private key is never logged or returned; `GET /api/push/key` serves the public half. VAPID needs a contact for the push service, and DroverHand's is its public https address (`DROVER_PUBLIC_URL`): without one, push is off, and the status page and the notifications control say so.
 
-### How Drover decides to push
+### How DroverHand decides to push
 
 | Rule | Where |
 | --- | --- |
@@ -205,13 +205,13 @@ spaces the person belongs to and reads the conversation under that person's acce
 `Cache-Control: no-store`. The browser worker uses the generic sentence from the response. On 403 it removes the
 subscription and shows nothing. On 409 it keeps the subscription and shows nothing. With no subscription or no
 recipient in the wake, the worker makes no request. If the wake text is unavailable, the worker shows only
-"Something changed. Open Drover to see it." The browser can show its own notice with no bot or thread details.
+"Something changed. Open DroverHand to see it." The browser can show its own notice with no bot or thread details.
 A cached worker that sends no subscription header still gets the generic sentence.
 
 The desktop's live signal follows the signed-in account and asks without a subscription address. Android sends the
 subscription header and checks the wake recipient against the locally registered account. A legacy Android wake
 without a recipient is bound to that local account. A network failure or timeout of the session check or wake read
-still shows "Something changed. Open Drover to see it." while the registration is current. A refused session,
+still shows "Something changed. Open DroverHand to see it." while the registration is current. A refused session,
 subscription, or recipient shows nothing. The log names only the exception type (`PushWakeFlow`).
 
 ### Android client
@@ -240,11 +240,11 @@ Registration and its upkeep, on the device (`AndroidPushRegistration`):
 - When the distributor says the registration is gone (`UNREGISTERED`) or could not be made (`REGISTRATION_FAILED`), the device forgets it and asks the server to stop sending to it. If the server cannot be reached then, it learns from the distributor's answer to its next message, which removes a device whose subscription is gone.
 - A write of the device's registration to the server (reporting a rotated address, removing the old one, telling the server to stop) is bound to the person and the server it belongs to at the moment it is made (`OwnerBoundWrite`): the person must be signed in on that server before the write and still after it. The server takes a write as coming from whoever is signed in when it arrives, so a write found to have landed for another person, or on another server, is undone, and a removal that would be made after the person signed out is not made. An undo that cannot reach the server is left to the server's own removal of an address nobody uses.
 - A tapped notification opens a conversation only if its intent carries the person and the registration it was made for (`IncomingIntents`). The activity is open to every app, since it is the launcher and takes shares and sign-in returns, so an intent from another app without them goes nowhere. The notification also names the space of its conversation, and the app works in that space for the tap (`SessionState.ChooseSpace`, until sign-out or the next start), so a conversation outside the person's own space opens and is not shown as not found.
-- The delivery service (`PushDeliveryService`) is exported because a distributor binds to it to keep the app running while it delivers. Android gives a service no way to learn who binds it, and its binder offers nothing to call, so another app can do no more than hold the process alive while it stays bound. This is the one finding Drover does not close.
+- The delivery service (`PushDeliveryService`) is exported because a distributor binds to it to keep the app running while it delivers. Android gives a service no way to learn who binds it, and its binder offers nothing to call, so another app can do no more than hold the process alive while it stays bound. This is the one finding DroverHand does not close.
 
-UnifiedPush stays. Alternatives were checked (the app holding its own connection in a foreground service, publishing to a notification app's topics, Google's push service directly, web push inside the app's web view) and none is a better open option: each either costs battery and a permanent notification, does not wake the Drover app, needs the publisher's credentials and a relay, or is not supported by the Android web view (verified).
+UnifiedPush stays. Alternatives were checked (the app holding its own connection in a foreground service, publishing to a notification app's topics, Google's push service directly, web push inside the app's web view) and none is a better open option: each either costs battery and a permanent notification, does not wake the DroverHand app, needs the publisher's credentials and a relay, or is not supported by the Android web view (verified).
 
-What changes is how the app speaks it. There is no .NET binding for the official connector, and the connector pulls in a Kotlin runtime and a crypto library. The protocol itself is small, so Drover implements it directly in the Android platform project:
+What changes is how the app speaks it. There is no .NET binding for the official connector, and the connector pulls in a Kotlin runtime and a crypto library. The protocol itself is small, so DroverHand implements it directly in the Android platform project:
 
 | Piece | What it is |
 | --- | --- |
@@ -263,7 +263,7 @@ The app picks a path at run time, in this order:
 | 2 | **Embedded distributor over the phone's built-in push transport** | No distributor installed, and Google Play services is present | None | Transport only. No Google account, no Firebase project, no proprietary library: it registers a standard Web Push endpoint using the server's own VAPID key (verified in the distributor's documentation). |
 | 3 | **In-app connection** with a foreground service | Neither of the above, and the user opts in | A permanent notification and a battery exemption | No |
 
-Path 2 is the important find: most Android phones get working push with zero setup, and the server still needs only its Web Push adapter. It is an Apache-2.0 library (`org.unifiedpush.android:embedded-fcm-distributor` 3.1.0) added to the native Android build as an unbound Maven artifact: its manifest brings its own receivers, the app's connector finds it as a distributor in its own package, and no project file, key, or account of Drover's is involved. `DroverEmbeddedPush=false` leaves it out for a build that must not use the platform service. A distributor app the person installed always wins over the embedded one; with neither, or with the embedded one on a phone without the platform service, the app says a distributor is needed.
+Path 2 is the important find: most Android phones get working push with zero setup, and the server still needs only its Web Push adapter. It is an Apache-2.0 library (`org.unifiedpush.android:embedded-fcm-distributor` 3.1.0) added to the native Android build as an unbound Maven artifact: its manifest brings its own receivers, the app's connector finds it as a distributor in its own package, and no project file, key, or account of DroverHand's is involved. `DroverEmbeddedPush=false` leaves it out for a build that must not use the platform service. A distributor app the person installed always wins over the embedded one; with neither, or with the embedded one on a phone without the platform service, the app says a distributor is needed.
 
 The library ships an optional default gateway, the UnifiedPush project's own relay, for apps that register without a VAPID key of their own. It is not used here. The connector sends the server's own VAPID public key as the `vapid` extra in its register broadcast, so the distributor registers directly with the platform push service and returns that service's own endpoint; the relay is only for an app that passes no key. The relay, when an app does use it, is run by the UnifiedPush project and sees nothing of a wake-up: the payload is AES-GCM encrypted to the device key and carries only `{ kind, thread }`, the same two fields everywhere. A build with `DroverEmbeddedPush=false`, or one where the person installed a distributor app, does not use the embedded distributor at all.
 
@@ -273,7 +273,7 @@ Paths 1 and 2 are built. Path 3 is built only if users ask.
 
 ### iPhone before the Apple account exists
 
-Web Push works for web apps added to the home screen on iOS and iPadOS, with no Apple developer membership (verified against the browser engine's own announcements). So an iPhone user can install the Drover PWA and receive pushes in Phase 1, through the adapter that already exists. This does not replace the native app, but it means iOS is not a dead end while the Apple account is pending.
+Web Push works for web apps added to the home screen on iOS and iPadOS, with no Apple developer membership (verified against the browser engine's own announcements). So an iPhone user can install the DroverHand PWA and receive pushes in Phase 1, through the adapter that already exists. This does not replace the native app, but it means iOS is not a dead end while the Apple account is pending.
 
 ### Apple relay (designed now, built last)
 
@@ -283,13 +283,13 @@ Apple's push service authenticates the app's developer key. A self-hosted server
 | --- | --- |
 | What it is | A separate small open source service, `Drover.PushRelay`, in the same repository, deployable on its own |
 | What it holds | The Apple signing key for the published app. Nothing else. |
-| What it receives | `{ device_token, wake_up }` from a Drover server. The wake-up is the same two-field payload. |
+| What it receives | `{ device_token, wake_up }` from a DroverHand server. The wake-up is the same two-field payload. |
 | What it does | Signs a provider token, forwards a background notification to Apple over HTTP/2, returns the outcome |
 | What it never sees | Message content, user identity, server address beyond the connection itself |
-| Abuse control | Each Drover server registers once and gets a relay credential; per-server and per-device rate limits; device tokens are only useful for the Drover app |
+| Abuse control | Each DroverHand server registers once and gets a relay credential; per-server and per-device rate limits; device tokens are only useful for the DroverHand app |
 | Apple client | A small HTTP/2 client with a signed token, owned in `Drover.Adapters.Apns`. The maintained libraries either pull in old dependencies or bring a larger surface than the one call needed. |
 
-On the Drover server it is one more `IPushChannel` that posts to the relay. A self-hoster who builds their own iOS app can run their own relay with their own key.
+On the DroverHand server it is one more `IPushChannel` that posts to the relay. A self-hoster who builds their own iOS app can run their own relay with their own key.
 
 ### Client registration
 

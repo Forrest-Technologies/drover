@@ -359,7 +359,7 @@ public sealed class AndroidPushRegistration(
         }
         catch (Exception exception) when (exception is HttpRequestException or DroverApiException or OperationCanceledException)
         {
-            logger.LogWarning("Drover could not tell the server the notification address changed; it will try again");
+            logger.LogWarning("DroverHand could not tell the server the notification address changed; it will try again");
             return saved;
         }
     }
@@ -387,7 +387,7 @@ public sealed class AndroidPushRegistration(
         }
         catch (Exception exception) when (exception is HttpRequestException or DroverApiException or OperationCanceledException)
         {
-            logger.LogWarning("Drover could not tell the server that this device stopped receiving notifications");
+            logger.LogWarning("DroverHand could not tell the server that this device stopped receiving notifications");
         }
     }
 
@@ -399,7 +399,7 @@ public sealed class AndroidPushRegistration(
         }
         catch (Exception)
         {
-            logger.LogWarning("The platform could not read the Drover notification registration");
+            logger.LogWarning("The platform could not read the DroverHand notification registration");
             return null;
         }
     }

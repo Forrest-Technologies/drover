@@ -135,10 +135,10 @@ public sealed class VoiceComposerViewModelTests : VoiceTest
     }
 
     [Theory]
-    [InlineData(AudioCaptureFailure.PermissionRefused, AudioHead.Browser, "Drover is not allowed to use the microphone. Allow it for this site in the browser's site settings, then try again.")]
-    [InlineData(AudioCaptureFailure.PermissionRefused, AudioHead.Android, "Drover is not allowed to use the microphone. Allow it for Drover in Android's settings, under Apps and Permissions, then try again.")]
-    [InlineData(AudioCaptureFailure.PermissionRefused, AudioHead.Desktop, "Drover is not allowed to use the microphone. Allow it for Drover in the system's privacy settings, then try again.")]
-    [InlineData(AudioCaptureFailure.NoMicrophone, AudioHead.Desktop, "This device has no microphone Drover can use. Connect one and try again.")]
+    [InlineData(AudioCaptureFailure.PermissionRefused, AudioHead.Browser, "DroverHand is not allowed to use the microphone. Allow it for this site in the browser's site settings, then try again.")]
+    [InlineData(AudioCaptureFailure.PermissionRefused, AudioHead.Android, "DroverHand is not allowed to use the microphone. Allow it for DroverHand in Android's settings, under Apps and Permissions, then try again.")]
+    [InlineData(AudioCaptureFailure.PermissionRefused, AudioHead.Desktop, "DroverHand is not allowed to use the microphone. Allow it for DroverHand in the system's privacy settings, then try again.")]
+    [InlineData(AudioCaptureFailure.NoMicrophone, AudioHead.Desktop, "This device has no microphone DroverHand can use. Connect one and try again.")]
     [InlineData(AudioCaptureFailure.Failed, AudioHead.Browser, "The microphone stopped working. Check it and try again.")]
     public async Task A_microphone_that_cannot_be_used_is_said_in_its_sentence(AudioCaptureFailure failure, AudioHead head, string sentence)
     {

@@ -7,7 +7,8 @@ namespace Drover.Native.Pages;
 /// place of the first screen. <c>DROVER_DEV_THEME</c> names the theme to show them in. The word <c>pane</c> shows one
 /// sample conversation over its composer and status line instead, as wide as <c>DROVER_DEV_WIDTH</c> says, light or
 /// black when <c>DROVER_DEV_MODE</c> says so, and thinking or with a turn of two messages when
-/// <c>DROVER_DEV_STATE</c> says <c>thinking</c> or <c>turn</c>. The word <c>splash</c> shows the real splash alone, light when that says so.
+/// <c>DROVER_DEV_STATE</c> says <c>thinking</c> or <c>turn</c>, or at work on a tool when it says <c>working</c>, in the
+/// liveness style <c>DROVER_DEV_LIVENESS</c> names. The word <c>splash</c> shows the real splash alone, light when that says so.
 /// Not in a product build.
 /// </summary>
 internal static class DevGallery
@@ -82,18 +83,21 @@ internal static class DevGallery
         var light = Environment.GetEnvironmentVariable("DROVER_DEV_MODE") is "light";
         pane.RequestedTheme = light ? ElementTheme.Light : ElementTheme.Dark;
         var state = Environment.GetEnvironmentVariable("DROVER_DEV_STATE");
-        var working = state is "thinking";
+        var working = state is "thinking" or "working";
+        if (Environment.GetEnvironmentVariable("DROVER_DEV_LIVENESS") is { Length: > 0 } liveness)
+        {
+            ((App)Application.Current).Services.GetRequiredService<ThemeModel>().ChooseLiveness(liveness);
+        }
+
         var list = state switch
         {
             "thinking" => ChatSamples.Thinking(),
+            "working" => ChatSamples.Working(),
             "turn" => ChatSamples.Turn(),
             _ => ChatSamples.Finished(),
         };
-        var composer = new Composer
-        {
-            Model = new() { BotName = "Sample lead bot", Running = working },
-            Under = new ConversationStatus { Model = list.Status },
-        };
+        var composer = ChatSamples.ComposerAndStatus(
+            new() { BotName = "Sample lead bot", Running = working }, list.Status);
         Grid.SetRow(composer, 1);
         pane.Children.Add(new MessageList { Model = list });
         pane.Children.Add(composer);
