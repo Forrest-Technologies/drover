@@ -2866,9 +2866,14 @@ internal sealed class FeedHost : IAsyncDisposable
                 _ = host.Serve();
                 return Task.FromResult(host);
             }
-            catch (HttpListenerException) when (attempt < 4)
+            catch (HttpListenerException)
             {
                 host.listener.Close();
+
+                if (attempt >= 4)
+                {
+                    throw;
+                }
             }
         }
     }
