@@ -23,12 +23,12 @@ public sealed class BotWordsTests
         var bot = new BotDetail(
             Guid.CreateVersion7(), "Marshal", "marshal", new BotAvatarBody(null, null), "Sample purpose", "Sample instructions",
             Guid.CreateVersion7(), "sample", new ModelSettingsBody(null, null, null, "off", false),
-            new MemorySettingsBody(true, "none", null, null, 300, 4000), "none", new SandboxSettingsBody("off", [], null), [],
+            new MemorySettingsBody(true, "summarization", null, null, 300, 4000), "none", new SandboxSettingsBody("off", [], null), [],
             "active", null, 0, new BuildLimitsBody(null, null), new RunLimitsBody(null, null, null), null, null);
 
         var request = BotDraft.From(bot).ToRequest();
 
-        request.MemorySettings.Should().Be(new MemorySettingsBody(true, "none", null, null, 300, 4000));
+        request.MemorySettings.Should().Be(new MemorySettingsBody(true, "summarization", null, null, 300, 4000));
     }
 
     [Fact]
@@ -269,7 +269,7 @@ public sealed class BotWordsTests
 
     private static BotDetail Stored(string name, string handle) => new(
         Guid.Empty, name, handle, new BotAvatarBody(null, null), string.Empty, string.Empty, Guid.Empty, "sample",
-        new ModelSettingsBody(null, null, null, "off", false), new MemorySettingsBody(false, "none", null, null), "none",
+        new ModelSettingsBody(null, null, null, "off", false), new MemorySettingsBody(false, "summarization", null, null), "none",
         new SandboxSettingsBody("off", [], null), [], "active", null, 0, new BuildLimitsBody(null, null),
         new RunLimitsBody(null, null, null), null, null);
 

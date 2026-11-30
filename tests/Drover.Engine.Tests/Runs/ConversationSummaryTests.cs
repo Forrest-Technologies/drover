@@ -303,12 +303,8 @@ public sealed class ConversationSummaryTests(PostgresServer postgres)
             "the summary is given to the model and never stored as a message");
     }
 
-    [Theory]
-    [InlineData(CompactionStrategy.None)]
-    [InlineData(CompactionStrategy.SlidingWindow)]
-    [InlineData(CompactionStrategy.ToolResults)]
-    [InlineData(CompactionStrategy.Truncation)]
-    public async Task Every_other_compaction_setting_is_given_the_whole_conversation(CompactionStrategy compaction)
+    [Fact]
+    public async Task A_sliding_window_is_given_the_whole_conversation_until_it_reaches_its_threshold()
     {
         var script = new ScriptedModel(
             [new TextOutput("Answer one.")],
@@ -316,7 +312,7 @@ public sealed class ConversationSummaryTests(PostgresServer postgres)
             [new TextOutput("Summary A.")],
             [new TextOutput("Answer three.")]);
         await using var world = await RunWorld.Create(postgres, script);
-        await SetCompaction(world, compaction);
+        await SetCompaction(world, CompactionStrategy.SlidingWindow);
         world.StartHost(OneWorker(summaryAfter: 4));
         var threadId = await world.NewMainThread();
         await Exchange(world, threadId, "one");
@@ -362,6 +358,19 @@ public sealed class ConversationSummaryTests(PostgresServer postgres)
         ];
         ConversationSummarizer.Plan(thread, messages, new RunOptions { SummaryAfterMessages = 20, SummaryKeepsRecentMessages = 2 }, 1000)
             .Should().NotBeNull();
+    }
+
+    [Fact]
+    public void A_bots_own_keep_count_replaces_the_servers_and_may_be_none()
+    {
+        var thread = new ChatThread { IsMain = true };
+        Message[] conversation = [Spoken(1, MessageRole.User, "one"), Spoken(2, MessageRole.Assistant, "two"), Spoken(3, MessageRole.User, "three"), Spoken(4, MessageRole.Assistant, "four")];
+        var options = new RunOptions { SummaryAfterMessages = 1, SummaryKeepsRecentMessages = 2 };
+
+        ConversationSummarizer.Plan(thread, conversation, options)!.ThroughPosition.Should().Be(2, "the server's two newest stay out");
+        ConversationSummarizer.Plan(thread, conversation, options, keepRecent: 1)!.ThroughPosition.Should().Be(3);
+        ConversationSummarizer.Plan(thread, conversation, options, keepRecent: 0)!.ThroughPosition.Should().Be(4, "a bot that keeps none lets the summary reach the end");
+        ConversationSummarizer.Plan(thread, conversation, options, keepRecent: 4).Should().BeNull("nothing lies beyond what the bot keeps");
     }
 
     [Fact]

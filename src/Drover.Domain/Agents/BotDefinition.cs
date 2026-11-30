@@ -18,8 +18,9 @@ public sealed record BotDefinition
     /// <summary>
     /// How the history provider shortens the conversation for the next model call.
     /// </summary>
-    public CompactionStrategy Compaction { get; init; } = CompactionStrategy.None;
+    public CompactionStrategy Compaction { get; init; } = CompactionStrategy.Summarization;
 
+    /// <summary>The token count at which the conversation is shortened, already worked out for the bot's model. Null when unknown.</summary>
     public int? CompactAtTokens { get; init; }
 
     public int? KeepRecentMessages { get; init; }
