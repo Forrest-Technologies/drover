@@ -124,7 +124,7 @@ public static class SentenceReadings
     /// Asks the decision model with no tenant scope open, and cuts the wait at the deployment's limit. A timeout, a
     /// provider error, or any other failure is no answer: the caller uses the default draft.
     /// </summary>
-    public static async Task<DecisionAnswer?> Ask(
+    public static async Task<DecisionAnswer?> AskModel(
         IDecisionModel client,
         DecisionRequest request,
         int maxSeconds,

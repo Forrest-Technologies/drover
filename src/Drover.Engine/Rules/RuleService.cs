@@ -292,7 +292,7 @@ public sealed class RuleService(
             return SentenceReadingOutcome.Unread(SentenceReadings.Default(trimmed));
         }
 
-        var answer = await SentenceReadings.Ask(
+        var answer = await SentenceReadings.AskModel(
             model.Client,
             SentenceReadings.Request(trimmed),
             policy.Deployment.MaxJudgedRuleSeconds,
