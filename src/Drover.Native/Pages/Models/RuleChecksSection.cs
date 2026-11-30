@@ -152,7 +152,7 @@ internal sealed class RuleChecksSection : Grid
     private (Sheet, Button, Button) ConfigurationSheet()
     {
         var cancel = Dismiss("Cancel", model.CloseConfiguration);
-        var submit = PageParts.Action("Test", model.ConnectAndTest, Refresh);
+        var submit = PageParts.Action("Test", ConnectAndTest, Refresh);
         var sheet = new Sheet
         {
             Title = "Connect a decision model",
@@ -162,17 +162,17 @@ internal sealed class RuleChecksSection : Grid
             Actions = PageParts.Row(cancel, submit),
         };
         WhenClosed(sheet, model.CloseConfiguration);
-        address.Submitted += async (_, _) => await Submit(model.ConnectAndTest);
-        account.Submitted += async (_, _) => await Submit(model.ConnectAndTest);
-        key.Submitted += async (_, _) => await Submit(model.ConnectAndTest);
-        modelName.Submitted += async (_, _) => await Submit(model.ConnectAndTest);
+        address.Submitted += async (_, _) => await Submit(ConnectAndTest);
+        account.Submitted += async (_, _) => await Submit(ConnectAndTest);
+        key.Submitted += async (_, _) => await Submit(ConnectAndTest);
+        modelName.Submitted += async (_, _) => await Submit(ConnectAndTest);
         return (sheet, cancel, submit);
     }
 
     private (Dialog, Button, Button) ReplacementDialog()
     {
         var cancel = Dismiss("Cancel", model.CloseReplacement);
-        var submit = PageParts.Action("Save key", model.ReplaceKey, Refresh);
+        var submit = PageParts.Action("Save key", ReplaceKey, Refresh);
         var dialog = new Dialog
         {
             Title = "Replace key",
@@ -182,7 +182,7 @@ internal sealed class RuleChecksSection : Grid
             Actions = PageParts.Row(cancel, submit),
         };
         WhenClosed(dialog, model.CloseReplacement);
-        newKey.Submitted += async (_, _) => await Submit(model.ReplaceKey);
+        newKey.Submitted += async (_, _) => await Submit(ReplaceKey);
         return (dialog, cancel, submit);
     }
 
@@ -224,6 +224,29 @@ internal sealed class RuleChecksSection : Grid
         Refresh();
         await pending;
         Refresh();
+    }
+
+    private Task ConnectAndTest()
+    {
+        if (!model.Busy)
+        {
+            model.Address = address.ReadValue();
+            model.Account = account.ReadValue();
+            model.Key = key.ReadValue();
+            model.Model = model.ModelChoices.Count == 0 ? modelName.ReadValue() : modelChoice.Value;
+        }
+
+        return model.ConnectAndTest();
+    }
+
+    private Task ReplaceKey()
+    {
+        if (!model.Busy)
+        {
+            model.NewKey = newKey.ReadValue();
+        }
+
+        return model.ReplaceKey();
     }
 
     private Task StartConfiguration()

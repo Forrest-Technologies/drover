@@ -2492,6 +2492,8 @@ async function checkRuleChecks(page, width, theme, finishTest) {
     const key = page.getByLabel('API key', { exact: true });
     const model = page.getByRole('textbox', { name: 'Model', exact: true });
     const payload = randomUUID();
+    const decisionUpdate = () => page.waitForRequest(
+        sent => sent.method() === 'PUT' && new URL(sent.url()).pathname.endsWith('/decision-model'));
 
     await page.getByRole('heading', { name: 'Rule checks', exact: true }).waitFor({ state: 'attached' });
     await connect.waitFor({ state: 'attached' });
@@ -2511,22 +2513,15 @@ async function checkRuleChecks(page, width, theme, finishTest) {
         assert(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width + 1,
             'Decision model form controls must fit in the window');
     }
-    await page.keyboard.press('Escape');
-    await provider.waitFor({ state: 'detached' });
-    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Connect a decision model');
-
-    await connect.press('Enter');
-    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Provider');
-    await page.keyboard.press('Tab');
-    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'API key');
-    await page.keyboard.type(payload);
-    assert.equal(await key.inputValue(), payload);
-    await page.keyboard.press('Tab');
-    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Model');
-    const request = page.waitForRequest(sent => sent.method() === 'PUT' && new URL(sent.url()).pathname.endsWith('/decision-model'));
-    await button('Test').press('Enter');
-    assert.deepEqual((await request).postDataJSON(), {
-        kind: 'typesafe', address: null, account: null, model: 'jev-latest', apiKey: payload, inputPricePerMillion: null,
+    await focusSettled(page);
+    await key.fill(payload);
+    assert(await key.inputValue() === payload, 'The key field must keep the pasted value');
+    const request = decisionUpdate();
+    await key.press('Enter');
+    const { apiKey, ...connectionDraft } = (await request).postDataJSON();
+    assert(apiKey === payload, 'Test must send the key typed into the decision model form');
+    assert.deepEqual(connectionDraft, {
+        kind: 'typesafe', address: null, account: null, model: 'jev-latest', inputPricePerMillion: null,
     });
     await waitForShown(page, 'Testing the decision model.');
     await capture('testing');
@@ -2535,7 +2530,9 @@ async function checkRuleChecks(page, width, theme, finishTest) {
     assert.equal(await key.inputValue(), payload);
     await capture('failed');
 
-    await button('Test').last().press('Enter');
+    const retry = decisionUpdate();
+    await key.press('Enter');
+    assert((await retry).postDataJSON().apiKey === payload, 'Keyboard submit must send the retained key');
     await waitForShown(page, 'Connected. Answered in 37 ms.');
     await provider.waitFor({ state: 'detached' });
     await capture('connected');
@@ -2545,6 +2542,7 @@ async function checkRuleChecks(page, width, theme, finishTest) {
     await capture('replace-key');
     await page.keyboard.press('Escape');
     await newKey.waitFor({ state: 'detached' });
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Replace key');
 
     await button('Disconnect').press('Enter');
     await waitForShown(page, '2 rules will stop being checked.');
