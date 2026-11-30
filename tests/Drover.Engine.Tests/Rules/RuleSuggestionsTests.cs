@@ -86,6 +86,36 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
     }
 
     [Fact]
+    public async Task The_suggested_sentence_is_one_of_the_messages_own_sentences()
+    {
+        const string invented = "Always ask me before paying an invoice.";
+        DecisionRequest? asked = null;
+        var stored = await ScreenInNewThread(
+            (request, _) =>
+            {
+                asked = request;
+                return Task.FromResult(new DecisionAnswer(
+                    request.Questions.ToDictionary(
+                        question => question.Name,
+                        question => question.Name switch
+                        {
+                            "standing" => new DecisionResult { Yes = 0.97 },
+                            "sentence" => new DecisionResult
+                            {
+                                Choices = new Dictionary<string, double> { [invented] = 0.99 },
+                            },
+                            _ => new DecisionResult { Yes = 0.99 },
+                        }),
+                    130));
+            },
+            $"{Sentence} Please mail Sam the invoice.");
+
+        stored.Should().BeEmpty("the model named a sentence the person did not write");
+        asked!.Questions.Should().ContainSingle(question => question.Name == "sentence")
+            .Which.Choices.Should().Equal(Sentence, "Please mail Sam the invoice.");
+    }
+
+    [Fact]
     public async Task A_message_that_is_not_a_standing_instruction_is_not_suggested() =>
         (await ScreenInNewThread(Answer(standing: 0.20))).Should().BeEmpty();
 
@@ -317,15 +347,17 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task A_failed_screening_stores_nothing_and_the_run_still_answers()
+    public async Task A_failed_screening_stores_nothing_and_shows_nothing()
     {
         var judge = new ScriptedDecisionModel { Answer = (_, _) => throw new InvalidOperationException("the decision model is down") };
         await using var world = await RunWorld.Create(postgres, new ScriptedModel([new TextOutput("Noted.")]), new TestTools());
         var host = world.StartHost(replaceServices: judge.InEverySpace());
 
         var post = await world.PostRaw(await world.NewThread(), Sentence, through: host);
-        (await world.WaitForStatus(post.Run!.Id, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
+        var runId = post.Run!.Id;
+        (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
         (await AllSuggestions(world)).Should().BeEmpty();
+        (await world.ReadEvents(runId)).Should().NotContain(stored => stored.Type == RunEventTypes.RuleSuggested);
     }
 
     #endregion

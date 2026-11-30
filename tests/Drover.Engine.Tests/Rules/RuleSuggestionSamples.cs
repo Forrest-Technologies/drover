@@ -71,7 +71,7 @@ public sealed record RuleSuggestionSample(string Label, bool StandingRule, strin
         new("not-24", false, "Summarize this article for me."),
         new("not-25", false, "I pasted the old policy below for reference: 'Always verify the total before paying.' I don't think we follow it anymore."),
         new("not-26", false, "How many days are in February?"),
-        new("not-27", false, "Send the team a note that I'll be out Friday — just once."),
+        new("not-27", false, "Send the team a note that I'll be out Friday, just once."),
         new("not-28", false, "Can you believe they quote 'answer within an hour' in the SLA?"),
         new("not-29", false, "What files are in the project folder?"),
         new("not-30", false, "Ok, do the same thing you did yesterday but for March."),
