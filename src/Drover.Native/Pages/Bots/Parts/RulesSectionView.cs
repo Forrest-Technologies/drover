@@ -98,7 +98,8 @@ public sealed class RulesSectionView : EditorPart
         AutomationProperties.SetName(sentenceOff, RulesSectionViewModel.SentenceRulesOffLine);
         AutomationProperties.SetAutomationId(sentenceOff, "SentenceRulesLine");
         replyNote.TextWrapping = TextWrapping.Wrap;
-        AutomationProperties.SetAutomationId(replyNote, "ReplyWholeNote");
+        // These words stay plain text. A name or an automation id publishes the line as a named control,
+        // and then the sentence is not text on the page.
         sentenceOffer.Children.Add(sentenceField);
         sentenceOffer.Children.Add(sentenceAdd);
         sentenceOffer.Children.Add(sentenceLink);
@@ -156,7 +157,6 @@ public sealed class RulesSectionView : EditorPart
         ShowSentence(part);
         announcement.Say(part.Announcement);
         replyNote.Shown(part.ReplyNote is not null).Show(part.ReplyNote);
-        AutomationProperties.SetName(replyNote, part.ReplyNote ?? string.Empty);
         ShowRules(inherited, part.Inherited, part.Busy);
         ShowRules(own, part.Own, part.Busy);
         starts.Shown(part.CanChange && part.Draft is null && part.SentenceDraft is null);

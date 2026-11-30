@@ -1465,8 +1465,7 @@ try {
                         const save = page.getByRole('button', { name: 'Save rule', exact: true });
                         await save.waitFor({ state: 'visible', timeout: 15000 });
                         await page.getByText(replyRead, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
-                        // This button is drawn only after the reading. A click dispatched on its name does not run
-                        // Save. Enter presses it from the keyboard. When that cannot land, the canvas click does.
+                        // Enter presses Save. A canvas click runs only when Enter does not send the save.
                         // Only one of the two may run: a second save is no longer the first reply rule, and the
                         // note would be cleared.
                         try {
@@ -1481,8 +1480,12 @@ try {
                             await page.getByText(whole, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
                         } catch (error) {
                             const tree = await page.locator('#uno-semantics-root').innerText().catch(() => '');
-                            const lines = tree.split('\n').map(line => line.trim()).filter(line =>
-                                /repl|sure|could not|server|saved|save rule|before the bot|refused|did not answer|percent|rule/i.test(line));
+                            const interesting = /repl|sure|could not|server|saved|save rule|before the bot|refused|did not answer|percent|whole|rule/i;
+                            const lines = tree.split('\n').map(line => line.trim()).filter(line => interesting.test(line));
+                            const labels = await page.locator('[aria-label]').evaluateAll(nodes => nodes
+                                .map(node => (node.getAttribute('aria-label') || '').trim())
+                                .filter(label => /repl|sure|could not|server|saved|save rule|before the bot|refused|did not answer|percent|whole|rule/i.test(label)))
+                                .catch(() => []);
                             const pending = [...unsettledRequests]
                                 .map(request => `${request.method()} ${new URL(request.url()).pathname}`)
                                 .filter(item => item.includes('/rules'));
@@ -1490,6 +1493,7 @@ try {
                                 `${name}: ${error.message}`,
                                 `rules: ${rulesSeen.join(' | ') || 'none'}`,
                                 `pending: ${pending.join(' | ') || 'none'}`,
+                                `names: ${labels.join(' | ') || 'none'}`,
                                 ...lines.slice(0, 30),
                                 ...errors,
                             ].join('\n'), { cause: error });
