@@ -167,7 +167,13 @@ public sealed class VoiceSettingsViewModel(
 
     public bool SamplePlaying(VoiceSlot slot) => reader.Playing == (slot is VoiceSlot.Live ? LiveSampleKey : SampleKey);
 
-    public string SampleLabel(VoiceSlot slot) => SamplePlaying(slot) ? VoiceWords.StopSample : VoiceWords.PlaySample;
+    public string SampleLabel(VoiceSlot slot) => (slot, SamplePlaying(slot)) switch
+    {
+        (VoiceSlot.Live, true) => VoiceWords.StopLiveSample,
+        (VoiceSlot.Live, false) => VoiceWords.PlayLiveSample,
+        (_, true) => VoiceWords.StopSample,
+        _ => VoiceWords.PlaySample,
+    };
 
     /// <summary>Plays the slot's sample, or stops it.</summary>
     public Task PlaySample(VoiceSlot slot)

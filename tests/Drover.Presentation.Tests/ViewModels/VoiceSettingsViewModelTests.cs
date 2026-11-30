@@ -164,12 +164,14 @@ public sealed class VoiceSettingsViewModelTests : VoiceTest
 
         var row = model.Rows.Single(row => row.Slot is VoiceSlot.Live);
         row.CanSample.Should().BeTrue();
+        model.SampleLabel(VoiceSlot.Live).Should().Be("Play a live voice sample");
         row.Voice.Should().Be("custom-voice");
         row.Voices.Select(voice => voice.Value).Should().Equal("custom-voice", "sample-voice");
         var playing = model.PlaySample(VoiceSlot.Live);
         await Eventually(() => Playback.Playing);
 
         model.SamplePlaying(VoiceSlot.Live).Should().BeTrue();
+        model.SampleLabel(VoiceSlot.Live).Should().Be("Stop the live voice sample");
         model.SamplePlaying(VoiceSlot.Speak).Should().BeFalse();
         Server.Sent("POST", $"{Space}/voice/speak").Should().BeEmpty();
 
