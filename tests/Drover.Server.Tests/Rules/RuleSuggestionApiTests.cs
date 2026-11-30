@@ -6,22 +6,18 @@ namespace Drover.Server.Tests.Rules;
 /// </summary>
 public abstract class RuleSuggestionApiTestBase(PostgresServer postgres) : ServerTestBase(postgres)
 {
-    #region Private Fields
+    #region Properties
 
-    protected static readonly TimeSpan patience = TimeSpan.FromSeconds(30);
+    protected static TimeSpan Patience { get; } = TimeSpan.FromSeconds(30);
+
+    protected ScriptedModel Script { get; } = new([new TextOutput("Noted.")]);
+
+    protected ScriptedModelProvider? Model { get; set; }
 
     protected const string AskFirst = "Always ask me before sending an email.";
 
-    protected readonly ScriptedModel script = new([new TextOutput("Noted.")]);
-
-    protected ScriptedModelProvider? model;
-
-    #endregion
-
-    #region Properties
-
     protected override void ConfigureServices(IServiceCollection services) =>
-        services.AddSingleton<IModelClientProvider>(_ => model ??= new ScriptedModelProvider(script));
+        services.AddSingleton<IModelClientProvider>(_ => Model ??= new ScriptedModelProvider(Script));
 
     #endregion
 
@@ -67,7 +63,7 @@ public abstract class RuleSuggestionApiTestBase(PostgresServer postgres) : Serve
                 return;
             }
 
-            (watch.Elapsed < patience).Should().BeTrue($"run {runId} should end; it is {run.Status}");
+            (watch.Elapsed < Patience).Should().BeTrue($"run {runId} should end; it is {run.Status}");
             await Task.Delay(25, Token);
         }
     }
@@ -87,7 +83,7 @@ public abstract class RuleSuggestionApiTestBase(PostgresServer postgres) : Serve
                 return sent;
             }
 
-            (watch.Elapsed < patience).Should().BeTrue($"run {sent.Run.Id} should end; it is {run.Status}");
+            (watch.Elapsed < Patience).Should().BeTrue($"run {sent.Run.Id} should end; it is {run.Status}");
             await Task.Delay(25, Token);
         }
     }
