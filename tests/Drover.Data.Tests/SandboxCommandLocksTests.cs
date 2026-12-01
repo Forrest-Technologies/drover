@@ -237,18 +237,18 @@ public sealed class SandboxCommandLocksTests(PostgresFixture postgres)
         var locks = Locks(AppName());
         var space = Guid.NewGuid();
         var sandbox = Guid.NewGuid();
-        await using var command = await locks.Hold(space, sandbox, TestContext.Current.CancellationToken);
+        var command = await locks.Hold(space, sandbox, TestContext.Current.CancellationToken);
 
         await using (var network = await locks.HoldNetwork(space, sandbox, TestContext.Current.CancellationToken)
             .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken))
         {
         }
 
-        await using (var held = await locks.HoldNetwork(space, sandbox, TestContext.Current.CancellationToken))
-        {
-            await using var secondCommand = await locks.Hold(space, sandbox, TestContext.Current.CancellationToken)
-                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-        }
+        await command.DisposeAsync();
+
+        await using var held = await locks.HoldNetwork(space, sandbox, TestContext.Current.CancellationToken);
+        await using var secondCommand = await locks.Hold(space, sandbox, TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
     }
 
     [Fact]
