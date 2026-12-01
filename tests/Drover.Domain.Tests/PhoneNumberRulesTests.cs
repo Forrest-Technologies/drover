@@ -70,7 +70,6 @@ public sealed class PhoneNumberRulesTests
     [InlineData("+41900123456")]
     [InlineData("+43900123456")]
     [InlineData("+31900123456")]
-    [InlineData("+31601234567")] // not premium: a Dutch 06 mobile
     [InlineData("+45900123456")]
     [InlineData("+46900123456")]
     [InlineData("+61190555123")]
@@ -89,6 +88,7 @@ public sealed class PhoneNumberRulesTests
     [InlineData("+14155552671")]
     [InlineData("+442071234567")]
     [InlineData("+31612345678")] // a Dutch mobile is not the premium 0900 range
+    [InlineData("+31601234567")] // a Dutch 06 mobile is not either
     [InlineData("+34612345678")]
     [InlineData("+819012345678")] // a Japanese mobile
     [InlineData("+821012345678")] // a Korean mobile
