@@ -373,7 +373,7 @@ public sealed partial class NativeInterfaceRuleTests
     {
         var source = Repository.NativeFiles(".cs").Single(file => file.Path == "Chat/RuleSuggestionCard.cs").Text;
 
-        PrimaryButton().Matches(source).Count.Should().Be(1);
+        PrimaryButton().Count(source).Should().Be(1);
     }
 
     [Fact]
