@@ -206,6 +206,8 @@ public static class ThreadEndpoints
             return TypedResults.NotFound();
         }
 
+        var access = context.GetSpaceAccess();
+        var briefs = await threads.SuggestionBriefs(messages, access.UserId, context.RequestAborted);
         var crons = await threads.ListScheduleCrons(messages, context.RequestAborted);
         var principals = await threads.ListRunPrincipals(messages, context.RequestAborted);
         var versions = await threads.ListVersions(threadId, context.RequestAborted);
@@ -213,7 +215,10 @@ public static class ThreadEndpoints
             .Select(message => message.ToResponse(
                 message.ScheduleId is { } scheduleId ? crons.GetValueOrDefault(scheduleId) : null,
                 message.RunId is { } runId && principals.TryGetValue(runId, out var principal) ? principal : null,
-                versions.GetValueOrDefault(message.Id)))
+                versions.GetValueOrDefault(message.Id)) with
+            {
+                Suggestion = briefs.GetValueOrDefault(message.Id),
+            })
             .ToList());
     }
 
@@ -359,7 +364,8 @@ public static class ThreadEndpoints
         Guid threadId,
         SendMessageRequest request,
         HttpContext context,
-        RunService runs)
+        RunService runs,
+        RuleSuggestions suggestions)
     {
         if (request.WhenBusy is not (null or BusyModes.Steer or BusyModes.Queue))
         {
@@ -376,19 +382,27 @@ public static class ThreadEndpoints
         var post = await runs.PostMessage(
             threadId, request.Text ?? string.Empty, request.FileIds ?? [], steer, access.UserId, context.RequestAborted, request.Answer);
 
-        return post.Problem switch
+        if (post.Problem is not PostProblem.None)
         {
-            PostProblem.NotFound => TypedResults.NotFound(),
-            PostProblem.Invalid => TypedResults.Problem(title: post.Detail, statusCode: StatusCodes.Status400BadRequest),
-            PostProblem.Closed => TypedResults.Problem(title: post.Detail, statusCode: StatusCodes.Status409Conflict),
-            PostProblem.NotPrincipal => TypedResults.Problem(title: post.Detail, statusCode: StatusCodes.Status403Forbidden),
-            PostProblem.ReadOnly => TypedResults.Problem(
-                title: RunService.HandoffIsReadOnly,
-                statusCode: StatusCodes.Status409Conflict),
-            _ => TypedResults.Accepted(
-                $"/api/spaces/{access.SpaceId}/runs/{post.Run!.Id}",
-                new SendMessageResponse(post.Message!.ToResponse(), post.Run.ToSummary())),
-        };
+            return post.Problem switch
+            {
+                PostProblem.NotFound => TypedResults.NotFound(),
+                PostProblem.Invalid => TypedResults.Problem(title: post.Detail, statusCode: StatusCodes.Status400BadRequest),
+                PostProblem.Closed => TypedResults.Problem(title: post.Detail, statusCode: StatusCodes.Status409Conflict),
+                PostProblem.NotPrincipal => TypedResults.Problem(title: post.Detail, statusCode: StatusCodes.Status403Forbidden),
+                PostProblem.ReadOnly => TypedResults.Problem(
+                    title: RunService.HandoffIsReadOnly,
+                    statusCode: StatusCodes.Status409Conflict),
+                _ => throw new InvalidOperationException("Unknown post outcome."),
+            };
+        }
+
+        var message = post.Message!.ToResponse();
+        var briefs = await suggestions.Briefs(access.SpaceId, [post.Message!.Id], access.UserId, context.RequestAborted);
+        message = message with { Suggestion = briefs.GetValueOrDefault(post.Message.Id) };
+        return TypedResults.Accepted(
+            $"/api/spaces/{access.SpaceId}/runs/{post.Run!.Id}",
+            new SendMessageResponse(message, post.Run.ToSummary()));
     }
 
     #endregion

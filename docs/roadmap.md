@@ -634,7 +634,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 **Issues.**
 
-- #80 feat: judged rule conditions, decided by a decision model with a confidence threshold
+- #80 feat: judged rule conditions, decided by a decision model with a confidence threshold (#1018 is the plan; #1025 offers a person's own sentence back as a rule)
 - #1024 feat: write a rule as one sentence in the bot editor, confirm what it does, and try it
 - #152 feat: a bot's history shows what changed and who changed it, and an earlier version can be restored
 - #153 feat: skills, how-tos a person writes once and gives to any bot

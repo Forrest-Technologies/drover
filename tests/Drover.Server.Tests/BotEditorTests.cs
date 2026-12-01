@@ -85,7 +85,8 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
             [other.Id],
             new BuildLimitsBody(3, 2),
             new RunLimitsBody(12, 400_000, 0),
-            AcceptsBotRequests: false);
+            AcceptsBotRequests: false,
+            SuggestRules: false);
 
         var saved = await PutFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition", edit);
         var read = await GetFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition");
