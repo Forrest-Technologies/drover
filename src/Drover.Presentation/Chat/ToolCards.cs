@@ -320,7 +320,18 @@ public static partial class ToolCards
                 ("What it is for", Text(values, "description")),
                 ("Instructions", Text(values, "instructions")),
                 ("Model", Detail(ToolApprovalRequested.ModelDetail)),
+                ("Tools", Detail(ToolApprovalRequested.ToolsDetail)),
                 ("Works beneath", Detail(ToolApprovalRequested.BeneathDetail)),
+            ],
+            "crew.change" =>
+            [
+                ("Bot", Detail(ToolApprovalRequested.BotDetail)),
+                ("Name", Text(values, "name")),
+                ("What it is for", Text(values, "description")),
+                ("Instructions", Text(values, "instructions")),
+                ("Model", Detail(ToolApprovalRequested.ModelDetail)),
+                ("Tools", Detail(ToolApprovalRequested.ToolsDetail)),
+                ("Status", Text(values, "status")),
             ],
             "crew.remove" =>
             [

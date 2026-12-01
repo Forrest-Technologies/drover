@@ -205,6 +205,45 @@ public sealed class ToolCardTests
     }
 
     [Fact]
+    public void A_bot_asking_to_make_or_change_a_bot_with_tools_shows_its_model_and_tools_in_one_card()
+    {
+        var addCall = Call(
+            "crew.add",
+            """{"name":"Sample scout","description":"Finds sources.","instructions":"Search.","model":"sample-model","tools":["web.search","web.fetch"]}""",
+            "awaiting_approval") with
+        {
+            Details =
+            [
+                new(ToolApprovalRequested.ModelDetail, "Sample Model (sample-model, Research)"),
+                new(ToolApprovalRequested.ToolsDetail, "web.search, web.fetch"),
+                new(ToolApprovalRequested.BeneathDetail, "Sample lead"),
+            ],
+        };
+        var changeCall = Call(
+            "crew.change",
+            """{"bot_id":"0196f1a0-0000-7000-8000-000000000001","model":"sample-model","tools":["computer use"]}""",
+            "awaiting_approval") with
+        {
+            Details =
+            [
+                new(ToolApprovalRequested.BotDetail, "Sample scout"),
+                new(ToolApprovalRequested.ModelDetail, "Sample Model (sample-model, Research)"),
+                new(ToolApprovalRequested.ToolsDetail, "computer.screenshot, computer.click (enables desktop sandbox)"),
+            ],
+        };
+
+        var addCard = Shown(addCall.ToCard(), "Sample lead");
+        var changeCard = Shown(changeCall.ToCard(), "Sample lead");
+
+        addCard.Card.Facts.Select(fact => fact.Name).Should().Equal("Name", "What it is for", "Instructions", "Model", "Tools", "Works beneath");
+        addCard.Card.Facts.Single(fact => fact.Name == "Tools").Value.Should().Be("web.search, web.fetch");
+        changeCard.AskTitle.Should().Be("Sample lead asks to change a bot");
+        changeCard.Card.Facts.Select(fact => fact.Name).Should().Equal("Bot", "Model", "Tools");
+        changeCard.Card.Facts.Single(fact => fact.Name == "Tools").Value.Should().Be("computer.screenshot, computer.click (enables desktop sandbox)");
+        changeCard.AskShowsArguments.Should().BeFalse();
+    }
+
+    [Fact]
     public void A_bot_asking_to_remove_a_bot_says_what_happens_to_the_bots_beneath_it()
     {
         var call = Call("crew.remove", """{"bot_id":"0196f1a0-0000-7000-8000-000000000001","beneath":"keep"}""", "awaiting_approval");
