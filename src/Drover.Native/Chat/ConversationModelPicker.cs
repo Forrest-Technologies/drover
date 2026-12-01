@@ -15,7 +15,13 @@ internal sealed class ConversationModelPicker
 
     private readonly ScrollViewer scroll;
 
-    private ListWindow<ModelRow> window = new(row => row.Key);
+    private readonly ModelPickerRows picker = new();
+
+    private readonly PlainButton defaultChoice;
+
+    private readonly TextBlock empty;
+
+    private bool extendQueued;
 
     private ComposerViewModel? model;
 
@@ -34,12 +40,38 @@ internal sealed class ConversationModelPicker
             HorizontalScrollMode = ScrollMode.Disabled,
         };
 
+        defaultChoice = RowButton(new StackPanel());
+        defaultChoice.Click += async (_, _) =>
+        {
+            if (model is not { } composer)
+            {
+                return;
+            }
+
+            flyout.Hide();
+            await composer.ChooseModel(composer.ModelOptions[0]);
+        };
+        choices.Children.Add(defaultChoice);
+
+        empty = Styles.Text("No matching models. Try a different search.", "DvTextSecondary");
+        empty.Visibility = Visibility.Collapsed;
+        choices.Children.Add(empty);
+
         body.Children.Add(title);
         body.Children.Add(search);
         body.Children.Add(scroll);
-        search.RegisterPropertyChangedCallback(Field.ValueProperty, (_, _) => Filter());
+        search.RegisterPropertyChangedCallback(Field.ValueProperty, (_, _) =>
+        {
+            picker.Query = search.Value ?? string.Empty;
+            Sync(resetScroll: true);
+        });
+        scroll.ViewChanged += (_, _) => Extend();
         flyout.Content = body;
-        flyout.Closed += (_, _) => model = null;
+        flyout.Closed += (_, _) =>
+        {
+            model = null;
+            extendQueued = false;
+        };
     }
 
     #endregion
@@ -69,8 +101,11 @@ internal sealed class ConversationModelPicker
         presenter.Setters.Add(new Setter(Control.IsTabStopProperty, false));
         flyout.FlyoutPresenterStyle = presenter;
 
+        var fallback = composer.ModelConnectionName ?? "Models on this connection";
+        var offered = composer.ModelOptions.Where(option => option.Value != ComposerViewModel.BotsOwnModel).ToArray();
+        picker.SetOptions(offered, fallback, () => composer.RecentModels?.Invoke() ?? []);
         search.Value = string.Empty;
-        Filter();
+        Sync(resetScroll: true);
         flyout.ShowAt(anchor);
     }
 
@@ -80,148 +115,128 @@ internal sealed class ConversationModelPicker
 
     #region Private Methods
 
-    private void Filter()
+    private void Extend()
+    {
+        if (model is null || scroll.ViewportHeight <= 0)
+        {
+            return;
+        }
+
+        if (scroll.VerticalOffset <= scroll.ScrollableHeight - scroll.ViewportHeight || !picker.LoadMore())
+        {
+            return;
+        }
+
+        Sync();
+        QueueExtend();
+    }
+
+    private void QueueExtend()
+    {
+        if (extendQueued)
+        {
+            return;
+        }
+
+        extendQueued = true;
+        _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            extendQueued = false;
+            Extend();
+        });
+    }
+
+    private void Sync(bool resetScroll = false)
     {
         if (model is not { } composer)
         {
             return;
         }
 
-        var query = search.Value.Trim();
-        var fallback = composer.ModelConnectionName ?? "Models on this connection";
-        var options = composer.ModelOptions.Where(option => option.Value != ComposerViewModel.BotsOwnModel)
-            .Select(option => (Option: option, Provider: option.Provider ?? fallback))
-            .Where(row => row.Option.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || row.Option.Value.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || row.Provider.Contains(query, StringComparison.OrdinalIgnoreCase))
-            .ToArray();
-
-        List<ModelRow> rows = [];
-        if (query.Length == 0)
+        UpdateDefault(composer);
+        Keyed.Sync(choices, picker.Shown, row => row.Key, CreateRow, UpdateRow, start: 1, tail: 1);
+        empty.Visibility = picker.Shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (resetScroll)
         {
-            var offered = options.Select(row => row.Option).ToHashSet();
-            foreach (var recent in composer.RecentModels?.Invoke() ?? [])
-            {
-                if (offered.Contains(recent))
-                {
-                    rows.Add(new($"recent:{recent.Key}", "Recent models", recent.Provider ?? fallback, recent));
-                }
-            }
-        }
-
-        rows.AddRange(options.OrderBy(row => row.Provider, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(row => row.Option.Label, StringComparer.OrdinalIgnoreCase)
-            .Select(row => new ModelRow($"model:{row.Option.Key}", row.Provider, row.Provider, row.Option)));
-
-        // The window opens at the end of its input. Reverse it so the picker starts with the first search results.
-        rows.Reverse();
-        window = new(row => row.Key) { Step = 30, Most = 30 };
-        window.Show(rows);
-        Draw();
-    }
-
-    private void Draw(bool moveFocus = false)
-    {
-        if (model is not { } composer)
-        {
-            return;
-        }
-
-        choices.Children.Clear();
-        var defaultRow = AddChoice(composer, composer.ModelOptions[0]);
-        if (window.Later > 0)
-        {
-            AddPage("Previous models", window.ShowLater);
-        }
-
-        string? heading = null;
-        PlainButton? first = null;
-        foreach (var row in window.Shown.Reverse())
-        {
-            if (row.Group != heading)
-            {
-                heading = row.Group;
-                var label = Pieces.PartTitle(heading);
-                label.Margin = new(Tokens.Number("DvSpace3"), Tokens.Number("DvSpace2"), 0, 0);
-                choices.Children.Add(label);
-            }
-
-            var option = AddChoice(
-                composer,
-                row.Option,
-                row.Provider,
-                showProvider: row.Group == "Recent models");
-            first ??= option;
-        }
-
-        if (window.Earlier > 0)
-        {
-            AddPage("More models", window.ShowEarlier);
-        }
-
-        if (window.Shown.Count == 0)
-        {
-            choices.Children.Add(Styles.Text("No matching models. Try a different search.", "DvTextSecondary"));
-        }
-
-        scroll.ChangeView(null, 0, null, disableAnimation: true);
-        if (moveFocus)
-        {
-            Pieces.FocusWhenShown(first ?? defaultRow, (first ?? defaultRow).TakeFocus);
+            scroll.ChangeView(null, 0, null, disableAnimation: true);
         }
     }
 
-    private PlainButton AddChoice(
-        ComposerViewModel composer,
-        ModelOption option,
-        string? provider = null,
-        bool showProvider = false)
+    private void UpdateDefault(ComposerViewModel composer)
     {
-        var selected = composer.ChosenModel == option.Value
-            && composer.ChosenModelConnectionId == option.ConnectionId;
+        var option = composer.ModelOptions[0];
+        var selected = composer.ChosenModel == option.Value;
+        defaultChoice.Content = RowContent(option, null, selected);
+        defaultChoice.Fill = selected ? "DvBg3" : null;
+        AutomationProperties.SetName(defaultChoice, option.Label);
+        AutomationProperties.SetItemStatus(defaultChoice, selected ? "Active model" : string.Empty);
+    }
+
+    private RowPanel CreateRow(ModelPickerRow row)
+    {
+        var header = Pieces.PartTitle(row.Group);
+        header.Margin = new(Tokens.Number("DvSpace3"), Tokens.Number("DvSpace2"), 0, 0);
+        var button = RowButton(RowContent(row.Option, row.Recent ? row.Provider : null, selected: false));
+        button.Click += async (_, _) =>
+        {
+            if (model is not { } composer)
+            {
+                return;
+            }
+
+            flyout.Hide();
+            await composer.ChooseModel(row.Option);
+        };
+        button.GotFocus += (_, _) =>
+        {
+            if (picker.IsLast(row))
+            {
+                Extend();
+            }
+        };
+        var panel = new RowPanel(header, button);
+        UpdateRow(panel, row);
+        return panel;
+    }
+
+    private static FrameworkElement RowContent(ModelOption option, string? provider, bool selected)
+    {
         var words = new StackPanel();
         words.Children.Add(new TextBlock { Text = option.Label, TextWrapping = TextWrapping.Wrap });
-        if (showProvider && provider is not null)
+        if (provider is not null)
         {
             words.Children.Add(Styles.Text(provider, "DvTextSecondary"));
         }
 
-        var row = new Grid { ColumnSpacing = Tokens.Number("DvSpace2") };
-        row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new() { Width = new(Tokens.Number("DvIcon16")) });
-        row.Children.Add(words);
+        var grid = new Grid { ColumnSpacing = Tokens.Number("DvSpace2") };
+        grid.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new() { Width = new(Tokens.Number("DvIcon16")) });
+        grid.Children.Add(words);
 
         if (selected)
         {
             var check = new Icon { NameOfIcon = IconName.Check, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(check, 1);
-            row.Children.Add(check);
+            grid.Children.Add(check);
         }
 
-        var button = RowButton(row);
-        button.Fill = selected ? "DvBg3" : null;
-        AutomationProperties.SetName(button, provider is not null ? $"{option.Label}, {provider}" : option.Label);
-        AutomationProperties.SetItemStatus(button, selected ? "Active model" : string.Empty);
-        button.Click += async (_, _) =>
-        {
-            flyout.Hide();
-            await composer.ChooseModel(option);
-        };
-        choices.Children.Add(button);
-        return button;
+        return grid;
     }
 
-    private void AddPage(string label, Func<bool> turn)
+    private void UpdateRow(RowPanel panel, ModelPickerRow row)
     {
-        var button = RowButton(label);
-        button.Click += (_, _) =>
+        if (model is not { } composer)
         {
-            if (turn())
-            {
-                Draw(moveFocus: true);
-            }
-        };
-        choices.Children.Add(button);
+            return;
+        }
+
+        panel.Header.Text = row.Group;
+        panel.Header.Visibility = row.StartsGroup ? Visibility.Visible : Visibility.Collapsed;
+        var selected = composer.ChosenModel == row.Option.Value && composer.ChosenModelConnectionId == row.Option.ConnectionId;
+        panel.Button.Content = RowContent(row.Option, row.Recent ? row.Provider : null, selected);
+        panel.Button.Fill = selected ? "DvBg3" : null;
+        AutomationProperties.SetName(panel.Button, $"{row.Option.Label}, {row.Provider}");
+        AutomationProperties.SetItemStatus(panel.Button, selected ? "Active model" : string.Empty);
     }
 
     private static PlainButton RowButton(object content) => new()
@@ -238,7 +253,21 @@ internal sealed class ConversationModelPicker
 
     #region Nested Types
 
-    private sealed record ModelRow(string Key, string Group, string Provider, ModelOption Option);
+    private sealed class RowPanel : StackPanel
+    {
+        public RowPanel(TextBlock header, PlainButton button)
+        {
+            Spacing = 0;
+            Header = header;
+            Button = button;
+            Children.Add(header);
+            Children.Add(button);
+        }
+
+        public TextBlock Header { get; }
+
+        public PlainButton Button { get; }
+    }
 
     #endregion
 }

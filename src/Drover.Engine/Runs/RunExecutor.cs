@@ -433,10 +433,18 @@ public sealed partial class RunExecutor(
             return null;
         }
 
-        var selected = await services.GetRequiredService<ConversationModels>().SelectionFor(thread, bot, cancellationToken);
-        return selected.ConnectionId == bot.ModelConnectionId && selected.Model == bot.Model
-            ? bot
-            : bot.AnsweringWith(selected.ConnectionId, selected.Model);
+        var models = services.GetRequiredService<ConversationModels>();
+        var selected = await models.SelectionFor(thread, bot, cancellationToken);
+        if (selected.ConnectionId == bot.ModelConnectionId && selected.Model == bot.Model)
+        {
+            return bot;
+        }
+
+        // A model this bot could not honor the bot's settings with answers either way: the settings it cannot honor
+        // are dropped for this run, the rest still stand.
+        var answering = bot.AnsweringWith(selected.ConnectionId, selected.Model);
+        answering.ModelSettings = await models.EffectiveSettings(bot, selected.ConnectionId, selected.Model, cancellationToken);
+        return answering;
     }
 
     /// <summary>
