@@ -10,9 +10,13 @@ public sealed class ConversationDisplaySettings(IDeviceSettings device, ILogger<
 
     public const string StatusBarLabel = "Show conversation status bar";
 
+    private const string MessageTimesKey = "drover.conversation.message-times";
+
     private const int RecentLimit = 5;
 
     private bool? showStatusBar;
+
+    private MessageTimeFormat? messageTimes;
 
     private readonly Dictionary<(Guid User, Guid Connection), IReadOnlyList<string>> recent = [];
 
@@ -41,6 +45,30 @@ public sealed class ConversationDisplaySettings(IDeviceSettings device, ILogger<
 
                 OnPropertyChanged();
             }
+        }
+    }
+
+    public MessageTimeFormat MessageTimes
+    {
+        get => messageTimes ??= LoadMessageTimes();
+        set
+        {
+            if (value == MessageTimes)
+            {
+                return;
+            }
+
+            messageTimes = value;
+            try
+            {
+                device.Write(MessageTimesKey, value.ToString());
+            }
+            catch (InvalidOperationException exception)
+            {
+                logger.LogWarning(exception, "The message timestamp format could not be saved");
+            }
+
+            OnPropertyChanged();
         }
     }
 
@@ -75,6 +103,24 @@ public sealed class ConversationDisplaySettings(IDeviceSettings device, ILogger<
     #endregion
 
     #region Private Methods
+
+    private MessageTimeFormat LoadMessageTimes()
+    {
+        try
+        {
+            return device.Read(MessageTimesKey) switch
+            {
+                nameof(MessageTimeFormat.TwentyFourHour) => MessageTimeFormat.TwentyFourHour,
+                nameof(MessageTimeFormat.Relative) => MessageTimeFormat.Relative,
+                _ => MessageTimeFormat.TwelveHour,
+            };
+        }
+        catch (InvalidOperationException exception)
+        {
+            logger.LogWarning(exception, "The message timestamp format could not be read");
+            return MessageTimeFormat.TwelveHour;
+        }
+    }
 
     private bool LoadStatusBar()
     {

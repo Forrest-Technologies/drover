@@ -10,6 +10,8 @@ public sealed record ChatEntryParameters(string BotName, int BotHue)
     /// <summary>The bot that wrote what a person would have written here, on a bot's side of work handed to it.</summary>
     public string? Asker { get; init; }
 
+    public MessageTimeFormat TimeFormat { get; init; }
+
     /// <summary>True inside work handed to another bot: no head beside each message, the card has it.</summary>
     public bool Compact { get; init; }
 
@@ -122,12 +124,16 @@ public sealed class ChatEntry : ContentControl
 
     private readonly TextBlock pending = Styles.Text(null, "DvTextCaption");
 
+    private readonly MessageTimeLine messageLine = new();
+
     private readonly PlainButton timestamp = new()
     {
         Ink = "DvText3",
         FontSize = Tokens.Number("DvText12"),
         MinWidth = Targets.Minimum,
-        Padding = Tokens.Space("DvSpace2", "DvSpace1"),
+        HoverFill = null,
+        Padding = new(0),
+        VerticalAlignment = VerticalAlignment.Bottom,
         RingInside = true,
     };
 
@@ -213,7 +219,6 @@ public sealed class ChatEntry : ContentControl
         said.IsTextSelectionEnabled = true;
         bubble.Padding = Tokens.Space("DvSpace4", "DvSpace2");
         bubble.HorizontalAlignment = HorizontalAlignment.Right;
-        bubble.Children.Add(said);
         reply.Padding = bubble.Padding;
         sentBy.HorizontalAlignment = pending.HorizontalAlignment = HorizontalAlignment.Right;
         sentBy.TextAlignment = TextAlignment.Right;
@@ -244,6 +249,9 @@ public sealed class ChatEntry : ContentControl
         // The focus is read once it has settled: on its way from one part of a reply to the next it is nowhere.
         GotFocus += (_, _) => ShowFocus();
         LostFocus += (_, _) => DispatcherQueue.TryEnqueue(ShowFocus);
+        // Keep the press area taller than its caption without setting the line height.
+        var timeInset = (Targets.Minimum - Tokens.Number("DvSpace4")) / 2;
+        timestamp.Margin = new(0, -timeInset, 0, -timeInset);
         AutomationProperties.SetAutomationId(timestamp, "MessageTimestamp");
         timestamp.Click += (_, _) => timestampDetail.ShowAt(timestamp);
         timestampDetail.Placement = FlyoutPlacementMode.Top;
@@ -307,7 +315,24 @@ public sealed class ChatEntry : ContentControl
                 && message.Files.SequenceEqual(before.Files)
                 && message.Sources.SequenceEqual(before.Sources)));
 
-    internal void RefreshTimestamp()
+    internal DateTimeOffset? Timestamp => shown?.At;
+
+    internal void RefreshTimestamps()
+    {
+        RefreshTimestamp();
+        foreach (var card in tools.Children.OfType<DelegationCard>())
+        {
+            if (card.ChildContent is StackPanel child)
+            {
+                foreach (var entry in child.Children.OfType<ChatEntry>())
+                {
+                    entry.RefreshTimestamps();
+                }
+            }
+        }
+    }
+
+    private void RefreshTimestamp()
     {
         var at = shown?.At;
         timestamp.Visibility = Shown(at is not null);
@@ -317,8 +342,9 @@ public sealed class ChatEntry : ContentControl
         }
 
         var zone = TimeZoneInfo.Local;
-        var label = MessageTimes.Label(sent, DateTimeOffset.UtcNow, zone);
-        var full = MessageTimes.Full(sent, zone);
+        var format = with?.TimeFormat ?? MessageTimeFormat.TwelveHour;
+        var label = MessageTimes.Label(sent, DateTimeOffset.UtcNow, zone, format);
+        var full = MessageTimes.Full(sent, zone, format);
         if (timestamp.Content is string shownLabel && shownLabel == label && timestamp.Tag is string exact
             && exact == full)
         {
@@ -377,7 +403,7 @@ public sealed class ChatEntry : ContentControl
     private FrameworkElement Lay(ChatEntryShape wanted, bool bubbles)
     {
         Detach(words, unusableReply, reasoning, ledger, ledgerAfter, sources, tools, files, footer, versions, editor);
-        Detach(bubble, reply, sentBy, pending, plate, head, name, run, timestamp);
+        Detach(bubble, reply, sentBy, pending, plate, head, name, run, timestamp, messageLine, said);
         fromRow = null;
         words.HorizontalAlignment = HorizontalAlignment.Stretch;
 
@@ -386,21 +412,20 @@ public sealed class ChatEntry : ContentControl
             ChatEntryShape.Person => (FrameworkElement)PersonColumn(),
             ChatEntryShape.Tools => Column(HorizontalAlignment.Stretch, tools, sources, files, timestamp, versions),
             ChatEntryShape.Compact => Column(
-                HorizontalAlignment.Stretch, reasoning, ledger, words, editor, unusableReply,
-                ledgerAfter, sources, tools, files, timestamp),
+                HorizontalAlignment.Stretch, reasoning, ledger, WithTime(words), editor, unusableReply,
+                ledgerAfter, sources, tools, files),
             ChatEntryShape.Continued => Continued(bubbles),
             _ => bubbles ? SpokenInBubbles() : Spoken(),
         };
-        timestamp.HorizontalAlignment = wanted is ChatEntryShape.Person
-            ? HorizontalAlignment.Right
-            : HorizontalAlignment.Left;
+        timestamp.HorizontalAlignment = HorizontalAlignment.Right;
         return layout;
     }
 
     private StackPanel PersonColumn()
     {
         versions.HoldMore(more);
-        return Column(HorizontalAlignment.Right, bubble, editor, sentBy, files, pending, timestamp, versions);
+        bubble.Children.Add(WithTime(said));
+        return Column(HorizontalAlignment.Right, bubble, editor, sentBy, files, pending, versions);
     }
 
     // Words further on in a turn hang under its head, in line with its words: the work done since the words before,
@@ -412,12 +437,12 @@ public sealed class ChatEntry : ContentControl
         footer.HoldMore(more);
         if (!bubbles)
         {
-            return Column(HorizontalAlignment.Stretch, ledger, words, editor, unusableReply,
-                ledgerAfter, sources, tools, files, timestamp, footer);
+            return Column(HorizontalAlignment.Stretch, ledger, WithTime(words), editor, unusableReply,
+                ledgerAfter, sources, tools, files, footer);
         }
 
         var column = Column(HorizontalAlignment.Stretch, ledger, InBubble(), editor, unusableReply,
-            ledgerAfter, sources, tools, files, timestamp, footer);
+            ledgerAfter, sources, tools, files, footer);
         reply.HorizontalAlignment = HorizontalAlignment.Left;
         return column;
     }
@@ -448,12 +473,15 @@ public sealed class ChatEntry : ContentControl
     // A bot's words in a surface of their own, as wide as they need and no wider than a person's.
     private Facet InBubble()
     {
-        if (!reply.Children.Contains(words))
-        {
-            reply.Children.Add(words);
-        }
-
+        reply.Children.Add(WithTime(words));
         return reply;
+    }
+
+    private MessageTimeLine WithTime(FrameworkElement text)
+    {
+        messageLine.Children.Add(text);
+        messageLine.Children.Add(timestamp);
+        return messageLine;
     }
 
     // A bot's words where both sides speak in bubbles: its head, small, before its name over the turn's first bubble,
@@ -468,7 +496,7 @@ public sealed class ChatEntry : ContentControl
         var from = From(withHead: true);
         var side = HorizontalAlignment.Stretch;
         var body = Column(side, from, reasoning, ledger, InBubble(), editor, unusableReply,
-            ledgerAfter, sources, tools, files, timestamp, footer);
+            ledgerAfter, sources, tools, files, footer);
         reply.HorizontalAlignment = HorizontalAlignment.Left;
         return body;
     }
@@ -484,8 +512,8 @@ public sealed class ChatEntry : ContentControl
         // A reply's versions and the way to another reply stand on its footer's one line, after copy.
         footer.Hold(versions);
         footer.HoldMore(more);
-        var body = Column(HorizontalAlignment.Stretch, from, reasoning, ledger, words, editor, unusableReply,
-            ledgerAfter, sources, tools, files, timestamp, footer);
+        var body = Column(HorizontalAlignment.Stretch, from, reasoning, ledger, WithTime(words), editor, unusableReply,
+            ledgerAfter, sources, tools, files, footer);
         body.Padding = new(0, Tokens.Number("DvSpace1"), 0, 0);
 
         var row = new Grid { ColumnSpacing = Tokens.Number("DvSpace3") };
@@ -574,7 +602,8 @@ public sealed class ChatEntry : ContentControl
             Editing.Text when message.MayChangeText => Editing.Text,
             _ => Editing.None,
         };
-        bubble.Visibility = Shown(message.FromPerson && message.Text.Length > 0 && editing is Editing.None);
+        said.Visibility = Shown(message.Text.Length > 0 && editing is Editing.None);
+        bubble.Visibility = Shown(message.FromPerson && (said.Visibility is Visibility.Visible || message.At is not null));
         editor.Visibility = Shown(editing is not Editing.None);
         edit.Label = editing is Editing.Text ? ChatRows.EditTextFieldName(message, parameters.BotName) : ChatRows.EditFieldName(parameters.BotName);
         edit.Hint = editing is Editing.Text ? ChatRows.EditTextHint(message, parameters.BotName) : ChatRows.EditHint(parameters.BotName);
@@ -604,7 +633,10 @@ public sealed class ChatEntry : ContentControl
             words.Text = message.Text;
         }
 
-        words.Visibility = reply.Visibility = Shown(message.Text.Length > 0 && !unusable && !(editing is Editing.Text && !message.FromPerson));
+        words.Visibility = Shown(message.Text.Length > 0 && !unusable
+            && !(editing is Editing.Text && !message.FromPerson));
+        reply.Visibility = Shown(words.Visibility is Visibility.Visible || message.At is not null);
+        messageLine.Visibility = message.FromPerson ? bubble.Visibility : reply.Visibility;
         unusableReply.Visibility = Shown(unusable);
         if (unusable)
         {
@@ -945,6 +977,7 @@ public sealed class ChatEntry : ContentControl
         var beneath = new ChatEntryParameters(work.ChildName, BotIdentity.Hue(work.ChildId))
         {
             Compact = true,
+            TimeFormat = parameters.TimeFormat,
             Decide = parameters.Decide,
             ReadWhole = parameters.ReadWhole,
             Takeovers = ChatRows.ForBotBeneath(parameters.Takeovers, work),
@@ -975,9 +1008,10 @@ public sealed class ChatEntry : ContentControl
         plate.Edge = shown?.Streaming is true ? Tokens.Brush(this, "DvIon") : null;
 
         // A bubble where both sides speak in bubbles has no line around it: its edge is its own surface.
-        bubble.Fill = Tokens.Brush(this, "DvBubble");
-        bubble.Edge = bubbles ? bubble.Fill : null;
-        reply.Fill = reply.Edge = Tokens.Brush(this, "DvBg2");
+        var hasPersonText = said.Visibility is Visibility.Visible;
+        bubble.Fill = hasPersonText ? Tokens.Brush(this, "DvBubble") : clear;
+        bubble.Edge = bubbles || !hasPersonText ? bubble.Fill : null;
+        reply.Fill = reply.Edge = words.Visibility is Visibility.Visible ? Tokens.Brush(this, "DvBg2") : clear;
         name.Foreground = Tokens.Brush(this, "DvText3");
     }
 

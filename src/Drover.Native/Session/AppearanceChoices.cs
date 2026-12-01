@@ -49,6 +49,25 @@ public sealed class AppearanceChoices : StackPanel
         statusBar.RegisterPropertyChangedCallback(Switch.ValueProperty, (_, _) => conversation.ShowStatusBar = statusBar.Value);
         Children.Add(body);
         Children.Add(statusBar);
+        var messageTimes = new Select
+        {
+            Label = "Message timestamps",
+            Options =
+            [
+                new(nameof(MessageTimeFormat.TwelveHour), "12-hour (9:40 PM)"),
+                new(nameof(MessageTimeFormat.TwentyFourHour), "24-hour (21:40)"),
+                new(nameof(MessageTimeFormat.Relative), "Relative (2m ago)"),
+            ],
+            Value = conversation.MessageTimes.ToString(),
+        };
+        messageTimes.RegisterPropertyChangedCallback(Select.ValueProperty, (_, _) =>
+        {
+            if (Enum.TryParse<MessageTimeFormat>(messageTimes.Value, out var format))
+            {
+                conversation.MessageTimes = format;
+            }
+        });
+        Children.Add(messageTimes);
         Children.Add(spoken);
         Loaded += (_, _) => Listen(true);
         Unloaded += (_, _) => Listen(false);
