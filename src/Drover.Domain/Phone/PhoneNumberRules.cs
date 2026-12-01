@@ -16,9 +16,9 @@ public static class PhoneNumberRules
 {
     #region Private Fields
 
-    private static readonly string[] EmergencyNumbers = ["000", "110", "112", "911", "999"];
+    private static readonly string[] emergencyNumbers = ["000", "110", "112", "911", "999"];
 
-    private static readonly (string CountryCode, string[] Prefixes)[] PremiumRateRanges =
+    private static readonly (string CountryCode, string[] Prefixes)[] premiumRateRanges =
     [
         ("1", ["900", "976"]), // United States and Canada: 900 service, and 976 before it
         ("31", ["900"]), // Netherlands: 0900
@@ -41,9 +41,9 @@ public static class PhoneNumberRules
     /// <summary>
     /// The premium prefixes long enough to recognize without a country code, for national forms with a trunk 0.
     /// </summary>
-    private static readonly string[] NationalPremiumPrefixes =
+    private static readonly string[] nationalPremiumPrefixes =
     [
-        .. PremiumRateRanges
+        .. premiumRateRanges
             .SelectMany(range => range.Prefixes)
             .Where(prefix => prefix.Length >= 3)
             .Distinct(StringComparer.Ordinal),
@@ -87,20 +87,20 @@ public static class PhoneNumberRules
             return false;
         }
 
-        if (EmergencyNumbers.Contains(digits, StringComparer.Ordinal))
+        if (emergencyNumbers.Contains(digits, StringComparer.Ordinal))
         {
             return true;
         }
 
         for (var length = 1; length <= 3 && length < digits.Length; length++)
         {
-            if (EmergencyNumbers.Contains(digits[length..], StringComparer.Ordinal))
+            if (emergencyNumbers.Contains(digits[length..], StringComparer.Ordinal))
             {
                 return true;
             }
         }
 
-        foreach (var (countryCode, prefixes) in PremiumRateRanges)
+        foreach (var (countryCode, prefixes) in premiumRateRanges)
         {
             if (digits.StartsWith(countryCode, StringComparison.Ordinal)
                 && prefixes.Any(prefix => digits[countryCode.Length..].StartsWith(prefix, StringComparison.Ordinal)))
@@ -110,8 +110,8 @@ public static class PhoneNumberRules
         }
 
         var national = digits.StartsWith('0') && digits.Length > 1 ? digits[1..] : digits;
-        return NationalPremiumPrefixes.Any(prefix => national.StartsWith(prefix, StringComparison.Ordinal))
-            || EmergencyNumbers.Contains(national, StringComparer.Ordinal);
+        return nationalPremiumPrefixes.Any(prefix => national.StartsWith(prefix, StringComparison.Ordinal))
+            || emergencyNumbers.Contains(national, StringComparer.Ordinal);
     }
 
     /// <summary>The failure that stops <paramref name="number"/> being dialed, or null when it may be dialed.</summary>
