@@ -334,13 +334,13 @@ public sealed class GitApiTests(PostgresServer postgres) : ServerTestBase(postgr
         var over = await client.Post($"{Git(spaceId)}/accounts", new ConnectGitAccountRequest(started.AttemptId, "202"));
 
         (await Title(twice)).Should().Be("barn-works is already connected.");
-        (await Title(over)).Should().Contain("at most 1 git accounts");
+        (await Title(over)).Should().Contain("This space can connect up to 1 Git accounts. Disconnect one first.");
     }
 
     public static TheoryData<string, string?, IReadOnlyList<string>?, string> RefusedAccess() => new()
     {
-        { "unknown access", "admin", null, "read or write" },
-        { "no access word", null, null, "read or write" },
+        { "unknown access", "admin", null, "Choose read or write access." },
+        { "no access word", null, null, "Choose read or write access." },
         { "a path for a name", "read", ["other/website"], "not a repository name" },
         { "a shell word for a name", "read", ["$(id)"], "not a repository name" },
         { "too many repositories", "read", [.. Enumerable.Range(0, GitRules.MaxRepositories + 1).Select(index => $"repo-{index}")], "at most" },
