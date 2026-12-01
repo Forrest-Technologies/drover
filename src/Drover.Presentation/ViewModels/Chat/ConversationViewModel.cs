@@ -60,6 +60,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
     private RunView? run;
 
+    private ThreadRunTiming? handedRunTiming;
+
     private string? reconnecting;
 
     private CancellationTokenSource? watch;
@@ -1292,6 +1294,9 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
         if (child is null || child.Status is not ("queued" or "running" or "waiting"))
         {
+            handedRunTiming = child is { FinishedAt: { } end }
+                ? new(child.Id, child.Status, child.StartedAt, end)
+                : null;
             history = await LoadToolHistory(threadId, null);
             return;
         }
@@ -1593,7 +1598,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         List.Working = Working;
         List.Waiting = Waiting;
         List.Run = run;
-        List.LastRunTiming = thread?.ActiveRunId is null ? thread?.LastRunTiming : null;
+        List.LastRunTiming = ReadOnly ? handedRunTiming : thread?.LastRunTiming;
         List.ModelIsChosen = Composer.ChosenModel != ComposerViewModel.BotsOwnModel;
         List.Model = Composer.ActiveModelName ?? (List.ModelIsChosen ? Composer.ChosenModel : Bot.Model);
         List.Status.Enabled = display?.ShowStatusBar ?? true;

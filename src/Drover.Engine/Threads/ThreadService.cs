@@ -654,11 +654,13 @@ public sealed class ThreadService(
     private async Task<ThreadView> WithAttention(ChatThread thread, Guid userId, CancellationToken cancellationToken)
     {
         var active = await runs.FindActiveRun(thread.Id, cancellationToken);
-        var finished = active is null ? await runs.FindLastFinishedRun(thread.Id, thread.BotId, cancellationToken) : null;
+        var finished = active is null
+            ? await runs.FindLastFinishedRun(thread.Id, thread.BotId, cancellationToken)
+            : null;
         var view = new ThreadView(thread, active?.Id)
         {
             LastRunTiming = finished is { FinishedAt: { } at }
-                ? new(finished.Status.ToWireName(), finished.StartedAt, at)
+                ? new(finished.Id, finished.Status.ToWireName(), finished.StartedAt, at)
                 : null,
         };
         return (await WithAttention([view], userId, cancellationToken))[0];

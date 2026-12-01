@@ -1,18 +1,30 @@
 namespace Drover.Native.Chat;
 
 /// <summary>
-/// The live edge of a conversation while a bot works: the pieces of liveness the person chose, in one line, at the foot
+/// The live edge of a conversation while a bot works: the pieces of liveness the person chose, at the foot
 /// of the conversation above the composer. The trail
 /// lays a tick for each step of the run, the ticker types what the bot is doing once each time that changes, and the
 /// live edge mark breathes while the bot thinks, names the tool while one runs, and stands lit while it writes. The
 /// strip is one element to assistive technology, named with the state in words and the steps so far, whichever pieces
 /// are drawn. A finished run shows its final elapsed time.
 /// </summary>
-public sealed class LiveStrip : StackPanel
+public sealed class LiveStrip : Border
 {
     #region Private Fields
 
     private readonly ThemeModel theme = ((App)Application.Current).Services.GetRequiredService<ThemeModel>();
+
+    private readonly StackPanel statusLine = new()
+    {
+        Orientation = Orientation.Horizontal,
+        Spacing = Tokens.Number("DvSpace2"),
+    };
+
+    private readonly StackPanel trailLine = new()
+    {
+        Orientation = Orientation.Horizontal,
+        Spacing = Tokens.Number("DvSpace2"),
+    };
 
     private readonly LiveTrail trail = new() { VerticalAlignment = VerticalAlignment.Center };
 
@@ -44,8 +56,6 @@ public sealed class LiveStrip : StackPanel
 
     public LiveStrip()
     {
-        Orientation = Orientation.Horizontal;
-        Spacing = Tokens.Number("DvSpace2");
         Padding = new(Tokens.Number("DvSpace3"), 0, Tokens.Number("DvSpace3"), 0);
         Margin = new(0, 0, 0, Tokens.Number("DvSpace2"));
         CornerRadius = new(Tokens.Number("DvRadiusControl"));
@@ -67,11 +77,17 @@ public sealed class LiveStrip : StackPanel
         edge.Children.Add(light);
         edge.Children.Add(chip);
 
-        Children.Add(elapsed);
-        Children.Add(ticker);
-        Children.Add(trail);
-        Children.Add(earlier);
-        Children.Add(edge);
+        ticker.MaxWidth = chipWords.MaxWidth = Tokens.Number("DvTooltipWidth");
+        ticker.TextTrimming = chipWords.TextTrimming = TextTrimming.CharacterEllipsis;
+        statusLine.Children.Add(elapsed);
+        statusLine.Children.Add(ticker);
+        trailLine.Children.Add(trail);
+        trailLine.Children.Add(earlier);
+        var parts = new FlowPanel { Gap = Tokens.Number("DvSpace2") };
+        parts.Children.Add(statusLine);
+        parts.Children.Add(trailLine);
+        parts.Children.Add(edge);
+        Child = parts;
 
         Loaded += (_, _) => theme.PropertyChanged += ThemeChanged;
         Loaded += (_, _) => UpdateClock();
@@ -125,7 +141,8 @@ public sealed class LiveStrip : StackPanel
             return;
         }
 
-        trail.Visibility = Shown(style.Trail && work.Edge is not LiveEdge.None);
+        trailLine.Visibility = Shown(style.Trail && work.Trail.Count > 0);
+        trail.Visibility = Shown(work.Trail.Count > 0);
         trail.Marks = style.Trail ? work.Trail : [];
         earlier.Visibility = Shown(style.Trail && work.Earlier > 0);
         earlier.Text = $"+{work.Earlier}";

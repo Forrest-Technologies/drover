@@ -64,7 +64,6 @@ public static class RunReducer
             Reason = changed.Reason,
             Error = changed.Error,
             Attempt = changed.Attempt,
-            QueuedAt = stored.Type is RunEventTypes.RunQueued ? view.QueuedAt ?? stored.CreatedAt : view.QueuedAt,
             StartedAt = stored.Type is RunEventTypes.RunStarted ? view.StartedAt ?? stored.CreatedAt : view.StartedAt,
             FinishedAt = changed.Status is "completed" or "failed" or "cancelled" ? stored.CreatedAt : null,
             Usage = changed.Usage ?? view.Usage,

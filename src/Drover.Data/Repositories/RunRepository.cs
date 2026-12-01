@@ -52,7 +52,8 @@ public sealed class RunRepository(DroverDbContext db)
 
     public Task<Run?> FindLastFinishedRun(Guid threadId, Guid botId, CancellationToken cancellationToken) =>
         db.Runs.AsNoTracking()
-            .Where(run => run.BotId == botId && run.ThreadId == threadId && run.ParentRunId == null && run.FinishedAt != null)
+            .Where(run => run.BotId == botId && run.ThreadId == threadId
+                && run.ParentRunId == null && run.FinishedAt != null)
             .OrderByDescending(run => run.FinishedAt)
             .ThenByDescending(run => run.Id)
             .FirstOrDefaultAsync(cancellationToken);

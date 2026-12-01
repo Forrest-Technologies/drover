@@ -60,6 +60,8 @@ public sealed record LiveWork(IReadOnlyList<TrailMark> Trail, int Earlier, strin
     /// <summary>True while a run works and there is something to show.</summary>
     public bool Shown => Edge is not LiveEdge.None || EndedAt is not null;
 
+    public bool Queued { get; init; }
+
     public DateTimeOffset? BeganAt { get; init; }
 
     public DateTimeOffset? EndedAt { get; init; }
@@ -79,23 +81,23 @@ public sealed record LiveWork(IReadOnlyList<TrailMark> Trail, int Earlier, strin
     #region Public Methods
 
     public TimeSpan? Elapsed(DateTimeOffset now) =>
-        BeganAt is { } began ? TimeSpan.FromTicks(Math.Max(0, ((EndedAt ?? now) - began).Ticks)) : null;
+        BeganAt is { } began ? TimeSpan.FromTicks(Math.Max(0, ((EndedAt ?? now) - began).Ticks))
+        : Queued || EndedAt is not null ? TimeSpan.Zero : null;
 
     /// <summary>The work a conversation shows now, from its current run or its last finished run.</summary>
     public static LiveWork Of(ConversationStatusFacts facts, RunView? run = null, ThreadRunTiming? lastRun = null)
     {
         if (!facts.Working)
         {
-            return run?.FinishedAt is { } end
-                ? Rest with { State = run.Status, BeganAt = run.StartedAt ?? end, EndedAt = end }
-                : lastRun is { } finished
-                    ? Rest with
-                    {
-                        State = finished.Status,
-                        BeganAt = finished.StartedAt ?? finished.FinishedAt,
-                        EndedAt = finished.FinishedAt,
-                    }
-                    : Rest;
+            if (run?.FinishedAt is { } end
+                && (lastRun is null || (lastRun.RunId != run.RunId && lastRun.FinishedAt < end)))
+            {
+                return Rest with { State = run.Status, BeganAt = run.StartedAt, EndedAt = end };
+            }
+
+            return lastRun is { } finished
+                ? Rest with { State = finished.Status, BeganAt = finished.StartedAt, EndedAt = finished.FinishedAt }
+                : Rest;
         }
 
         var turn = Turn(facts.Messages);
@@ -122,7 +124,8 @@ public sealed record LiveWork(IReadOnlyList<TrailMark> Trail, int Earlier, strin
             edge,
             edge is LiveEdge.Tool ? ToolName(running) : null)
         {
-            BeganAt = run?.StartedAt ?? run?.QueuedAt,
+            Queued = run?.Status is "queued",
+            BeganAt = run?.StartedAt,
         };
     }
 

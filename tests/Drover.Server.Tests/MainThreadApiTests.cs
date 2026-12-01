@@ -202,8 +202,8 @@ public sealed class MainThreadApiTests(PostgresServer postgres) : ServerTestBase
 
         var mainRun = await GetFor<RunSummary>(client, $"{Space(alice.SpaceId)}/runs/{mainRunId}");
         var sideRun = await GetFor<RunSummary>(client, $"{Space(alice.SpaceId)}/runs/{sideRunId}");
-        var mainTiming = new ThreadRunTiming("completed", mainRun.StartedAt, mainRun.FinishedAt!.Value);
-        var sideTiming = new ThreadRunTiming("completed", sideRun.StartedAt, sideRun.FinishedAt!.Value);
+        var mainTiming = new ThreadRunTiming(mainRun.Id, "completed", mainRun.StartedAt, mainRun.FinishedAt!.Value);
+        var sideTiming = new ThreadRunTiming(sideRun.Id, "completed", sideRun.StartedAt, sideRun.FinishedAt!.Value);
         mainAfter.LastRunTiming.Should().Be(mainTiming);
         sideAfter.LastRunTiming.Should().Be(sideTiming);
         (await OpenMain(client, alice.SpaceId, bot.Id)).LastRunTiming.Should().Be(mainTiming);

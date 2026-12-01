@@ -34,6 +34,35 @@ public sealed class LiveWorkTests
     }
 
     [Fact]
+    public void A_newer_finished_run_from_another_device_takes_over_the_duration()
+    {
+        var start = DateTimeOffset.UnixEpoch;
+        var older = RunView.Start(Guid.Empty) with
+        {
+            StartedAt = start,
+            FinishedAt = start.AddSeconds(4),
+            Status = "completed",
+        };
+        var newer = new ThreadRunTiming(Guid.CreateVersion7(), "failed", start.AddSeconds(5), start.AddSeconds(12));
+
+        var work = LiveWork.Of(new([asked]), older, newer);
+
+        work.State.Should().Be("failed");
+        work.Elapsed(start.AddHours(1)).Should().Be(TimeSpan.FromSeconds(7));
+    }
+
+    [Fact]
+    public void A_run_that_never_started_has_no_running_time()
+    {
+        var now = DateTimeOffset.UnixEpoch;
+        var queued = RunView.Start(Guid.Empty);
+        var cancelled = queued with { Status = "cancelled", FinishedAt = now.AddSeconds(2) };
+
+        LiveWork.Of(new([asked], Working: true), queued).Elapsed(now).Should().Be(TimeSpan.Zero);
+        LiveWork.Of(new([asked]), cancelled).Elapsed(now.AddHours(1)).Should().Be(TimeSpan.Zero);
+    }
+
+    [Fact]
     public void At_rest_nothing_shows()
     {
         var work = LiveWork.Of(new([asked, new("reply", false, "Done.")]));

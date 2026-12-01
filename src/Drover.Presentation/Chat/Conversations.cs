@@ -65,14 +65,16 @@ public static class Conversations
         foreach (var message in shown)
         {
             List<ToolCard> cards = [.. CardsOf(message, tools, results, handover)];
+            var at = message.At;
 
             if (message.Id == host)
             {
+                at ??= unplaced.Select(tool => tool.RequestedAt).Min();
                 cards.AddRange(unplaced.Select(tool => tool.ToCard().Handed(tool, null, handover)));
                 unplaced.Clear();
             }
 
-            conversation.Add(ToChatMessage(message, cards, fileAddress) with { RunId = RunOf(message, run) });
+            conversation.Add(ToChatMessage(message, cards, fileAddress) with { At = at, RunId = RunOf(message, run) });
         }
 
         conversation.RemoveAll(message => message is { Text.Length: 0, Tools.Count: 0, Files.Count: 0, Reasoning: null, Sources.Count: 0 });
@@ -199,7 +201,6 @@ public static class Conversations
 
         var shown = new ChatMessage(message.Id.ToString(), fromPerson, words, message.IsStreaming, message.IsPending)
         {
-            At = message.At,
             SentBy = SentBy(message),
             Reasoning = fromPerson ? null : Reasoning(message),
             Model = fromPerson ? null : message.Model,

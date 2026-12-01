@@ -148,6 +148,11 @@ public sealed class MessageList : Grid
         live.HorizontalAlignment = HorizontalAlignment.Left;
         live.VerticalAlignment = VerticalAlignment.Bottom;
         liveEdge.Children.Add(live);
+        live.SizeChanged += (_, change) =>
+        {
+            var bottom = Math.Max(Tokens.Number("DvSpace7"), change.NewSize.Height + Tokens.Number("DvSpace3"));
+            column.Padding = new(column.Padding.Left, column.Padding.Top, column.Padding.Right, bottom);
+        };
 
         Children.Add(scroller);
         Children.Add(liveEdge);

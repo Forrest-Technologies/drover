@@ -126,6 +126,7 @@ public sealed class ChatEntry : ContentControl
     {
         Ink = "DvText3",
         FontSize = Tokens.Number("DvText12"),
+        MinWidth = Targets.Minimum,
         Padding = Tokens.Space("DvSpace2", "DvSpace1"),
         RingInside = true,
     };
@@ -330,6 +331,7 @@ public sealed class ChatEntry : ContentControl
         AutomationProperties.SetName(timestamp, full);
         var detail = Styles.Text(full);
         detail.TextWrapping = TextWrapping.Wrap;
+        detail.MaxWidth = Tokens.Number("DvTooltipWidth");
         timestampDetail.Content = detail;
     }
 
@@ -379,15 +381,20 @@ public sealed class ChatEntry : ContentControl
         fromRow = null;
         words.HorizontalAlignment = HorizontalAlignment.Stretch;
 
-        timestamp.HorizontalAlignment = wanted is ChatEntryShape.Person ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-        return wanted switch
+        var layout = wanted switch
         {
-            ChatEntryShape.Person => PersonColumn(),
+            ChatEntryShape.Person => (FrameworkElement)PersonColumn(),
             ChatEntryShape.Tools => Column(HorizontalAlignment.Stretch, tools, sources, files, timestamp, versions),
-            ChatEntryShape.Compact => Column(HorizontalAlignment.Stretch, reasoning, ledger, words, editor, unusableReply, ledgerAfter, sources, tools, files, timestamp),
+            ChatEntryShape.Compact => Column(
+                HorizontalAlignment.Stretch, reasoning, ledger, words, editor, unusableReply,
+                ledgerAfter, sources, tools, files, timestamp),
             ChatEntryShape.Continued => Continued(bubbles),
             _ => bubbles ? SpokenInBubbles() : Spoken(),
         };
+        timestamp.HorizontalAlignment = wanted is ChatEntryShape.Person
+            ? HorizontalAlignment.Right
+            : HorizontalAlignment.Left;
+        return layout;
     }
 
     private StackPanel PersonColumn()
@@ -405,10 +412,12 @@ public sealed class ChatEntry : ContentControl
         footer.HoldMore(more);
         if (!bubbles)
         {
-            return Column(HorizontalAlignment.Stretch, ledger, words, editor, unusableReply, ledgerAfter, sources, tools, files, timestamp, footer);
+            return Column(HorizontalAlignment.Stretch, ledger, words, editor, unusableReply,
+                ledgerAfter, sources, tools, files, timestamp, footer);
         }
 
-        var column = Column(HorizontalAlignment.Stretch, ledger, InBubble(), editor, unusableReply, ledgerAfter, sources, tools, files, timestamp, footer);
+        var column = Column(HorizontalAlignment.Stretch, ledger, InBubble(), editor, unusableReply,
+            ledgerAfter, sources, tools, files, timestamp, footer);
         reply.HorizontalAlignment = HorizontalAlignment.Left;
         return column;
     }
@@ -458,7 +467,8 @@ public sealed class ChatEntry : ContentControl
         footer.HoldMore(more);
         var from = From(withHead: true);
         var side = HorizontalAlignment.Stretch;
-        var body = Column(side, from, reasoning, ledger, InBubble(), editor, unusableReply, ledgerAfter, sources, tools, files, timestamp, footer);
+        var body = Column(side, from, reasoning, ledger, InBubble(), editor, unusableReply,
+            ledgerAfter, sources, tools, files, timestamp, footer);
         reply.HorizontalAlignment = HorizontalAlignment.Left;
         return body;
     }
@@ -474,7 +484,8 @@ public sealed class ChatEntry : ContentControl
         // A reply's versions and the way to another reply stand on its footer's one line, after copy.
         footer.Hold(versions);
         footer.HoldMore(more);
-        var body = Column(HorizontalAlignment.Stretch, from, reasoning, ledger, words, editor, unusableReply, ledgerAfter, sources, tools, files, timestamp, footer);
+        var body = Column(HorizontalAlignment.Stretch, from, reasoning, ledger, words, editor, unusableReply,
+            ledgerAfter, sources, tools, files, timestamp, footer);
         body.Padding = new(0, Tokens.Number("DvSpace1"), 0, 0);
 
         var row = new Grid { ColumnSpacing = Tokens.Number("DvSpace3") };

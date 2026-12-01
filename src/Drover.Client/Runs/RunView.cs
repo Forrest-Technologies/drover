@@ -20,8 +20,6 @@ public sealed record RunView
 
     public int Attempt { get; init; }
 
-    public DateTimeOffset? QueuedAt { get; init; }
-
     public DateTimeOffset? StartedAt { get; init; }
 
     public DateTimeOffset? FinishedAt { get; init; }
