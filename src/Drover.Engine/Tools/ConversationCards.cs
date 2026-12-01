@@ -7,6 +7,15 @@ public static class ConversationCards
 
     public const string ShowName = "conversation.show";
 
+    public const string RunGuidance =
+        """
+        Inline UI: you have the conversation_show tool to render native UI cards directly in the conversation.
+        Use conversation_show with kind "board" for live figures, stock quotes, metrics, and status, "table" for
+        comparisons, and "checklist", "form", "choices", or "replies" for progress and interactive input.
+        When asked for a UI or structured display, call conversation_show instead of creating standalone HTML files or
+        sandbox screenshots.
+        """;
+
     #endregion
 
     #region Public Methods
@@ -19,9 +28,12 @@ public static class ConversationCards
             ShowName,
             "Show a card",
             """
-            Shows a card at the end of your reply: quick replies, choices, a short form, a checklist, a table, or a
-            board of figures. DroverHand adds "Something else" to choices so the person can answer in their own words.
-            Their answer becomes their next message. Do not use a card to ask for a password or key.
+            Renders an inline UI card in the conversation at the end of your reply. Use this tool whenever the person
+            asks for a UI, quote, live figures, or structured display instead of writing standalone HTML files or
+            screenshots in a sandbox. Kinds: board (live figures, quotes, metrics, and status), table (structured
+            comparisons), checklist (step progress), form (short structured input), choices (pick from options), and
+            replies (quick reply buttons). DroverHand adds "Something else" to choices so the person can answer in
+            their own words. Their answer becomes their next message. Do not use a card to ask for a password or key.
             """,
             ConversationCardSchema.Build(limits),
             ToolSensitivity.Read,
