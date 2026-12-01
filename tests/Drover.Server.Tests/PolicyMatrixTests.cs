@@ -624,13 +624,10 @@ public sealed class SelfHostedWrittenPatternsTests(PostgresServer postgres) : Se
 
     #endregion
 
-    #region Overrides
+    #region Properties
 
     protected override IReadOnlyDictionary<string, string?> Settings =>
         new Dictionary<string, string?>(base.Settings) { ["Drover:Policy:Rules:AllowWrittenRulePatterns"] = "true" };
-
-    protected override void ConfigureServices(IServiceCollection services) =>
-        services.AddSingleton<IModelClientProvider>(_ => model ??= new ScriptedModelProvider(new ScriptedModel()));
 
     #endregion
 
@@ -716,6 +713,13 @@ public sealed class SelfHostedWrittenPatternsTests(PostgresServer postgres) : Se
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<TryRulesResponse>(Token))!;
     }
+
+    #endregion
+
+    #region Overrides
+
+    protected override void ConfigureServices(IServiceCollection services) =>
+        services.AddSingleton<IModelClientProvider>(_ => model ??= new ScriptedModelProvider(new ScriptedModel()));
 
     #endregion
 }
