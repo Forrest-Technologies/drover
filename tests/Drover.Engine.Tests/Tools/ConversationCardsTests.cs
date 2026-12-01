@@ -50,6 +50,25 @@ public sealed class ConversationCardsTests(PostgresServer postgres)
         deniedInstructions.Should().NotContain(BuiltinTool.ModelName(ConversationCards.ShowName));
     }
 
+    [Fact]
+    public void Conversation_show_guidance_and_description_cover_live_snapshots_and_explicit_file_requests()
+    {
+        var description = ConversationCards.Show(defaults).Description;
+
+        description.Should().Contain("snapshot");
+        description.Should().Contain("live or refreshing");
+        description.Should().Contain("refreshed on request");
+        description.Should().Contain("unless the person explicitly asks for a file or a web page");
+
+        ConversationCards.RunGuidance.Should().Contain("snapshot");
+        ConversationCards.RunGuidance.Should().Contain("live or");
+        ConversationCards.RunGuidance.Should().Contain("refreshing");
+        ConversationCards.RunGuidance.Should().Contain("refreshed on request");
+        ConversationCards.RunGuidance.Should().Contain("unless the person explicitly asks for a file");
+        ConversationCards.RunGuidance.Should().Contain("web page");
+        ConversationCards.VoiceCallGuidance.Should().Contain(BuiltinTool.ModelName(ConversationCards.ShowName));
+    }
+
     [Theory]
     [InlineData("""{"kind":"replies","replies":["Yes","No"]}""", "1. Yes")]
     [InlineData("""{"kind":"choices","choices":["Morning","Evening","Tomorrow"]}""", "4. Something else")]
