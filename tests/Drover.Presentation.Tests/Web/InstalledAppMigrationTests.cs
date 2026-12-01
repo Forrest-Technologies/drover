@@ -164,7 +164,18 @@ public sealed class InstalledAppMigrationTests : IAsyncLifetime
 
         while (TimeProvider.System.GetElapsedTime(started) < TimeSpan.FromSeconds(20))
         {
-            foreach (var window in browser!.Pages.Where(window => window.Url == $"{Origin}/"))
+            // Pages changes while a title is read, so the windows are copied before any await.
+            List<IPage> open = [];
+
+            foreach (var window in browser!.Pages)
+            {
+                if (window.Url == $"{Origin}/")
+                {
+                    open.Add(window);
+                }
+            }
+
+            foreach (var window in open)
             {
                 if (await window.TitleAsync() == "Client at the root")
                 {
