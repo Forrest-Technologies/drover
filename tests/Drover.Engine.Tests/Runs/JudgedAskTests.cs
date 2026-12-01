@@ -365,8 +365,8 @@ public sealed class JudgedAskTests(PostgresServer postgres)
     #region Pending Call Lock
 
     /// <summary>
-    /// Holds the pending tool-call row until the test says so. <see cref="ToolCallLedger.Clear"/> locks that row, so
-    /// it waits here, and it then reads whatever this lock committed.
+    /// Holds the pending tool-call row until the test says so. Clearing the call locks that row, so the clear waits
+    /// here, and it then reads whatever this lock committed.
     /// </summary>
     private sealed class PendingCallLock : IAsyncDisposable
     {
