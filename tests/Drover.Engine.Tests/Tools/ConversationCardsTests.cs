@@ -207,7 +207,7 @@ public sealed class ConversationCardsTests
             branch => branch.GetProperty("required").EnumerateArray().Select(name => name.GetString()!).ToArray());
 
         required.Keys.Should().BeEquivalentTo(
-            [CardKinds.Replies, CardKinds.Choices, CardKinds.Form, CardKinds.Checklist, CardKinds.Table, CardKinds.Board]);
+            new[] { CardKinds.Replies, CardKinds.Choices, CardKinds.Form, CardKinds.Checklist, CardKinds.Table, CardKinds.Board });
         required[CardKinds.Replies].Should().Equal("replies");
         required[CardKinds.Choices].Should().Equal("choices");
         required[CardKinds.Form].Should().Equal("fields");

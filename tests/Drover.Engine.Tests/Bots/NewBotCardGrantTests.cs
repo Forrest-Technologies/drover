@@ -13,6 +13,7 @@ public sealed class NewBotCardGrantTests(PostgresServer postgres)
     {
         var script = new ScriptedModel([new TextOutput("Ready.")]);
         await using var world = await RunWorld.Create(postgres, script);
+        world.StartHost();
         await world.Read(async db =>
         {
             var tools = db.Tools.Where(tool => tool.Name == ConversationCards.ShowName);
