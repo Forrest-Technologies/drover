@@ -393,23 +393,23 @@ public static class ChatPieceSamples
 
     private static IEnumerable<UIElement> SuggestedRules()
     {
-        const string sentence = "Always ask me before sending a sample email.";
-        const string does = "Before a tool that changes something. Asks you.";
+        const string Sentence = "Always ask me before sending a sample email.";
+        const string WhatItDoes = "Before a tool that changes something. Asks you.";
         return
         [
-            Wide(SampleCard(RuleSuggestionPhase.Waiting, sentence, does)),
-            Wide(SampleCard(RuleSuggestionPhase.Adding, sentence, does)),
-            Wide(SampleCard(RuleSuggestionPhase.CouldNotAdd, sentence, does, problem: "The rule could not be saved.")),
-            Wide(SampleCard(RuleSuggestionPhase.Added, sentence, does)),
-            Wide(Opened(SampleCard(RuleSuggestionPhase.Added, sentence, does))),
-            Wide(SampleCard(RuleSuggestionPhase.NotAdded, sentence, does)),
-            Wide(Opened(SampleCard(RuleSuggestionPhase.NotAdded, sentence, does))),
+            Wide(SampleCard(RuleSuggestionPhase.Waiting, Sentence, WhatItDoes)),
+            Wide(SampleCard(RuleSuggestionPhase.Adding, Sentence, WhatItDoes)),
+            Wide(SampleCard(RuleSuggestionPhase.CouldNotAdd, Sentence, WhatItDoes, problem: "The rule could not be saved.")),
+            Wide(SampleCard(RuleSuggestionPhase.Added, Sentence, WhatItDoes)),
+            Wide(Opened(SampleCard(RuleSuggestionPhase.Added, Sentence, WhatItDoes))),
+            Wide(SampleCard(RuleSuggestionPhase.NotAdded, Sentence, WhatItDoes)),
+            Wide(Opened(SampleCard(RuleSuggestionPhase.NotAdded, Sentence, WhatItDoes))),
             Wide(Opened(SampleCard(
                 RuleSuggestionPhase.Closed,
-                sentence,
-                does,
+                Sentence,
+                WhatItDoes,
                 why: RuleSuggestionCardViewModel.BotRemovedSentence))),
-            Wide(Opened(SampleCard(RuleSuggestionPhase.NotAdded, sentence, does, suggestionsOff: true))),
+            Wide(Opened(SampleCard(RuleSuggestionPhase.NotAdded, Sentence, WhatItDoes, suggestionsOff: true))),
         ];
     }
 

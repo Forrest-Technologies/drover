@@ -116,10 +116,7 @@ public sealed class RuleSuggestionCard : Grid
     /// </summary>
     public void Show(RuleSuggestionCardViewModel? next, bool open = false)
     {
-        if (model is not null)
-        {
-            model.PropertyChanged -= OnChanged;
-        }
+        model?.PropertyChanged -= OnChanged;
 
         model = next;
         showingButtons = false;
