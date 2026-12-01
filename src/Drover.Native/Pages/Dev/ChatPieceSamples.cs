@@ -399,7 +399,8 @@ public static class ChatPieceSamples
         [
             Wide(SampleCard(RuleSuggestionPhase.Waiting, Sentence, WhatItDoes)),
             Wide(SampleCard(RuleSuggestionPhase.Adding, Sentence, WhatItDoes)),
-            Wide(SampleCard(RuleSuggestionPhase.CouldNotAdd, Sentence, WhatItDoes, problem: "The rule could not be saved.")),
+            Wide(SampleCard(
+                RuleSuggestionPhase.CouldNotAdd, Sentence, WhatItDoes, problem: "The rule could not be saved.")),
             Wide(SampleCard(RuleSuggestionPhase.Added, Sentence, WhatItDoes)),
             Wide(Opened(SampleCard(RuleSuggestionPhase.Added, Sentence, WhatItDoes))),
             Wide(SampleCard(RuleSuggestionPhase.NotAdded, Sentence, WhatItDoes)),
