@@ -614,3 +614,30 @@ public sealed class SelfHostedPolicyMatrixTests(PostgresServer postgres)
 
 public sealed class HostedPolicyMatrixTests(PostgresServer postgres)
     : PolicyMatrixTests(postgres, DeploymentPolicy.HostedName);
+
+/// <summary>A self-hosted server whose operator turned written patterns on: the one permission the self-hosted preset may loosen.</summary>
+public sealed class SelfHostedWrittenPatternsTests(PostgresServer postgres) : ServerTestBase(postgres)
+{
+    #region Properties
+
+    protected override IReadOnlyDictionary<string, string?> Settings =>
+        new Dictionary<string, string?>(base.Settings) { ["Drover:Policy:Rules:AllowWrittenRulePatterns"] = "true" };
+
+    #endregion
+
+    #region Public Methods
+
+    [Fact]
+    public async Task The_operator_may_turn_written_patterns_on_and_the_options_endpoint_says_so()
+    {
+        var (email, password, _, spaceId) = await SeedPerson("writtenon");
+        var client = NewClient();
+        (await client.SignIn(email, password)).EnsureSuccessStatusCode();
+
+        var options = await (await client.Get($"/api/spaces/{spaceId}/bots/{Guid.CreateVersion7()}/rules/options")).Content.ReadFromJsonAsync<BotRuleOptions>(Token);
+
+        options!.WrittenPatterns.Should().BeTrue();
+    }
+
+    #endregion
+}

@@ -15,10 +15,6 @@ public sealed class PolicyService(IOptions<DeploymentPolicyOptions> options, Acc
 
     public string? TermsVersion => options.Value.TermsVersion;
 
-    #endregion
-
-    #region Public Methods
-
     /// <summary>The rules for a space, read from its settings. Runs in the tenant scope the caller opened.</summary>
     public async Task<EffectivePolicy> GetEffective(Guid spaceId, CancellationToken cancellationToken)
     {
@@ -80,6 +76,19 @@ public sealed class PolicyService(IOptions<DeploymentPolicyOptions> options, Acc
     /// <summary>The space's limits on one run, read from its settings. Runs in the tenant scope the caller opened.</summary>
     public async Task<RunCeilings> GetRuns(Guid spaceId, CancellationToken cancellationToken) =>
         Runs((await accounts.GetSpace(spaceId, cancellationToken))?.Settings ?? new SpaceSettings());
+
+    /// <summary>The most days a retired sandbox is kept by default, before the sweep destroys it.</summary>
+    public const int DefaultSandboxRetentionDays = 7;
+
+    /// <summary>
+    /// How long a retired sandbox is kept, paused, so a person can still recover its files, before the sweep
+    /// destroys it. The default is <see cref="DefaultSandboxRetentionDays"/> days, never more than the deployment
+    /// rule <c>MaxSandboxRetentionDays</c> allows; a per-space setting replaces the default when it lands (#415).
+    /// </summary>
+    public TimeSpan SandboxRetention() =>
+        Deployment.MaxSandboxRetentionDays >= int.MaxValue
+            ? TimeSpan.FromDays(DefaultSandboxRetentionDays)
+            : TimeSpan.FromDays(Math.Clamp(Deployment.MaxSandboxRetentionDays, 1, DefaultSandboxRetentionDays));
 
     #endregion
 

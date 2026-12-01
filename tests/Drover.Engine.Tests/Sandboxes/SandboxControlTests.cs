@@ -2309,6 +2309,24 @@ public sealed class SandboxControlTests(PostgresServer postgres)
         provider.Commands.Single().Timeout.Should().Be(TimeSpan.FromSeconds(1));
     }
 
+    [Fact]
+    public async Task A_persons_command_gets_five_minutes_by_default_and_the_operators_setting_otherwise()
+    {
+        var provider = new FakeSandboxProvider();
+        await using (var world = await ControlWorld(provider))
+        {
+            await Control(world).Run(world.SpaceId, world.UserId, world.BotId, "ls", RunWorld.Token);
+            provider.Commands.Single().Timeout.Should().Be(TimeSpan.FromMinutes(5));
+        }
+
+        var configured = new FakeSandboxProvider();
+        await using (var world = await ControlWorld(configured, commandLimit: 900))
+        {
+            await Control(world).Run(world.SpaceId, world.UserId, world.BotId, "ls", RunWorld.Token);
+            configured.Commands.Single().Timeout.Should().Be(TimeSpan.FromSeconds(900));
+        }
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
@@ -2588,7 +2606,8 @@ public sealed class SandboxControlTests(PostgresServer postgres)
         NetworkAccess network = NetworkAccess.Off,
         DeploymentPolicy? policy = null,
         TimeProvider? clock = null,
-        SandboxCommandLimits? locks = null)
+        SandboxCommandLimits? locks = null,
+        int? commandLimit = null)
     {
         var world = await RunWorld.Create(
             postgres,
@@ -2614,6 +2633,11 @@ public sealed class SandboxControlTests(PostgresServer postgres)
                 if (policy is not null)
                 {
                     services.AddSingleton<IOptions<DeploymentPolicyOptions>>(Options.Create(new DeploymentPolicyOptions { Rules = policy }));
+                }
+
+                if (commandLimit is { } seconds)
+                {
+                    services.Configure<SandboxControlOptions>(options => options.PersonCommandSeconds = seconds);
                 }
             });
         await GiveSandbox(world, sandbox, desktop, network);

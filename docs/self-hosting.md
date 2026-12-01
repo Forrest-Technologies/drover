@@ -101,6 +101,13 @@ If you need more than that one line, these settings go beside it on the `drover`
 
 The server stops at start, naming the setting, when a key does not start with `e2b_`, when both key settings are set, or when the key file is not readable. No key means no sandboxes, which is not an error.
 
+Two settings tune what a person may do on a sandbox screen and what happens to their unsent uploads:
+
+| Setting | What it does |
+| --- | --- |
+| `Drover__Sandbox__PersonCommandSeconds` | How long one command a person runs in a bot's sandbox may take, in seconds. Default `300`, no fixed ceiling; the deployment rule `MaxSandboxCommandSeconds` still stops it first, and you can raise that one too |
+| `Files__UnsentUploadDays` | How many days an uploaded file that was never sent with a message is kept. Default `7`. Set to `0` to keep unsent uploads forever |
+
 ### Other providers
 
 Daytona ([#660](https://github.com/Forrest-Technologies/droverhand/issues/660)) and Novita ([#141](https://github.com/Forrest-Technologies/droverhand/issues/141)) each add their own subsection when they land.

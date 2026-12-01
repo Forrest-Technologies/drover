@@ -88,7 +88,7 @@ public sealed class UploadDeletionSecurityTests(PostgresFixture postgres)
             (await age.ExecuteNonQueryAsync(Token)).Should().Be(52);
         }
 
-        await using var discover = new NpgsqlCommand("SELECT * FROM sys.expired_uploads(500)", connection, transaction);
+        await using var discover = new NpgsqlCommand("SELECT * FROM sys.expired_uploads(500, interval '1 day')", connection, transaction);
         await using var reader = await discover.ExecuteReaderAsync(Token);
         List<Guid> found = [];
 

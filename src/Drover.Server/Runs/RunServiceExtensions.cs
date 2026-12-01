@@ -24,6 +24,8 @@ public static class RunServiceExtensions
             options.SummaryAfterMessages = section.GetValue("SummaryAfterMessages", options.SummaryAfterMessages);
             options.SummaryKeepsRecentMessages = section.GetValue("SummaryKeepsRecentMessages", options.SummaryKeepsRecentMessages);
         });
+        services.Configure<SandboxControlOptions>(configuration.GetSection(SandboxControlOptions.Section));
+        services.Configure<FilesOptions>(configuration.GetSection(FilesOptions.Section));
         services.AddDroverAgents(execution => new ModelChatClientBridge(
             execution.Model ?? throw new InvalidOperationException("The engine starts every run with its model client.")));
         services.AddMcpToolSource();

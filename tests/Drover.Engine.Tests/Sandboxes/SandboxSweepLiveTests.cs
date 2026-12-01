@@ -60,7 +60,7 @@ public sealed class SandboxSweepLiveTests(PostgresServer postgres)
                 (await services.GetRequiredService<BotService>().Remove(world.BotId, null, AuditActor.Person(world.UserId), RunWorld.Token)).Bot is not null);
             var paused = await Sweep(world, host, TimeSpan.Zero);
             var whilePaused = await provider.Describe(handle, RunWorld.Token);
-            var destroyed = await Sweep(world, host, SandboxSweep.Retention + TimeSpan.FromMinutes(1));
+            var destroyed = await Sweep(world, host, TimeSpan.FromDays(7) + TimeSpan.FromMinutes(1));
             var afterwards = await provider.Describe(handle, RunWorld.Token);
 
             paused.Should().Be(1);

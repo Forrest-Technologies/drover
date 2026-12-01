@@ -172,12 +172,14 @@ public sealed class RulePatternCostTests
     }
 
     [Fact]
-    public void Written_patterns_are_off_in_every_preset_and_no_operator_may_turn_them_on()
+    public void Written_patterns_are_off_in_both_presets_and_only_a_self_hosted_operator_may_turn_them_on()
     {
         DeploymentPolicy.Hosted.AllowWrittenRulePatterns.Should().BeFalse();
         DeploymentPolicy.SelfHosted.AllowWrittenRulePatterns.Should().BeFalse();
-        (DeploymentPolicy.SelfHosted with { AllowWrittenRulePatterns = true }).FindLoosenedRules(DeploymentPolicy.SelfHosted)
-            .Should().Contain(nameof(DeploymentPolicy.AllowWrittenRulePatterns), "a server set that way does not start");
+        (DeploymentPolicy.SelfHosted with { AllowWrittenRulePatterns = true }).FindLoosenedRules(DeploymentPolicy.SelfHosted, limitsAreDefaults: true)
+            .Should().BeEmpty("a self-hosted server may turn them on: the match timeout and the save-time checks bound the cost");
+        (DeploymentPolicy.Hosted with { AllowWrittenRulePatterns = true }).FindLoosenedRules(DeploymentPolicy.Hosted)
+            .Should().Contain(nameof(DeploymentPolicy.AllowWrittenRulePatterns), "the hosted preset keeps written patterns off");
     }
 
     #endregion

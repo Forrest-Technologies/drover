@@ -23,7 +23,7 @@ public sealed class FileRepository(DroverDbContext db)
     /// An expired unsent upload, locked after its thread lock. The database's clock enforces the retention period,
     /// so no caller can choose a cutoff that reaches a fresh upload.
     /// </summary>
-    public async Task<StoredFile?> GetExpiredUploadForUpdate(Guid id, Guid threadId, CancellationToken cancellationToken) =>
+    public async Task<StoredFile?> GetExpiredUploadForUpdate(Guid id, Guid threadId, TimeSpan olderThan, CancellationToken cancellationToken) =>
         (await db.Files
             .FromSql($"""
                 SELECT * FROM files
@@ -34,7 +34,7 @@ public sealed class FileRepository(DroverDbContext db)
                   AND created_by_user_id IS NOT NULL
                   AND created_by_user_id <> '00000000-0000-0000-0000-000000000000'::uuid
                   AND created_by_bot_id IS NULL
-                  AND created_at < now() - interval '1 day'
+                  AND created_at < now() - {olderThan}
                 FOR UPDATE
                 """)
             .ToListAsync(cancellationToken))
@@ -44,10 +44,10 @@ public sealed class FileRepository(DroverDbContext db)
     /// Old unsent uploads in every space, through the audited id-only system function. Each result must be re-read
     /// and changed inside its own tenant scope.
     /// </summary>
-    public Task<List<ExpiredUpload>> ListExpiredUploads(int limit, CancellationToken cancellationToken) =>
+    public Task<List<ExpiredUpload>> ListExpiredUploads(int limit, TimeSpan olderThan, CancellationToken cancellationToken) =>
         db.Database
             .SqlQuery<ExpiredUpload>($"""
-                SELECT space_id, audience_user_id, file_id, thread_id FROM sys.expired_uploads({limit})
+                SELECT space_id, audience_user_id, file_id, thread_id FROM sys.expired_uploads({limit}, {olderThan})
                 """)
             .ToListAsync(cancellationToken);
 

@@ -99,6 +99,46 @@ public sealed class PolicyStartupTests(PostgresServer postgres)
     }
 
     [Theory]
+    [InlineData("MaxRulesPerBot", "51")]
+    [InlineData("MaxSandboxRetentionDays", "15")]
+    public async Task Hosted_rejects_a_limit_raised_past_the_preset(string rule, string setting)
+    {
+        var settings = Hosted(withCertificate: true);
+        settings[$"Drover:Policy:Rules:{rule}"] = setting;
+
+        var message = await StartupFailure(settings);
+
+        message.Should().Contain($"{rule} is set looser than the 'hosted' preset allows");
+    }
+
+    [Theory]
+    [InlineData("MaxRulesPerBot", "500")]
+    [InlineData("MaxSandboxRetentionDays", "365")]
+    [InlineData("MaxRulesPerBot", "2147483647")]
+    public async Task Self_hosted_starts_with_a_limit_raised_past_the_default(string rule, string setting)
+    {
+        var settings = SelfHosted();
+        settings[$"Drover:Policy:Rules:{rule}"] = setting;
+
+        await using var server = await Boot(settings);
+
+        var rules = server.Services.GetRequiredService<IOptions<DeploymentPolicyOptions>>().Value.Rules;
+        var value = rule == nameof(DeploymentPolicy.MaxRulesPerBot) ? rules.MaxRulesPerBot : rules.MaxSandboxRetentionDays;
+        value.Should().Be(int.Parse(setting, CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public async Task Hosted_with_written_patterns_turned_on_does_not_start_and_names_the_rule()
+    {
+        var settings = Hosted(withCertificate: true);
+        settings["Drover:Policy:Rules:AllowWrittenRulePatterns"] = "true";
+
+        var message = await StartupFailure(settings);
+
+        message.Should().Contain("AllowWrittenRulePatterns is set looser than the 'hosted' preset allows");
+    }
+
+    [Theory]
     [InlineData("KeyRingProtection", "-1")]
     [InlineData("KeyRingProtection", "7")]
     [InlineData("SandboxAdapters", "-1")]
