@@ -17,18 +17,24 @@ internal static class BotReview
 
         if (bot.Model is not null)
         {
-            facts.Children.Add(Parts.Fact("Model", Parts.Body($"{bot.Model} on {bot.ModelConnection}. You can change this in the bot's settings.")));
+            facts.Children.Add(Parts.Fact(
+                "Model",
+                Parts.Body($"{bot.Model} on {bot.ModelConnection}. You can change it later in the bot's settings.")));
         }
 
-        facts.Children.Add(Parts.Fact("Tools", Parts.Body("Only what every new bot starts with. The file cannot give it more.")));
-        facts.Children.Add(Parts.Fact("Starts", Parts.Body("Paused. It does nothing until you turn it on.")));
+        facts.Children.Add(Parts.Fact(
+            "Tools",
+            Parts.Body("It starts with the standard tools for a new bot. The file cannot grant any others.")));
+        facts.Children.Add(Parts.Fact(
+            "Starts",
+            Parts.Body("The bot starts paused and does nothing until you turn it on.")));
         yield return facts;
         yield return Instructions(bot);
 
         if (bot.Model is null)
         {
             var hint = new FlexPanel { Gap = 0 };
-            hint.Children.Add(Parts.Small("A bot needs a model, and this space has none it can use yet."));
+            hint.Children.Add(Parts.Small("No model is available for this bot yet."));
             hint.Children.Add(Links.Plain("Connect a model", Addresses.Models));
             hint.Children.Add(Parts.Small(", then import this."));
             yield return hint;
@@ -42,7 +48,7 @@ internal static class BotReview
     private static StackPanel Instructions(BotImportPreview bot)
     {
         var shown = new StackPanel { Spacing = Tokens.Number("DvSpace2") };
-        const string Heading = "What the bot will be told, in full";
+        const string Heading = "Instructions the bot will receive";
         shown.Children.Add(Parts.Title(Heading, AutomationHeadingLevel.Level3));
 
         if (bot.HiddenCharacters > 0)
@@ -52,7 +58,7 @@ internal static class BotReview
 
         if (string.IsNullOrEmpty(bot.Instructions))
         {
-            shown.Children.Add(Parts.Small("The file gives this bot no instructions."));
+            shown.Children.Add(Parts.Small("This bot file has no instructions."));
             return shown;
         }
 

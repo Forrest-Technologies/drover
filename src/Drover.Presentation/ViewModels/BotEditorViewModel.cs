@@ -236,7 +236,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
 
     public static string NoParentLabel => "No parent";
 
-    public static string SelectParentCause => "The bot and everything beneath it moves with it.";
+    public static string SelectParentCause => "The bot moves with everything beneath it.";
 
     public static string CloseLabel => "Close";
 
@@ -336,7 +336,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
         }
     }
 
-    public static string RemoveCause => "Its conversations are kept. It stops answering and leaves the list of bots.";
+    public static string RemoveCause => "DroverHand keeps its conversations, but the bot stops answering and disappears from the bot list.";
 
     public string BeneathWords => Beneath switch
     {

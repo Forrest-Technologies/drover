@@ -50,7 +50,7 @@ public sealed class FileLimitApiTests(PostgresServer postgres) : ServerTestBase(
         var refused = await client.Post($"{Space(spaceId)}/threads/{threadId}/messages", new SendMessageRequest("two", FileIds: [first, second]));
 
         refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await Title(refused)).Should().Be("A message carries at most 1 files on this server.");
+        (await Title(refused)).Should().Be("This server's file limit per message is 1.");
     }
 
     [Fact]

@@ -82,7 +82,7 @@ public sealed class ManagementViewModelTests : IDisposable
         server.Refuse("GET", $"{space}/status", HttpStatusCode.ServiceUnavailable, "Sample status unavailable.");
         var model = Status();
         await model.Open();
-        model.LoadProblem.Should().Be("The server failed to answer. Try again, and check the server log if it keeps happening.");
+        model.LoadProblem.Should().Be("The server could not answer. Try again. If it keeps happening, check the server log.");
         server.Answer("GET", $"{space}/status", new Drover.Contracts.Status.StatusReport(false, []));
 
         await model.Load();

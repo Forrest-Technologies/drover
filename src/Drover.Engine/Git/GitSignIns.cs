@@ -54,7 +54,7 @@ public sealed class GitSignIns(IEnumerable<IGitHost> hosts, TimeProvider time, I
 
         if (hosts.FirstOrDefault(host => host.Kind == hostKind) is not { } host)
         {
-            return Refused("That git host is not offered on this server.");
+            return Refused("This server does not offer that Git host.");
         }
 
         if (host.SetupProblem is { } setup)
@@ -101,7 +101,7 @@ public sealed class GitSignIns(IEnumerable<IGitHost> hosts, TimeProvider time, I
 
         if (hosts.FirstOrDefault(host => host.Kind == hostKind) is not { AcceptsTokens: true } host)
         {
-            return TokenRefused("That git host does not take a personal access token.");
+            return TokenRefused("That Git host does not accept personal access tokens.");
         }
 
         token = token?.Trim();

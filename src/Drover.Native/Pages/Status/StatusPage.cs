@@ -108,7 +108,7 @@ public sealed class StatusPage : Screen
             var space = Group("This space", model.SpaceRows);
             if (model.SpaceRows.Count == 0)
             {
-                space.Children.Add(Styles.Text("No model or tool connection yet. Add a model connection or a tool server and it is listed here.", "DvTextSecondary"));
+                space.Children.Add(Styles.Text("No model or tool connections yet. Add one and it will appear here.", "DvTextSecondary"));
                 space.Children.Add(PageParts.Row(new Link { Text = "Add a model connection", Address = Addresses.SetupModel }, new Link { Text = "Add a tool server", Address = Addresses.Tools }));
             }
 

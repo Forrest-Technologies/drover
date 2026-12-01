@@ -23,11 +23,16 @@ internal static class ExtensionReview
 
         if (preview.AlreadyInstalled)
         {
-            yield return new StatusNote { Kind = NoteKind.Info, Text = "This extension is already in this space, so it cannot be imported again." };
+            yield return new StatusNote
+            {
+                Kind = NoteKind.Info,
+                Text = "This extension is already installed in this space.",
+            };
             yield break;
         }
 
-        yield return Parts.Small("Importing gives no bot a tool or a rule and changes nobody's look. Each of those is a person's choice afterwards.");
+        yield return Parts.Small(
+            "Importing does not give tools or rules to any bot or change anyone's appearance. You choose those separately afterward.");
 
         if (preview.Connection is { } connection)
         {
@@ -51,7 +56,8 @@ internal static class ExtensionReview
                 themes.Children.Add(Parts.Fact(theme.Name, Parts.Small(theme.Intent)));
             }
 
-            themes.Children.Add(Parts.Small("Each person chooses a theme for themselves under Appearance, in the account menu."));
+            themes.Children.Add(Parts.Small(
+                "Each person chooses their own theme from Appearance in the account menu."));
             yield return themes;
         }
 
@@ -63,7 +69,8 @@ internal static class ExtensionReview
                 rules.Children.Add(Parts.Fact(rule.Name ?? string.Empty, Parts.Small(RuleWords.Sentence(rule.Checkpoint ?? string.Empty, rule.Effect ?? string.Empty, rule.Conditions ?? []))));
             }
 
-            rules.Children.Add(Parts.Small("A rule is added to a bot in the bot's settings, under Rules. It applies to no bot until then."));
+            rules.Children.Add(Parts.Small(
+                "Importing makes a rule available under Rules in the bot settings. It does not apply until you add it to a bot."));
             yield return rules;
         }
     }
@@ -89,22 +96,28 @@ internal static class ExtensionReview
 
     private static StackPanel Server(ExtensionConnectionPreview connection, IReadOnlyList<ExtensionSetting> settings)
     {
-        var server = Block("Names a tool server");
+        var server = Block("Tool server");
         server.Children.Add(Parts.Machine(connection.Host, "DvText20", "DvText"));
 
         var facts = new StackPanel { Spacing = Tokens.Number("DvSpace3") };
         facts.Children.Add(Parts.Fact("Called", Parts.Body(connection.Name)));
         facts.Children.Add(Parts.Fact("Full address", Parts.Machine(connection.Url, "DvText12", "DvText3")));
-        facts.Children.Add(Parts.Fact("How DroverHand signs in to this server", Parts.Body(ExtensionWords.Auth(connection.Auth, connection.HeaderName, connection.AsksForHeader))));
+        facts.Children.Add(Parts.Fact(
+            "Sign-in method",
+            Parts.Body(ExtensionWords.Auth(connection.Auth, connection.HeaderName, connection.AsksForHeader))));
 
         if (settings.Count > 0)
         {
-            facts.Children.Add(Parts.Fact("Settings you fill in when you connect", Lines(settings.Select(setting => (setting.Label, setting.Help)))));
+            facts.Children.Add(Parts.Fact(
+                "Settings to fill in when you connect",
+                Lines(settings.Select(setting => (setting.Label, setting.Help)))));
         }
 
         if (connection.SuggestedTools.Count > 0)
         {
-            facts.Children.Add(Parts.Fact("Tools it suggests giving a bot", Lines(connection.SuggestedTools.Select(tool => (tool.Name, tool.Why)), machine: true)));
+            facts.Children.Add(Parts.Fact(
+                "Suggested tools for a bot",
+                Lines(connection.SuggestedTools.Select(tool => (tool.Name, tool.Why)), machine: true)));
         }
 
         server.Children.Add(facts);
@@ -114,19 +127,20 @@ internal static class ExtensionReview
             server.Children.Add(new StatusNote
             {
                 Kind = NoteKind.Info,
-                Text = "Tool connections are turned off on this server, so the tool server is not connected. Everything else in the file is added.",
+                Text = "Tool connections are turned off on this server. The tool server will remain disconnected, but the rest of the file will be imported.",
             });
             return server;
         }
 
-        server.Children.Add(Parts.Small("Importing contacts nothing. You connect the server afterwards, and give its tools to a bot in the bot's settings."));
+        server.Children.Add(Parts.Small(
+            "The import does not contact this tool server. Connect it afterward, then grant its tools from the bot settings."));
 
         if (connection.DependsOnSettings)
         {
             server.Children.Add(new StatusNote
             {
                 Kind = NoteKind.Info,
-                Text = "Where calls go depends on a setting. You see the full address, and are asked about a local one, when you connect.",
+                Text = "One of its settings controls where calls go. You will see the full address and confirm any local address when you connect.",
             });
         }
         else if (connection.IsLocal)
@@ -134,7 +148,7 @@ internal static class ExtensionReview
             server.Children.Add(new StatusNote
             {
                 Kind = NoteKind.Info,
-                Text = "This address is on this server's own network, or is not https. You are asked again before it is connected.",
+                Text = "This address is local to the server or does not use HTTPS. You must confirm it before connecting.",
             });
         }
 

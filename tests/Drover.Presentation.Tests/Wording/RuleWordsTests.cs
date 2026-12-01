@@ -128,7 +128,7 @@ public sealed class RuleWordsTests
 
         RuleWords.Trial(Trial("ask", "applies", 0.92)).Should().Be("The rule applies (92%).");
         RuleWords.Trial(Trial(null, "passes", 0.05)).Should().Be("The rule does not apply (95%).");
-        RuleWords.Trial(Trial("ask", "unsure", 0.61)).Should().Be("The check was not sure (61%). A person would be asked.");
+        RuleWords.Trial(Trial("ask", "unsure", 0.61)).Should().Be("The check was uncertain (61%), so it would ask a person.");
         RuleWords.Trial(Trial("ask", "applies", null)).Should().Be("The rule applies.");
     }
 

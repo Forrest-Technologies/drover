@@ -12,7 +12,7 @@
       <TextBlock Style="{StaticResource DvTextH2}" AutomationProperties.HeadingLevel="Level1" Text="Create your first bot" />
       <ContentControl x:Name="State" />
       <StackPanel x:Name="Form" Spacing="{StaticResource DvSpace4}">
-        <TextBlock Style="{StaticResource DvTextSecondary}" Text="Your first bot is at the top of the crew. Bots it makes work beneath it. Give it a name and choose its model." />
+        <TextBlock Style="{StaticResource DvTextSecondary}" Text="Your first bot sits at the top of the bot tree. Any bots it creates appear beneath it. Give it a name and choose a model." />
         <dv:Field Label="Name" MaxLength="{x:Bind contracts:FieldLimits.BotName}" Value="{x:Bind Model.Name, Mode=TwoWay}" Disabled="{x:Bind Model.Busy, Mode=OneWay}" />
         <dv:Select x:Name="Models" Label="Model" Value="{x:Bind Model.Model, Mode=TwoWay}" Disabled="{x:Bind Model.Busy, Mode=OneWay}" />
         <dv:Field x:Name="ModelName" Label="Model name" MaxLength="{x:Bind contracts:FieldLimits.ModelName}" Value="{x:Bind Model.Model, Mode=TwoWay}" Disabled="{x:Bind Model.Busy, Mode=OneWay}" Submitted="Submit" />

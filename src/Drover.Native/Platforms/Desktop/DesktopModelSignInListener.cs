@@ -170,8 +170,14 @@ internal sealed class DesktopModelSignInListener(ILogger<DesktopModelSignInListe
                     var stream = caller.GetStream();
                     var query = QueryIn(await DesktopSignInReturn.ReadRequestLine(stream, patience.Token), path);
                     var page = query is null
-                        ? DesktopSignInReturn.Page("404 Not Found", "Nothing here", "This address only brings a sign-in back into the DroverHand app.")
-                        : DesktopSignInReturn.Page("200 OK", "Return to DroverHand", "You can close this tab. DroverHand is finishing the sign-in.");
+                        ? DesktopSignInReturn.Page(
+                            "404 Not Found",
+                            "Nothing here",
+                            "This address is only used to return a sign-in to DroverHand.")
+                        : DesktopSignInReturn.Page(
+                            "200 OK",
+                            "Return to DroverHand",
+                            "DroverHand is finishing the sign-in. You can close this tab and return to the app.");
                     await stream.WriteAsync(page, patience.Token);
 
                     if (query is not null)

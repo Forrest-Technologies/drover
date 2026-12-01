@@ -237,8 +237,8 @@ public sealed class GitApiTests(PostgresServer postgres) : ServerTestBase(postgr
         (await Title(wrong)).Should().Be("The test host did not accept that token.");
         (await Title(blank)).Should().Be("Paste a personal access token.");
         (await Title(spaced)).Should().Contain("no spaces");
-        (await Title(unknown)).Should().Contain("does not take a personal access token");
-        (await Title(refusing)).Should().Contain("does not take a personal access token");
+        (await Title(unknown)).Should().Contain("does not accept personal access tokens");
+        (await Title(refusing)).Should().Contain("does not accept personal access tokens");
         new[] { wrong, blank, spaced, unknown, refusing }.Should().OnlyContain(response => response.StatusCode == HttpStatusCode.BadRequest);
         (await Read<GitOverview>(await client.Get(Git(spaceId)))).Accounts.Should().BeEmpty();
     }

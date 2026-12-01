@@ -378,9 +378,9 @@ public sealed class BotEditorViewModelTests : ViewModelTest
             "Built in 1 of 1 on",
             "Sample server 2 of 2 on · 1 to review",
             "Quiet server 0 of 0 on");
-        part.Groups.Where(group => group.Tools.Count == 0).Select(ToolsSectionViewModel.Empty).Should().Equal("Quiet server has listed no tools. Sample failure.");
+        part.Groups.Where(group => group.Tools.Count == 0).Select(ToolsSectionViewModel.Empty).Should().Equal("Quiet server lists no tools. Sample failure.");
         ToolsSectionViewModel.NeedsReview.Should().Be("Changed, needs review");
-        part.ReviewWords.Should().Contain("Marshal asks before each use");
+        part.ReviewWords.Should().Contain("Marshal will ask before each use until someone accepts the change.");
         var reviewed = editor.Tools!.Single(tool => tool.NeedsReview);
         string[] labels = [ToolsSectionViewModel.ReviewedWords(reviewed, reviewed.Reviewed!), ToolsSectionViewModel.NowWords(reviewed)];
         labels
@@ -2557,7 +2557,7 @@ public sealed class BotEditorViewModelTests : ViewModelTest
 
         part.ReaderOptions.Select(option => option.Label).Should().Equal("Its own model (cannot read images)", "sample-eyes");
         part.NeedsScreenShown.Should().BeTrue();
-        ModelSectionViewModel.NeedsScreen.Should().Be("It is used when this bot has a screen. Give it a sandbox with Desktop on, in the Sandbox section.");
+        ModelSectionViewModel.NeedsScreen.Should().Be("This setting applies when the bot has a screen. Turn on Desktop in the Sandbox section first.");
         ModelSectionViewModel.OpenSandbox.Should().Be("Open the Sandbox section");
         editor.Toggle(Sandbox, true);
 
@@ -2577,7 +2577,7 @@ public sealed class BotEditorViewModelTests : ViewModelTest
         editor.Toggle(Model, true);
 
         editor.ModelPart.ReaderValue.Should().Be($"{eyesConnectionId}/sample-eyes");
-        editor.ModelPart.ReaderHint.Should().Be("The bot gets a description of each screenshot in words instead of the picture. That is slower and less exact than a model that sees for itself, and each screenshot is also a call to sample-eyes.");
+        editor.ModelPart.ReaderHint.Should().Be("The bot gets a written description of each screenshot. This is slower and less precise than using a model that can see images. Each screenshot also makes a call to sample-eyes.");
         editor.Toggle(Sandbox, true);
         editor.SandboxPart.CannotSeeShown.Should().BeFalse();
     }

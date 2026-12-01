@@ -9,7 +9,7 @@
     <layouts:EntryLayout>
       <dv:SetupSteps Current="2" />
       <TextBlock Style="{StaticResource DvTextH2}" AutomationProperties.HeadingLevel="Level1" Text="Connect a model" />
-      <TextBlock Style="{StaticResource DvTextSecondary}" Text="Connect the model your bots use. The key is stored encrypted on this server and is never shown again." />
+      <TextBlock Style="{StaticResource DvTextSecondary}" Text="Connect a model for your bots. If it needs a key, DroverHand encrypts it on this server and never shows it again." />
       <TextBlock x:Name="ProvidersLoading" Style="{StaticResource DvTextSecondary}" AutomationProperties.LiveSetting="Polite" />
       <dv:EmptyState x:Name="ProvidersFailed" ActionCommand="{x:Bind Model.RetryProvidersCommand}" />
       <StackPanel x:Name="Form" Spacing="{StaticResource DvSpace3}">
@@ -27,7 +27,7 @@
         <ContentControl x:Name="SignInStateHolder" IsTabStop="False" HorizontalContentAlignment="Stretch" />
       </StackPanel>
       <dv:StatusNote x:Name="Outcome" Text="{x:Bind Model.Outcome, Mode=OneWay}" />
-      <TextBlock x:Name="Testing" Style="{StaticResource DvTextSecondary}" AutomationProperties.LiveSetting="Polite" Text="Asking the provider. This can take a few seconds." />
+      <TextBlock x:Name="Testing" Style="{StaticResource DvTextSecondary}" AutomationProperties.LiveSetting="Polite" Text="Waiting for the provider. This may take a few seconds." />
       <Grid x:Name="Actions">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />

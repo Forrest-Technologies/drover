@@ -87,10 +87,12 @@ internal sealed class ExtensionServerSteps : Grid
         switch (model.Shows)
         {
             case ServerStep.TurnedOff:
-                column.Children.Add(Parts.Small("Tool connections are turned off on this server, so this tool server is not connected."));
+                column.Children.Add(Parts.Small(
+                    "Tool connections are turned off on this server, so this tool server will remain disconnected."));
                 break;
             case ServerStep.NotConnectedYet:
-                column.Children.Add(Parts.Small("Not connected yet. An owner or admin of the space can connect it."));
+                column.Children.Add(Parts.Small(
+                    "This tool server is not connected yet. A space owner or admin can connect it."));
                 break;
             case ServerStep.Connect:
                 AddConnectForm();

@@ -69,7 +69,7 @@ public sealed partial class BotListViewModel(
 
     public static string NoBotTitle => "No bot yet";
 
-    public static string NoBotCause => "Make one, then give it a name, a purpose, and its tools.";
+    public static string NoBotCause => "Make your first bot, then choose its model, instructions, and tools.";
 
     public static string NoBotForMember => "This space has no bots yet. An owner or admin of the space can create one.";
 

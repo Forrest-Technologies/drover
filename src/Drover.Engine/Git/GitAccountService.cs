@@ -70,7 +70,7 @@ public sealed class GitAccountService(
         if (request.AccountId is not { Length: > 0 } accountId
             || signIns.Choice(spaceId, actorUserId, request.AttemptId, accountId) is not var (host, found))
         {
-            return GitAccountChange.Refused("That sign-in has ended or did not find this account. Sign in again.");
+            return GitAccountChange.Refused("That sign-in ended or could not find this account. Sign in again.");
         }
 
         if (GitRules.LabelProblem(request.Label?.Trim()) is { } labelProblem)
@@ -91,7 +91,7 @@ public sealed class GitAccountService(
 
         if (await accounts.CountAccounts(cancellationToken) >= limit)
         {
-            return GitAccountChange.Refused($"A space on this server connects at most {limit} git accounts. Disconnect one first.");
+            return GitAccountChange.Refused($"This space can connect up to {limit} Git accounts. Disconnect one first.");
         }
 
         var account = new GitAccount
@@ -200,12 +200,12 @@ public sealed class GitAccountService(
 
         if (entries.Count > GitRules.MaxBots)
         {
-            return $"An account can be given to at most {GitRules.MaxBots} bots.";
+            return $"You can give an account to up to {GitRules.MaxBots} bots.";
         }
 
         if (entries.Select(entry => entry.BotId).Distinct().Count() != entries.Count)
         {
-            return "Each bot is listed once.";
+            return "List each bot only once.";
         }
 
         var now = time.GetUtcNow();
@@ -214,7 +214,7 @@ public sealed class GitAccountService(
         {
             if (!TryParseAccess(entry.Access, out var level))
             {
-                return "Access is read or write.";
+                return "Choose read or write access.";
             }
 
             List<string> repositories = [.. (entry.Repositories ?? []).Select(GitRules.NormalizeRepository).Where(name => name.Length > 0).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];

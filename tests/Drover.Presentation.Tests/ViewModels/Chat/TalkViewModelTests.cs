@@ -589,7 +589,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
 
         await Until(() => MainPane.LoadFailed.Should().BeTrue());
         MainPane.LoadFailedNotice.Title.Should().Be("DroverHand could not load this conversation");
-        MainPane.LoadFailedNotice.Cause.Should().Be("The server failed to answer. Try again, and check the server log if it keeps happening.");
+        MainPane.LoadFailedNotice.Cause.Should().Be("The server could not answer. Try again. If it keeps happening, check the server log.");
         MainPane.LoadFailedNotice.ActionLabel.Should().Be("Try again");
         MainPane.LoadFailedNotice.ActionHref.Should().BeNull("the action is here, not a link away");
         MainPane.List.Problem.Should().BeNull("the failure is the pane's state, not a line under the messages");
@@ -1882,7 +1882,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
     public async Task A_retry_the_server_refuses_says_why()
     {
         Main(Thread(null) with { Attention = new(false, false, false, Failure) });
-        Server.Refuse("POST", $"{Space}/runs/{failedRunId}/retry", HttpStatusCode.Conflict, "This run cannot be tried again: something came after it, or it did not fail.");
+        Server.Refuse("POST", $"{Space}/runs/{failedRunId}/retry", HttpStatusCode.Conflict, "This run cannot be tried again because it did not fail or something came after it.");
         await Go($"/talk/{botId}");
         await Until(() => MainPane.List.Failure.Should().NotBeNull());
 
