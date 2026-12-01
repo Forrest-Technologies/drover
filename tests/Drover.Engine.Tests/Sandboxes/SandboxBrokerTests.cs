@@ -759,6 +759,151 @@ public sealed class SandboxBrokerTests(PostgresServer postgres)
 
     #endregion
 
+    #region Network Rules
+
+    [Fact]
+    public async Task A_network_restriction_set_through_one_server_process_is_applied_through_another()
+    {
+        var provider = new FakeSandboxProvider();
+        await using var world = await SandboxWorld(provider);
+        await GiveSandbox(world, world.BotId, SandboxPolicy.Private, NetworkAccess.Off);
+        var first = world.StartHost().Services.GetRequiredService<SandboxBroker>();
+        await first.Run(Call(world, world.BotId), null, "true", null, null, RunWorld.Token);
+
+        await GiveSandbox(world, world.BotId, SandboxPolicy.Private, NetworkAccess.Open);
+        var second = world.StartHost().Services.GetRequiredService<SandboxBroker>();
+        await second.Run(Call(world, world.BotId), null, "true", null, null, RunWorld.Token);
+
+        await GiveSandbox(world, world.BotId, SandboxPolicy.Private, NetworkAccess.Off);
+        await first.Run(Call(world, world.BotId), null, "true", null, null, RunWorld.Token);
+
+        provider.NetworksSet.Select(network => network.Access).Should().Equal(NetworkAccess.Open, NetworkAccess.Off);
+        var row = await world.Read(db => db.Sandboxes.AsNoTracking().SingleAsync(RunWorld.Token));
+        row.AppliedNetwork?.Access.Should().Be(NetworkAccess.Off);
+    }
+
+    [Fact]
+    public async Task Unchanged_network_rules_are_not_sent_again_even_after_a_restart()
+    {
+        var provider = new FakeSandboxProvider();
+        await using var world = await SandboxWorld(provider);
+        await GiveSandbox(world, world.BotId, SandboxPolicy.Private, NetworkAccess.Off);
+        var before = world.StartHost().Services.GetRequiredService<SandboxBroker>();
+        await before.Run(Call(world, world.BotId), null, "true", null, null, RunWorld.Token);
+        await before.Run(Call(world, world.BotId), null, "true", null, null, RunWorld.Token);
+
+        var restarted = world.StartHost().Services.GetRequiredService<SandboxBroker>();
+        await restarted.Run(Call(world, world.BotId), null, "true", null, null, RunWorld.Token);
+
+        provider.NetworksSet.Should().BeEmpty("the rules recorded in the row are the rules in force, so a fresh process sends nothing");
+        var row = await world.Read(db => db.Sandboxes.AsNoTracking().SingleAsync(RunWorld.Token));
+        row.AppliedNetwork?.Access.Should().Be(NetworkAccess.Off);
+    }
+
+    [Fact]
+    public async Task Network_rules_are_set_again_on_the_first_use_after_a_pause()
+    {
+        var provider = new FakeSandboxProvider();
+        await using var world = await SandboxWorld(provider);
+        await GiveSandbox(world, world.BotId, SandboxPolicy.Private, NetworkAccess.Allowlist);
+        var broker = world.StartHost().Services.GetRequiredService<SandboxBroker>();
+        await broker.Run(Call(world, world.BotId), null, "true", null, null, RunWorld.Token);
+        var person = new SandboxCaller(
+            world.Hosts[^1].Services.GetRequiredService<RunScopes>().For(world.SpaceId, world.UserId),
+            world.BotId);
+
+        (await broker.Pause(person, RunWorld.Token)).Should().BeTrue();
+        provider.NetworksSet.Should().BeEmpty("a pause sets no rules");
+
+        await broker.Run(Call(world, world.BotId), null, "true", null, null, RunWorld.Token);
+        provider.NetworksSet.Should().ContainSingle().Which.Access.Should().Be(NetworkAccess.Allowlist);
+
+        await broker.Run(Call(world, world.BotId), null, "true", null, null, RunWorld.Token);
+        provider.NetworksSet.Should().HaveCount(1, "the rules are set once, on the first use after the pause");
+
+        // A sandbox whose idle time passed resumes with the provider having let it go, so the rules are set again too,
+        // even though its row still says it is running.
+        await world.Read(async db =>
+        {
+            var row = await db.Sandboxes.SingleAsync(RunWorld.Token);
+            row.ExpiresAt = DateTimeOffset.UtcNow - TimeSpan.FromMinutes(1);
+            return true;
+        });
+
+        await broker.Run(Call(world, world.BotId), null, "true", null, null, RunWorld.Token);
+        provider.NetworksSet.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task A_use_does_not_run_when_its_network_rules_could_not_be_set_and_the_rules_are_then_unknown()
+    {
+        var provider = new FakeSandboxProvider();
+        await using var world = await SandboxWorld(provider);
+        await GiveSandbox(world, world.BotId, SandboxPolicy.Private, NetworkAccess.Off);
+        var broker = world.StartHost().Services.GetRequiredService<SandboxBroker>();
+        await broker.Run(Call(world, world.BotId), null, "true", null, null, RunWorld.Token);
+        await GiveSandbox(world, world.BotId, SandboxPolicy.Private, NetworkAccess.Open);
+        provider.NetworkPolicyFailure = new SandboxProviderException(SandboxFailure.Unavailable, "The provider is not available.");
+
+        var use = async () => await broker.Run(Call(world, world.BotId), null, "echo after-failure", null, null, RunWorld.Token);
+
+        await use.Should().ThrowAsync<BuiltinToolException>();
+        var command = provider.Commands.Should().ContainSingle("only the command from before the failure ran").Subject;
+        string.Join(' ', command.Arguments).Should().NotContain("after-failure");
+        var row = await world.Read(db => db.Sandboxes.AsNoTracking().SingleAsync(RunWorld.Token));
+        row.AppliedNetwork.Should().BeNull("the rules could not be set, so the row must not claim them");
+    }
+
+    [Fact]
+    public async Task Rules_set_at_the_provider_but_not_recorded_are_set_again()
+    {
+        var provider = new FakeSandboxProvider();
+        await using var world = await SandboxWorld(provider);
+        await GiveSandbox(world, world.BotId, SandboxPolicy.Private, NetworkAccess.Allowlist);
+        var broker = world.StartHost().Services.GetRequiredService<SandboxBroker>();
+        await broker.Run(Call(world, world.BotId), null, "true", null, null, RunWorld.Token);
+        provider.NetworksSet.Should().BeEmpty("a new sandbox carries its rules from creation");
+
+        await GiveSandbox(world, world.BotId, SandboxPolicy.Private, NetworkAccess.Open);
+        await broker.Run(Call(world, world.BotId), null, "true", null, null, RunWorld.Token);
+        provider.NetworksSet.Should().ContainSingle().Which.Access.Should().Be(NetworkAccess.Open);
+
+        // A crash between the provider call and the row update leaves the provider holding rules the row does not know.
+        await world.Read(async db =>
+        {
+            var row = await db.Sandboxes.SingleAsync(RunWorld.Token);
+            row.AppliedNetwork = null;
+            return true;
+        });
+
+        await broker.Run(Call(world, world.BotId), null, "true", null, null, RunWorld.Token);
+
+        provider.NetworksSet.Select(network => network.Access).Should().Equal(NetworkAccess.Open, NetworkAccess.Open);
+        var row = await world.Read(db => db.Sandboxes.AsNoTracking().SingleAsync(RunWorld.Token));
+        row.AppliedNetwork?.Access.Should().Be(NetworkAccess.Open);
+    }
+
+    [Fact]
+    public async Task Reordered_allowed_hosts_are_the_same_rules()
+    {
+        var provider = new FakeSandboxProvider();
+        await using var world = await SandboxWorld(provider);
+        await GiveSandbox(world, world.BotId, SandboxPolicy.Private, NetworkAccess.Allowlist);
+        await SetAllowedHosts(world, world.BotId, "zeta.example.com", " Alpha.Example.com ", "alpha.example.com");
+        var broker = world.StartHost().Services.GetRequiredService<SandboxBroker>();
+        await broker.Run(Call(world, world.BotId), null, "true", null, null, RunWorld.Token);
+
+        var row = await world.Read(db => db.Sandboxes.AsNoTracking().SingleAsync(RunWorld.Token));
+        row.AppliedNetwork?.AllowedHosts.Should().Equal("alpha.example.com", "zeta.example.com");
+
+        await SetAllowedHosts(world, world.BotId, "ZETA.example.com", "alpha.example.com ");
+        await broker.Run(Call(world, world.BotId), null, "true", null, null, RunWorld.Token);
+
+        provider.NetworksSet.Should().BeEmpty("the same hosts in another case and order are the same rules");
+    }
+
+    #endregion
+
     #region Helpers
 
     private static async IAsyncEnumerable<CommandOutput> FailWith(SandboxProviderException failure)
@@ -811,6 +956,19 @@ public sealed class SandboxBrokerTests(PostgresServer postgres)
         (await world.WithService<AccountService, bool>(accounts => accounts.MakeShared(world.SpaceId, world.UserId, RunWorld.Token))).Should().BeTrue();
         return await world.AddMember(MembershipRole.Admin);
     }
+
+    /// <summary>Sets the bot's allowed hosts, in the order and case given, and an allowlist network.</summary>
+    private static Task<bool> SetAllowedHosts(RunWorld world, Guid botId, params string[] hosts) =>
+        world.Read(async db =>
+        {
+            var bot = await db.Bots.SingleAsync(found => found.Id == botId, RunWorld.Token);
+            bot.SandboxSettings = new SandboxSettings
+            {
+                Network = NetworkAccess.Allowlist,
+                AllowedHosts = [.. hosts],
+            };
+            return true;
+        });
 
     /// <summary>A bot under <paramref name="parentId"/>, or at the top, with its closure rows, as the tree keeps them.</summary>
     private static Task<Guid> AddBot(RunWorld world, string handle, Guid? parentId, SandboxPolicy policy) =>

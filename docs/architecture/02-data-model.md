@@ -203,7 +203,7 @@ Notes:
 
 | Table | Class | Key columns |
 | --- | --- | --- |
-| `sandboxes` | Space-owned | `id`, `owner_bot_id`, `policy`, `provider`, `provider_sandbox_id`, `state`, `access_secret_id`, `last_used_at`, `expires_at`, `retire_after null`, `tainted` (no longer written or read; it stays only until a migration drops it) |
+| `sandboxes` | Space-owned | `id`, `owner_bot_id`, `policy`, `provider`, `provider_sandbox_id`, `state`, `access_secret_id`, `last_used_at`, `expires_at`, `retire_after null`, `applied_network jsonb null` (the network rules the provider is known to have in force; null means unknown and the next use sets them), `tainted` (no longer written or read; it stays only until a migration drops it) |
 | `files` | Space-owned with an audience, inherited from the thread or shared in a project | `id`, `audience_user_id`, `thread_id null`, `project_id null`, `message_id null`, `storage_key`, `name`, `content_type`, `size`, `sha256`, `width null`, `height null`, `preview null`, `reading_note null`, `created_by_user_id null`, `created_by_bot_id null`, `created_at` |
 | `file_byte_reservations` | Space-owned | `id`, `bytes`, `created_at` |
 | `pending_file_deletions` | Space-owned | `id`, `project_id`, `storage_key`, `size`, `cleanup_claim_until null`, `created_at` |
@@ -224,6 +224,8 @@ Notes:
 `sandbox_secrets` holds credentials a person gives bots for their sandboxes; the value is in `secrets` (kind `sandbox_environment`), named by the plain column `secret_id`. `mode` is `brokered` or `raw`, `scope` is `space`, `bots` or `project`; see [08-auth-and-secrets.md](08-auth-and-secrets.md#sandbox-secrets).
 
 `sandboxes.state` is `creating`, `running`, `paused`, `retiring`, or `destroyed`.
+
+`sandboxes.applied_network` is a `jsonb` column holding the normalized network rules the provider is known to have in force (`access`, `allowed_hosts`; hosts trimmed, lower-cased, de-duplicated, sorted), or null when unknown. Null rows get their rules set again before their next use; it is never read as permission to skip setting them, only as permission to skip calling the provider. See [07-sandbox.md](07-sandbox.md).
 
 Notes on `files`:
 

@@ -24,11 +24,11 @@ public sealed record SandboxCommandLimits
 }
 
 /// <summary>
-/// The lock that keeps a command and a write from using one sandbox at once. A caller first takes a turn in
-/// this process, which costs no database session and is bounded, and only then opens the one session that holds the
-/// advisory lock, so the sessions are never more than <see cref="SandboxCommandLimits.MaxHeld"/> and none is spent on
-/// a waiter. The advisory lock itself still keeps other server processes out. No tenant transaction stays open while
-/// either is waited on or held.
+/// The locks that keep one sandbox from being changed under a command and the network rules from being changed under
+/// a sandbox at once, and keep either from costing the server its database sessions: waiters queue in the process and
+/// hold no session, and the sessions that are held are few, whatever a caller asks for. The command lock and the
+/// network lock are different locks on the same bounds: a network change never waits behind a command on the same
+/// sandbox. No tenant transaction stays open while either is waited on or held.
 /// </summary>
 public sealed class SandboxCommandLocks(
     string connectionString,
@@ -38,14 +38,18 @@ public sealed class SandboxCommandLocks(
     #region Private Fields
 
     // A different key from the copy fence (0x07): one sandbox's command admission, held on its own connection
-    // until the provider call returns.
+    // until the provider call returns. The network lock is the next key, so the two never wait on each other.
     private const long CommandLockSeed = 0x44524F56_45520008;
+
+    private const long NetworkLockSeed = 0x44524F56_45520009;
 
     private readonly SandboxCommandLimits bounds = limits ?? new();
 
     private readonly object sync = new();
 
     private readonly Dictionary<Guid, SandboxTurn> turns = [];
+
+    private readonly Dictionary<Guid, SandboxTurn> networkTurns = [];
 
     private readonly Dictionary<Guid, int> heldPerSpace = [];
 
@@ -59,41 +63,59 @@ public sealed class SandboxCommandLocks(
     /// Takes the sandbox's command lock. The caller disposes the gate when the provider call is over. Throws
     /// <see cref="SandboxBusyException"/> when the bounds are reached, before any database session is opened.
     /// </summary>
-    public async Task<SandboxCommandGate> Hold(Guid spaceId, Guid sandboxId, CancellationToken cancellationToken)
-    {
-        var turn = await TakeTurn(sandboxId, cancellationToken);
+    public Task<SandboxCommandGate> Hold(Guid spaceId, Guid sandboxId, CancellationToken cancellationToken) =>
+        HoldWith(turns, CommandLockSeed, "command", spaceId, sandboxId, cancellationToken);
 
-        try
-        {
-            ReserveSession(spaceId);
-        }
-        catch
-        {
-            // The turn's semaphore is held and the room was never reserved: give back the turn only.
-            turn.Semaphore.Release();
-            EndTurn(sandboxId, turn);
-            throw;
-        }
-
-        // From here the gate owns the turn and the reserved room. It gives both back exactly once when it is
-        // disposed, and a gate that fails to open disposes itself, so nothing below releases them again.
-        var release = Once(() => Release(spaceId, sandboxId, turn));
-        return await OpenGate(sandboxId, release, cancellationToken);
-    }
+    /// <summary>
+    /// Takes the sandbox's network lock, the lock a change to its network rules is applied under. It never waits
+    /// behind a command on the same sandbox, and the sessions it takes count toward the same bounds as the command
+    /// lock. The caller disposes the gate when the provider call is over. Throws <see cref="SandboxBusyException"/>
+    /// when the bounds are reached, before any database session is opened.
+    /// </summary>
+    public Task<SandboxCommandGate> HoldNetwork(Guid spaceId, Guid sandboxId, CancellationToken cancellationToken) =>
+        HoldWith(networkTurns, NetworkLockSeed, "network change", spaceId, sandboxId, cancellationToken);
 
     #endregion
 
     #region Private Methods
 
-    private async Task<SandboxTurn> TakeTurn(Guid sandboxId, CancellationToken cancellationToken)
+    private async Task<SandboxCommandGate> HoldWith(
+        Dictionary<Guid, SandboxTurn> queue,
+        long seed,
+        string what,
+        Guid spaceId,
+        Guid sandboxId,
+        CancellationToken cancellationToken)
+    {
+        var turn = await TakeTurn(queue, sandboxId, what, cancellationToken);
+
+        try
+        {
+            ReserveSession(spaceId, what);
+        }
+        catch
+        {
+            // The turn's semaphore is held and the room was never reserved: give back the turn only.
+            turn.Semaphore.Release();
+            EndTurn(queue, sandboxId, turn);
+            throw;
+        }
+
+        // From here the gate owns the turn and the reserved room. It gives both back exactly once when it is
+        // disposed, and a gate that fails to open disposes itself, so nothing below releases them again.
+        var release = Once(() => Release(spaceId, sandboxId, turn, queue));
+        return await OpenGate(sandboxId, seed, release, cancellationToken);
+    }
+
+    private async Task<SandboxTurn> TakeTurn(Dictionary<Guid, SandboxTurn> queue, Guid sandboxId, string what, CancellationToken cancellationToken)
     {
         SandboxTurn turn;
         lock (sync)
         {
-            turn = turns.TryGetValue(sandboxId, out var existing) ? existing : turns[sandboxId] = new();
+            turn = queue.TryGetValue(sandboxId, out var existing) ? existing : queue[sandboxId] = new();
             if (turn.Queued >= bounds.MaxQueuedPerSandbox)
             {
-                throw Busy("Too many commands are waiting for this sandbox. Try again in a moment.");
+                throw Busy($"Too many {what}s are waiting for this sandbox. Try again in a moment.");
             }
 
             turn.Queued++;
@@ -103,26 +125,26 @@ public sealed class SandboxCommandLocks(
         {
             if (!await turn.Semaphore.WaitAsync(bounds.WaitForTurn, cancellationToken))
             {
-                throw Busy("This sandbox is still busy with another command. Try again in a moment.");
+                throw Busy($"This sandbox is still busy with another {what}. Try again in a moment.");
             }
         }
         catch
         {
-            EndTurn(sandboxId, turn);
+            EndTurn(queue, sandboxId, turn);
             throw;
         }
 
         return turn;
     }
 
-    private void ReserveSession(Guid spaceId)
+    private void ReserveSession(Guid spaceId, string what)
     {
         lock (sync)
         {
             var space = heldPerSpace.GetValueOrDefault(spaceId);
             if (held >= bounds.MaxHeld || space >= bounds.MaxHeldPerSpace)
             {
-                throw Busy("The server is running as many sandbox commands as it allows. Try again in a moment.");
+                throw Busy($"The server is running as many sandbox {what}s as it allows. Try again in a moment.");
             }
 
             held++;
@@ -142,10 +164,10 @@ public sealed class SandboxCommandLocks(
         };
     }
 
-    private async Task<SandboxCommandGate> OpenGate(Guid sandboxId, Action release, CancellationToken cancellationToken)
+    private async Task<SandboxCommandGate> OpenGate(Guid sandboxId, long seed, Action release, CancellationToken cancellationToken)
     {
         var connection = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString);
-        var gate = new SandboxCommandGate(connection, sandboxId, CommandLockSeed, release, logger);
+        var gate = new SandboxCommandGate(connection, sandboxId, seed, release, logger);
 
         try
         {
@@ -160,7 +182,7 @@ public sealed class SandboxCommandLocks(
         }
     }
 
-    private void Release(Guid spaceId, Guid sandboxId, SandboxTurn turn)
+    private void Release(Guid spaceId, Guid sandboxId, SandboxTurn turn, Dictionary<Guid, SandboxTurn> queue)
     {
         lock (sync)
         {
@@ -176,23 +198,23 @@ public sealed class SandboxCommandLocks(
         }
 
         turn.Semaphore.Release();
-        EndTurn(sandboxId, turn);
+        EndTurn(queue, sandboxId, turn);
     }
 
-    private void EndTurn(Guid sandboxId, SandboxTurn turn)
+    private void EndTurn(Dictionary<Guid, SandboxTurn> queue, Guid sandboxId, SandboxTurn turn)
     {
         lock (sync)
         {
             if (--turn.Queued == 0)
             {
-                turns.Remove(sandboxId);
+                queue.Remove(sandboxId);
             }
         }
     }
 
     private SandboxBusyException Busy(string message)
     {
-        logger.LogWarning("A sandbox command was refused because the command locks are at their bounds");
+        logger.LogWarning("A sandbox lock was refused because the bounds are reached: {Message}", message);
         return new(message);
     }
 

@@ -18,7 +18,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261201023603_GitTokenNamesAndOwners";
+    public override string LastMigrationId => "20261201130347_SandboxAppliedNetwork";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2443,6 +2443,10 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid")
                     .HasColumnName("id");
+
+                b.Property<string>("AppliedNetwork")
+                    .HasColumnType("jsonb")
+                    .HasColumnName("applied_network");
 
                 b.Property<Guid?>("AccessSecretId")
                     .HasColumnType("uuid")

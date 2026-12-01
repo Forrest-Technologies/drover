@@ -232,6 +232,56 @@ public sealed class SandboxCommandLocksTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_network_change_does_not_wait_behind_a_command_on_the_same_sandbox()
+    {
+        var locks = Locks(AppName());
+        var space = Guid.NewGuid();
+        var sandbox = Guid.NewGuid();
+        await using var command = await locks.Hold(space, sandbox, TestContext.Current.CancellationToken);
+
+        await using (var network = await locks.HoldNetwork(space, sandbox, TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken))
+        {
+        }
+
+        await using (var held = await locks.HoldNetwork(space, sandbox, TestContext.Current.CancellationToken))
+        {
+            await using var secondCommand = await locks.Hold(space, sandbox, TestContext.Current.CancellationToken)
+                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task A_network_gate_counts_toward_the_space_and_server_bounds()
+    {
+        var name = AppName();
+        var locks = Locks(name, new SandboxCommandLimits { MaxHeld = 3, MaxHeldPerSpace = 2 });
+        var space = Guid.NewGuid();
+        List<SandboxCommandGate> holding =
+        [
+            await locks.HoldNetwork(space, Guid.NewGuid(), TestContext.Current.CancellationToken),
+            await locks.HoldNetwork(space, Guid.NewGuid(), TestContext.Current.CancellationToken),
+            await locks.HoldNetwork(Guid.NewGuid(), Guid.NewGuid(), TestContext.Current.CancellationToken),
+        ];
+
+        var inTheSpace = async () => await locks.HoldNetwork(space, Guid.NewGuid(), TestContext.Current.CancellationToken);
+        var commandInTheSpace = async () => await locks.Hold(space, Guid.NewGuid(), TestContext.Current.CancellationToken);
+        var freshSpace = async () => await locks.HoldNetwork(Guid.NewGuid(), Guid.NewGuid(), TestContext.Current.CancellationToken);
+
+        await inTheSpace.Should().ThrowAsync<SandboxBusyException>("the space is holding as many network gates as it may");
+        await commandInTheSpace.Should().ThrowAsync<SandboxBusyException>("a network gate takes the same room a command does");
+        await freshSpace.Should().ThrowAsync<SandboxBusyException>("the server is holding as many as it may");
+
+        foreach (var gate in holding)
+        {
+            await gate.DisposeAsync();
+        }
+
+        (await Backends(name, 0)).Should().Be(0);
+        await using var after = await locks.HoldNetwork(Guid.NewGuid(), Guid.NewGuid(), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
     public async Task Another_server_process_still_waits_for_the_holder_through_the_database_lock()
     {
         var space = Guid.NewGuid();

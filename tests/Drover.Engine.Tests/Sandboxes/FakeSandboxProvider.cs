@@ -44,6 +44,9 @@ public sealed class FakeSandboxProvider : ISandboxProvider
     /// <summary>When set, resuming issues a new token, as a provider may.</summary>
     public bool NewTokenOnResume { get; set; }
 
+    /// <summary>When set, every set of the network rules fails with this failure, as the provider would.</summary>
+    public SandboxProviderException? NetworkPolicyFailure { get; set; }
+
     /// <summary>When set, every check of a handle finds another group's metadata.</summary>
     public bool MetadataMismatch { get; set; }
 
@@ -240,6 +243,12 @@ public sealed class FakeSandboxProvider : ISandboxProvider
     public Task SetNetworkPolicy(SandboxHandle sandbox, NetworkPolicy policy, CancellationToken cancellationToken)
     {
         Check(sandbox);
+
+        if (NetworkPolicyFailure is { } failure)
+        {
+            throw failure;
+        }
+
         NetworksSet.Enqueue(policy);
         return Task.CompletedTask;
     }

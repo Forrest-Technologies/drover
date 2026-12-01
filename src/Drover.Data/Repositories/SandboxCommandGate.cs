@@ -1,8 +1,9 @@
 namespace Drover.Data.Repositories;
 
 /// <summary>
-/// The session lock that keeps a command and a write from using one sandbox at once. The caller holds it until the
-/// provider call returns, then releases it. No tenant transaction stays open across that call. <see cref="SandboxCommandLocks"/> makes it.
+/// The session lock that keeps one caller from changing a sandbox while another uses it: a command, or the network
+/// rules. The caller holds it until the provider call returns, then releases it. No tenant transaction stays open
+/// across that call. <see cref="SandboxCommandLocks"/> makes it.
 /// </summary>
 public sealed class SandboxCommandGate : IAsyncDisposable
 {
