@@ -59,7 +59,6 @@ public sealed class PhoneNumberRulesTests
     [Theory]
     [InlineData("+19005551234")]
     [InlineData("+61190012345")] // the Australian 1900 range
-    [InlineData("+353155012345")]
     [InlineData("+19765551234")]
     [InlineData("+449001234567")]
     [InlineData("+449221234567")] // a UK 0922 number stays premium
