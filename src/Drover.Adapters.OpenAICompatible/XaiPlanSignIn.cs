@@ -22,7 +22,7 @@ public sealed class XaiPlanSignIn(
 
     private const int MaxAnswerBytes = 64 * 1024;
 
-    private static readonly TimeSpan LongestCode = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan longestCode = TimeSpan.FromMinutes(15);
 
     #endregion
 
@@ -257,7 +257,7 @@ public sealed class XaiPlanSignIn(
         return new ModelSignInStep(address, userCode, ModelSignInWait.Poll)
         {
             Interval = intervalSeconds is > 0 ? TimeSpan.FromSeconds(intervalSeconds.Value) : null,
-            Lifetime = TimeSpan.FromSeconds(Math.Min(expiresIn.Value, (int)LongestCode.TotalSeconds)),
+            Lifetime = TimeSpan.FromSeconds(Math.Min(expiresIn.Value, (int)longestCode.TotalSeconds)),
             Kept = new Dictionary<string, string>(StringComparer.Ordinal) { [DeviceCodeKey] = deviceCode },
         };
     }
