@@ -117,7 +117,12 @@ public static class BotEndpoints
         ThreadService threads)
     {
         var main = await threads.OpenMainThread(botId, context.GetSpaceAccess().UserId, context.RequestAborted);
-        return main is null ? TypedResults.NotFound() : TypedResults.Ok(main.Thread.ToSummary(main.ActiveRunId, main.Attention));
+        return main is null
+            ? TypedResults.NotFound()
+            : TypedResults.Ok(main.Thread.ToSummary(main.ActiveRunId, main.Attention) with
+            {
+                LastRunTiming = main.LastRunTiming,
+            });
     }
 
     #endregion

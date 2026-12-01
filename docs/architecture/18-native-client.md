@@ -660,6 +660,11 @@ details by event the same way, so a node or a control in its details keeps the f
 **The message list shows a page of the conversation, not all of it.** The newest messages are on the page and the
 rest are shown as the reader comes to them; nothing is cut from the conversation. See [Long lists](#long-lists).
 
+Each message shows its local clock time on the day it was sent and its calendar age on later days.
+Hover over the timestamp, or press it, to see the full local date and time with its UTC offset.
+The conversation's live strip counts elapsed time from the run event log. At the end it holds the final duration,
+and reopening a conversation reads its most recent finished run's timing from the server.
+
 A streaming reply is parsed and laid out again for each stretch of text that arrives, as the web client does. The
 list draws at most once in a quarter of the shortest duration, and after what the person is doing, so a reply
 picked up again, whose events arrive all at once, does not hold the screen. New characters of the last paragraph

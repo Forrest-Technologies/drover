@@ -74,6 +74,10 @@ public sealed class MessageListViewModel : ObservableObject
     /// </summary>
     public LiveWork Live { get; private set; } = LiveWork.Rest;
 
+    public RunView? Run { get; set; }
+
+    public ThreadRunTiming? LastRunTiming { get; set; }
+
     /// <summary>Why the last reply failed and what to do, when it did.</summary>
     public string? Problem { get; set; }
 
@@ -308,7 +312,7 @@ public sealed class MessageListViewModel : ObservableObject
 
         var facts = new ConversationStatusFacts(Messages, Working || Thinking, Thinking, Waiting, Model, ModelIsChosen);
         Status.Show(facts, LoadUsage, Logger);
-        Live = Later == 0 ? LiveWork.Of(facts) : LiveWork.Rest;
+        Live = Later == 0 ? LiveWork.Of(facts, Run, LastRunTiming) : LiveWork.Rest;
         OnPropertyChanged(string.Empty);
     }
 
