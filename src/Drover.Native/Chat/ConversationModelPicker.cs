@@ -154,7 +154,18 @@ internal sealed class ConversationModelPicker
         }
 
         UpdateDefault(composer);
-        Keyed.Sync(choices, picker.Shown, row => row.Key, CreateRow, UpdateRow, start: 1, tail: 1);
+        List<Row> children = [];
+        foreach (var row in picker.Shown)
+        {
+            if (row.StartsGroup)
+            {
+                children.Add(new Row($"header:{row.Group}", null, row.Group));
+            }
+
+            children.Add(new Row(row.Key, row, null));
+        }
+
+        Keyed.Sync(choices, children, child => child.Key, CreateChild, UpdateChild, start: 1, tail: 1);
         empty.Visibility = picker.Shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (resetScroll)
         {
@@ -172,31 +183,47 @@ internal sealed class ConversationModelPicker
         AutomationProperties.SetItemStatus(defaultChoice, selected ? "Active model" : string.Empty);
     }
 
-    private RowPanel CreateRow(ModelPickerRow row)
+    private FrameworkElement CreateChild(Row child)
     {
-        var header = Pieces.PartTitle(row.Group);
-        header.Margin = new(Tokens.Number("DvSpace3"), Tokens.Number("DvSpace2"), 0, 0);
-        var button = RowButton(RowContent(row.Option, row.Recent ? row.Provider : null, selected: false));
-        button.Click += async (_, _) =>
+        if (child.Model is { } row)
         {
-            if (model is not { } composer)
+            var button = RowButton(RowContent(row.Option, row.Recent ? row.Provider : null, selected: false));
+            button.Click += async (_, _) =>
             {
-                return;
-            }
+                if (model is not { } composer)
+                {
+                    return;
+                }
 
-            flyout.Hide();
-            await composer.ChooseModel(row.Option);
-        };
-        button.GotFocus += (_, _) =>
-        {
-            if (picker.IsLast(row))
+                flyout.Hide();
+                await composer.ChooseModel(row.Option);
+            };
+            button.GotFocus += (_, _) =>
             {
-                Extend();
-            }
-        };
-        var panel = new RowPanel(header, button);
-        UpdateRow(panel, row);
-        return panel;
+                if (picker.IsLast(row))
+                {
+                    Extend();
+                }
+            };
+            return button;
+        }
+
+        var header = Pieces.PartTitle(child.Header ?? string.Empty);
+        header.Margin = new(Tokens.Number("DvSpace3"), Tokens.Number("DvSpace2"), 0, 0);
+        return header;
+    }
+
+    private void UpdateChild(FrameworkElement element, Row child)
+    {
+        if (child.Model is { } row && element is PlainButton button && model is { } composer)
+        {
+            var selected = composer.ChosenModel == row.Option.Value
+                && composer.ChosenModelConnectionId == row.Option.ConnectionId;
+            button.Content = RowContent(row.Option, row.Recent ? row.Provider : null, selected);
+            button.Fill = selected ? "DvBg3" : null;
+            AutomationProperties.SetName(button, $"{row.Option.Label}, {row.Provider}");
+            AutomationProperties.SetItemStatus(button, selected ? "Active model" : string.Empty);
+        }
     }
 
     private static Grid RowContent(ModelOption option, string? provider, bool selected)
@@ -223,23 +250,6 @@ internal sealed class ConversationModelPicker
         return grid;
     }
 
-    private void UpdateRow(RowPanel panel, ModelPickerRow row)
-    {
-        if (model is not { } composer)
-        {
-            return;
-        }
-
-        panel.Header.Text = row.Group;
-        panel.Header.Visibility = row.StartsGroup ? Visibility.Visible : Visibility.Collapsed;
-        var selected = composer.ChosenModel == row.Option.Value
-            && composer.ChosenModelConnectionId == row.Option.ConnectionId;
-        panel.Button.Content = RowContent(row.Option, row.Recent ? row.Provider : null, selected);
-        panel.Button.Fill = selected ? "DvBg3" : null;
-        AutomationProperties.SetName(panel.Button, $"{row.Option.Label}, {row.Provider}");
-        AutomationProperties.SetItemStatus(panel.Button, selected ? "Active model" : string.Empty);
-    }
-
     private static PlainButton RowButton(object content) => new()
     {
         Content = content,
@@ -254,29 +264,7 @@ internal sealed class ConversationModelPicker
 
     #region Nested Types
 
-    private sealed class RowPanel : StackPanel
-    {
-        #region Constructors
-
-        public RowPanel(TextBlock header, PlainButton button)
-        {
-            Spacing = 0;
-            Header = header;
-            Button = button;
-            Children.Add(header);
-            Children.Add(button);
-        }
-
-        #endregion
-
-        #region Properties
-
-        public TextBlock Header { get; }
-
-        public PlainButton Button { get; }
-
-        #endregion
-    }
+    private sealed record Row(string Key, ModelPickerRow? Model, string? Header);
 
     #endregion
 }
