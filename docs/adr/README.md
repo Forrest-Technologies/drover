@@ -45,4 +45,5 @@ One short file per decision that would be expensive to reverse or that an agent 
 | [0029](0029-copilot-registered-oauth-model-client.md) | Copilot sign-in uses a registered GitHub OAuth app; chat stays a DroverHand model client | Proposed in its pull request |
 | [0030](0030-liveness-is-a-trail-a-ticker-and-a-live-edge.md) | A working bot shows its work as a trail, a ticker and a live edge, as a person chooses | Proposed in its pull request; supersedes 0022 |
 | [0031](0031-git-access-through-a-host-app-and-per-command-tokens.md) | Bots reach git through the operator's host app, with a narrowed token per command | Proposed in its pull request; a token is added as an option by 0032 |
-| [0032](0032-git-accounts-may-use-a-personal-access-token.md) | A git account may be reached with a personal access token | Proposed in its pull request; extends 0031 |
+| [0032](0032-git-accounts-may-use-a-personal-access-token.md) | A git account may be reached with a personal access token | Proposed in its pull request; extends 0031; amended by 0033 |
+| [0033](0033-a-git-token-is-private-to-its-person-on-a-shared-server.md) | A git token is private to its person on a shared server | Proposed in its pull request; amends 0032 |

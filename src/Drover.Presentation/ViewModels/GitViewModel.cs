@@ -108,6 +108,18 @@ public sealed partial class GitViewModel(DroverApi api, SessionState session, Ti
         "Paste a token you made at the host. It needs read access to the repositories bots will use, and write access if they push. "
         + "A host cannot narrow a token for one bot: a bot you give its account can do everything the token allows. Limit the token itself.";
 
+    public const string LabelFieldName = "Name for this token (optional)";
+
+    public const string LabelHint = "So you can tell tokens apart, such as “Client work”.";
+
+    public const string PersonalTokenWords = "This token stays private to you. Only runs you start can use it, and no one else on this server can see or change it.";
+
+    public const string SharedTokenWords = "This token is shared with the space: any bot you give its account can use it, in anyone's run.";
+
+    public const string SeeReachWords = "See what this token reaches";
+
+    public const string CloseReachWords = "Close";
+
     public const string PasteFirstWords = "Paste a personal access token.";
 
     /// <summary>The shortest pause between two reads of a sign-in, whatever the server asks for.</summary>
@@ -215,6 +227,18 @@ public sealed partial class GitViewModel(DroverApi api, SessionState session, Ti
     /// <summary>True when the accounts found came from a pasted token rather than a sign-in with a code.</summary>
     public bool ByToken => byToken;
 
+    /// <summary>True when a token pasted here is private to the person who pastes it, because of how this server is run.</summary>
+    public bool PersonalAccessIsPrivate => Overview?.PersonalAccessIsPrivate ?? false;
+
+    /// <summary>Who may use a token pasted here, in one sentence.</summary>
+    public string TokenOwnerWords => PersonalAccessIsPrivate ? PersonalTokenWords : SharedTokenWords;
+
+    /// <summary>The name the person gives the token being connected. Sent with the account they connect; empty means unnamed.</summary>
+    public string LabelText { get; set; } = string.Empty;
+
+    /// <summary>The account whose token's repositories are being read, while their sheet is open.</summary>
+    public GitRepositoryList? Reaching { get; private set; }
+
     /// <summary>What the person pastes. Cleared as soon as it is sent; never written to a log.</summary>
     public string TokenText { get; set; } = string.Empty;
 
@@ -296,10 +320,12 @@ public sealed partial class GitViewModel(DroverApi api, SessionState session, Ti
     /// <summary>Who connected an account and what it is, in one line under its login.</summary>
     public string Facts(GitAccountResponse account)
     {
-        var how = account.UsesPersonalAccess ? " with a personal access token" : string.Empty;
-        return account.ConnectedBy is { Length: > 0 } person
-            ? $"{KindWords(account.Kind)} on {account.HostName}{how}. Connected by {person}."
-            : $"{KindWords(account.Kind)} on {account.HostName}{how}.";
+        var how = account.UsesPersonalAccess
+            ? account.Label is { Length: > 0 } label ? $" with the personal access token “{label}”" : " with a personal access token"
+            : string.Empty;
+        var by = account.ConnectedBy is { Length: > 0 } person ? $" Connected by {person}." : string.Empty;
+        var ownerNote = account.IsPersonal ? " Only runs they start use this token." : string.Empty;
+        return $"{KindWords(account.Kind)} on {account.HostName}{how}.{by}{ownerNote}";
     }
 
     /// <summary>What one bot may do with an account: "Builder: write, 2 repositories", or "Builder: everything the token allows".</summary>
@@ -319,6 +345,8 @@ public sealed partial class GitViewModel(DroverApi api, SessionState session, Ti
     public static string ChooseBotsName(GitAccountResponse account) => $"Choose bots for {account.Login}";
 
     public static string MoreName(GitAccountResponse account) => $"More for {account.Login}";
+
+    public static string SeeReachItemWords(GitAccountResponse account) => $"{SeeReachWords} in {account.Login}";
 
     public static string DisconnectItemWords(GitAccountResponse account) => $"Disconnect {account.Login}";
 
@@ -379,7 +407,7 @@ public sealed partial class GitViewModel(DroverApi api, SessionState session, Ti
         }
 
         Close();
-        (SignIn, Found, SignInSentence, Notice, tokenAttempt, byToken, TokenText) = (null, [], null, null, null, true, string.Empty);
+        (SignIn, Found, SignInSentence, Notice, tokenAttempt, byToken, TokenText, LabelText) = (null, [], null, null, null, true, string.Empty, string.Empty);
         SettleSignIn(GitSignInStage.Token);
         return Task.CompletedTask;
     }
@@ -439,7 +467,7 @@ public sealed partial class GitViewModel(DroverApi api, SessionState session, Ti
     public void CloseSignIn()
     {
         Close();
-        (SignIn, Found, SignInSentence, tokenAttempt, byToken, TokenText) = (null, [], null, null, false, string.Empty);
+        (SignIn, Found, SignInSentence, tokenAttempt, byToken, TokenText, LabelText) = (null, [], null, null, false, string.Empty, string.Empty);
         SettleSignIn(GitSignInStage.None);
     }
 
@@ -457,7 +485,8 @@ public sealed partial class GitViewModel(DroverApi api, SessionState session, Ti
 
         try
         {
-            var connected = await api.ConnectGitAccount(SpaceId, new(attemptId, account.Id));
+            var label = byToken && LabelText.Trim() is { Length: > 0 } named ? named : null;
+            var connected = await api.ConnectGitAccount(SpaceId, new(attemptId, account.Id, label));
             Accounts = [.. Accounts.Where(existing => existing.Id != connected.Id), connected];
             Found = [.. Found.Select(found => found.Id == account.Id ? found with { Connected = true } : found)];
             Notice = $"{connected.Login} is connected. Choose the bots that may use it.";
@@ -595,6 +624,11 @@ public sealed partial class GitViewModel(DroverApi api, SessionState session, Ti
             Disconnecting = null;
             Notice = $"{account.Login} is disconnected. No bot can use it.";
         }
+        catch (DroverApiException notYours) when (notYours.StatusCode is HttpStatusCode.Forbidden)
+        {
+            logger.LogInformation("A git token private to another person was not disconnected");
+            DisconnectProblem = GitWords.NotYours;
+        }
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
             logger.LogWarning(exception, "A git account could not be disconnected");
@@ -603,6 +637,65 @@ public sealed partial class GitViewModel(DroverApi api, SessionState session, Ti
         finally
         {
             Busy = false;
+            Changed();
+        }
+    }
+
+    #endregion
+
+    #region Seeing What a Token Reaches
+
+    /// <summary>Opens the list of repositories a connected token reaches in its account, read from the host now.</summary>
+    public void SeeReach(GitAccountResponse account)
+    {
+        Reaching = new(account);
+        Notice = null;
+        Changed();
+        _ = LoadReach(Reaching);
+    }
+
+    public void StopSeeingReach()
+    {
+        Reaching = null;
+        Changed();
+    }
+
+    public void FindInReach(string words)
+    {
+        Reaching?.Find(words);
+        Changed();
+    }
+
+    public void ShowEarlierInReach()
+    {
+        Reaching?.Window.ShowEarlier();
+        Changed();
+    }
+
+    public void ShowLaterInReach()
+    {
+        Reaching?.Window.ShowLater();
+        Changed();
+    }
+
+    private async Task LoadReach(GitRepositoryList list)
+    {
+        list.Loading = true;
+        list.Problem = null;
+        Changed();
+
+        try
+        {
+            list.Show(await api.ListGitRepositories(SpaceId, list.Account.Id));
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(exception, "The repositories a git token reaches could not be read");
+            list.Problem = HostSentence(exception);
+        }
+        finally
+        {
+            list.Loading = false;
             Changed();
         }
     }

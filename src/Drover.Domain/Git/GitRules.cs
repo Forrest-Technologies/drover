@@ -25,6 +25,9 @@ public static partial class GitRules
     /// <summary>The most bots one account may be given to.</summary>
     public const int MaxBots = 200;
 
+    /// <summary>The longest name a person may give a personal access token.</summary>
+    public const int MaxLabelCharacters = 60;
+
     /// <summary>The longest personal access token accepted. Hosts issue them well under this.</summary>
     public const int MaxTokenCharacters = 255;
 
@@ -45,6 +48,15 @@ public static partial class GitRules
         { Length: > MaxTokenCharacters } => "That is too long to be a personal access token.",
         _ when token.Any(character => char.IsWhiteSpace(character) || char.IsControl(character)) =>
             "A personal access token has no spaces or line breaks. Paste only the token.",
+        _ => null,
+    };
+
+    /// <summary>The sentence to tell a person when a token's name cannot be used, or null when it may be. A name is optional and one line of plain text.</summary>
+    public static string? LabelProblem(string? label) => label switch
+    {
+        null => null,
+        { Length: > MaxLabelCharacters } => $"A token's name has at most {MaxLabelCharacters} characters.",
+        _ when label.Any(char.IsControl) => "A token's name is one line of plain text.",
         _ => null,
     };
 

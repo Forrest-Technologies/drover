@@ -50,6 +50,8 @@ public sealed class GitViewModelTests : ViewModelTest
         "acme",
         "organization",
         false,
+        null,
+        false,
         "Sam Sample",
         new(2026, 11, 29, 8, 0, 0, TimeSpan.Zero),
         [new(builderId, "Builder", "write", ["site", "docs"])]);
@@ -218,6 +220,106 @@ public sealed class GitViewModelTests : ViewModelTest
         model.Facts(account).Should().Be("Organization on GitHub with a personal access token. Connected by Sam Sample.");
         GitViewModel.BotLine(account, new GitBotAccessResponse(builderId, "Builder", "write", []))
             .Should().Be("Builder: everything the token allows", "a token's access is never shown as read or as chosen repositories");
+    }
+
+    [Fact]
+    public async Task A_name_given_to_a_token_is_sent_with_its_account_and_shown_with_it()
+    {
+        Server.Answer("GET", git, new GitOverview([readyHost with { AcceptsPersonalAccess = true }], [], PersonalAccessIsPrivate: true));
+        Server.Answer("POST", $"{git}/token", new GitTokenChecked(attemptId, [new("token:acme", "acme", "organization", false)]));
+        Server.Answer("POST", $"{git}/accounts", Acme with { UsesPersonalAccess = true, Label = "Client work", IsPersonal = true, Bots = [] });
+        var model = Model();
+        await model.Open();
+        await model.OpenToken();
+
+        model.PersonalAccessIsPrivate.Should().BeTrue();
+        model.TokenOwnerWords.Should().Be(GitViewModel.PersonalTokenWords);
+        model.TokenText = "pat-sample-0002";
+        model.LabelText = "  Client work ";
+        await model.CheckToken();
+        await model.Connect(model.Found[0]);
+
+        JsonSerializer.Deserialize<ConnectGitAccountRequest>(Server.Sent("POST", $"{git}/accounts").Single(), JsonSerializerOptions.Web)
+            .Should().Be(new ConnectGitAccountRequest(attemptId, "token:acme", "Client work"));
+        model.Facts(model.Accounts.Single()).Should().Be(
+            "Organization on GitHub with the personal access token “Client work”. Connected by Sam Sample. Only runs they start use this token.");
+    }
+
+    [Fact]
+    public async Task A_token_without_a_name_sends_none_and_a_shared_token_says_who_may_use_it()
+    {
+        Server.Answer("GET", git, new GitOverview([readyHost with { AcceptsPersonalAccess = true }], []));
+        Server.Answer("POST", $"{git}/token", new GitTokenChecked(attemptId, [new("token:acme", "acme", "organization", false)]));
+        Server.Answer("POST", $"{git}/accounts", Acme with { UsesPersonalAccess = true, Bots = [] });
+        var model = Model();
+        await model.Open();
+        await model.OpenToken();
+
+        model.TokenOwnerWords.Should().Be(GitViewModel.SharedTokenWords);
+        model.TokenText = "pat-sample-0003";
+        model.LabelText = "   ";
+        await model.CheckToken();
+        await model.Connect(model.Found[0]);
+
+        JsonSerializer.Deserialize<ConnectGitAccountRequest>(Server.Sent("POST", $"{git}/accounts").Single(), JsonSerializerOptions.Web)
+            .Should().Be(new ConnectGitAccountRequest(attemptId, "token:acme", null));
+    }
+
+    [Fact]
+    public async Task Seeing_what_a_token_reaches_lists_its_repositories_a_page_at_a_time_and_filters_them()
+    {
+        var tokenAccount = Acme with { UsesPersonalAccess = true, Label = "Client work", Bots = [] };
+        Server.Answer("GET", git, new GitOverview([readyHost with { AcceptsPersonalAccess = true }], [tokenAccount]));
+        Server.Answer("GET", $"{git}/accounts/{accountId}/repositories", (GitRepositoryResponse[])[new("website", false), new("api", true), new("docs", false)]);
+        var model = Model();
+        await model.Open();
+
+        model.SeeReach(model.Accounts.Single());
+        await Eventually(() => model.Reaching is { Repositories: not null });
+
+        var list = model.Reaching!;
+        list.Title.Should().Be("What Client work (acme) reaches");
+        list.CountWords.Should().Be("3 repositories.");
+        list.Window.Shown.Select(repository => repository.Name).Should().Equal("api", "docs", "website");
+
+        model.FindInReach("do");
+
+        list.Window.Shown.Select(repository => repository.Name).Should().Equal("docs");
+        model.FindInReach("zzz");
+        list.NoMatchWords.Should().Contain("zzz");
+        model.StopSeeingReach();
+        model.Reaching.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task What_a_token_reaches_says_why_when_the_host_cannot_be_asked()
+    {
+        var tokenAccount = Acme with { UsesPersonalAccess = true, Bots = [] };
+        Server.Answer("GET", git, new GitOverview([readyHost with { AcceptsPersonalAccess = true }], [tokenAccount]));
+        Server.Refuse("GET", $"{git}/accounts/{accountId}/repositories", HttpStatusCode.BadGateway, "That token is private to the person who connected it, so only they can see what it reaches.");
+        var model = Model();
+        await model.Open();
+
+        model.SeeReach(model.Accounts.Single());
+        await Eventually(() => model.Reaching is { Problem: not null });
+
+        model.Reaching!.Problem.Should().Contain("private to the person who connected it");
+    }
+
+    [Fact]
+    public async Task Disconnecting_a_token_private_to_someone_else_says_only_they_can()
+    {
+        var tokenAccount = Acme with { UsesPersonalAccess = true, IsPersonal = true, Bots = [] };
+        Server.Answer("GET", git, new GitOverview([readyHost with { AcceptsPersonalAccess = true }], [tokenAccount], true));
+        Server.Refuse("DELETE", $"{git}/accounts/{accountId}", HttpStatusCode.Forbidden, GitWords.NotYours);
+        var model = Model();
+        await model.Open();
+        model.AskToDisconnect(model.Accounts.Single());
+
+        await model.Disconnect();
+
+        model.DisconnectProblem.Should().Be(GitWords.NotYours);
+        model.Accounts.Should().ContainSingle("a refused disconnect leaves the account");
     }
 
     [Fact]

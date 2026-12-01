@@ -13,7 +13,9 @@ public sealed record GitBotAccessResponse(Guid BotId, string BotName, string Acc
 /// <summary>
 /// A connected account at a git host, with the bots that may use it. <see cref="UsesPersonalAccess"/> is true when it is reached
 /// with a personal access token, which the host cannot narrow per bot: a bot given it gets all the token allows, so
-/// its bots' access is always write to every repository. No response ever carries a credential.
+/// its bots' access is always write to every repository. <see cref="Label"/> is the name its person gave the token.
+/// <see cref="IsPersonal"/> says the token is private to <see cref="ConnectedBy"/>: only that person's runs use it and
+/// only they may change it. No response ever carries a credential.
 /// </summary>
 public sealed record GitAccountResponse(
     Guid Id,
@@ -22,9 +24,14 @@ public sealed record GitAccountResponse(
     string Login,
     string Kind,
     bool UsesPersonalAccess,
+    string? Label,
+    bool IsPersonal,
     string? ConnectedBy,
     DateTimeOffset ConnectedAt,
     IReadOnlyList<GitBotAccessResponse> Bots);
 
-/// <summary>Everything the git setup screen shows: the hosts this server offers and the space's connected accounts.</summary>
-public sealed record GitOverview(IReadOnlyList<GitHostSummary> Hosts, IReadOnlyList<GitAccountResponse> Accounts);
+/// <summary>
+/// Everything the git setup screen shows: the hosts this server offers and the space's connected accounts.
+/// <see cref="PersonalAccessIsPrivate"/> says a token pasted here stays private to the person who pastes it.
+/// </summary>
+public sealed record GitOverview(IReadOnlyList<GitHostSummary> Hosts, IReadOnlyList<GitAccountResponse> Accounts, bool PersonalAccessIsPrivate = false);

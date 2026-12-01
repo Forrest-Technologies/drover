@@ -77,7 +77,7 @@ public static class GitEndpoints
         var connected = look.Accounts.Count == 0 || look.HostKind is not { } hostKind
             ? []
             : await scopes.For(access.SpaceId, access.UserId).Transact(
-                services => services.GetRequiredService<GitAccountService>().ConnectedIds(hostKind, context.RequestAborted),
+                services => services.GetRequiredService<GitAccountService>().ConnectedIds(hostKind, access.UserId, context.RequestAborted),
                 context.RequestAborted);
         return TypedResults.Ok(new GitSignInProgress(
             state.ToWireName(),
@@ -101,7 +101,7 @@ public static class GitEndpoints
         }
 
         var connected = await scopes.For(access.SpaceId, access.UserId).Transact(
-            services => services.GetRequiredService<GitAccountService>().ConnectedIds(hostKind, context.RequestAborted),
+            services => services.GetRequiredService<GitAccountService>().ConnectedIds(hostKind, access.UserId, context.RequestAborted),
             context.RequestAborted);
         return TypedResults.Ok(new GitTokenChecked(
             look.AttemptId,
@@ -121,10 +121,13 @@ public static class GitEndpoints
             : TypedResults.Problem(title: change.Problem, statusCode: StatusCodes.Status400BadRequest);
     }
 
-    private static async Task<Results<NoContent, NotFound>> Disconnect(Guid accountId, HttpContext context, GitAccountService git) =>
-        await git.Disconnect(accountId, context.GetSpaceAccess().UserId, context.RequestAborted)
-            ? TypedResults.NoContent()
-            : TypedResults.NotFound();
+    private static async Task<Results<NoContent, NotFound, ProblemHttpResult>> Disconnect(Guid accountId, HttpContext context, GitAccountService git) =>
+        await git.Disconnect(accountId, context.GetSpaceAccess().UserId, context.RequestAborted) switch
+        {
+            GitDisconnected.Done => TypedResults.NoContent(),
+            GitDisconnected.NotYours => TypedResults.Problem(title: GitWords.NotYours, statusCode: StatusCodes.Status403Forbidden),
+            _ => TypedResults.NotFound(),
+        };
 
     private static async Task<Results<Ok<GitAccountResponse>, NotFound, ProblemHttpResult>> SetAccess(
         Guid accountId,

@@ -32,6 +32,15 @@ public sealed class GitAccount : ISpaceOwned
     /// </summary>
     public Guid? TokenSecretId { get; set; }
 
+    /// <summary>
+    /// True when the token is private to <see cref="ConnectedByUserId"/>: the vault reveals it only in that person's
+    /// runs, and only that person may change or disconnect the account. False for a token the space shares.
+    /// </summary>
+    public bool TokenIsPersonal { get; set; }
+
+    /// <summary>A name the person gave the token, such as "Client work", so two tokens for one account are told apart. Null when unnamed.</summary>
+    public string? Label { get; set; }
+
     public Guid ConnectedByUserId { get; set; }
 
     public DateTimeOffset ConnectedAt { get; set; }

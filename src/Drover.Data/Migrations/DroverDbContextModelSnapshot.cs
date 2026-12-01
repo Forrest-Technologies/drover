@@ -18,7 +18,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261130181420_GitPersonalAccessTokens";
+    public override string LastMigrationId => "20261201002352_GitTokenNamesAndOwners";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1108,6 +1108,11 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(32)")
                     .HasColumnName("kind");
 
+                b.Property<string>("Label")
+                    .HasMaxLength(60)
+                    .HasColumnType("character varying(60)")
+                    .HasColumnName("label");
+
                 b.Property<string>("Login")
                     .IsRequired()
                     .HasMaxLength(39)
@@ -1117,6 +1122,10 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("SpaceId")
                     .HasColumnType("uuid")
                     .HasColumnName("space_id");
+
+                b.Property<bool>("TokenIsPersonal")
+                    .HasColumnType("boolean")
+                    .HasColumnName("token_is_personal");
 
                 b.Property<Guid?>("TokenSecretId")
                     .HasColumnType("uuid")
@@ -1133,7 +1142,13 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("SpaceId", "Host", "ExternalId")
                     .IsUnique()
-                    .HasDatabaseName("ix_git_accounts_space_id_host_external_id");
+                    .HasDatabaseName("ix_git_accounts_space_id_host_external_id")
+                    .HasFilter("token_secret_id IS NULL");
+
+                b.HasIndex("SpaceId", "Host", "ExternalId", "ConnectedByUserId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_git_accounts_space_id_host_external_id_connected_by_user_id")
+                    .HasFilter("token_secret_id IS NOT NULL");
 
                 b.ToTable("git_accounts", t =>
                     {
