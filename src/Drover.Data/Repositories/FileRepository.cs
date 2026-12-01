@@ -6,13 +6,6 @@ namespace Drover.Data.Repositories;
 /// </summary>
 public sealed class FileRepository(DroverDbContext db)
 {
-    #region Constants
-
-    /// <summary>The youngest age an unsent upload may be swept at. Anything younger is never touched, whatever is asked.</summary>
-    public static readonly TimeSpan MinimumUploadAge = TimeSpan.FromDays(1);
-
-    #endregion
-
     #region Public Methods
 
     public Task<StoredFile?> FindFile(Guid id, CancellationToken cancellationToken) =>
@@ -487,6 +480,13 @@ public sealed class FileRepository(DroverDbContext db)
 
         return pending.ExecuteUpdateAsync(set => set.SetProperty(row => row.CleanupClaimUntil, claimUntil), cancellationToken);
     }
+
+    #endregion
+
+    #region Constants
+
+    /// <summary>The youngest age an unsent upload may be swept at. Anything younger is never touched, whatever is asked.</summary>
+    public static readonly TimeSpan MinimumUploadAge = TimeSpan.FromDays(1);
 
     #endregion
 }
