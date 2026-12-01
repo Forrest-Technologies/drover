@@ -103,6 +103,60 @@ public sealed class PendingUploadDeletionSeeder : PlainSeeder<PendingUploadDelet
     #endregion
 }
 
+public sealed class UploadSessionSeeder : PlainSeeder<UploadSession>
+{
+    protected override Dictionary<string, object?> Columns(SeedRow seed)
+    {
+        var columns = new Dictionary<string, object?>
+        {
+            ["id"] = Guid.CreateVersion7(),
+            ["creator_user_id"] = seed.Placement.User,
+            ["name"] = "notes.txt",
+            ["state"] = "open",
+            ["length_deferred"] = true,
+            ["chunk_bytes"] = 262144,
+            ["idle_expires_at"] = DateTimeOffset.UtcNow.AddHours(1),
+            ["absolute_expires_at"] = DateTimeOffset.UtcNow.AddHours(2),
+        };
+
+        if (seed.ParentSpaceId("projects") is { } projectSpace && projectSpace != seed.Placement.SpaceId)
+        {
+            columns["project_id"] = seed.Parent("projects");
+        }
+        else
+        {
+            columns["thread_id"] = seed.Parent("threads");
+        }
+
+        return columns;
+    }
+}
+
+public sealed class UploadChunkSeeder : PlainSeeder<UploadChunk>
+{
+    protected override Dictionary<string, object?> Columns(SeedRow seed) => new()
+    {
+        ["id"] = Guid.CreateVersion7(),
+        ["session_id"] = seed.Parent("upload_sessions"),
+        ["start"] = 0L,
+        ["length"] = 1L,
+        ["sha256"] = new string('0', 64),
+        ["object_id"] = Guid.CreateVersion7(),
+    };
+}
+
+public sealed class UploadObjectSeeder : PlainSeeder<UploadObject>
+{
+    protected override Dictionary<string, object?> Columns(SeedRow seed) => new()
+    {
+        ["id"] = Guid.CreateVersion7(),
+        ["session_id"] = seed.Parent("upload_sessions"),
+        ["role"] = "chunk",
+        ["state"] = "committed",
+        ["byte_count"] = 1L,
+    };
+}
+
 public sealed class SecretSeeder : PlainSeeder<Secret>
 {
     protected override Dictionary<string, object?> Columns(SeedRow seed) => new()

@@ -109,6 +109,25 @@ public sealed class ApiClient(HttpClient http)
     public Task<HttpResponseMessage> PostWithoutToken(string path, object? body = null) =>
         Send(HttpMethod.Post, path, body, token: false);
 
+    /// <summary>
+    /// One request with the headers a resumable upload carries. A mutation fetches the antiforgery token first when
+    /// <paramref name="token"/> is set and the jar has none. HEAD never asks for one.
+    /// </summary>
+    public async Task<HttpResponseMessage> Exchange(
+        HttpMethod method,
+        string path,
+        HttpContent? content = null,
+        bool token = true,
+        params (string Name, string Value)[] headers)
+    {
+        if (token && method != HttpMethod.Head && method != HttpMethod.Get && Cookie("XSRF-TOKEN") is null)
+        {
+            (await Get("/api/antiforgery")).EnsureSuccessStatusCode();
+        }
+
+        return await Send(method, path, content, token, headers: headers);
+    }
+
     public async Task<HttpResponseMessage> SignIn(string email, string password) =>
         await Post("/api/sign-in", new SignInRequest(email, password));
 
@@ -116,13 +135,27 @@ public sealed class ApiClient(HttpClient http)
 
     #region Private Methods
 
-    private async Task<HttpResponseMessage> Send(HttpMethod method, string path, object? body, bool token, (string Name, string Value)? header = null)
+    private async Task<HttpResponseMessage> Send(
+        HttpMethod method,
+        string path,
+        object? body,
+        bool token,
+        (string Name, string Value)? header = null,
+        (string Name, string Value)[]? headers = null)
     {
         var request = new HttpRequestMessage(method, path);
 
         if (header is var (headerName, headerValue))
         {
-            request.Headers.Add(headerName, headerValue);
+            request.Headers.TryAddWithoutValidation(headerName, headerValue);
+        }
+
+        if (headers is not null)
+        {
+            foreach (var (name, value) in headers)
+            {
+                request.Headers.TryAddWithoutValidation(name, value);
+            }
         }
 
         request.Content = body switch

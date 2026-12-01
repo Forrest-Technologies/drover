@@ -74,8 +74,16 @@ public static class FileEndpoints
 
     #region Endpoints
 
-    private static Ok<FileRules> GetFileRules(IOptions<DeploymentPolicyOptions> deployment) =>
-        TypedResults.Ok(new FileRules(deployment.Value.Rules.MaxFileBytes));
+    private static Ok<FileRules> GetFileRules(IOptions<DeploymentPolicyOptions> deployment)
+    {
+        var rules = deployment.Value.Rules;
+        return TypedResults.Ok(new FileRules(
+            rules.MaxFileBytes,
+            UploadProtocol.Version,
+            DeploymentPolicy.ChunkBytesOf(rules),
+            rules.UploadIdleMinutes,
+            rules.UploadAbsoluteHours));
+    }
 
     private static async Task<Results<Ok<AttachmentRules>, NotFound>> GetAttachmentRules(Guid threadId, HttpContext context, FileService files) =>
         await files.GetRules(threadId, context.RequestAborted) is { } rules ? TypedResults.Ok(rules) : TypedResults.NotFound();

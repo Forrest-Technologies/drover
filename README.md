@@ -65,7 +65,7 @@ Front Office is the default theme, with rounded message bubbles for both you and
 
 Code, tables, diffs, logs, and binary data have their own display formats. You can wrap lines and open blocks full screen. Blocks over 400 lines or 64 KiB show a preview until you ask for the rest.
 
-Search your conversations or export one as Markdown or JSON. Drop files anywhere in a conversation or paste a picture into it. DroverHand extracts text from PDF and office documents for the model. Large pictures get a static preview up to 480 pixels on the longest side. Download saves the original. A drop accepts the first 100 files, and pasted pictures are limited to 64 MiB and 32 million pixels. If an attachment is rejected, DroverHand tells you why.
+Search your conversations or export one as Markdown or JSON. Drop files anywhere in a conversation or paste a picture into it. A large file uploads in pieces and continues after a dropped connection. DroverHand extracts text from PDF and office documents for the model. Large pictures get a static preview up to 480 pixels on the longest side. Download saves the original. A drop accepts the first 100 files, and pasted pictures are limited to 64 MiB and 32 million pixels. If an attachment is rejected, DroverHand tells you why.
 
 Use projects to group conversations around shared files. When you configure a separate preview domain, HTML the bot writes opens there, away from your session cookies.
 

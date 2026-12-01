@@ -89,6 +89,8 @@ public sealed partial class ProjectViewModel(
 
     private long? maxFileBytes;
 
+    private FileRules? fileRules;
+
     private Guid draftProjectId;
 
     private bool nameEdited;
@@ -285,6 +287,7 @@ public sealed partial class ProjectViewModel(
             }
 
             Project = found;
+            fileRules = foundRules;
             maxFileBytes = foundRules.MaxFileBytes;
             if (!nameEdited)
             {
@@ -530,7 +533,8 @@ public sealed partial class ProjectViewModel(
 
         try
         {
-            var limit = maxFileBytes ?? (await api.GetFileRules(SpaceId)).MaxFileBytes;
+            fileRules ??= await api.GetFileRules(SpaceId);
+            var limit = fileRules.MaxFileBytes;
             maxFileBytes = limit;
 
             if (file.Size > limit)
@@ -545,14 +549,8 @@ public sealed partial class ProjectViewModel(
                 return false;
             }
 
-            if (file.Size > 0)
-            {
-                await api.UploadProjectFile(SpaceId, ProjectId, file.Name, content, file.Size);
-            }
-            else
-            {
-                await api.UploadProjectFileWithUnverifiedSize(SpaceId, ProjectId, file.Name, content, limit);
-            }
+            await api.UploadProjectFileResumable(
+                SpaceId, ProjectId, file.Name, content, file.Size, fileRules, limit, cancellationToken: CancellationToken.None);
 
             uploaded = true;
             await Load();

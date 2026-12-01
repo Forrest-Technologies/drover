@@ -108,6 +108,9 @@ public static class EngineServiceExtensions
         services.AddScoped<ApprovalService>();
         services.AddScoped<FileAbilityReader>();
         services.AddSingleton<UploadCleanup>();
+        services.AddSingleton<UploadRateGate>();
+        services.AddSingleton<UploadAssemblyGate>();
+        services.AddSingleton<UploadSessionService>();
         services.AddSingleton<NativePictureCache>();
         services.AddScoped<FileService>();
         return services;

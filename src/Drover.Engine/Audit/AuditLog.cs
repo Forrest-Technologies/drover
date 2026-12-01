@@ -75,6 +75,22 @@ public sealed class AuditLog(AuditRepository entries, TimeProvider time)
         return true;
     }
 
+    /// <summary>
+    /// Records one change by the server itself. <paramref name="about"/> is stored as given: byte counts and outcomes,
+    /// never a name, a hash, a storage key, or the file's contents.
+    /// </summary>
+    public void RecordSystem(string action, string targetKind, Guid targetId, JsonObject about) =>
+        entries.Add(new AuditLogEntry
+        {
+            ActorKind = ActorKind.System,
+            ActorId = null,
+            Action = action,
+            TargetKind = targetKind,
+            TargetId = targetId,
+            Data = JsonSerializer.SerializeToElement(about),
+            CreatedAt = time.GetUtcNow(),
+        });
+
     #endregion
 
     #region Private Methods

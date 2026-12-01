@@ -76,7 +76,15 @@ public sealed class FileService(
         }
 
         var can = await abilities.Read(bot, thread, cancellationToken);
-        return new AttachmentRules(Rules.MaxFileBytes, Rules.MaxFilesPerMessage, can.ModelReadsImages, can is { HasSandbox: true, AudienceCoversSandbox: true });
+        return new AttachmentRules(
+            Rules.MaxFileBytes,
+            Rules.MaxFilesPerMessage,
+            can.ModelReadsImages,
+            can is { HasSandbox: true, AudienceCoversSandbox: true },
+            UploadProtocol.Version,
+            DeploymentPolicy.ChunkBytesOf(Rules),
+            Rules.UploadIdleMinutes,
+            Rules.UploadAbsoluteHours);
     }
 
     /// <summary>

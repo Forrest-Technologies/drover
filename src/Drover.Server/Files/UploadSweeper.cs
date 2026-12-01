@@ -4,7 +4,11 @@ namespace Drover.Server.Files;
 /// Removes abandoned conversation uploads once at startup and then every minute. A failed pass is logged and the
 /// next pass retries durable pending storage deletions.
 /// </summary>
-public sealed class UploadSweeper(UploadCleanup cleanup, TimeProvider time, ILogger<UploadSweeper> logger)
+public sealed class UploadSweeper(
+    UploadCleanup cleanup,
+    UploadSessionService sessions,
+    TimeProvider time,
+    ILogger<UploadSweeper> logger)
     : BackgroundService
 {
     #region Protected Methods
@@ -36,10 +40,16 @@ public sealed class UploadSweeper(UploadCleanup cleanup, TimeProvider time, ILog
         try
         {
             var removed = await cleanup.Sweep(stoppingToken);
+            var expired = await sessions.Sweep(stoppingToken);
 
             if (removed > 0)
             {
                 logger.LogInformation("Removed {Count} abandoned conversation uploads", removed);
+            }
+
+            if (expired > 0)
+            {
+                logger.LogInformation("Expired {Count} resumable uploads", expired);
             }
         }
         catch (Exception failure) when (!stoppingToken.IsCancellationRequested)

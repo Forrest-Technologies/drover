@@ -32,7 +32,21 @@ public static class FileWords
     public static string UploadExpired(TimeSpan lifetime) =>
         $"This upload took longer than {(int)Math.Round(lifetime.TotalMinutes)} minutes and expired before it finished.";
 
+    public static string SessionExpired() => "This upload expired before it finished. Start it again.";
+
     public static string TooMany(int maxFiles) => $"This server's file limit per message is {maxFiles}.";
+
+    public static string StagedFull() =>
+        "This upload was stopped because too much is already waiting to be stored.";
+
+    public static string TooManyUploads() =>
+        "Too many uploads are already in progress. Finish or cancel one, then try again.";
+
+    public static string DidNotArriveWhole() => "The file did not arrive whole.";
+
+    public static string UploadBusy() => "This upload is busy with another request. Try that part again.";
+
+    public static string BadOffset() => "This part does not follow the bytes already stored.";
 
     public static string CannotOpen(string refusal, string botName) => refusal switch
     {

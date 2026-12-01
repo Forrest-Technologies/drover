@@ -94,6 +94,15 @@ catch (Exception exception) when (exception is IOException or UnauthorizedAccess
     app.Logger.LogError("Files directory not writable: {Path}", Path.GetFullPath(filesPath));
 }
 
+try
+{
+    fileStore.SweepStalePartials(app.Services.GetRequiredService<TimeProvider>().GetUtcNow() - TimeSpan.FromDays(1));
+}
+catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+{
+    app.Logger.LogWarning("Sweeping stale upload partials failed: {ExceptionType}", exception.GetType().Name);
+}
+
 app.UseTrustedProxies();
 app.UseSecurityHeaders();
 app.UseCookiePolicy();

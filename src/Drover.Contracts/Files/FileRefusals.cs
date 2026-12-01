@@ -35,5 +35,26 @@ public static class FileRefusals
     /// <summary>The server could not write to its file store.</summary>
     public const string StorageUnavailable = "storage_unavailable";
 
+    /// <summary>This member, or this space, already has as much waiting to be stored as the server allows.</summary>
+    public const string StagedFull = "staged_full";
+
+    /// <summary>This member, or this space, already has as many uploads in progress as the server allows.</summary>
+    public const string TooManyUploads = "too_many_uploads";
+
+    /// <summary>A chunk's checksum did not match the bytes the server received.</summary>
+    public const string ChecksumMismatch = "checksum_mismatch";
+
+    /// <summary>Another request is already writing or finishing this upload.</summary>
+    public const string UploadBusy = "upload_busy";
+
+    /// <summary>The chunk does not continue from the bytes already stored, and it is not an exact replay of the last one.</summary>
+    public const string OffsetConflict = "offset_conflict";
+
+    /// <summary>The length named at the end does not match the bytes stored, or the length named when the upload began.</summary>
+    public const string LengthMismatch = "length_mismatch";
+
+    /// <summary>The whole-file checksum named at the end does not match the bytes stored.</summary>
+    public const string HashMismatch = "hash_mismatch";
+
     #endregion
 }

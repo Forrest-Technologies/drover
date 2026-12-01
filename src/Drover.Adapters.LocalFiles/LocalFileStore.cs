@@ -32,6 +32,23 @@ public sealed class LocalFileStore(string root) : IFileStore
         probe.Flush();
     }
 
+    /// <summary>Deletes temporary files whose last write is older than <paramref name="olderThan"/>.</summary>
+    public void SweepStalePartials(DateTimeOffset olderThan)
+    {
+        if (!Directory.Exists(root))
+        {
+            return;
+        }
+
+        foreach (var partial in Directory.EnumerateFiles(root, "*.partial", SearchOption.AllDirectories))
+        {
+            if (File.GetLastWriteTimeUtc(partial) < olderThan.UtcDateTime)
+            {
+                File.Delete(partial);
+            }
+        }
+    }
+
     #endregion
 
     #region Interface Implementations

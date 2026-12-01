@@ -778,6 +778,47 @@ public sealed class ProjectViewModelTests : ViewModelTest
         log.Entries.Should().OnlyContain(entry => entry.Exception == null && !entry.Message.Contains(SecretTitle, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task A_large_picked_file_is_sent_in_chunks_and_removed_with_delete()
+    {
+        var sessionId = Guid.Parse("0196f1a0-0000-7000-8000-0000000000aa");
+        var uploaded = new ProjectFileResponse(new(fileId, "wide.txt", "text/plain", FileKinds.Text, 10), projectId, when);
+        var screen = Make<ProjectViewModel>();
+        Answer();
+        Server.Answer("GET", $"{space}/files/rules", new FileRules(25L * 1024 * 1024, UploadProtocol.Version, 4, 30, 24));
+        Server.Answer<IReadOnlyList<ProjectFileResponse>>("GET", filePath, [uploaded]);
+        Server.Answer("DELETE", $"{filePath}/{fileId}", HttpStatusCode.NoContent);
+        var offset = 0;
+        Server.Handle("POST", $"{projectPath}/uploads", request =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.Created);
+            response.Headers.Location = new Uri($"/api/spaces/{SpaceId}/uploads/{sessionId}", UriKind.Relative);
+            response.Headers.TryAddWithoutValidation("Upload-Offset", "0");
+            return response;
+        });
+        Server.Handle("PATCH", $"{space}/uploads/{sessionId}", request =>
+        {
+            offset += (int)(request.Content?.Headers.ContentLength ?? 0);
+            var response = new HttpResponseMessage(HttpStatusCode.NoContent);
+            response.Headers.TryAddWithoutValidation("Upload-Offset", offset.ToString(CultureInfo.InvariantCulture));
+            return response;
+        });
+        Server.Handle("POST", $"{space}/uploads/{sessionId}/complete", _ => new(HttpStatusCode.Created)
+        {
+            Content = JsonContent.Create(uploaded, options: new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+        });
+        await screen.Open(projectId);
+
+        var accepted = await screen.Upload(new SampleFile("wide.txt", 10, new byte[10]));
+        await screen.RemoveFile(uploaded);
+
+        accepted.Should().BeTrue();
+        screen.Problem.Should().BeNull();
+        Server.Sent("PATCH", $"{space}/uploads/{sessionId}").Should().NotBeEmpty();
+        Server.Sent("POST", filePath).Should().BeEmpty();
+        Server.Sent("DELETE", $"{filePath}/{fileId}").Should().ContainSingle();
+    }
+
     #endregion
 
     #region Helpers

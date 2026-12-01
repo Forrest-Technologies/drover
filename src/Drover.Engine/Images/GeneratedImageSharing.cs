@@ -56,7 +56,8 @@ public sealed class GeneratedImageSharing(
             return shared;
         }
 
-        var generated = await generate((int)Math.Min(Rules.MaxFileBytes, before.Room));
+        var cap = Math.Min(Rules.MaxFileBytes, before.Room);
+        var generated = await generate(cap > int.MaxValue ? int.MaxValue : (int)cap);
         var file = await Copy(call, generated, cancellationToken);
 
         Kept kept;

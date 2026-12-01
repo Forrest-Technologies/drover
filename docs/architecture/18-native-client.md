@@ -157,13 +157,16 @@ preview build or to the checks every pull request runs.
 **Fast tests, in the normal test jobs.** They need no device and take seconds.
 
 - `tests/Drover.Server.Tests/AndroidPickedFileUploadTests.cs` sends a picture the way the app sends one picked on
-  Android: the picker reports no size, the stream has no length and cannot seek, the app measures it by buffering
-  (`UploadFileWithUnverifiedSize`) and sends it with the antiforgery token, to the real upload route. It reads the
-  picture back from the server and compares its hash, and it covers a small file, a file at the limit, a file past
-  the limit (the server answers 413 with a sentence that names the limit, which is what the app turns into its words),
-  no token, and a cancelled upload. These guard the path that works today. They do not cover a server that cannot
-  write its file store or the words the chip shows; those belong to the #799 fix, which carries its own failing-before
-  tests.
+  Android when the server does not advertise a resumable upload: the picker reports no size, the stream has no length
+  and cannot seek, the app measures it by buffering (`UploadFileWithUnverifiedSize`) and sends it with the antiforgery
+  token, to the real upload route. It reads the picture back from the server and compares its hash, and it covers a
+  small file, a file at the limit, a file past the limit (the server answers 413 with a sentence that names the limit,
+  which is what the app turns into its words), no token, and a cancelled upload. These guard the single-request path.
+  When the file rules name protocol `1.0.0` and a chunk size, the app sends the file in pieces instead
+  ([02-data-model.md](02-data-model.md#resumable-uploads)). `ChunkedUploadTests`, `ChunkedSenderTests`, and
+  `UploadSessionTests` cover that exchange. They do not cover a server that cannot write its file store or the words
+  the chip shows; those belong to the #799 fix, which carries its own failing-before tests. The manual emulator proof
+  below was not run for the resumable exchange.
 - The sandbox pointer has its own server test, `SandboxPointerDragApiTests`, which lives with the pointer input
   route (#797, in the pull request that stacks on it) and needs that route to pass. It sends a drag to the real route as the app does (a press, moves, a release, and the whole drag as one
   request) to a sandbox provider that records the commands it ran. `tests/Shared/PointerEvents.cs` reads those commands
@@ -560,8 +563,9 @@ move a conversation they own. The server still decides each request. The sheet a
 view model, so a refusal keeps them open with the reason; the named view model tests cover drafts after a failed save.
 Project file downloads use `DroverApi` through `IFileDelivery` on desktop and Android and fall back to `Launcher` only
 in the browser target. Devices without file delivery do not offer a download action.
-Upload size checks read the server's limit from `/files/rules`, and
-movable conversations are fetched in one request for the signed-in owner. The list keeps the existing limit of
+Upload size checks read the server's limit from `/files/rules`. When those rules name the resumable exchange, a
+project file is sent in pieces through the same client as a conversation file. Movable conversations are fetched in
+one request for the signed-in owner. The list keeps the existing limit of
 200 non-archived threads, including scheduled and handed work. `scripts/check-native-browser.mjs` checks
 every project state, the new project dialog and Cancel, the edit sheet and Discard, the move in and move out flow,
 keyboard text, and the five-item `PhoneNav` dock at 360 pixels.
@@ -607,8 +611,11 @@ framework:
 - **Files.** `IPickedFile` is a file a person picked, pasted, dropped, or shared: a name, a size, and a way to read
   it. `ShareInbox` moved to `Drover.Presentation` and holds picked files; the browser's files and Android's staged
   files implement the interface. Android document providers
-  can report no size or a stale size. The Android composer reads the bytes within the server's file limit before the
-  HTTP handler sends the request, so the request's length matches the bytes it carries.
+  can report no size or a stale size. A size of zero means the length is not known. When the file rules name the
+  resumable exchange, the composer sends the file in pieces and does not ask the stream for its length or seek in it
+  ([02-data-model.md](02-data-model.md#resumable-uploads)). Otherwise the Android composer reads the bytes within the
+  server's file limit before the HTTP handler sends the request, so the request's length matches the bytes it carries.
+  Taking a file off while it is uploading cancels that upload.
 
 The conversation pane gives the status bar its own row below the composer. The model button opens the picker
 for the current conversation's allowed catalog. The latest completed reply's input, output, and cost share a

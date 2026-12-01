@@ -282,5 +282,51 @@ public sealed class DeploymentPolicyTests
         DeploymentPolicy.SelfHosted.AllowPrivateAddresses.Should().BeTrue();
     }
 
+    [Fact]
+    public void A_self_hosted_operator_may_set_MaxFileBytes_past_two_gibibytes_or_to_no_limit()
+    {
+        var past = DeploymentPolicy.SelfHosted with { MaxFileBytes = (2L * 1024 * 1024 * 1024) + 1 };
+        var none = DeploymentPolicy.SelfHosted with { MaxFileBytes = long.MaxValue };
+
+        past.FindProblems(DeploymentPolicy.SelfHostedName, DeploymentPolicy.SelfHosted, termsVersion: null, new(false, false))
+            .Should().BeEmpty();
+        none.FindProblems(DeploymentPolicy.SelfHostedName, DeploymentPolicy.SelfHosted, termsVersion: null, new(false, false))
+            .Should().BeEmpty();
+        DeploymentPolicy.Rules.Single(rule => rule.Name == nameof(DeploymentPolicy.MaxFileBytes))
+            .ReadText(none).Should().Be(PolicyRule.NoLimit);
+        var loosened = DeploymentPolicy.Hosted with { MaxFileBytes = DeploymentPolicy.HostedMaxFileBytes + 1L };
+        loosened.FindProblems(DeploymentPolicy.HostedName, DeploymentPolicy.Hosted, termsVersion: "2026-11", protectedServer)
+            .Should().Contain(problem => problem.Contains(nameof(DeploymentPolicy.MaxFileBytes), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_hosted_upload_rules_hold_their_caps()
+    {
+        DeploymentPolicy.Hosted.MaxActiveUploadSessionsPerMember.Should().Be(DeploymentPolicy.HostedMaxActiveUploadSessionsPerMember);
+        DeploymentPolicy.Hosted.MaxActiveUploadSessionsPerSpace.Should().Be(DeploymentPolicy.HostedMaxActiveUploadSessionsPerSpace);
+        DeploymentPolicy.Hosted.MaxUploadCreatesPerMinute.Should().Be(DeploymentPolicy.HostedMaxUploadCreatesPerMinute);
+        DeploymentPolicy.Hosted.MaxUploadPatchesPerMinute.Should().Be(DeploymentPolicy.HostedMaxUploadPatchesPerMinute);
+        DeploymentPolicy.Hosted.MaxStagedUploadBytesPerMember.Should().Be(DeploymentPolicy.HostedMaxStagedUploadBytesPerMember);
+        DeploymentPolicy.Hosted.MaxConcurrentUploadAssemblies.Should().Be(DeploymentPolicy.MaxConcurrentUploadAssembliesLimit);
+        DeploymentPolicy.Hosted.MaxUploadCreatesPerMinuteOverall.Should().Be(int.MaxValue);
+        DeploymentPolicy.SelfHosted.MaxActiveUploadSessionsPerMember.Should().Be(int.MaxValue);
+        DeploymentPolicy.SelfHosted.MaxActiveUploadSessionsPerSpace.Should().Be(int.MaxValue);
+        DeploymentPolicy.SelfHosted.MaxUploadCreatesPerMinute.Should().Be(int.MaxValue);
+        DeploymentPolicy.SelfHosted.MaxUploadPatchesPerMinute.Should().Be(int.MaxValue);
+        DeploymentPolicy.SelfHosted.MaxStagedUploadBytesPerMember.Should().Be(int.MaxValue);
+        DeploymentPolicy.SelfHosted.MaxUploadCreatesPerMinuteOverall.Should().Be(int.MaxValue);
+        string Text(string name, DeploymentPolicy policy) =>
+            DeploymentPolicy.Rules.Single(rule => rule.Name == name).ReadText(policy);
+        Text(nameof(DeploymentPolicy.MaxActiveUploadSessionsPerMember), DeploymentPolicy.SelfHosted).Should().Be(PolicyRule.NoLimit);
+        Text(nameof(DeploymentPolicy.MaxStagedUploadBytesPerMember), DeploymentPolicy.SelfHosted).Should().Be(PolicyRule.NoLimit);
+        Text(nameof(DeploymentPolicy.MaxUploadCreatesPerMinuteOverall), DeploymentPolicy.SelfHosted).Should().Be(PolicyRule.NoLimit);
+        Text(nameof(DeploymentPolicy.MaxStagedUploadBytesPerMember), DeploymentPolicy.Hosted).Should().Be("20971520");
+        Text(nameof(DeploymentPolicy.MaxFileBytes), DeploymentPolicy.SelfHosted).Should().Be("26214400");
+        Text(nameof(DeploymentPolicy.MaxActiveUploadSessionsPerMember), DeploymentPolicy.Hosted).Should().Be("4");
+        Text(nameof(DeploymentPolicy.MaxActiveUploadSessionsPerSpace), DeploymentPolicy.Hosted).Should().Be("16");
+        Text(nameof(DeploymentPolicy.MaxUploadCreatesPerMinute), DeploymentPolicy.Hosted).Should().Be("6");
+        Text(nameof(DeploymentPolicy.MaxUploadPatchesPerMinute), DeploymentPolicy.Hosted).Should().Be("120");
+    }
+
     #endregion
 }

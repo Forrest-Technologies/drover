@@ -14,6 +14,8 @@ public sealed class FakeServer : HttpMessageHandler
 
     private readonly Dictionary<string, Func<HttpResponseMessage>> answers = [];
 
+    private readonly Dictionary<string, Func<HttpRequestMessage, HttpResponseMessage>> handlers = [];
+
     private readonly Dictionary<string, TaskCompletionSource> holds = [];
 
     private readonly HashSet<string> uncancellable = [];
@@ -53,6 +55,15 @@ public sealed class FakeServer : HttpMessageHandler
         {
             Content = JsonContent.Create(next.Count > 1 ? next.Dequeue() : next.Peek(), options: json),
         };
+        return this;
+    }
+
+    /// <summary>Answers from the request, so a test can copy a header such as an upload offset.</summary>
+    public FakeServer Handle(string method, string path, Func<HttpRequestMessage, HttpResponseMessage> answer)
+    {
+        var key = $"{method} {path}";
+        answers.Remove(key);
+        handlers[key] = answer;
         return this;
     }
 
@@ -200,7 +211,13 @@ public sealed class FakeServer : HttpMessageHandler
             await (uncancellable.Contains(held) ? gate.Task : gate.Task.WaitAsync(cancellationToken));
         }
 
-        return answers.TryGetValue($"{request.Method.Method} {request.RequestUri.AbsolutePath}", out var answer)
+        var key = $"{request.Method.Method} {request.RequestUri.AbsolutePath}";
+        if (handlers.TryGetValue(key, out var handler))
+        {
+            return handler(request);
+        }
+
+        return answers.TryGetValue(key, out var answer)
             ? answer()
             : new(HttpStatusCode.NotFound);
     }

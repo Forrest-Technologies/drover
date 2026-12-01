@@ -34,6 +34,7 @@ public static class SpaceEndpoints
         root.MapThreadEndpoints();
         root.MapRuleSuggestionEndpoints();
         root.MapFileEndpoints();
+        root.MapUploadEndpoints();
         root.MapRunEndpoints();
         root.MapRunStreamEndpoints();
         root.MapUsageEndpoints();

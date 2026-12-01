@@ -97,6 +97,25 @@ public sealed record PolicyRule(
         new(name, policy => read(policy), policy => read(policy) - strictest, enforcement, isLocked, policy => read(policy) > 0) { IsLimit = true };
 
     /// <summary>
+    /// A numeric limit wider than <see cref="int"/>. A higher value is looser. The gap is saturated into the looseness
+    /// scale so a value past two gibibytes, or <see cref="long.MaxValue"/> for no limit, still compares.
+    /// </summary>
+    public static PolicyRule Limit(
+        string name,
+        Func<DeploymentPolicy, long> read,
+        long strictest,
+        Enforcement enforcement,
+        bool isLocked = true) =>
+        new(
+            name,
+            policy => read(policy),
+            policy => (int)Math.Clamp(read(policy) - strictest, (long)int.MinValue, (long)int.MaxValue),
+            enforcement,
+            isLocked,
+            policy => read(policy) > 0)
+        { IsLimit = true };
+
+    /// <summary>
     /// A numeric floor. A lower value is looser; <paramref name="strictest"/> is the value the hosted preset sets, so it
     /// counts as looseness zero. A floor of zero or less is not a value the rule has.
     /// </summary>
@@ -120,6 +139,7 @@ public sealed record PolicyRule(
             true => "true",
             false => "false",
             int.MaxValue when IsLimit => NoLimit,
+            long.MaxValue when IsLimit => NoLimit,
             IReadOnlyList<string> { Count: 0 } => NoNames,
             IReadOnlyList<string> names => string.Join(", ", names),
             var value => value.ToString() ?? string.Empty,

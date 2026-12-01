@@ -39,6 +39,11 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     // before the next starts, so a late remote read cannot overwrite a message or version chosen meanwhile.
     private readonly SemaphoreSlim timelineGate = new(1, 1);
 
+    // One token per file still on its way, so taking that file off drops the upload.
+    private readonly object uploadGate = new();
+
+    private readonly Dictionary<Guid, CancellationTokenSource> uploadStops = [];
+
     private ConversationParameters parameters;
 
     private IReadOnlyList<MessageResponse> stored = [];
@@ -1179,16 +1184,18 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
             if (item.Phase is UploadPhase.Uploading)
             {
-                _ = Upload(file, item.Id, shown.Id, rules.MaxFileBytes);
+                _ = Upload(file, item.Id, shown.Id, rules);
             }
         }
     }
 
-    // How far a file has got is said only where it can be measured. In a browser the request is read whole before it
-    // is sent, so a number would only say that, and the chip says "Uploading" until the server answers.
-    private async Task Upload(IPickedFile file, Guid id, Guid threadId, long maxBytes)
+    // How far a file has got is said only where it can be measured. In a browser one request is read whole before it
+    // is sent, so a number would only say that. A file sent in pieces reports each piece the server has accepted.
+    private async Task Upload(IPickedFile file, Guid id, Guid threadId, AttachmentRules rules)
     {
-        var progress = OperatingSystem.IsBrowser() ? null : new SentSoFar(sent => ui.Post(() =>
+        var maxBytes = rules.MaxFileBytes;
+        var chunked = rules.UploadProtocol == UploadProtocol.Version && rules.UploadChunkBytes is > 0;
+        var progress = OperatingSystem.IsBrowser() && !chunked ? null : new SentSoFar(sent => ui.Post(() =>
         {
             if (draft.Progress(id, sent))
             {
@@ -1196,14 +1203,14 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
             }
         }));
 
+        var stop = BeginUpload(id);
         var stage = UploadStage.Open;
         try
         {
-            await using var content = await file.OpenRead(maxBytes, left);
+            await using var content = await file.OpenRead(maxBytes, stop);
             stage = UploadStage.Transfer;
-            var uploaded = file.Size is 0
-                ? await api.UploadFileWithUnverifiedSize(SpaceId, threadId, file.Name, content, maxBytes, progress, left)
-                : await api.UploadFile(SpaceId, threadId, file.Name, content, file.Size, progress, left);
+            var uploaded = await api.UploadFileResumable(
+                SpaceId, threadId, file.Name, content, file.Size, rules, maxBytes, progress, stop);
 
             // Taken off while it was on its way, or the conversation was left: the server keeps nothing nobody will
             // send, so this removal goes ahead even after leaving.
@@ -1213,9 +1220,9 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
                 await api.RemoveFile(SpaceId, uploaded.Id, CancellationToken.None);
             }
         }
-        catch (OperationCanceledException) when (left.IsCancellationRequested)
+        catch (OperationCanceledException) when (left.IsCancellationRequested || stop.IsCancellationRequested)
         {
-            logger.LogDebug("An upload stopped because the conversation was left");
+            logger.LogDebug("An upload stopped because the conversation was left or the file was taken off");
             return;
         }
         catch (Exception exception)
@@ -1234,13 +1241,59 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
                 : FileRefusal.None;
             draft.Refused(id, status == (int)HttpStatusCode.RequestEntityTooLarge ? FileRefusal.TooLarge : reason);
         }
+        finally
+        {
+            EndUpload(id);
+        }
 
         Changed();
     }
 
-    // A file taken off before sending is removed from the server too, when it got there.
+    private CancellationToken BeginUpload(Guid id)
+    {
+        var stop = CancellationTokenSource.CreateLinkedTokenSource(left);
+        lock (uploadGate)
+        {
+            uploadStops[id] = stop;
+        }
+
+        return stop.Token;
+    }
+
+    private void EndUpload(Guid id)
+    {
+        CancellationTokenSource? stop;
+        lock (uploadGate)
+        {
+            uploadStops.Remove(id, out stop);
+        }
+
+        stop?.Dispose();
+    }
+
+    private void CancelUpload(Guid id)
+    {
+        CancellationTokenSource? stop;
+        lock (uploadGate)
+        {
+            uploadStops.TryGetValue(id, out stop);
+        }
+
+        try
+        {
+            stop?.Cancel();
+        }
+        catch (ObjectDisposedException exception)
+        {
+            logger.LogDebug(exception, "An upload stop was already released");
+        }
+    }
+
+    // A file taken off before sending is removed from the server too, when it got there. One still on its way is
+    // cancelled, and the sender drops the upload.
     private async Task RemoveFile(Guid id)
     {
+        CancelUpload(id);
         if (draft.Remove(id) is not { } fileId)
         {
             return;

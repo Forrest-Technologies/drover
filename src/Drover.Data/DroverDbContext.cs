@@ -100,6 +100,12 @@ public sealed class DroverDbContext : IdentityUserContext<User, Guid, UserClaim,
 
     public DbSet<PendingUploadDeletion> PendingUploadDeletions => Set<PendingUploadDeletion>();
 
+    public DbSet<UploadSession> UploadSessions => Set<UploadSession>();
+
+    public DbSet<UploadChunk> UploadChunks => Set<UploadChunk>();
+
+    public DbSet<UploadObject> UploadObjects => Set<UploadObject>();
+
     public DbSet<Secret> Secrets => Set<Secret>();
 
     public DbSet<MemoryNote> Memories => Set<MemoryNote>();

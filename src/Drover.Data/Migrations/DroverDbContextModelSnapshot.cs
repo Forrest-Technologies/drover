@@ -18,7 +18,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261201023603_GitTokenNamesAndOwners";
+    public override string LastMigrationId => "20261201180000_ChunkedUploads";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1023,6 +1023,256 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("ck_files_project_audience", "project_id IS NULL OR (message_id IS NULL AND audience_user_id = sys.everyone())");
 
                         t.HasCheckConstraint("ck_files_size", "size >= 0");
+                    });
+            });
+
+
+        modelBuilder.Entity("Drover.Domain.Files.UploadChunk", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("AudienceUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("audience_user_id");
+
+                b.Property<long>("Length")
+                    .HasColumnType("bigint")
+                    .HasColumnName("length");
+
+                b.Property<Guid>("ObjectId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("object_id");
+
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("session_id");
+
+                b.Property<string>("Sha256")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("sha256");
+
+                b.Property<Guid>("SpaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("space_id");
+
+                b.Property<long>("Start")
+                    .HasColumnType("bigint")
+                    .HasColumnName("start");
+
+                b.HasKey("Id")
+                    .HasName("pk_upload_chunks");
+
+                b.HasIndex("SpaceId", "SessionId", "AudienceUserId")
+                    .HasDatabaseName("ix_upload_chunks_space_id_session_id_audience_user_id");
+
+                b.HasIndex("SpaceId", "SessionId", "Start")
+                    .IsUnique()
+                    .HasDatabaseName("ix_upload_chunks_space_id_session_id_start");
+
+                b.ToTable("upload_chunks", t =>
+                    {
+                        t.HasCheckConstraint("ck_upload_chunks_range", "start >= 0 AND length > 0");
+                    });
+            });
+
+        modelBuilder.Entity("Drover.Domain.Files.UploadObject", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("AudienceUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("audience_user_id");
+
+                b.Property<long>("ByteCount")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint")
+                    .HasDefaultValue(0L)
+                    .HasColumnName("byte_count");
+
+                b.Property<DateTimeOffset?>("CleanupClaimUntil")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("cleanup_claim_until");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at")
+                    .HasDefaultValueSql("now()");
+
+                b.Property<string>("Role")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("role");
+
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("session_id");
+
+                b.Property<Guid>("SpaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("space_id");
+
+                b.Property<string>("State")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("state");
+
+                b.HasKey("Id")
+                    .HasName("pk_upload_objects");
+
+                b.HasIndex("SpaceId", "SessionId", "AudienceUserId")
+                    .HasDatabaseName("ix_upload_objects_space_id_session_id_audience_user_id");
+
+                b.ToTable("upload_objects", t =>
+                    {
+                        t.HasCheckConstraint("ck_upload_objects_bytes", "byte_count >= 0");
+
+                        t.HasCheckConstraint("ck_upload_objects_role", "role IN ('attempt', 'chunk', 'assembly')");
+
+                        t.HasCheckConstraint("ck_upload_objects_state", "state IN ('writing', 'committed', 'delete_pending', 'deleted')");
+                    });
+            });
+
+        modelBuilder.Entity("Drover.Domain.Files.UploadSession", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("AbsoluteExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("absolute_expires_at");
+
+                b.Property<Guid>("AudienceUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("audience_user_id");
+
+                b.Property<int>("ChunkBytes")
+                    .HasColumnType("integer")
+                    .HasColumnName("chunk_bytes");
+
+                b.Property<DateTimeOffset?>("CleanupClaimUntil")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("cleanup_claim_until");
+
+                b.Property<long>("CommittedOffset")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint")
+                    .HasDefaultValue(0L)
+                    .HasColumnName("committed_offset");
+
+                b.Property<Guid?>("CompletedFileId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("completed_file_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at")
+                    .HasDefaultValueSql("now()");
+
+                b.Property<Guid>("CreatorUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("creator_user_id");
+
+                b.Property<long?>("DeclaredLength")
+                    .HasColumnType("bigint")
+                    .HasColumnName("declared_length");
+
+                b.Property<DateTimeOffset?>("FinalizerLeaseUntil")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("finalizer_lease_until");
+
+                b.Property<DateTimeOffset>("IdleExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("idle_expires_at");
+
+                b.Property<bool>("LengthDeferred")
+                    .HasColumnType("boolean")
+                    .HasColumnName("length_deferred");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("name");
+
+                b.Property<Guid?>("ProjectId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("project_id");
+
+                b.Property<string>("Refusal")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("refusal");
+
+                b.Property<long>("ReservedBytes")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint")
+                    .HasDefaultValue(0L)
+                    .HasColumnName("reserved_bytes");
+
+                b.Property<Guid>("SpaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("space_id");
+
+                b.Property<string>("State")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("state");
+
+                b.Property<Guid?>("ThreadId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("thread_id");
+
+                b.Property<Guid?>("WriterAttemptId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("writer_attempt_id");
+
+                b.Property<DateTimeOffset?>("WriterLeaseUntil")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("writer_lease_until");
+
+                b.HasKey("Id")
+                    .HasName("pk_upload_sessions");
+
+                b.HasAlternateKey("SpaceId", "Id", "AudienceUserId")
+                    .HasName("ak_upload_sessions_space_id_id_audience_user_id");
+
+                b.HasIndex("CreatorUserId")
+                    .HasDatabaseName("ix_upload_sessions_creator_user_id");
+
+                b.HasIndex("SpaceId", "CreatorUserId")
+                    .HasDatabaseName("ix_upload_sessions_space_id_creator_user_id");
+
+                b.HasIndex("SpaceId", "ProjectId")
+                    .HasDatabaseName("ix_upload_sessions_space_id_project_id");
+
+                b.HasIndex("SpaceId", "ThreadId", "AudienceUserId")
+                    .HasDatabaseName("ix_upload_sessions_space_id_thread_id_audience_user_id");
+
+                b.ToTable("upload_sessions", t =>
+                    {
+                        t.HasCheckConstraint("ck_upload_sessions_chunk", "chunk_bytes >= 262144");
+
+                        t.HasCheckConstraint("ck_upload_sessions_destination", "(thread_id IS NOT NULL AND project_id IS NULL) OR (thread_id IS NULL AND project_id IS NOT NULL)");
+
+                        t.HasCheckConstraint("ck_upload_sessions_length", "(length_deferred AND declared_length IS NULL) OR (NOT length_deferred AND declared_length >= 0)");
+
+                        t.HasCheckConstraint("ck_upload_sessions_offset", "committed_offset >= 0 AND reserved_bytes >= 0");
+
+                        t.HasCheckConstraint("ck_upload_sessions_project_audience", "project_id IS NULL OR audience_user_id = sys.everyone()");
+
+                        t.HasCheckConstraint("ck_upload_sessions_state", "state IN ('open', 'completing', 'completed', 'failed', 'aborted', 'expired')");
                     });
             });
 
@@ -3551,6 +3801,53 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasPrincipalKey("SpaceId", "Id", "AudienceUserId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .HasConstraintName("fk_files_threads_space_id_thread_id_audience_user_id");
+            });
+
+
+        modelBuilder.Entity("Drover.Domain.Files.UploadChunk", b =>
+            {
+                b.HasOne("Drover.Domain.Files.UploadSession", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "SessionId", "AudienceUserId")
+                    .HasPrincipalKey("SpaceId", "Id", "AudienceUserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_upload_chunks_sessions");
+            });
+
+        modelBuilder.Entity("Drover.Domain.Files.UploadObject", b =>
+            {
+                b.HasOne("Drover.Domain.Files.UploadSession", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "SessionId", "AudienceUserId")
+                    .HasPrincipalKey("SpaceId", "Id", "AudienceUserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_upload_objects_sessions");
+            });
+
+        modelBuilder.Entity("Drover.Domain.Files.UploadSession", b =>
+            {
+                b.HasOne("Drover.Data.Identity.User", null)
+                    .WithMany()
+                    .HasForeignKey("CreatorUserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_upload_sessions_users");
+
+                b.HasOne("Drover.Domain.Projects.Project", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "ProjectId")
+                    .HasPrincipalKey("SpaceId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("fk_upload_sessions_projects");
+
+                b.HasOne("Drover.Domain.Threads.ChatThread", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "ThreadId", "AudienceUserId")
+                    .HasPrincipalKey("SpaceId", "Id", "AudienceUserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("fk_upload_sessions_threads");
             });
 
         modelBuilder.Entity("Drover.Domain.Git.GitAccess", b =>

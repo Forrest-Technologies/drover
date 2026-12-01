@@ -172,6 +172,46 @@ public sealed record DeploymentPolicy
 
     public const int HostedMaxDocumentPages = 100;
 
+    /// <summary>How many bytes one request of a resumable upload carries. A smaller setting is raised to the floor.</summary>
+    public const int UploadChunkBytesLimit = 1024 * 1024;
+
+    /// <summary>The smallest chunk a server will negotiate, so a client cannot ask for a trickle of requests.</summary>
+    public const int MinUploadChunkBytes = 256 * 1024;
+
+    /// <summary>No limit on open uploads of one member. A self-hosted server is one household.</summary>
+    public const int SelfHostedMaxActiveUploadSessionsPerMember = int.MaxValue;
+
+    public const int HostedMaxActiveUploadSessionsPerMember = 4;
+
+    /// <summary>No limit on open uploads of one space.</summary>
+    public const int SelfHostedMaxActiveUploadSessionsPerSpace = int.MaxValue;
+
+    public const int HostedMaxActiveUploadSessionsPerSpace = 16;
+
+    /// <summary>No limit on how often one member may start an upload.</summary>
+    public const int SelfHostedMaxUploadCreatesPerMinute = int.MaxValue;
+
+    public const int HostedMaxUploadCreatesPerMinute = 6;
+
+    /// <summary>No limit on how often one member may send a chunk.</summary>
+    public const int SelfHostedMaxUploadPatchesPerMinute = int.MaxValue;
+
+    public const int HostedMaxUploadPatchesPerMinute = 120;
+
+    /// <summary>No limit on how many uploads the whole server may start in a minute.</summary>
+    public const int MaxUploadCreatesPerMinuteOverallLimit = int.MaxValue;
+
+    public const int UploadIdleMinutesLimit = 30;
+
+    public const int UploadAbsoluteHoursLimit = 24;
+
+    /// <summary>No limit on bytes one member may have waiting to be stored.</summary>
+    public const int SelfHostedMaxStagedUploadBytesPerMember = int.MaxValue;
+
+    public const int HostedMaxStagedUploadBytesPerMember = 2 * HostedMaxFileBytes;
+
+    public const int MaxConcurrentUploadAssembliesLimit = 2;
+
     public const int DelegationDepth = 5;
 
     /// <summary>No limit on the runs of one tree: a self-hosted tree is bounded by its cost and its depth.</summary>
@@ -337,8 +377,11 @@ public sealed record DeploymentPolicy
     /// </summary>
     public GitTokenOwner GitTokens { get; init; } = GitTokenOwner.Space;
 
-    /// <summary>The most bytes of one file a person attaches to a message. A larger one is refused, not cut.</summary>
-    public int MaxFileBytes { get; init; } = SelfHostedMaxFileBytes;
+    /// <summary>
+    /// The most bytes of one file a person attaches to a message. A larger one is refused, not cut. A self-hosted
+    /// operator may raise it past two gibibytes, or set <see cref="long.MaxValue"/> for no limit.
+    /// </summary>
+    public long MaxFileBytes { get; init; } = SelfHostedMaxFileBytes;
 
     /// <summary>The most files one message carries.</summary>
     public int MaxFilesPerMessage { get; init; } = SelfHostedMaxFilesPerMessage;
@@ -354,6 +397,46 @@ public sealed record DeploymentPolicy
     /// The server reads an attached document itself, on its own processor, so this bounds what one file costs it.
     /// </summary>
     public int MaxDocumentPages { get; init; } = SelfHostedMaxDocumentPages;
+
+    /// <summary>How many bytes one request of a resumable upload carries. Read through <see cref="ChunkBytesOf"/>.</summary>
+    public int UploadChunkBytes { get; init; } = UploadChunkBytesLimit;
+
+    /// <summary>How many resumable uploads one member may have open at once, across every space.</summary>
+    public int MaxActiveUploadSessionsPerMember { get; init; } = SelfHostedMaxActiveUploadSessionsPerMember;
+
+    /// <summary>How many resumable uploads one space may have open at once.</summary>
+    public int MaxActiveUploadSessionsPerSpace { get; init; } = SelfHostedMaxActiveUploadSessionsPerSpace;
+
+    /// <summary>How many resumable uploads one member may start in a minute, across every space.</summary>
+    public int MaxUploadCreatesPerMinute { get; init; } = SelfHostedMaxUploadCreatesPerMinute;
+
+    /// <summary>How many chunk requests one member may send in a minute, across every space. A replay counts.</summary>
+    public int MaxUploadPatchesPerMinute { get; init; } = SelfHostedMaxUploadPatchesPerMinute;
+
+    /// <summary>How many resumable uploads the whole server may start in a minute.</summary>
+    public int MaxUploadCreatesPerMinuteOverall { get; init; } = MaxUploadCreatesPerMinuteOverallLimit;
+
+    /// <summary>How many minutes of quiet, after the last accepted chunk, before an open upload expires.</summary>
+    public int UploadIdleMinutes { get; init; } = UploadIdleMinutesLimit;
+
+    /// <summary>How many hours after it starts an upload expires, however recently a chunk was accepted.</summary>
+    public int UploadAbsoluteHours { get; init; } = UploadAbsoluteHoursLimit;
+
+    /// <summary>
+    /// How many bytes one member may have in open uploads, across every space. Published bytes stay under the space
+    /// quota. <see cref="int.MaxValue"/> means no limit.
+    /// </summary>
+    public int MaxStagedUploadBytesPerMember { get; init; } = SelfHostedMaxStagedUploadBytesPerMember;
+
+    /// <summary>How many resumable uploads may assemble their final file at once, on the whole server.</summary>
+    public int MaxConcurrentUploadAssemblies { get; init; } = MaxConcurrentUploadAssembliesLimit;
+
+    /// <summary>The chunk size a client is told, never below the floor and never above the file limit.</summary>
+    public static int ChunkBytesOf(DeploymentPolicy policy)
+    {
+        var ceiling = policy.MaxFileBytes >= int.MaxValue ? int.MaxValue : (int)policy.MaxFileBytes;
+        return Math.Clamp(policy.UploadChunkBytes, MinUploadChunkBytes, Math.Max(MinUploadChunkBytes, ceiling));
+    }
 
     /// <summary>
     /// How many levels below the run a person started a chain of delegations may reach. A space may only lower it.
@@ -759,6 +842,56 @@ public sealed record DeploymentPolicy
             policy => policy.MaxDocumentPages,
             HostedMaxDocumentPages,
             Enforcement.Now("FileService on upload and RunFiles on every run, when a document's text is read")),
+        PolicyRule.Limit(
+            nameof(UploadChunkBytes),
+            policy => policy.UploadChunkBytes,
+            UploadChunkBytesLimit,
+            Enforcement.Now("UploadSessionService, on every resumable upload")),
+        PolicyRule.Limit(
+            nameof(MaxActiveUploadSessionsPerMember),
+            policy => policy.MaxActiveUploadSessionsPerMember,
+            HostedMaxActiveUploadSessionsPerMember,
+            Enforcement.Now("UploadSessionService, when a resumable upload is started")),
+        PolicyRule.Limit(
+            nameof(MaxActiveUploadSessionsPerSpace),
+            policy => policy.MaxActiveUploadSessionsPerSpace,
+            HostedMaxActiveUploadSessionsPerSpace,
+            Enforcement.Now("UploadSessionService, when a resumable upload is started")),
+        PolicyRule.Limit(
+            nameof(MaxUploadCreatesPerMinute),
+            policy => policy.MaxUploadCreatesPerMinute,
+            HostedMaxUploadCreatesPerMinute,
+            Enforcement.Now("UploadSessionService, when a resumable upload is started")),
+        PolicyRule.Limit(
+            nameof(MaxUploadPatchesPerMinute),
+            policy => policy.MaxUploadPatchesPerMinute,
+            HostedMaxUploadPatchesPerMinute,
+            Enforcement.Now("UploadSessionService, on every chunk of a resumable upload")),
+        PolicyRule.Limit(
+            nameof(MaxUploadCreatesPerMinuteOverall),
+            policy => policy.MaxUploadCreatesPerMinuteOverall,
+            MaxUploadCreatesPerMinuteOverallLimit,
+            Enforcement.Now("UploadSessionService, when a resumable upload is started")),
+        PolicyRule.Limit(
+            nameof(UploadIdleMinutes),
+            policy => policy.UploadIdleMinutes,
+            UploadIdleMinutesLimit,
+            Enforcement.Now("UploadSessionService, when a resumable upload is started or a chunk is accepted")),
+        PolicyRule.Limit(
+            nameof(UploadAbsoluteHours),
+            policy => policy.UploadAbsoluteHours,
+            UploadAbsoluteHoursLimit,
+            Enforcement.Now("UploadSessionService, when a resumable upload is started")),
+        PolicyRule.Limit(
+            nameof(MaxStagedUploadBytesPerMember),
+            policy => policy.MaxStagedUploadBytesPerMember,
+            HostedMaxStagedUploadBytesPerMember,
+            Enforcement.Now("UploadSessionService, when a resumable upload is started and on every chunk")),
+        PolicyRule.Limit(
+            nameof(MaxConcurrentUploadAssemblies),
+            policy => policy.MaxConcurrentUploadAssemblies,
+            MaxConcurrentUploadAssembliesLimit,
+            Enforcement.Now("UploadAssemblyGate, while a resumable upload is finished")),
         PolicyRule.Limit(
             nameof(MaxDelegationDepth),
             policy => policy.MaxDelegationDepth,

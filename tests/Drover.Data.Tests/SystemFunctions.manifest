@@ -20,6 +20,10 @@ sys.sandboxes_to_sweep(timestamp with time zone, timestamp with time zone, integ
 sys.queue_upload_deletion()         # A guarded trigger records the tenant identity of deleted conversation files so stored bytes can be removed after the transaction; it accepts only DELETE on public.files
 sys.expired_uploads(integer)        # Cleanup has no tenant: finds uploads older than one day that were never sent, bounded to 50 rows; returns space, audience, file, and thread ids only
 sys.claim_pending_upload_deletions(integer)  # Cleanup has no tenant: claims due stored-byte deletion receipts for five minutes, bounded to 50 rows; returns space, audience, and file ids only
+sys.member_upload_admission(uuid)  # Cross-space count of one member's open and completing uploads: active sessions and staged bytes only, and only for the caller or drover_system
+sys.space_upload_accounting()  # Counts open and completing uploads in the caller's own space: totals only, no ids
+sys.upload_sessions_due(timestamp with time zone, integer)  # Claims expired resumable uploads across spaces for five minutes; returns space, audience, and session ids only
+sys.claim_upload_object_deletions(timestamp with time zone, integer)  # Claims stored objects waiting to be deleted for five minutes; returns space, audience, and object ids only
 sys.claim_due_schedules(timestamp with time zone, timestamp with time zone, integer)  # The scheduler finds enabled schedules due in every space and moves each one's next_run_at to the caller's claim in the same statement; the caller's moment must be within an hour behind or a minute ahead of the database clock and the claim end at most an hour after it, so a schedule is claimed once per due time; returns space, schedule, and owner ids only, never a prompt
 sys.purge_expired(integer)           # Deletes expired OAuth flows and destroyed, unreferenced sandboxes across spaces
 sys.health()                         # Counts for the status page and the first-run check; no tenant data

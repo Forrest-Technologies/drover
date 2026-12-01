@@ -6,4 +6,12 @@ namespace Drover.Contracts.Files;
 /// can go to the bot's sandbox from this conversation: never from a private one in a space where others can reach the
 /// sandbox.
 /// </summary>
-public sealed record AttachmentRules(long MaxFileBytes, int MaxFilesPerMessage, bool ModelReadsImages, bool HasSandbox);
+public sealed record AttachmentRules(
+    long MaxFileBytes,
+    int MaxFilesPerMessage,
+    bool ModelReadsImages,
+    bool HasSandbox,
+    string? UploadProtocol = null,
+    int? UploadChunkBytes = null,
+    int? UploadIdleMinutes = null,
+    int? UploadAbsoluteHours = null);

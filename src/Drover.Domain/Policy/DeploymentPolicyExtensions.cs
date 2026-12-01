@@ -126,6 +126,16 @@ public static class DeploymentPolicyExtensions
             MaxFilesPerMessage = DeploymentPolicy.HostedMaxFilesPerMessage,
             MaxSpaceFileMegabytes = DeploymentPolicy.HostedMaxSpaceFileMegabytes,
             MaxDocumentPages = DeploymentPolicy.HostedMaxDocumentPages,
+            UploadChunkBytes = DeploymentPolicy.UploadChunkBytesLimit,
+            MaxActiveUploadSessionsPerMember = DeploymentPolicy.HostedMaxActiveUploadSessionsPerMember,
+            MaxActiveUploadSessionsPerSpace = DeploymentPolicy.HostedMaxActiveUploadSessionsPerSpace,
+            MaxUploadCreatesPerMinute = DeploymentPolicy.HostedMaxUploadCreatesPerMinute,
+            MaxUploadPatchesPerMinute = DeploymentPolicy.HostedMaxUploadPatchesPerMinute,
+            MaxUploadCreatesPerMinuteOverall = DeploymentPolicy.MaxUploadCreatesPerMinuteOverallLimit,
+            UploadIdleMinutes = DeploymentPolicy.UploadIdleMinutesLimit,
+            UploadAbsoluteHours = DeploymentPolicy.UploadAbsoluteHoursLimit,
+            MaxStagedUploadBytesPerMember = DeploymentPolicy.HostedMaxStagedUploadBytesPerMember,
+            MaxConcurrentUploadAssemblies = DeploymentPolicy.MaxConcurrentUploadAssembliesLimit,
         };
 
     /// <summary>Whether a set lets the server register a provider, by whether the provider is a hard isolation boundary.</summary>
