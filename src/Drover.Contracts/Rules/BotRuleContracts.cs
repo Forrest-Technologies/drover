@@ -121,9 +121,12 @@ public sealed record SentenceReading(BotRuleBody Draft)
 
 /// <summary>
 /// A sample to try a bot's rules on: a tool with its arguments or its result as JSON text, or a reply or message as
-/// text. A draft is a rule that is being written and not saved; it is tried as if it were the bot's last rule.
+/// text. A draft replaces the bot's own saved rule named by DraftRuleId, or is tried as its last rule.
 /// </summary>
-public sealed record TryRulesRequest(string? Checkpoint, string? Tool, string? Json, string? Text, BotRuleBody? Draft = null);
+public sealed record TryRulesRequest(string? Checkpoint, string? Tool, string? Json, string? Text, BotRuleBody? Draft = null)
+{
+    public Guid? DraftRuleId { get; init; }
+}
 
 /// <summary>
 /// What a run would do with the sample. The effect is null when no rule applies. The redacted fields hold the

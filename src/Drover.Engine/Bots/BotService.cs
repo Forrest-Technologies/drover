@@ -41,8 +41,6 @@ public sealed class BotService(
 
     private const int MaxAnswerTokens = 1_000_000;
 
-    private const int MaxCompactAtTokens = 10_000_000;
-
     private const int MaxKeptMessages = 10_000;
 
     #endregion
@@ -829,12 +827,17 @@ public sealed class BotService(
     {
         if (memory is null)
         {
-            return "Choose how long threads are kept short: none, sliding_window, summarization, tool_results, or truncation.";
+            return "Choose how long threads are kept short: summarization or sliding_window.";
         }
 
-        if (memory.CompactAtTokens is <= 0 or > MaxCompactAtTokens)
+        if (memory.CompactAtTokens is <= 0 or > CompactionThreshold.MaxTokens)
         {
-            return $"The size at which a thread is shortened is above zero and at most {MaxCompactAtTokens} tokens.";
+            return $"The size at which a thread is shortened is above zero and at most {CompactionThreshold.MaxTokens} tokens.";
+        }
+
+        if (memory.CompactAtPercent is <= 0 or > CompactionThreshold.MaxPercent)
+        {
+            return $"The share of the model's context at which a thread is shortened is from 1 to {CompactionThreshold.MaxPercent} percent.";
         }
 
         return memory.KeepRecentMessages is < 0 or > MaxKeptMessages

@@ -9,6 +9,17 @@ public sealed record GitAccountChange(GitAccountResponse? Account, string? Probl
 }
 
 
+/// <summary>How disconnecting an account went.</summary>
+public enum GitDisconnected
+{
+    Done,
+    NotFound,
+
+    /// <summary>The account's token is private to another person, so only they may disconnect it.</summary>
+    NotYours,
+}
+
+
 /// <summary>
 /// The space's connected git accounts and which bots may use each. Owners and admins call it; every change is audited.
 /// Nothing here talks to a host: a connection uses what a finished sign-in or token check already proved, held by
@@ -44,13 +55,14 @@ public sealed class GitAccountService(
         var people = await accounts.ListDisplayNames([.. found.Select(entry => entry.Account.ConnectedByUserId).Distinct()], cancellationToken);
         return new GitOverview(
             [.. hosts.OrderBy(host => host.DisplayName, StringComparer.Ordinal).Select(Summary)],
-            [.. found.Select(entry => Response(entry, botNames, people))]);
+            [.. found.Select(entry => Response(entry, botNames, people))],
+            policy.Deployment.GitTokens is GitTokenOwner.Person);
     }
 
     /// <summary>The ids of accounts at a host this space has connected, to mark them in a sign-in's choices.</summary>
-    public async Task<HashSet<string>> ConnectedIds(string hostKind, CancellationToken cancellationToken) =>
+    public async Task<HashSet<string>> ConnectedIds(string hostKind, Guid userId, CancellationToken cancellationToken) =>
         [.. (await accounts.ListAccounts(cancellationToken))
-            .Where(entry => entry.Account.Host == hostKind)
+            .Where(entry => entry.Account.Host == hostKind && (!entry.Account.TokenIsPersonal || entry.Account.ConnectedByUserId == userId))
             .Select(entry => entry.Account.ExternalId)];
 
     public async Task<GitAccountChange> Connect(Guid spaceId, Guid actorUserId, ConnectGitAccountRequest request, CancellationToken cancellationToken)
@@ -61,9 +73,16 @@ public sealed class GitAccountService(
             return GitAccountChange.Refused("That sign-in has ended or did not find this account. Sign in again.");
         }
 
+        if (GitRules.LabelProblem(request.Label?.Trim()) is { } labelProblem)
+        {
+            return GitAccountChange.Refused(labelProblem);
+        }
+
+        var token = signIns.ChosenToken(spaceId, actorUserId, request.AttemptId);
+        var personal = token is not null && policy.Deployment.GitTokens is GitTokenOwner.Person;
         await accounts.LockSpaceAccounts(cancellationToken);
 
-        if (await accounts.FindAccount(host.Kind, found.Id, cancellationToken) is not null)
+        if (await accounts.FindAccount(host.Kind, found.Id, personal ? actorUserId : null, cancellationToken) is not null)
         {
             return GitAccountChange.Refused($"{found.Login} is already connected.");
         }
@@ -85,9 +104,11 @@ public sealed class GitAccountService(
             ConnectedAt = time.GetUtcNow(),
         };
 
-        if (signIns.ChosenToken(spaceId, actorUserId, request.AttemptId) is { } token)
+        if (token is not null)
         {
-            account.TokenSecretId = await vault.Store(SecretKind.GitToken, token, null, cancellationToken);
+            account.Label = request.Label?.Trim() is { Length: > 0 } label ? label : null;
+            account.TokenIsPersonal = personal;
+            account.TokenSecretId = await vault.Store(SecretKind.GitToken, token, personal ? actorUserId : null, cancellationToken);
         }
 
         accounts.Add(account);
@@ -97,11 +118,16 @@ public sealed class GitAccountService(
     }
 
     /// <summary>Removes the account and every bot's use of it. The next command of those bots gets no credential for it.</summary>
-    public async Task<bool> Disconnect(Guid accountId, Guid actorUserId, CancellationToken cancellationToken)
+    public async Task<GitDisconnected> Disconnect(Guid accountId, Guid actorUserId, CancellationToken cancellationToken)
     {
         if (await accounts.GetAccount(accountId, cancellationToken) is not { } account)
         {
-            return false;
+            return GitDisconnected.NotFound;
+        }
+
+        if (!MayChange(account, actorUserId))
+        {
+            return GitDisconnected.NotYours;
         }
 
         var before = Snapshot(account, await accounts.ListAccess(accountId, cancellationToken));
@@ -114,7 +140,7 @@ public sealed class GitAccountService(
 
         audit.Record(actorUserId, "git_account.disconnected", AuditTarget, account.Id, before, null, About(account));
         logger.LogInformation("Git account {AccountId} disconnected", account.Id);
-        return true;
+        return GitDisconnected.Done;
     }
 
     /// <summary>Replaces which bots may use the account, with their repositories and access level.</summary>
@@ -123,6 +149,11 @@ public sealed class GitAccountService(
         if (await accounts.GetAccount(accountId, cancellationToken) is not { } account)
         {
             return GitAccountChange.NotFound;
+        }
+
+        if (!MayChange(account, actorUserId))
+        {
+            return GitAccountChange.Refused(GitWords.NotYours);
         }
 
         var entries = request.Bots ?? [];
@@ -237,6 +268,9 @@ public sealed class GitAccountService(
         return new GitAccountChange(Response(new GitAccountWithAccess(account, access), botNames, people), null);
     }
 
+    /// <summary>A token private to one person is changed by that person alone; everything else by any owner or admin.</summary>
+    private static bool MayChange(GitAccount account, Guid actorUserId) => !account.TokenIsPersonal || account.ConnectedByUserId == actorUserId;
+
     private async Task<Dictionary<Guid, string>> BotNames(CancellationToken cancellationToken) =>
         (await bots.ListBotsWithRemoved(cancellationToken)).ToDictionary(bot => bot.Id, bot => bot.Name);
 
@@ -248,6 +282,8 @@ public sealed class GitAccountService(
             entry.Account.Login,
             entry.Account.Kind.ToWireName(),
             entry.Account.TokenSecretId is not null,
+            entry.Account.Label,
+            entry.Account.TokenIsPersonal,
             people.GetValueOrDefault(entry.Account.ConnectedByUserId),
             entry.Account.ConnectedAt,
             [.. entry.Access
@@ -265,7 +301,8 @@ public sealed class GitAccountService(
             account.Host,
             account.Login,
             account.ExternalId,
-            Auth = account.TokenSecretId is null ? "app" : "token",
+            Auth = account.TokenSecretId is null ? "app" : account.TokenIsPersonal ? "personal token" : "token",
+            account.Label,
             Bots = string.Join(
                 ", ",
                 access.OrderBy(row => row.BotId).Select(row =>

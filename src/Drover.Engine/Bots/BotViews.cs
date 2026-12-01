@@ -33,7 +33,8 @@ public static class BotViews
                 bot.MemorySettings.CompactAtTokens,
                 bot.MemorySettings.KeepRecentMessages,
                 bot.MemorySettings.MaxNoteCharacters,
-                bot.MemorySettings.MaxNotesCharacters),
+                bot.MemorySettings.MaxNotesCharacters,
+                bot.MemorySettings.CompactAtPercent),
             Words.Of(bot.SandboxPolicy),
             new SandboxSettingsBody(
                 Words.Of(bot.SandboxSettings.Network),
@@ -163,13 +164,18 @@ public static class BotViews
             }
             : null;
 
+    /// <summary>
+    /// A client of an earlier release may still post <c>none</c>, <c>truncation</c> or <c>tool_results</c>. Each is taken
+    /// as the nearest strategy left, so saving from an older screen never fails over a word that used to be valid.
+    /// </summary>
     private static MemorySettings? Read(MemorySettingsBody body) =>
-        Words.Read<CompactionStrategy>(body.Compaction) is { } compaction
+        CompactionStrategyJson.IsKnown(body.Compaction)
             ? new MemorySettings
             {
                 Enabled = body.Enabled,
-                Compaction = compaction,
+                Compaction = CompactionStrategyJson.Read(body.Compaction),
                 CompactAtTokens = body.CompactAtTokens,
+                CompactAtPercent = body.CompactAtPercent,
                 KeepRecentMessages = body.KeepRecentMessages,
                 MaxNoteCharacters = body.MaxNoteCharacters,
                 MaxNotesCharacters = body.MaxNotesCharacters,

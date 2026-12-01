@@ -48,7 +48,7 @@ public sealed class GitHostAccess(IEnumerable<IGitHost> hosts, TimeProvider time
             async services =>
             {
                 var found = await services.GetRequiredService<GitAccountRepository>().ListAccessForBot(botId, cancellationToken);
-                return (found, await RevealTokens(services.GetRequiredService<ISecretVault>(), found, cancellationToken));
+                return (found, await RevealTokens(services.GetRequiredService<ISecretVault>(), found, tenant.UserId, cancellationToken));
             },
             cancellationToken);
 
@@ -103,6 +103,11 @@ public sealed class GitHostAccess(IEnumerable<IGitHost> hosts, TimeProvider time
             return await host.ListRepositories(account.ExternalId, cancellationToken);
         }
 
+        if (account.TokenIsPersonal && account.ConnectedByUserId != tenant.UserId)
+        {
+            throw new GitHostException(GitHostFailure.Refused, "That token is private to the person who connected it, so only they can see what it reaches.");
+        }
+
         var token = await tenant.Transact(
             services => services.GetRequiredService<ISecretVault>().Reveal(secretId, cancellationToken),
             cancellationToken);
@@ -113,12 +118,17 @@ public sealed class GitHostAccess(IEnumerable<IGitHost> hosts, TimeProvider time
 
     #region Private Methods
 
-    /// <summary>The token of each token account in the list, by account id. A token the vault cannot reveal is left out.</summary>
-    private async Task<Dictionary<Guid, string>> RevealTokens(ISecretVault vault, IReadOnlyList<GitAccessForBot> access, CancellationToken cancellationToken)
+    /// <summary>
+    /// The token of each token account in the list, by account id. A token private to another person is left out
+    /// without a word: it is theirs, and the vault would not reveal it here anyway. A token the vault cannot reveal
+    /// is left out too, with a warning.
+    /// </summary>
+    private async Task<Dictionary<Guid, string>> RevealTokens(ISecretVault vault, IReadOnlyList<GitAccessForBot> access, Guid userId, CancellationToken cancellationToken)
     {
         Dictionary<Guid, string> tokens = [];
 
-        foreach (var account in access.Select(entry => entry.Account).Where(account => account.TokenSecretId is not null))
+        foreach (var account in access.Select(entry => entry.Account)
+            .Where(account => account.TokenSecretId is not null && (!account.TokenIsPersonal || account.ConnectedByUserId == userId)))
         {
             try
             {

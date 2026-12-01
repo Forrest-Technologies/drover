@@ -1,22 +1,14 @@
 namespace Drover.Domain.Bots;
 
 /// <summary>
-/// How a bot keeps a long thread inside its model's context. The names are Drover's, not a framework's.
+/// How a bot keeps a long thread inside its model's context. The names are Drover's, not a framework's. Stored and
+/// posted values from earlier releases are read as the nearest of these by <see cref="CompactionStrategyJson"/>.
 /// </summary>
 public enum CompactionStrategy
 {
-    /// <summary>Nothing is dropped; a thread that outgrows the model fails.</summary>
-    None,
-
-    /// <summary>Only the most recent messages are sent.</summary>
-    SlidingWindow,
-
-    /// <summary>Older messages are replaced by a summary the model writes.</summary>
+    /// <summary>Older messages are replaced by a summary the model writes. The default.</summary>
     Summarization,
 
-    /// <summary>Old tool results are shortened first; the conversation is kept.</summary>
-    ToolResults,
-
-    /// <summary>The oldest messages are cut when the limit is reached.</summary>
-    Truncation,
+    /// <summary>The oldest messages are dropped from what the model is sent; the transcript keeps them all.</summary>
+    SlidingWindow,
 }

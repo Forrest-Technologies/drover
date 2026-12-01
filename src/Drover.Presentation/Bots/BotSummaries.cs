@@ -137,11 +137,8 @@ public static class BotSummaries
 
     public static string Compaction(string strategy) => strategy switch
     {
-        "sliding_window" => "Keeps recent messages only",
-        "summarization" => "Summarizes older messages",
-        "tool_results" => "Shortens old tool results",
-        "truncation" => "Cuts the oldest messages",
-        _ => "Keeps every message",
+        "sliding_window" => "Drops the oldest messages",
+        _ => "Summarizes older messages",
     };
 
     public static string SandboxPolicy(string policy) => policy switch

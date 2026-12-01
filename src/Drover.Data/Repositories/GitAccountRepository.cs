@@ -36,9 +36,17 @@ public sealed class GitAccountRepository(DroverDbContext db)
     public Task<GitAccount?> GetAccount(Guid id, CancellationToken cancellationToken) =>
         db.GitAccounts.SingleOrDefaultAsync(account => account.Id == id, cancellationToken);
 
-    public Task<GitAccount?> FindAccount(string host, string externalId, CancellationToken cancellationToken) =>
+    /// <summary>
+    /// An account that already stands in the way of connecting this one. With <paramref name="personalFor"/> set, the
+    /// new account is a token private to that person, so another person's private token for it does not count.
+    /// </summary>
+    public Task<GitAccount?> FindAccount(string host, string externalId, Guid? personalFor, CancellationToken cancellationToken) =>
         db.GitAccounts.AsNoTracking()
-            .SingleOrDefaultAsync(account => account.Host == host && account.ExternalId == externalId, cancellationToken);
+            .FirstOrDefaultAsync(
+                account => account.Host == host
+                    && account.ExternalId == externalId
+                    && (personalFor == null || !account.TokenIsPersonal || account.ConnectedByUserId == personalFor),
+                cancellationToken);
 
     public async Task<List<GitAccountWithAccess>> ListAccounts(CancellationToken cancellationToken)
     {

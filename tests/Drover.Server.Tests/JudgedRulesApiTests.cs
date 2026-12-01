@@ -41,7 +41,7 @@ public sealed class JudgedRulesApiTests(PostgresServer postgres) : ServerTestBas
         var condition = saved.Conditions.Should().ContainSingle(read => read.Kind == "judged").Subject;
         condition.Statement.Should().Be(AskFirst);
         condition.MinConfidence.Should().Be(0.9);
-        saved.Notes.Should().ContainSingle().Which.Should().Contain("not guaranteed");
+        saved.Notes.Should().ContainSingle().Which.Should().Contain("Require approval for irreversible actions");
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public sealed class JudgedRulesApiTests(PostgresServer postgres) : ServerTestBas
 
         var listed = await Send<List<BotRuleResponse>>(client.Get($"{bot}/rules"), HttpStatusCode.OK);
 
-        listed.Single().Notes.Should().ContainSingle().Which.Should().Contain("No decision model is connected").And.Contain("a person is asked");
+        listed.Single().Notes.Should().ContainSingle().Which.Should().Contain("No decision model is connected").And.Contain("Calls in scope need approval");
     }
 
     [Theory]
@@ -130,6 +130,25 @@ public sealed class JudgedRulesApiTests(PostgresServer postgres) : ServerTestBas
         tried.Effect.Should().Be("ask");
         tried.Why.Should().Contain("no decision model is connected");
         judge.Requests.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_read_can_be_tried_against_a_scoped_edit_with_no_decision_model()
+    {
+        connected = false;
+        var (client, bot) = await SignedInWithBot();
+        var saved = await Send<BotRuleResponse>(client.Post($"{bot}/rules", AskFirstRule()), HttpStatusCode.Created);
+        var sample = new TryRulesRequest("before_tool", "time.now", "{}", null);
+
+        var before = await Send<TryRulesResponse>(client.Post($"{bot}/rules/try", sample), HttpStatusCode.OK);
+        var draft = sample with { Draft = AskBeforeMail(), DraftRuleId = saved.Id };
+        var after = await Send<TryRulesResponse>(client.Post($"{bot}/rules/try", draft), HttpStatusCode.OK);
+
+        before.Effect.Should().Be("ask");
+        after.Effect.Should().BeNull();
+        judge.Requests.Should().BeEmpty();
+        var listed = await Send<List<BotRuleResponse>>(client.Get($"{bot}/rules"), HttpStatusCode.OK);
+        listed.Should().ContainSingle().Which.Conditions.Should().BeEquivalentTo(saved.Conditions);
     }
 
     [Fact]

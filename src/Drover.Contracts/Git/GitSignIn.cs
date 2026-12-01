@@ -18,8 +18,8 @@ public sealed record GitSignInAccount(string Id, string Login, string Kind, bool
 /// </summary>
 public sealed record GitSignInProgress(string State, IReadOnlyList<GitSignInAccount> Accounts, string? Problem);
 
-/// <summary>Input: connect one account a finished sign-in found.</summary>
-public sealed record ConnectGitAccountRequest(Guid AttemptId, string? AccountId);
+/// <summary>Input: connect one account a finished sign-in found. <see cref="Label"/> names a token, and is ignored for an app account.</summary>
+public sealed record ConnectGitAccountRequest(Guid AttemptId, string? AccountId, string? Label = null);
 
 /// <summary>
 /// Input only: a personal access token to check at a host, by <see cref="GitHostSummary.Kind"/>. The server keeps it in
