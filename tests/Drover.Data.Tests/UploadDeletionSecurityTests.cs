@@ -123,8 +123,8 @@ public sealed class UploadDeletionSecurityTests(PostgresFixture postgres)
         foreach (var interval in new[] { "interval '0 seconds'", "interval '-1 day'", "NULL::interval" })
         {
             await using var refused = new NpgsqlCommand($"SELECT * FROM sys.expired_uploads(50, {interval})", connection);
-            var thrown = await (() => refused.ExecuteReaderAsync(Token))
-                .Should().ThrowAsync<PostgresException>("a cutoff below one day must be refused outright");
+            Func<Task<NpgsqlDataReader>> probe = () => refused.ExecuteReaderAsync(Token);
+            var thrown = await probe.Should().ThrowAsync<PostgresException>("a cutoff below one day must be refused outright");
             thrown.Which.SqlState.Should().Be(PostgresErrorCodes.InvalidParameterValue);
         }
 
@@ -141,12 +141,15 @@ public sealed class UploadDeletionSecurityTests(PostgresFixture postgres)
         var world = await TenantWorld.Seed(provider);
         var upload = (await SaveUploads(provider, world, 1)).Single();
 
-        await using var session = await TenantSession.Open(provider, world.SpaceA, world.UserA1);
-        var repository = session.Scope.ServiceProvider.GetRequiredService<FileRepository>();
+        await using var scope = provider.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        services.GetRequiredService<TenantContext>().Set(world.SpaceA, world.UserA1);
+        await using var work = await services.GetRequiredService<TenantScope>().Begin(Token);
+        var repository = services.GetRequiredService<FileRepository>();
 
         foreach (var olderThan in new[] { TimeSpan.Zero, TimeSpan.FromDays(-1) })
         {
-            var refused = () => repository.GetExpiredUploadForUpdate(upload.Id, upload.ThreadId, olderThan, Token);
+            Func<Task<StoredFile?>> refused = () => repository.GetExpiredUploadForUpdate(upload.Id, upload.ThreadId!.Value, olderThan, Token);
             (await refused.Should().ThrowAsync<ArgumentOutOfRangeException>())
                 .Which.ParamName.Should().Be("olderThan");
         }
