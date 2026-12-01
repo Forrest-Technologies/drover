@@ -302,7 +302,7 @@ Every component of the retired web client has a control of the same name in `src
 | `SegmentedControl` | `Label`, `Options`, `Value` (two-way), `Disabled`, `Fills`. Values are text: XAML has no generic controls |
 | `Select` | `Label`, `Options` (a list of `SelectOption`, in place of option elements), `Value` (two-way), `Disabled` |
 | `SetupSteps` | `Current` |
-| `Sheet` | The dialog at an edge: the trailing edge, or the bottom below 640 |
+| `Sheet` | The dialog at an edge: the trailing edge, or the bottom below 640. On Android the shared modal surface fits above the keyboard and scrolls its body to keep the focused editor in view |
 | `StatusNote` | `Text`, `Kind` |
 | `Switch` | `Label`, `About`, `Value` (two-way) |
 | `Tabs` | `Label`, `Items`, `Active` (two-way), `Panel` or `PanelFor` |

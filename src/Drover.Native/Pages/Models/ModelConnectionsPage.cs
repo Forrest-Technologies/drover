@@ -126,6 +126,7 @@ public sealed class ModelConnectionsPage : Screen
     public ModelConnectionsPage()
     {
         nameField = PageParts.Field("Connection name", string.Empty, value => model.Name = value);
+        AutomationProperties.SetAutomationId(nameField, "ModelConnectionName");
         baseUrlField = PageParts.Field("Base address", string.Empty, value => model.BaseUrl = value, "url");
         blankField = PageParts.Field(string.Empty, string.Empty, value =>
         {
