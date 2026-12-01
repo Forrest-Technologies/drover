@@ -268,6 +268,7 @@ public sealed class RuleSuggestionCardViewModel : ObservableObject
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
+            logger.LogWarning(exception, "Suggestions could not be turned off for bot {BotId}", botId);
             problem = Failures.Sentence(exception);
             announcement = problem;
             Changed();
@@ -314,6 +315,7 @@ public sealed class RuleSuggestionCardViewModel : ObservableObject
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
+            logger.LogWarning(exception, "A suggested rule could not be answered");
             var sentence = Failures.Sentence(exception);
 
             if (IsClosed(sentence))
