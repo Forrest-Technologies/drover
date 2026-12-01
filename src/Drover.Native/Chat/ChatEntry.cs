@@ -128,7 +128,8 @@ public sealed class ChatEntry : ContentControl
     {
         Ink = "DvText3",
         FontSize = Tokens.Number("DvText12"),
-        MinHeight = 0,
+        MinWidth = Targets.Minimum,
+        HoverFill = null,
         Padding = new(0),
         VerticalAlignment = VerticalAlignment.Bottom,
         RingInside = true,
@@ -246,6 +247,9 @@ public sealed class ChatEntry : ContentControl
         // The focus is read once it has settled: on its way from one part of a reply to the next it is nowhere.
         GotFocus += (_, _) => ShowFocus();
         LostFocus += (_, _) => DispatcherQueue.TryEnqueue(ShowFocus);
+        // Keep the press area taller than its caption without setting the line height.
+        var timeInset = (Targets.Minimum - Tokens.Number("DvSpace4")) / 2;
+        timestamp.Margin = new(0, -timeInset, 0, -timeInset);
         AutomationProperties.SetAutomationId(timestamp, "MessageTimestamp");
         timestamp.Click += (_, _) => timestampDetail.ShowAt(timestamp);
         timestampDetail.Placement = FlyoutPlacementMode.Top;
@@ -985,9 +989,10 @@ public sealed class ChatEntry : ContentControl
         plate.Edge = shown?.Streaming is true ? Tokens.Brush(this, "DvIon") : null;
 
         // A bubble where both sides speak in bubbles has no line around it: its edge is its own surface.
-        bubble.Fill = said.Visibility is Visibility.Visible ? Tokens.Brush(this, "DvBubble") : null;
-        bubble.Edge = bubbles ? bubble.Fill : null;
-        reply.Fill = reply.Edge = words.Visibility is Visibility.Visible ? Tokens.Brush(this, "DvBg2") : null;
+        var hasPersonText = said.Visibility is Visibility.Visible;
+        bubble.Fill = hasPersonText ? Tokens.Brush(this, "DvBubble") : clear;
+        bubble.Edge = bubbles || !hasPersonText ? bubble.Fill : null;
+        reply.Fill = reply.Edge = words.Visibility is Visibility.Visible ? Tokens.Brush(this, "DvBg2") : clear;
         name.Foreground = Tokens.Brush(this, "DvText3");
     }
 
