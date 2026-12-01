@@ -78,9 +78,46 @@ public sealed record BotRuleResponse(
 
 /// <summary>
 /// What a rule on this server may use, so the editor offers only that. Written patterns are off where the operator
-/// has turned them off (deployment rule AllowWrittenRulePatterns).
+/// has turned them off (deployment rule AllowWrittenRulePatterns). <see cref="SentenceRules"/> is one of
+/// <see cref="SentenceRuleOffer"/>.
 /// </summary>
-public sealed record BotRuleOptions(bool WrittenPatterns);
+public sealed record BotRuleOptions(bool WrittenPatterns)
+{
+    /// <summary>Whether a rule can be written as one sentence. Turned off unless a caller says otherwise.</summary>
+    public string SentenceRules { get; init; } = SentenceRuleOffer.TurnedOff;
+}
+
+/// <summary>Whether the editor can take a rule written as one sentence.</summary>
+public static class SentenceRuleOffer
+{
+    #region Private Fields
+
+    /// <summary>A decision model is connected, so a sentence can be read.</summary>
+    public const string Available = "available";
+
+    /// <summary>This server judges sentences, and no decision model is connected.</summary>
+    public const string NoDecisionModel = "no_decision_model";
+
+    /// <summary>Rules written as a sentence are turned off on this server.</summary>
+    public const string TurnedOff = "turned_off";
+
+    /// <summary>What a reading says when the decision model cannot answer. The draft is then the default.</summary>
+    public const string CouldNotRead = "The reading could not be made.";
+
+    #endregion
+}
+
+/// <summary>One sentence to read as a rule. Nothing is stored.</summary>
+public sealed record ReadSentenceRequest(string? Sentence);
+
+/// <summary>
+/// A draft read from one sentence, not saved. <see cref="Note"/> is set when the reading could not be made and
+/// <see cref="Draft"/> is the default: before a tool, ask, tools that change something.
+/// </summary>
+public sealed record SentenceReading(BotRuleBody Draft)
+{
+    public string? Note { get; init; }
+}
 
 /// <summary>
 /// A sample to try a bot's rules on: a tool with its arguments or its result as JSON text, or a reply or message as

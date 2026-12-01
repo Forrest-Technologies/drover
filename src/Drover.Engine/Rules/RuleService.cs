@@ -242,6 +242,74 @@ public sealed class RuleService(
     }
 
     /// <summary>
+    /// Whether the editor can take a rule as one sentence. The answer is the server's and the space's, the same for
+    /// every bot: turned off, no decision model, or available. A model is looked up only when this server judges
+    /// sentences, and the lookup opens a scope of its own.
+    /// </summary>
+    public async Task<string> SentenceOffer(Guid spaceId, Guid userId, CancellationToken cancellationToken)
+    {
+        if (!AllowsJudgedRules)
+        {
+            return SentenceRuleOffer.TurnedOff;
+        }
+
+        var model = await findDecisionModel(spaceId, userId, cancellationToken);
+        return model is null ? SentenceRuleOffer.NoDecisionModel : SentenceRuleOffer.Available;
+    }
+
+    /// <summary>
+    /// Reads one sentence as a draft rule and stores nothing. The bot is confirmed in a short scope, then the space's
+    /// decision model is asked with no scope open. A sentence that is not one line is refused before that. When the
+    /// model cannot answer, the draft is the default and the note says so.
+    /// </summary>
+    public async Task<SentenceReadingOutcome> ReadSentence(Guid botId, string? sentence, CancellationToken cancellationToken)
+    {
+        if (SentenceReadings.FindProblem(sentence) is { } problem)
+        {
+            return SentenceReadingOutcome.Invalid(problem);
+        }
+
+        var trimmed = sentence!.Trim();
+
+        await using (var work = await scope.Begin(cancellationToken))
+        {
+            var found = await FindBot(botId, cancellationToken);
+            await work.Commit(cancellationToken);
+
+            if (found is null)
+            {
+                return SentenceReadingOutcome.Missing;
+            }
+        }
+
+        if (!AllowsJudgedRules)
+        {
+            return SentenceReadingOutcome.Invalid(JudgedRules.TurnedOff);
+        }
+
+        var model = tenant is { SpaceId: { } spaceId, UserId: { } userId }
+            ? await findDecisionModel(spaceId, userId, cancellationToken)
+            : null;
+
+        if (model is null)
+        {
+            return SentenceReadingOutcome.Unread(SentenceReadings.Default(trimmed));
+        }
+
+        var answer = await SentenceReadings.AskModel(
+            model.Client,
+            SentenceReadings.Request(trimmed),
+            policy.Deployment.MaxJudgedRuleSeconds,
+            time,
+            logger,
+            cancellationToken);
+        var read = answer is null ? null : SentenceReadings.Read(answer);
+        return read is { } choices
+            ? new SentenceReadingOutcome(SentenceReadings.Draft(trimmed, choices.When, choices.Then, choices.Applies), null, null)
+            : SentenceReadingOutcome.Unread(SentenceReadings.Default(trimmed));
+    }
+
+    /// <summary>
     /// What is wrong with a rule as it is written, or null. Whether this server takes a written pattern is not
     /// asked here: that is decided when the rule is added to a bot.
     /// </summary>
