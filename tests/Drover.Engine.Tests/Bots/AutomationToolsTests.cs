@@ -24,6 +24,25 @@ public sealed class AutomationToolsTests(PostgresServer postgres)
     #region Public Methods
 
     [Fact]
+    public async Task A_bot_must_scope_a_sentence_about_tools_before_enabling_it()
+    {
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel());
+        var host = world.StartHost();
+        var sentence = """{"kind":"judged","statement":"The tool sends a message."}""";
+        var unscoped = $$$"""
+            {"operation":"add","rule":{"name":"Ask before sending","enabled":true,"checkpoint":"before_tool","effect":"ask","conditions":[{{{sentence}}}]}}
+            """;
+        var add = () => Call(world, host, world.BotId, "rule.manage_own", unscoped);
+
+        await add.Should().ThrowAsync<BuiltinToolException>().WithMessage("*Choose which tools*");
+        (await world.Read(db => db.BotRules.CountAsync(RunWorld.Token))).Should().Be(0);
+
+        var scoped = unscoped.Replace(sentence, $$"""{"kind":"tool_kind","tool_kinds":["write","critical"]},{{sentence}}""", StringComparison.Ordinal);
+        var saved = await Call(world, host, world.BotId, "rule.manage_own", scoped);
+        saved.GetProperty("conditions")[0].GetProperty("tool_kinds").GetArrayLength().Should().Be(2);
+    }
+
+    [Fact]
     public async Task A_bot_adds_and_changes_its_own_routine_without_approval()
     {
         var script = new ScriptedModel(

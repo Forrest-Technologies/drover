@@ -14,6 +14,54 @@ public sealed class LiveWorkTests
 
     #region Public Methods
 
+    [Theory]
+    [InlineData("completed")]
+    [InlineData("failed")]
+    [InlineData("cancelled")]
+    public void A_run_clock_counts_up_then_freezes_at_its_recorded_end(string status)
+    {
+        var start = DateTimeOffset.UnixEpoch;
+        var run = RunView.Start(Guid.Empty) with { StartedAt = start, Status = "running" };
+        var live = LiveWork.Of(new([asked], Working: true), run);
+
+        live.Elapsed(start.AddSeconds(9)).Should().Be(TimeSpan.FromSeconds(9));
+
+        var finished = LiveWork.Of(new([asked]), run with { Status = status, FinishedAt = start.AddSeconds(10) });
+        finished.Shown.Should().BeTrue();
+        finished.State.Should().Be(status);
+        finished.Elapsed(start.AddHours(1)).Should().Be(TimeSpan.FromSeconds(10));
+        finished.Edge.Should().Be(LiveEdge.None);
+    }
+
+    [Fact]
+    public void A_newer_finished_run_from_another_device_takes_over_the_duration()
+    {
+        var start = DateTimeOffset.UnixEpoch;
+        var older = RunView.Start(Guid.Empty) with
+        {
+            StartedAt = start,
+            FinishedAt = start.AddSeconds(4),
+            Status = "completed",
+        };
+        var newer = new ThreadRunTiming(Guid.CreateVersion7(), "failed", start.AddSeconds(5), start.AddSeconds(12));
+
+        var work = LiveWork.Of(new([asked]), older, newer);
+
+        work.State.Should().Be("failed");
+        work.Elapsed(start.AddHours(1)).Should().Be(TimeSpan.FromSeconds(7));
+    }
+
+    [Fact]
+    public void A_run_that_never_started_has_no_running_time()
+    {
+        var now = DateTimeOffset.UnixEpoch;
+        var queued = RunView.Start(Guid.Empty);
+        var cancelled = queued with { Status = "cancelled", FinishedAt = now.AddSeconds(2) };
+
+        LiveWork.Of(new([asked], Working: true), queued).Elapsed(now).Should().Be(TimeSpan.Zero);
+        LiveWork.Of(new([asked]), cancelled).Elapsed(now.AddHours(1)).Should().Be(TimeSpan.Zero);
+    }
+
     [Fact]
     public void At_rest_nothing_shows()
     {

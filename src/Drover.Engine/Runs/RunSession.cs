@@ -200,8 +200,7 @@ public sealed class RunSession(
     /// <summary>
     /// True when a rule decided by code asks a person before this tool is used, going by the rule's conditions about
     /// the tool alone. The framework can stop for approval only on tools marked for it when the agent is built, before
-    /// any argument is known, so a rule that asks only for some arguments makes every call of the tools it could apply
-    /// to ask.
+    /// any argument is known. The governor then decides whether the rule asks about each held call.
     /// </summary>
     public bool RuleAsks(RunTool tool) =>
         RulesAtBuild.Any(rule => rule is { Checkpoint: RuleCheckpoint.BeforeTool, Effect: RuleEffect.Ask, Judged: null } && Reaches(rule, tool));

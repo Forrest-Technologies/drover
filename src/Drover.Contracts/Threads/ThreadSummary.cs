@@ -15,7 +15,13 @@ public sealed record ThreadSummary(
     Guid? ActiveRunId,
     bool IsMain = false,
     ThreadAttention? Attention = null,
-    Guid? ProjectId = null);
+    Guid? ProjectId = null)
+{
+    public ThreadRunTiming? LastRunTiming { get; init; }
+}
+
+/// <summary>The most recent finished root run on a conversation the caller can read.</summary>
+public sealed record ThreadRunTiming(Guid RunId, string Status, DateTimeOffset? StartedAt, DateTimeOffset FinishedAt);
 
 /// <summary>The stable position immediately after one page of a bot's side chats.</summary>
 public sealed record SideChatCursor(DateTimeOffset LastActivityAt, Guid Id);

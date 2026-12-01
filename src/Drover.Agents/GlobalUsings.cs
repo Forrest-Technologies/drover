@@ -15,6 +15,7 @@ global using Drover.Agents.Memory;
 global using Drover.Agents.Runtime;
 global using Drover.Agents.Sessions;
 global using Drover.Agents.Workflows;
+global using Drover.Contracts.Bots;
 global using Drover.Contracts.Runs;
 global using Drover.Data.Repositories;
 global using Drover.Data.Tenancy;

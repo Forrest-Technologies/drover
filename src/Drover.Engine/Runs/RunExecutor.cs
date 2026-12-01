@@ -746,7 +746,7 @@ public sealed partial class RunExecutor(
             loaded.Capabilities,
             bot.Model,
             bot.ModelSettings.MaxOutputTokens,
-            bot.MemorySettings.KeepRecentMessages ?? 6);
+            bot.MemorySettings.KeepRecentMessages ?? CompactionThreshold.DefaultKeepRecentMessages);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(stopping, session.Stopped);
 
         // Every outbound request the model adapter makes from here carries the space's rule on private addresses.
@@ -933,7 +933,11 @@ public sealed partial class RunExecutor(
                 ModelConnectionId = loaded.Bot.ModelConnectionId,
                 Model = loaded.Bot.Model,
                 Compaction = loaded.Bot.MemorySettings.Compaction,
-                CompactAtTokens = loaded.Bot.MemorySettings.CompactAtTokens ?? loaded.Capabilities?.ContextTokens,
+                CompactAtTokens = CompactionThreshold.Tokens(
+                    loaded.Bot.MemorySettings.CompactAtTokens,
+                    loaded.Bot.MemorySettings.CompactAtPercent,
+                    loaded.Capabilities?.ContextTokens,
+                    loaded.Bot.ModelSettings.MaxOutputTokens ?? loaded.Capabilities?.MaxOutputTokens),
                 KeepRecentMessages = loaded.Bot.MemorySettings.KeepRecentMessages,
             },
             Tools = [.. loaded.Granted.Select(granted => session.FindTool(granted.Tool.Id)).OfType<RunTool>().Select(tool => ToDefinition(session, loaded, tool))],

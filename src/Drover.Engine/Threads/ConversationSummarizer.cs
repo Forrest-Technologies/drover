@@ -114,13 +114,13 @@ public sealed class ConversationSummarizer(
     /// <summary>
     /// Which messages the next summary covers, or null when it is not yet due: fewer than
     /// <see cref="RunOptions.SummaryAfterMessages"/> person and bot messages lie beyond the summary so far. The newest
-    /// <see cref="RunOptions.SummaryKeepsRecentMessages"/> of them stay out. Withheld messages count for nothing.
+    /// <see cref="RunOptions.SummaryKeepsRecentMessages"/> of them, or the bot's own count when it set one, stay out. Withheld messages count for nothing.
     /// </summary>
-    public static SummaryPlan? Plan(ChatThread thread, IReadOnlyList<Message> conversation, RunOptions options, int? tokenThreshold = null)
+    public static SummaryPlan? Plan(ChatThread thread, IReadOnlyList<Message> conversation, RunOptions options, int? tokenThreshold = null, int? keepRecent = null)
     {
         var previous = thread.SummaryThroughPosition ?? 0;
         List<Message> counted = [.. conversation.Where(message => message.Position > previous && IsSpoken(message))];
-        var keep = Math.Max(0, options.SummaryKeepsRecentMessages);
+        var keep = Math.Max(0, keepRecent ?? options.SummaryKeepsRecentMessages);
 
         var dueBySize = tokenThreshold is > 0 && conversation.Where(message => !message.Withheld && message.Position > previous)
             .Sum(message => 4L + message.Parts.Sum(PartTokens)) >= tokenThreshold.Value;
@@ -182,8 +182,12 @@ public sealed class ConversationSummarizer(
 
         var entry = await connections.FindCatalogEntry(connection.Id, bot.Model, cancellationToken);
         var context = entry?.EffectiveCapabilities.ContextTokens;
-        var threshold = bot.MemorySettings.CompactAtTokens ?? (context - (bot.ModelSettings.MaxOutputTokens ?? entry?.EffectiveCapabilities.MaxOutputTokens ?? 4096)) / 2;
-        if (Plan(thread, conversation, options.Value, threshold) is not { } plan)
+        var threshold = CompactionThreshold.Tokens(
+            bot.MemorySettings.CompactAtTokens,
+            bot.MemorySettings.CompactAtPercent,
+            context,
+            bot.ModelSettings.MaxOutputTokens ?? entry?.EffectiveCapabilities.MaxOutputTokens);
+        if (Plan(thread, conversation, options.Value, threshold, bot.MemorySettings.KeepRecentMessages) is not { } plan)
         {
             return null;
         }

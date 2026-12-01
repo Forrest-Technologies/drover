@@ -1,7 +1,10 @@
 namespace Drover.Engine.Threads;
 
 /// <summary>A thread, the run still working on it, if any, and what it has for the person who asked.</summary>
-public sealed record ThreadView(ChatThread Thread, Guid? ActiveRunId, ThreadAttention? Attention = null);
+public sealed record ThreadView(ChatThread Thread, Guid? ActiveRunId, ThreadAttention? Attention = null)
+{
+    public ThreadRunTiming? LastRunTiming { get; init; }
+}
 
 /// <summary>One page of side chats and the stable position of the next older page.</summary>
 public sealed record SideChatPageView(IReadOnlyList<ThreadView> Chats, DateTimeOffset? OlderActivityAt, Guid? OlderId);
@@ -650,7 +653,16 @@ public sealed class ThreadService(
 
     private async Task<ThreadView> WithAttention(ChatThread thread, Guid userId, CancellationToken cancellationToken)
     {
-        var view = new ThreadView(thread, (await runs.FindActiveRun(thread.Id, cancellationToken))?.Id);
+        var active = await runs.FindActiveRun(thread.Id, cancellationToken);
+        var finished = active is null
+            ? await runs.FindLastFinishedRun(thread.Id, thread.BotId, cancellationToken)
+            : null;
+        var view = new ThreadView(thread, active?.Id)
+        {
+            LastRunTiming = finished is { FinishedAt: { } at }
+                ? new(finished.Id, finished.Status.ToWireName(), finished.StartedAt, at)
+                : null,
+        };
         return (await WithAttention([view], userId, cancellationToken))[0];
     }
 

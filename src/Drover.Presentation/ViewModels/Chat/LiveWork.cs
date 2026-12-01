@@ -58,7 +58,13 @@ public sealed record LiveWork(IReadOnlyList<TrailMark> Trail, int Earlier, strin
     public static LiveWork Rest { get; } = new([], 0, null, LiveEdge.None, null);
 
     /// <summary>True while a run works and there is something to show.</summary>
-    public bool Shown => Edge is not LiveEdge.None;
+    public bool Shown => Edge is not LiveEdge.None || EndedAt is not null;
+
+    public bool Queued { get; init; }
+
+    public DateTimeOffset? BeganAt { get; init; }
+
+    public DateTimeOffset? EndedAt { get; init; }
 
     /// <summary>How many steps the turn has taken, the ones drawn and the ones counted.</summary>
     public int Steps => Earlier + Trail.Count;
@@ -74,12 +80,24 @@ public sealed record LiveWork(IReadOnlyList<TrailMark> Trail, int Earlier, strin
 
     #region Public Methods
 
-    /// <summary>The work a conversation shows now, from what its status line knows.</summary>
-    public static LiveWork Of(ConversationStatusFacts facts)
+    public TimeSpan? Elapsed(DateTimeOffset now) =>
+        BeganAt is { } began ? TimeSpan.FromTicks(Math.Max(0, ((EndedAt ?? now) - began).Ticks))
+        : Queued || EndedAt is not null ? TimeSpan.Zero : null;
+
+    /// <summary>The work a conversation shows now, from its current run or its last finished run.</summary>
+    public static LiveWork Of(ConversationStatusFacts facts, RunView? run = null, ThreadRunTiming? lastRun = null)
     {
         if (!facts.Working)
         {
-            return Rest;
+            if (run?.FinishedAt is { } end
+                && (lastRun is null || (lastRun.RunId != run.RunId && lastRun.FinishedAt < end)))
+            {
+                return Rest with { State = run.Status, BeganAt = run.StartedAt, EndedAt = end };
+            }
+
+            return lastRun is { } finished
+                ? Rest with { State = finished.Status, BeganAt = finished.StartedAt, EndedAt = finished.FinishedAt }
+                : Rest;
         }
 
         var turn = Turn(facts.Messages);
@@ -104,7 +122,11 @@ public sealed record LiveWork(IReadOnlyList<TrailMark> Trail, int Earlier, strin
             earlier,
             ConversationStatusViewModel.State(facts) ?? TurnLedger.Thinking,
             edge,
-            edge is LiveEdge.Tool ? ToolName(running) : null);
+            edge is LiveEdge.Tool ? ToolName(running) : null)
+        {
+            Queued = run?.Status is "queued",
+            BeganAt = run?.StartedAt,
+        };
     }
 
     #endregion
