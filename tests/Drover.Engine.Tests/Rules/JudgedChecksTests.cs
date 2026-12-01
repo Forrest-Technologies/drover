@@ -399,7 +399,7 @@ public sealed class JudgedChecksTests(PostgresServer postgres)
         return world;
     }
 
-    // The rule stops the run when it applies; unsure, a person is asked instead, so the run goes on and the tool does not run.
+    // The rule stops the run when it applies. When the check is unsure, a person is asked instead: the run waits, and the tool does not run.
     private static async Task<RuleChecked?> ExpectAPersonIsAsked(RunWorld world, string? outcome)
     {
         var runId = await world.Post(await world.NewThread(), "Send it");

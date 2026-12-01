@@ -31,6 +31,7 @@ public sealed class JudgedAskTests(PostgresServer postgres)
         tools.Count("notes.read").Should().Be(1);
         judge.Requests.Should().BeEmpty("a read tool outside the rule is never sent to the decision model");
         (await world.ReadEvents(runId)).Should().NotContain(stored => stored.Type == RunEventTypes.ToolApprovalRequested);
+        (await world.ReadToolCalls(runId)).Should().ContainSingle().Which.ClearedAt.Should().BeNull();
     }
 
     [Fact]
@@ -97,17 +98,23 @@ public sealed class JudgedAskTests(PostgresServer postgres)
     public async Task A_cleared_record_does_not_approve_other_arguments_a_tool_that_always_asks_or_a_grant_of_ask()
     {
         var tools = new TestTools().Add("email.send", ToolSensitivity.Write);
-        var script = new ScriptedModel([new ToolCallOutput("c1", "email_send", """{"to":"sam"}""")], [new TextOutput("Sent.")]);
+        var script = new ScriptedModel(
+            [new TextOutput("Ready.")],
+            [new ToolCallOutput("c1", "email_send", """{"to":"sam"}""")],
+            [new TextOutput("Sent.")]);
         var judge = new ScriptedDecisionModel { Applies = 0.05 };
         await using (var world = await RunWorld.Create(postgres, script, tools))
         {
             await world.Grant("email.send", GrantEffect.Allow);
             await AddRule(world, "Ask before writes", RuleCheckpoint.BeforeTool, RuleEffect.Ask, Kind(ToolSensitivity.Write), Sentence(AskFirst));
             var host = world.StartHost(replaceServices: judge.InEverySpace());
-            var runId = await world.Post(await world.NewThread(), "Send it");
-            await using (var held = await PendingCallLock.Take(world, host, runId))
+            var threadId = await world.NewThread();
+            await Completed(world, await world.Post(threadId, "Hello"));
+            Guid runId;
+            await using (var held = await PendingCallLock.Take(world, host, threadId))
             {
-                await held.WaitUntilClearIsBlocked(world);
+                runId = await world.Post(threadId, "Send it");
+                await held.WaitUntilClearIsBlocked(world, runId);
                 await held.ReplaceArguments("""{"to":"other"}""");
             }
 
@@ -156,20 +163,28 @@ public sealed class JudgedAskTests(PostgresServer postgres)
     public async Task Killing_the_server_between_the_check_and_the_resume_runs_the_call_exactly_once()
     {
         var tools = new TestTools().Add("email.send", ToolSensitivity.Write);
-        var script = new ScriptedModel([new ToolCallOutput("c1", "email_send", """{"to":"sam"}""")], [new TextOutput("Sent.")]);
+        var script = new ScriptedModel(
+            [new TextOutput("Ready.")],
+            [new ToolCallOutput("c1", "email_send", """{"to":"sam"}""")],
+            [new TextOutput("Sent.")]);
         var judge = new ScriptedDecisionModel { Applies = 0.05 };
         await using var world = await RunWorld.Create(postgres, script, tools);
         await world.Grant("email.send", GrantEffect.Allow);
         await AddRule(world, "Ask before writes", RuleCheckpoint.BeforeTool, RuleEffect.Ask, Kind(ToolSensitivity.Write), Sentence(AskFirst));
         var first = world.StartHost(replaceServices: judge.InEverySpace());
-        var runId = await world.Post(await world.NewThread(), "Send it");
+        var threadId = await world.NewThread();
+        await Completed(world, await world.Post(threadId, "Hello"));
 
-        // The session is saved before the clear. The lock is held until the clear is the thing waiting, so the
-        // restart finds that session and the call has not run.
+        // The plain reply saved the session. That row is locked before this post, so the save after the pending
+        // call waits, and the clear then waits on the tool-call row. The restart finds that session, and the call
+        // has not run.
         string deadWorker;
-        await using (var held = await PendingCallLock.Take(world, first, runId))
+        Guid runId;
+        await using (var held = await PendingCallLock.Take(world, first, threadId))
         {
-            await held.WaitUntilClearIsBlocked(world);
+            runId = await world.Post(threadId, "Send it");
+            await held.WaitUntilClearIsBlocked(world, runId);
+            script.Requests.Should().HaveCount(2, "the warmup and the model call that asked for the tool");
             deadWorker = first.WorkerId;
             await first.Kill();
         }
@@ -181,7 +196,7 @@ public sealed class JudgedAskTests(PostgresServer postgres)
         run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
         tools.Count("email.send").Should().Be(1);
         judge.Requests.Should().HaveCount(2, "the new process checks the call again, and the first check is not repeated");
-        script.Requests.Should().HaveCount(2, "the model call that asked for the tool is not repeated");
+        script.Requests.Should().HaveCount(3, "the warmup, the model call that asked for the tool, and one more after it; that call is not repeated");
         var row = (await world.ReadToolCalls(runId)).Should().ContainSingle().Subject;
         row.Status.Should().Be(ToolCallStatus.Completed);
         row.ClearedAt.Should().NotBeNull();
@@ -216,45 +231,21 @@ public sealed class JudgedAskTests(PostgresServer postgres)
     [Fact]
     public async Task A_mixed_stop_answers_the_cleared_call_and_the_asked_call_together()
     {
-        var tools = new TestTools().Add("email.send", ToolSensitivity.Write).Add("notes.save", ToolSensitivity.Write);
-        var script = new ScriptedModel(
-            [new ToolCallOutput("c1", "email_send", """{"to":"sam"}"""), new ToolCallOutput("c2", "notes_save", """{"text":"hi"}""")],
-            [new TextOutput("Done.")]);
-        var judge = new ScriptedDecisionModel
-        {
-            Answer = (request, _) =>
-            {
-                var applies = request.State["action"].Contains("email.send", StringComparison.Ordinal) ? 0.92 : 0.05;
-                return Task.FromResult(new DecisionAnswer(
-                    request.Questions.ToDictionary(
-                        question => question.Name,
-                        question => new DecisionResult
-                        {
-                            Yes = question.Name.EndsWith(JudgedChecks.AppliesQuestion, StringComparison.Ordinal) ? applies : 0,
-                        }),
-                    10));
-            },
-        };
-        await using var world = await RunWorld.Create(postgres, script, tools);
-        await world.Grant("email.send", GrantEffect.Allow);
-        await world.Grant("notes.save", GrantEffect.Allow);
-        await AddRule(world, "Ask before writes", RuleCheckpoint.BeforeTool, RuleEffect.Ask, Kind(ToolSensitivity.Write), Sentence(AskFirst));
-        world.StartHost(replaceServices: judge.InEverySpace());
+        var (world, tools, script, _, runId, email, notes) = await WaitingMixedStop(0.05);
+        await using var open = world;
 
-        var runId = await world.Post(await world.NewThread(), "Do both");
-        var waiting = await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed);
-
-        waiting.Status.Should().Be(RunStatus.Waiting, waiting.Error?.Message);
         script.Requests.Should().ContainSingle("neither call runs, so the model is not called again yet");
         tools.Count("email.send").Should().Be(0);
         tools.Count("notes.save").Should().Be(0);
-        var held = await world.ReadToolCalls(runId);
-        var email = held.Should().ContainSingle(row => row.ModelCallId == "c1").Subject;
-        var notes = held.Should().ContainSingle(row => row.ModelCallId == "c2").Subject;
         email.Status.Should().Be(ToolCallStatus.PendingApproval);
         email.ClearedAt.Should().BeNull();
         notes.ClearedAt.Should().NotBeNull();
         notes.DecidedByUserId.Should().BeNull();
+        var asked = (await world.ReadEvents(runId))
+            .Where(stored => stored.Type == RunEventTypes.ToolApprovalRequested)
+            .ToList();
+        asked.Should().ContainSingle("a cleared sibling writes no approval event");
+        RunWorld.Data<ToolApprovalRequested>(asked[0]).CallId.Should().Be("c1");
 
         (await world.Decide(email.Id, approved: true)).Outcome.Should().Be(DecisionOutcome.Recorded);
         var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
@@ -270,9 +261,297 @@ public sealed class JudgedAskTests(PostgresServer postgres)
         done.Single(row => row.ModelCallId == "c2").DecidedByUserId.Should().BeNull();
     }
 
+    [Fact]
+    public async Task A_grant_narrowed_to_ask_while_a_cleared_call_waits_is_refused()
+    {
+        var (world, tools, _, _, runId, email, notes) = await WaitingMixedStop(0.05);
+        await using var open = world;
+        notes.Status.Should().Be(ToolCallStatus.Approved);
+        notes.ClearedAt.Should().NotBeNull();
+        notes.DecidedByUserId.Should().BeNull();
+
+        await world.Grant("notes.save", GrantEffect.Ask);
+        (await world.Decide(email.Id, approved: true)).Outcome.Should().Be(DecisionOutcome.Recorded);
+        var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
+
+        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
+        tools.Count("email.send").Should().Be(1);
+        tools.Count("notes.save").Should().Be(0, "a grant narrowed to ask is not a person's approval of the cleared call");
+    }
+
+    [Fact]
+    public async Task Changed_stored_arguments_on_a_cleared_call_are_refused()
+    {
+        var (world, tools, _, _, runId, email, notes) = await WaitingMixedStop(0.05);
+        await using var open = world;
+        notes.ClearedAt.Should().NotBeNull();
+        notes.DecidedByUserId.Should().BeNull();
+        await world.Read(async db =>
+        {
+            var row = await db.ToolCalls.SingleAsync(call => call.Id == notes.Id, RunWorld.Token);
+            row.Arguments = JsonSerializer.SerializeToElement(new { text = "changed" });
+            return true;
+        });
+        (await world.ReadToolCalls(runId)).Single(row => row.ModelCallId == "c2").Arguments.GetRawText().Should().Contain("changed");
+
+        (await world.Decide(email.Id, approved: true)).Outcome.Should().Be(DecisionOutcome.Recorded);
+        var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
+
+        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
+        tools.Count("email.send").Should().Be(1);
+        tools.Count("notes.save").Should().Be(0, "stored arguments that no longer match are not the call the clear covered");
+    }
+
+    [Fact]
+    public async Task A_cleared_row_is_not_a_persons_approval_and_another_call_in_the_run_stays_uncleared()
+    {
+        var clearedNotes = await WaitingMixedStop(0.05);
+        await using (var world = clearedNotes.World)
+        {
+            clearedNotes.Notes.Status.Should().Be(ToolCallStatus.Approved);
+            var ledger = Ledger(world, clearedNotes.RunId, await world.ReadThread(clearedNotes.ThreadId));
+            (await ledger.WasApprovedByAPerson("c2", RunWorld.Token)).Should().BeFalse("a cleared row has no person's decision");
+            (await ledger.Clear("not-this-call", Copy(clearedNotes.Notes.Arguments), RunWorld.Token)).Should().BeFalse();
+            var held = await world.ReadToolCalls(clearedNotes.RunId);
+            held.Single(row => row.ModelCallId == "c2").ClearedAt.Should().NotBeNull();
+            held.Single(row => row.ModelCallId == "c2").DecidedByUserId.Should().BeNull();
+            held.Single(row => row.ModelCallId == "c1").ClearedAt.Should().BeNull();
+            clearedNotes.Email.ModelCallId.Should().Be("c1");
+        }
+
+        var bothPending = await WaitingMixedStop(0.92);
+        await using (var both = bothPending.World)
+        {
+            bothPending.Email.ClearedAt.Should().BeNull();
+            bothPending.Notes.ClearedAt.Should().BeNull();
+            var ledger = Ledger(both, bothPending.RunId, await both.ReadThread(bothPending.ThreadId));
+            (await ledger.Clear("c1", Copy(bothPending.Email.Arguments), RunWorld.Token)).Should().BeTrue();
+            (await ledger.WasApprovedByAPerson("c1", RunWorld.Token)).Should().BeFalse();
+            (await ledger.Clear("c2", Copy(bothPending.Email.Arguments), RunWorld.Token)).Should().BeFalse("clearing c1 does not clear c2");
+            var held = await both.ReadToolCalls(bothPending.RunId);
+            var cleared = held.Single(row => row.ModelCallId == "c1");
+            cleared.Status.Should().Be(ToolCallStatus.Approved);
+            cleared.ClearedAt.Should().NotBeNull();
+            cleared.DecidedByUserId.Should().BeNull();
+            held.Single(row => row.ModelCallId == "c2").ClearedAt.Should().BeNull();
+        }
+
+        var crew = new ScriptedModel(
+            [new ToolCallOutput("c1", "crew_add", """{"name":"Scout","description":"Finds sources.","instructions":"Search."}""")],
+            [new TextOutput("Scout is ready.")]);
+        var crewJudge = new ScriptedDecisionModel { Applies = 0.05 };
+        await using (var crewWorld = await RunWorld.Create(postgres, crew))
+        {
+            await crewWorld.Grant("crew.add", GrantEffect.Allow);
+            await AddRule(crewWorld, "Ask before writes", RuleCheckpoint.BeforeTool, RuleEffect.Ask, Kind(ToolSensitivity.Write), Sentence(AskFirst));
+            crewWorld.StartHost(replaceServices: crewJudge.InEverySpace());
+            var crewThread = await crewWorld.NewThread();
+            var crewRun = await crewWorld.Post(crewThread, "Make a scout.");
+            await crewWorld.WaitForStatus(crewRun, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed);
+            var row = (await crewWorld.ReadToolCalls(crewRun)).Should().ContainSingle().Subject;
+            row.ClearedAt.Should().BeNull("the run does not clear a tool that always asks");
+            var ledger = Ledger(crewWorld, crewRun, await crewWorld.ReadThread(crewThread));
+            (await ledger.Clear("c1", Copy(row.Arguments), RunWorld.Token)).Should().BeTrue();
+            (await ledger.WasApprovedByAPerson("c1", RunWorld.Token)).Should().BeFalse("a cleared crew.add row is not a person's yes");
+            (await ledger.Clear("c2", Copy(row.Arguments), RunWorld.Token)).Should().BeFalse();
+            var cleared = (await crewWorld.ReadToolCalls(crewRun)).Should().ContainSingle().Subject;
+            cleared.Status.Should().Be(ToolCallStatus.Approved);
+            cleared.ClearedAt.Should().NotBeNull();
+            cleared.DecidedByUserId.Should().BeNull();
+            (await crewWorld.Read(db => db.Bots.CountAsync(RunWorld.Token))).Should().Be(1);
+        }
+    }
+
+    [Fact]
+    public async Task The_delay_a_cleared_call_costs_is_measured()
+    {
+        const int measured = 7;
+        var plain = await TimeWrites(measured, judged: false);
+        var cleared = await TimeWrites(measured, judged: true);
+        var plainMedian = Median(plain);
+        var clearedMedian = Median(cleared);
+        var delay = clearedMedian - plainMedian;
+        var line = string.Format(
+            CultureInfo.InvariantCulture,
+            "CLEARED_CALL_DELAY_MS median={0:0.0} samples={1} plain_ms={2:0.0} cleared_ms={3:0.0} plain_samples={4} cleared_samples={5}",
+            delay,
+            plain.Count,
+            plainMedian,
+            clearedMedian,
+            Join(plain),
+            Join(cleared));
+        Console.WriteLine(line);
+        Console.WriteLine($"::notice::{line}");
+        var summary = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
+
+        if (!string.IsNullOrEmpty(summary))
+        {
+            await File.AppendAllTextAsync(summary, line + Environment.NewLine, RunWorld.Token);
+        }
+
+        var directory = Path.Combine(AppContext.BaseDirectory, "TestResults");
+        Directory.CreateDirectory(directory);
+        await File.WriteAllTextAsync(Path.Combine(directory, "cleared-call-delay.txt"), line + Environment.NewLine, RunWorld.Token);
+        plainMedian.Should().BeGreaterThan(0);
+        clearedMedian.Should().BeGreaterThan(0);
+    }
+
     #endregion
 
     #region Private Methods
+
+    private async Task<(RunWorld World, TestTools Tools, ScriptedModel Script, Guid ThreadId, Guid RunId, ToolCall Email, ToolCall Notes)> WaitingMixedStop(
+        double notesApplies)
+    {
+        var tools = new TestTools().Add("email.send", ToolSensitivity.Write).Add("notes.save", ToolSensitivity.Write);
+        var script = new ScriptedModel(
+            [new ToolCallOutput("c1", "email_send", """{"to":"sam"}"""), new ToolCallOutput("c2", "notes_save", """{"text":"hi"}""")],
+            [new TextOutput("Done.")]);
+        var judge = new ScriptedDecisionModel
+        {
+            Answer = (request, _) =>
+            {
+                var applies = request.State["action"].Contains("email.send", StringComparison.Ordinal) ? 0.92 : notesApplies;
+                return Task.FromResult(new DecisionAnswer(
+                    request.Questions.ToDictionary(
+                        question => question.Name,
+                        question => new DecisionResult
+                        {
+                            Yes = question.Name.EndsWith(JudgedChecks.AppliesQuestion, StringComparison.Ordinal) ? applies : 0,
+                        }),
+                    10));
+            },
+        };
+        var world = await RunWorld.Create(postgres, script, tools);
+
+        try
+        {
+            await world.Grant("email.send", GrantEffect.Allow);
+            await world.Grant("notes.save", GrantEffect.Allow);
+            await AddRule(world, "Ask before writes", RuleCheckpoint.BeforeTool, RuleEffect.Ask, Kind(ToolSensitivity.Write), Sentence(AskFirst));
+            world.StartHost(replaceServices: judge.InEverySpace());
+            var threadId = await world.NewThread();
+            var runId = await world.Post(threadId, "Do both");
+            var waiting = await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed);
+            waiting.Status.Should().Be(RunStatus.Waiting, waiting.Error?.Message);
+            var held = await world.ReadToolCalls(runId);
+            var email = held.Should().ContainSingle(row => row.ModelCallId == "c1").Subject;
+            var notes = held.Should().ContainSingle(row => row.ModelCallId == "c2").Subject;
+            return (world, tools, script, threadId, runId, email, notes);
+        }
+        catch
+        {
+            await world.DisposeAsync();
+            throw;
+        }
+    }
+
+    private static async Task Completed(RunWorld world, Guid runId)
+    {
+        var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed, RunStatus.Waiting);
+        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
+    }
+
+    private static ToolCallLedger Ledger(RunWorld world, Guid runId, ChatThread thread)
+    {
+        var execution = new RunExecution
+        {
+            RunId = runId,
+            SpaceId = world.SpaceId,
+            ThreadId = thread.Id,
+            PrincipalUserId = world.UserId,
+            Bot = new BotDefinition
+            {
+                BotId = world.BotId,
+                Name = "Helper",
+                ModelConnectionId = world.ConnectionId,
+                Model = "scripted",
+            },
+            Tools = [],
+        };
+        var database = new RunDatabase(
+            world.Hosts[0].Services.GetRequiredService<IServiceScopeFactory>(),
+            world.SpaceId,
+            world.UserId);
+        return new ToolCallLedger(new RunContext(execution, new ScriptedGovernor(new ScriptedTools()), database, thread));
+    }
+
+    private static JsonElement Copy(JsonElement arguments)
+    {
+        using var document = JsonDocument.Parse(arguments.GetRawText());
+        return document.RootElement.Clone();
+    }
+
+    private async Task<List<double>> TimeWrites(int measured, bool judged)
+    {
+        var runs = measured + 1;
+        List<IReadOnlyList<ModelOutput>> turns = [];
+
+        for (var index = 0; index < runs; index++)
+        {
+            turns.Add([new ToolCallOutput("c1", "email_send", """{"to":"sam"}""")]);
+            turns.Add([new TextOutput("Sent.")]);
+        }
+
+        var tools = new TestTools().Add("email.send", ToolSensitivity.Write);
+        var script = new ScriptedModel(turns.ToArray());
+        var judge = judged ? new ScriptedDecisionModel { Applies = 0.05 } : null;
+        await using var world = await RunWorld.Create(postgres, script, tools);
+        await world.Grant("email.send", GrantEffect.Allow);
+
+        if (judged)
+        {
+            await AddRule(world, "Ask before writes", RuleCheckpoint.BeforeTool, RuleEffect.Ask, Kind(ToolSensitivity.Write), Sentence(AskFirst));
+        }
+
+        world.StartHost(
+            configure: options =>
+            {
+                options.PollInterval = TimeSpan.FromMilliseconds(10);
+                options.WatchInterval = TimeSpan.FromMilliseconds(10);
+            },
+            replaceServices: judge?.InEverySpace());
+        List<double> samples = [];
+
+        for (var index = 0; index < runs; index++)
+        {
+            var before = tools.Count("email.send");
+            var runId = await world.Post(await world.NewThread(), "Send it");
+            var started = Stopwatch.GetTimestamp();
+            var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed, RunStatus.Waiting);
+            var elapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
+            tools.Count("email.send").Should().Be(before + 1);
+            var row = (await world.ReadToolCalls(runId)).Should().ContainSingle().Subject;
+
+            if (judged)
+            {
+                row.ClearedAt.Should().NotBeNull();
+                row.DecidedByUserId.Should().BeNull();
+            }
+            else
+            {
+                row.ClearedAt.Should().BeNull();
+            }
+
+            if (index > 0)
+            {
+                samples.Add(elapsed);
+            }
+        }
+
+        samples.Should().HaveCount(measured);
+        return samples;
+    }
+
+    private static double Median(IReadOnlyList<double> values)
+    {
+        var ordered = values.OrderBy(value => value).ToList();
+        return ordered[ordered.Count / 2];
+    }
+
+    private static string Join(IReadOnlyList<double> values) =>
+        string.Join(",", values.Select(value => value.ToString("0.0", CultureInfo.InvariantCulture)));
 
     private async Task<(RunWorld World, TestTools Tools, ScriptedDecisionModel Judge)> WriteWorld(double applies)
     {
@@ -365,20 +644,34 @@ public sealed class JudgedAskTests(PostgresServer postgres)
     #region Pending Call Lock
 
     /// <summary>
-    /// Holds the pending tool-call row until the test says so. Clearing the call locks that row, so the clear waits
-    /// here, and it then reads whatever this lock committed.
+    /// Parks the clear on the tool-call row. The session row is locked first, so the save between recording the
+    /// pending call and clearing it waits there. The tool-call row is locked only after that wait is visible, and
+    /// the session lock is then released. The clear waits on the tool-call row and reads whatever this lock committed.
     /// </summary>
     private sealed class PendingCallLock : IAsyncDisposable
     {
         #region Private Fields
 
-        private readonly NpgsqlConnection connection;
+        // Long enough that a poll for the pending row would lose, and short of the database command timeout.
+        private static readonly TimeSpan holdBeforeTheToolCallLock = TimeSpan.FromSeconds(1);
 
-        private readonly NpgsqlTransaction transaction;
+        private readonly NpgsqlConnection sessionConnection;
 
-        private readonly int blocker;
+        private readonly NpgsqlTransaction sessionTransaction;
 
-        private readonly Guid callId;
+        private readonly int sessionBlocker;
+
+        private readonly EngineHost host;
+
+        private NpgsqlConnection? callConnection;
+
+        private NpgsqlTransaction? callTransaction;
+
+        private int callBlocker;
+
+        private Guid callId;
+
+        private bool sessionReleased;
 
         private bool committed;
 
@@ -386,19 +679,19 @@ public sealed class JudgedAskTests(PostgresServer postgres)
 
         #region Constructors
 
-        private PendingCallLock(NpgsqlConnection connection, NpgsqlTransaction transaction, int blocker, Guid callId)
+        private PendingCallLock(NpgsqlConnection sessionConnection, NpgsqlTransaction sessionTransaction, int sessionBlocker, EngineHost host)
         {
-            this.connection = connection;
-            this.transaction = transaction;
-            this.blocker = blocker;
-            this.callId = callId;
+            this.sessionConnection = sessionConnection;
+            this.sessionTransaction = sessionTransaction;
+            this.sessionBlocker = sessionBlocker;
+            this.host = host;
         }
 
         #endregion
 
         #region Public Methods
 
-        public static async Task<PendingCallLock> Take(RunWorld world, EngineHost host, Guid runId)
+        public static async Task<PendingCallLock> Take(RunWorld world, EngineHost host, Guid threadId)
         {
             var connection = new NpgsqlConnection(ConnectionString(host));
             await connection.OpenAsync(RunWorld.Token);
@@ -407,9 +700,9 @@ public sealed class JudgedAskTests(PostgresServer postgres)
             try
             {
                 await SetTenant(connection, transaction, world);
-                var id = await WaitForPending(connection, transaction, runId);
+                await LockSession(connection, transaction, threadId, world.BotId);
                 var blocker = await BackendPid(connection, transaction);
-                return new PendingCallLock(connection, transaction, blocker, id);
+                return new PendingCallLock(connection, transaction, blocker, host);
             }
             catch
             {
@@ -420,26 +713,48 @@ public sealed class JudgedAskTests(PostgresServer postgres)
             }
         }
 
-        public async Task WaitUntilClearIsBlocked(RunWorld world)
+        public async Task WaitUntilClearIsBlocked(RunWorld world, Guid runId)
         {
-            var watch = Stopwatch.StartNew();
+            await WaitForBlocker(world, sessionBlocker, "saving the session should wait on the held session row");
 
-            while (!await world.Read(db => db.Database.SqlQuery<bool>(
-                $"""
-                SELECT EXISTS (
-                    SELECT 1
-                    FROM pg_stat_activity
-                    WHERE {blocker} = ANY(pg_blocking_pids(pid))
-                ) AS "Value"
-                """).SingleAsync(RunWorld.Token)))
+            // The session save stays blocked for this whole pause, so the pending row cannot be cleared yet.
+            await Task.Delay(holdBeforeTheToolCallLock, RunWorld.Token);
+
+            try
             {
-                watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(15), "the clear should wait on the held tool call row");
-                await Task.Delay(5, RunWorld.Token);
+                callConnection = new NpgsqlConnection(ConnectionString(host));
+                await callConnection.OpenAsync(RunWorld.Token);
+                callTransaction = await callConnection.BeginTransactionAsync(RunWorld.Token);
+                await SetTenant(callConnection, callTransaction, world);
+                callId = await LockPending(callConnection, callTransaction, runId);
+                callBlocker = await BackendPid(callConnection, callTransaction);
             }
+            catch
+            {
+                if (callTransaction is not null)
+                {
+                    await callTransaction.RollbackAsync(CancellationToken.None);
+                    await callTransaction.DisposeAsync();
+                }
+
+                if (callConnection is not null)
+                {
+                    await callConnection.DisposeAsync();
+                }
+
+                callTransaction = null;
+                callConnection = null;
+                throw;
+            }
+
+            await ReleaseSession();
+            await WaitForBlocker(world, callBlocker, "the clear should wait on the held tool call row");
         }
 
         public async Task ReplaceArguments(string argumentsJson)
         {
+            var connection = callConnection ?? throw new InvalidOperationException("The tool call row is not locked.");
+            var transaction = callTransaction ?? throw new InvalidOperationException("The tool call row is not locked.");
             await using var update = new NpgsqlCommand(
                 "UPDATE tool_calls SET arguments = @arguments::jsonb WHERE id = @id",
                 connection,
@@ -457,50 +772,101 @@ public sealed class JudgedAskTests(PostgresServer postgres)
 
         public async ValueTask DisposeAsync()
         {
-            if (!committed)
+            if (callTransaction is not null && !committed)
             {
-                await transaction.RollbackAsync(CancellationToken.None);
+                await callTransaction.RollbackAsync(CancellationToken.None);
             }
 
-            await transaction.DisposeAsync();
-            await connection.DisposeAsync();
+            if (callTransaction is not null)
+            {
+                await callTransaction.DisposeAsync();
+                callTransaction = null;
+            }
+
+            if (callConnection is not null)
+            {
+                await callConnection.DisposeAsync();
+                callConnection = null;
+            }
+
+            await ReleaseSession();
         }
 
         #endregion
 
         #region Private Methods
 
-        private static async Task<Guid> WaitForPending(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid runId)
+        private static async Task LockSession(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid threadId, Guid botId)
+        {
+            await using var command = new NpgsqlCommand(
+                """
+                SELECT id
+                FROM agent_sessions
+                WHERE thread_id = @thread
+                  AND bot_id = @bot
+                FOR UPDATE
+                """,
+                connection,
+                transaction);
+            command.Parameters.AddWithValue("thread", threadId);
+            command.Parameters.AddWithValue("bot", botId);
+            var found = await command.ExecuteScalarAsync(RunWorld.Token);
+            (found is Guid).Should().BeTrue("the plain reply saved the session this lock holds");
+        }
+
+        private static async Task<Guid> LockPending(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid runId)
+        {
+            await using var command = new NpgsqlCommand(
+                """
+                SELECT id
+                FROM tool_calls
+                WHERE run_id = @run
+                  AND status = 'pending_approval'
+                FOR UPDATE
+                """,
+                connection,
+                transaction);
+            command.Parameters.AddWithValue("run", runId);
+            var found = await command.ExecuteScalarAsync(RunWorld.Token);
+
+            if (found is Guid id)
+            {
+                return id;
+            }
+
+            var seen = await Statuses(connection, transaction, runId);
+            (found is Guid).Should().BeTrue($"the pending tool call should be locked while the session save is blocked; saw [{seen}]");
+            throw new InvalidOperationException($"The pending tool call was not locked; saw [{seen}].");
+        }
+
+        private async Task ReleaseSession()
+        {
+            if (sessionReleased)
+            {
+                return;
+            }
+
+            sessionReleased = true;
+            await sessionTransaction.RollbackAsync(CancellationToken.None);
+            await sessionTransaction.DisposeAsync();
+            await sessionConnection.DisposeAsync();
+        }
+
+        private static async Task WaitForBlocker(RunWorld world, int blocker, string because)
         {
             var watch = Stopwatch.StartNew();
 
-            while (true)
+            while (!await world.Read(db => db.Database.SqlQuery<bool>(
+                $"""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM pg_stat_activity
+                    WHERE {blocker} = ANY(pg_blocking_pids(pid))
+                ) AS "Value"
+                """).SingleAsync(RunWorld.Token)))
             {
-                await using var command = new NpgsqlCommand(
-                    """
-                    SELECT id
-                    FROM tool_calls
-                    WHERE run_id = @run
-                      AND status = 'pending_approval'
-                    FOR UPDATE
-                    """,
-                    connection,
-                    transaction);
-                command.Parameters.AddWithValue("run", runId);
-                var found = await command.ExecuteScalarAsync(RunWorld.Token);
-
-                if (found is Guid id)
-                {
-                    return id;
-                }
-
-                if (watch.Elapsed >= TimeSpan.FromSeconds(20))
-                {
-                    var seen = await Statuses(connection, transaction, runId);
-                    watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(20), $"a pending approval row should be locked before it is cleared; saw [{seen}]");
-                }
-
-                await Task.Delay(2, RunWorld.Token);
+                watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(15), because);
+                await Task.Delay(5, RunWorld.Token);
             }
         }
 

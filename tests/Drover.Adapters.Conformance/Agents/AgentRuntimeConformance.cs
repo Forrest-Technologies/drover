@@ -281,7 +281,7 @@ public abstract class AgentRuntimeConformance
         events.OfType<ApprovalRequested>().Should().BeEmpty("a cleared call writes no approval event");
         events.OfType<ToolCallFinished>().Should().ContainSingle(finished => !finished.IsError);
         events[^1].Should().Be(new RunFinished(RunOutcome.Completed));
-        governor.Decided.Should().ContainSingle(decided => decided.ToolName == "send_note");
+        governor.Decided.Should().ContainSingle(decided => decided.ToolName == "send_note" && decided.Approved == false);
         model.Requests.Should().HaveCount(2, "the tool's turn is followed by one more model call, and none is repeated");
         var row = (await ReadToolCalls(run)).Should().ContainSingle().Subject;
         row.Status.Should().Be(ToolCallStatus.Completed);
