@@ -37,11 +37,14 @@ A token is an option for an account whose owner has not installed the app, or on
 - **Storing.** `GitAccountService.Connect` stores the token as a `git_token` secret (space audience) and records its id in `git_accounts.token_secret_id`; `Disconnect` deletes it. The request is an inbound credential form: `ToString` prints nothing, and no response, log line or audit row carries a token (the audit row says only `Auth: token`).
 - **Using.** `GitHostAccess.ForCommand` reveals the token of each token account in the same short transaction that reads the bot's access, and puts it in the command's environment exactly like an app credential, with the same scrubbing and redactor. No host is asked and nothing is cached; the credential's username is the account's login.
 - **No narrowing.** A host cannot restrict a token per bot, so the API refuses `read` and chosen repositories for a token account (`GitAccountService.TokenAccessProblem`) and bots given one always have write to every repository, meaning: whatever the token allows. The person limits the token at the host (a fine-grained token, chosen repositories, an expiry). The screen says this where the token is pasted and where bots are chosen.
+- **Naming.** A person may name a token when connecting it (`label`, at most sixty characters of one line of plain text), so two tokens are told apart on the Git screen and in the audit log.
+- **Whose.** `DeploymentPolicy.GitTokens` says whose a token is. Under `Space` (self-hosted) it is the space's: stored with the space audience, usable by any bot given the account, in anyone's run. Under `Person` (the hosted preset, [ADR 0033](../adr/0033-a-git-token-is-private-to-its-person-on-a-shared-server.md)) `Connect` stores it private to the person (`secrets.audience_user_id`) and sets `git_accounts.token_is_personal`. The vault then reveals it only in that person's runs, so `ForCommand` hands another person's command nothing for that account, and `GitAccountService` refuses `SetAccess` and `Disconnect` from anyone else (`GitWords.NotYours`, 403 on disconnect). `GitHostAccess.ListRepositories` refuses them too. Two people may each connect the same account with their own token; one person may not connect it twice.
+- **What a token reaches.** A connected token account's menu offers "See what this token reaches": `GET /git/accounts/{id}/repositories` read from the host with the token and shown a page at a time, filtered by name. Nothing is stored from the answer.
 - **Rotation.** Disconnect and connect again with a new token. A token the host has revoked fails at the host, in the bot's command.
 
 ## Data
 
-`git_accounts` and `git_access` are space-owned ([02-data-model.md](02-data-model.md)). `git_accounts.token_secret_id` names the vault secret of a token account and is null for an app account. A bot with no `git_access` row has no access. `repositories` holds lowercase names without the owner; empty means every repository the installation reaches. Names are checked against `GitRules` because they are written into the credential helper's shell text: logins `^[a-z0-9](?:[a-z0-9-]{0,38})$`, repositories `^[a-z0-9._-]{1,100}$`, at most 100 named repositories per bot and 200 bots per account. Bots are archived, not deleted, so their rows stay valid.
+`git_accounts` and `git_access` are space-owned ([02-data-model.md](02-data-model.md)). `git_accounts.token_secret_id` names the vault secret of a token account and is null for an app account. `label` is the optional name of a token. `token_is_personal` is true when the secret is private to `connected_by_user_id`. An app account is unique per space; a token account is unique per space and person. A bot with no `git_access` row has no access. `repositories` holds lowercase names without the owner; empty means every repository the installation reaches. Names are checked against `GitRules` because they are written into the credential helper's shell text: logins `^[a-z0-9](?:[a-z0-9-]{0,38})$`, repositories `^[a-z0-9._-]{1,100}$`, at most 100 named repositories per bot and 200 bots per account. Bots are archived, not deleted, so their rows stay valid.
 
 ## API
 
@@ -49,13 +52,13 @@ Under `/api/spaces/{spaceId}`. Owners and admins, except the last route, which m
 
 | Route | What it does |
 | --- | --- |
-| `GET /git` | The hosts this server offers, each with its `setupProblem` and install address, and the connected accounts with every bot's access |
+| `GET /git` | The hosts this server offers, each with its `setupProblem` and install address, the connected accounts with every bot's access (a token account with its `label` and whether it is private), and `personalAccessIsPrivate`, which says a token pasted here stays private to its person |
 | `POST /git/token` | Checks a personal access token and returns an attempt id and the accounts it reaches. The token is never returned. Connect one with `POST /git/accounts` and that id |
 | `POST /git/sign-in` | Starts a device sign-in at a host. Returns the address and user code; the device code stays on the server |
 | `GET /git/sign-in/{attemptId}` | Where it stands. The server asks the host at most once per the host's interval. Once done, the accounts found, each marked if already connected |
-| `POST /git/accounts` | Connects an account a finished sign-in found |
-| `DELETE /git/accounts/{id}` | Disconnects it and removes every bot's access |
-| `PUT /git/accounts/{id}/access` | Replaces every bot's access: `read` or `write`, and the repositories |
+| `POST /git/accounts` | Connects an account a finished sign-in found. A token account may be given a `label` |
+| `DELETE /git/accounts/{id}` | Disconnects it and removes every bot's access. A token private to another person is refused with 403 |
+| `PUT /git/accounts/{id}/access` | Replaces every bot's access: `read` or `write`, and the repositories. A token private to another person is refused |
 | `GET /git/accounts/{id}/repositories` | The account's repositories, asked of the host |
 | `GET /bots/{botId}/git` | What one bot may use. Never a credential |
 
@@ -78,7 +81,7 @@ The token is in the sandbox for the command's life. A bot steered by something i
 
 ## Policy
 
-`MaxGitAccountsPerSpace` ([16-deployment-policies.md](16-deployment-policies.md)): 50 self-hosted, 10 hosted. On a shared server every space uses the operator's one app, so its rate limit and standing at the host are shared.
+`MaxGitAccountsPerSpace` ([16-deployment-policies.md](16-deployment-policies.md)): 50 self-hosted, 10 hosted. `GitTokens`: `Space` self-hosted, `Person` hosted. On a shared server every space uses the operator's one app, so its rate limit and standing at the host are shared.
 
 ## Interface
 

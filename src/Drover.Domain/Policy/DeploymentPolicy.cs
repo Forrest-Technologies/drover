@@ -331,6 +331,12 @@ public sealed record DeploymentPolicy
     /// </summary>
     public int MaxGitAccountsPerSpace { get; init; } = SelfHostedMaxGitAccountsPerSpace;
 
+    /// <summary>
+    /// Whose a personal access token for a git host is. A token a space shares gives every bot that may use it, in
+    /// anyone's run, the access of the person who pasted it. On a shared server each token stays its person's.
+    /// </summary>
+    public GitTokenOwner GitTokens { get; init; } = GitTokenOwner.Space;
+
     /// <summary>The most bytes of one file a person attaches to a message. A larger one is refused, not cut.</summary>
     public int MaxFileBytes { get; init; } = SelfHostedMaxFileBytes;
 
@@ -729,6 +735,10 @@ public sealed record DeploymentPolicy
             policy => policy.MaxGitAccountsPerSpace,
             HostedMaxGitAccountsPerSpace,
             Enforcement.Now("GitAccountService, when an account is connected")),
+        PolicyRule.Choice(
+            nameof(GitTokens),
+            policy => policy.GitTokens,
+            Enforcement.Now("GitAccountService, when a token account is connected, changed or disconnected, and GitHostAccess, when a command asks for its credentials")),
         PolicyRule.Limit(
             nameof(MaxFileBytes),
             policy => policy.MaxFileBytes,

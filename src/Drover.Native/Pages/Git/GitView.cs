@@ -28,6 +28,24 @@ internal sealed class GitView : StackPanel
 
     private readonly Button saveChoice;
 
+    private readonly Sheet reachSheet = new();
+
+    private readonly StatusNote reachProblem = new() { Kind = NoteKind.Danger };
+
+    private readonly TextBlock reachLoading = PageParts.Waiting("Asking the host what this token reaches.");
+
+    private readonly TextBlock reachCount = BotParts.Hint();
+
+    private readonly Field reachFind = new();
+
+    private readonly Button reachEarlier;
+
+    private readonly StackPanel reachList = new() { Spacing = Tokens.Number("DvSpace1") };
+
+    private readonly Button reachLater;
+
+    private readonly TextBlock reachNoMatch = BotParts.Hint();
+
     private readonly Dialog disconnectDialog = new();
 
     private readonly TextBlock disconnectBody = Styles.Text(string.Empty);
@@ -41,6 +59,8 @@ internal sealed class GitView : StackPanel
     private readonly Dictionary<Guid, BotRows> rows = [];
 
     private GitBotsDraft? drawn;
+
+    private GitRepositoryList? reachDrawn;
 
     private GitSignInStage shownStage;
 
@@ -67,6 +87,18 @@ internal sealed class GitView : StackPanel
             }
         });
 
+        reachFind.OnChanged(() => updating, value => model.FindInReach(value));
+        reachEarlier = BotParts.Action("Show earlier repositories", model.ShowEarlierInReach);
+        reachLater = BotParts.Action("Show more repositories", model.ShowLaterInReach);
+        reachSheet.Body = PageParts.SheetBody(reachProblem, reachLoading, reachCount, reachFind, reachEarlier, reachList, reachLater, reachNoMatch);
+        reachSheet.RegisterPropertyChangedCallback(Dialog.OpenProperty, (_, _) =>
+        {
+            if (!reachSheet.Open && !updating && model.Reaching is not null)
+            {
+                model.StopSeeingReach();
+            }
+        });
+
         keepAccount = BotParts.Action(GitViewModel.KeepWords, model.KeepAccount);
         disconnect = BotParts.Action(GitViewModel.DisconnectWords, () => _ = Run(model.Disconnect), ButtonKind.Danger);
         disconnectDialog.Body = PageParts.Column(disconnectBody, disconnectProblem);
@@ -82,6 +114,7 @@ internal sealed class GitView : StackPanel
         Children.Add(notice);
         Children.Add(content);
         Children.Add(sheet);
+        Children.Add(reachSheet);
         Children.Add(disconnectDialog);
         model.PropertyChanged += (_, _) => Refresh();
         Refresh();
@@ -99,6 +132,7 @@ internal sealed class GitView : StackPanel
             notice.Show(model.Notice);
             content.Fill(Draw());
             UpdateSheet();
+            UpdateReach();
             UpdateDisconnect();
         }
         finally
@@ -191,9 +225,15 @@ internal sealed class GitView : StackPanel
     {
         var token = PageParts.Field(GitViewModel.TokenFieldName, model.TokenText, value => model.TokenText = value, "password", GitViewModel.TokenHint, model.Busy);
         AutomationProperties.SetAutomationId(token, "GitTokenField");
+        var name = PageParts.Field(GitViewModel.LabelFieldName, model.LabelText, value => model.LabelText = value, "text", GitViewModel.LabelHint, model.Busy);
+        AutomationProperties.SetAutomationId(name, "GitTokenName");
         var check = BotParts.Action(GitViewModel.CheckTokenWords, () => _ = Run(model.CheckToken), ButtonKind.Primary);
         check.IsEnabled = !model.Busy;
-        var column = PageParts.Column(new StatusNote { Text = GitViewModel.TokenHelpWords, Kind = NoteKind.Info }, token);
+        var column = PageParts.Column(
+            new StatusNote { Text = GitViewModel.TokenHelpWords, Kind = NoteKind.Info },
+            new StatusNote { Text = model.TokenOwnerWords, Kind = NoteKind.Info },
+            token,
+            name);
 
         if (model.SignInSentence is { } problem)
         {
@@ -362,9 +402,48 @@ internal sealed class GitView : StackPanel
             TriggerIcon = IconName.More,
             ShowTriggerLabel = false,
         };
+        if (account.UsesPersonalAccess)
+        {
+            more.Items.Add(PageParts.MenuEntry(GitViewModel.SeeReachItemWords(account), () => model.SeeReach(account), !model.Busy));
+        }
+
         more.Items.Add(PageParts.MenuEntry(GitViewModel.DisconnectItemWords(account), () => model.AskToDisconnect(account), !model.Busy));
 
         return PageParts.Card(login, BotParts.Hint(model.Facts(account)), lines, PageParts.Row(choose, more));
+    }
+
+    private void UpdateReach()
+    {
+        var list = model.Reaching;
+
+        if (list is not null)
+        {
+            reachSheet.Title = list.Title;
+            reachProblem.Show(list.Problem);
+            reachLoading.Shown(list.Loading);
+            var listed = list.Repositories is not null;
+            reachCount.Shown(listed);
+            reachCount.Show(list.CountWords);
+            reachFind.Label = list.FindName;
+            reachFind.Shown(listed && list.Repositories!.Count > 0);
+            reachFind.Show(list.Filter);
+            reachEarlier.Shown(listed && list.Window.Earlier > 0);
+            reachLater.Shown(listed && list.Window.Later > 0);
+            reachNoMatch.Shown(listed && list.Matching.Count == 0 && list.Filter.Trim().Length > 0);
+            reachNoMatch.Show(list.NoMatchWords);
+
+            if (list != reachDrawn || listed)
+            {
+                reachList.Fill([.. list.Window.Shown.Select(repository => (UIElement)Styles.Text(GitBotChoice.RepositoryName(repository)))]);
+            }
+        }
+        else
+        {
+            reachList.Children.Clear();
+        }
+
+        reachDrawn = list;
+        reachSheet.Open = list is not null;
     }
 
     private void UpdateDisconnect()

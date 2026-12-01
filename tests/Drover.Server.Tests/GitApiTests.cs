@@ -184,6 +184,25 @@ public sealed class GitApiTests(PostgresServer postgres) : ServerTestBase(postgr
         sandboxes.Commands.Last().Environment.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task A_token_the_space_shares_is_named_and_any_admin_may_disconnect_it()
+    {
+        var (client, spaceId, _) = await Admin("alice");
+        var other = await SeedMember(spaceId, "bob", MembershipRole.Admin);
+        var asOther = await SignIn(other.Email, other.Password);
+        var checkedToken = await Read<GitTokenChecked>(await client.Post($"{Git(spaceId)}/token", new CheckGitTokenRequest(host.Kind, FakeGitHost.ValidToken)));
+
+        var connected = await Read<GitAccountResponse>(
+            await client.Post($"{Git(spaceId)}/accounts", new ConnectGitAccountRequest(checkedToken.AttemptId, GitRules.TokenAccountId("barn-works"), "Shared deploy token")));
+        var overview = await Read<GitOverview>(await asOther.Get(Git(spaceId)));
+
+        connected.Label.Should().Be("Shared deploy token");
+        connected.IsPersonal.Should().BeFalse("on a self-hosted server a token belongs to the space");
+        overview.PersonalAccessIsPrivate.Should().BeFalse();
+        (await asOther.Delete($"{Git(spaceId)}/accounts/{connected.Id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await GitTokenSecrets(spaceId)).Should().Be(0);
+    }
+
     public static TheoryData<string, string?, IReadOnlyList<string>?> AccessATokenCannotNarrow() => new()
     {
         { "read", "read", [] },

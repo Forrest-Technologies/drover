@@ -16,12 +16,21 @@ public sealed class GitAccountMapping : IEntityTypeConfiguration<GitAccount>
         builder.Property(account => account.Host).HasMaxLength(32);
         builder.Property(account => account.ExternalId).HasMaxLength(64);
         builder.Property(account => account.Login).HasMaxLength(GitRules.MaxLoginCharacters);
+        builder.Property(account => account.Label).HasMaxLength(GitRules.MaxLabelCharacters);
         builder.Property(account => account.ConnectedAt).HasDefaultValueSql("now()");
         builder.HasEnumColumn(account => account.Kind);
         builder.HasAlternateKey(account => new { account.SpaceId, account.Id });
 
-        // A space connects an account at a host once.
-        builder.HasIndex(account => new { account.SpaceId, account.Host, account.ExternalId }).IsUnique();
+        // A space connects an account through the host's app once. A person's token for an account is theirs alone,
+        // so two people may each connect the same account with their own token.
+        builder.HasIndex(account => new { account.SpaceId, account.Host, account.ExternalId })
+            .IsUnique()
+            .HasFilter("token_secret_id IS NULL")
+            .HasDatabaseName("ix_git_accounts_space_id_host_external_id");
+        builder.HasIndex(account => new { account.SpaceId, account.Host, account.ExternalId, account.ConnectedByUserId })
+            .IsUnique()
+            .HasFilter("token_secret_id IS NOT NULL")
+            .HasDatabaseName("ix_git_accounts_space_id_host_external_id_connected_by_user_id");
         builder.ReferencesUser(nameof(GitAccount.ConnectedByUserId));
     }
 

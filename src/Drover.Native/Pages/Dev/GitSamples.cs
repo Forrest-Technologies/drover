@@ -4,7 +4,7 @@ namespace Drover.Native.Pages;
 /// <summary>
 /// The git screen against the gallery's sample server, for pictures with no server and no git host: a development
 /// build started with <c>DROVER_DEV_GALLERY=git</c> shows it in the state <c>DROVER_DEV_STATE</c> names
-/// (<c>not-set-up</c>, <c>token</c>, <c>waiting</c>, <c>accounts</c>, <c>choose</c>), as wide as <c>DROVER_DEV_WIDTH</c> says and light
+/// (<c>not-set-up</c>, <c>token</c>, <c>waiting</c>, <c>accounts</c>, <c>choose</c>, <c>reach</c>), as wide as <c>DROVER_DEV_WIDTH</c> says and light
 /// when <c>DROVER_DEV_MODE</c> says so, in a window that tall when <c>DROVER_DEV_HEIGHT</c> says so. Every account, bot, repository and code is a sample, and the screen says so.
 /// </summary>
 internal static class GitSamples
@@ -16,6 +16,8 @@ internal static class GitSamples
     private static readonly Guid accountId = Guid.Parse("00000000-0000-7000-8000-0000000000a1");
 
     private static readonly Guid secondAccountId = Guid.Parse("00000000-0000-7000-8000-0000000000a2");
+
+    private static readonly Guid tokenAccountId = Guid.Parse("00000000-0000-7000-8000-0000000000a3");
 
     private static readonly Guid builderId = Guid.Parse("00000000-0000-7000-8000-0000000000b1");
 
@@ -33,12 +35,27 @@ internal static class GitSamples
         "sample-org",
         "organization",
         false,
+        null,
+        false,
         "Sample person",
         new(2026, 11, 28, 9, 0, 0, TimeSpan.Zero),
         [new(builderId, "Sample builder", "write", ["sample-site", "sample-docs"]), new(reviewerId, "Sample reviewer", "read", [])]);
 
     private static readonly GitAccountResponse person = new(
-        secondAccountId, "github", "GitHub", "sample-person", "user", false, "Sample person", new(2026, 11, 28, 9, 5, 0, TimeSpan.Zero), []);
+        secondAccountId, "github", "GitHub", "sample-person", "user", false, null, false, "Sample person", new(2026, 11, 28, 9, 5, 0, TimeSpan.Zero), []);
+
+    private static readonly GitAccountResponse token = new(
+        tokenAccountId,
+        "github",
+        "GitHub",
+        "sample-client",
+        "organization",
+        true,
+        "Sample client token",
+        true,
+        "Sample person",
+        new(2026, 11, 29, 9, 0, 0, TimeSpan.Zero),
+        [new(builderId, "Sample builder", "write", [])]);
 
     #endregion
 
@@ -85,13 +102,15 @@ internal static class GitSamples
             .Answer("GET", $"{SampleServer.Space}/bots", (BotSummary[])[Bot(builderId, "Sample builder"), Bot(reviewerId, "Sample reviewer"), Bot(writerId, "Sample writer")])
             .Answer("POST", $"{git}/sign-in", new GitSignInStarted(Guid.Parse("00000000-0000-7000-8000-0000000000c1"), "https://github.com/login/device", "SAMP-LE00", DateTimeOffset.UtcNow.AddMinutes(15), 5))
             .Hold("GET", $"{git}/sign-in/00000000-0000-7000-8000-0000000000c1")
+            .Answer("GET", $"{git}/accounts/{tokenAccountId}/repositories", Enumerable.Range(1, 12).Select(index => new GitRepositoryResponse($"sample-client-repository-{index:00}", index % 2 == 0)).ToArray())
             .Answer("GET", $"{git}/accounts/{accountId}/repositories", Enumerable.Range(1, 40).Select(index => new GitRepositoryResponse($"sample-repository-{index:00}", index % 3 == 0)).Prepend(new("sample-docs", false)).Prepend(new("sample-site", false)).ToArray());
 
         return state switch
         {
             "token" => server.Answer("GET", git, new GitOverview(
                 [host with { SetupProblem = "This server has no GitHub app yet." }],
-                [])),
+                [],
+                true)),
             "not-set-up" => server.Answer("GET", git, new GitOverview(
                 [host with
                 {
@@ -100,7 +119,7 @@ internal static class GitSamples
                 }],
                 [])),
             "waiting" => server.Answer("GET", git, new GitOverview([host], [])),
-            _ => server.Answer("GET", git, new GitOverview([host], [organization, person])),
+            _ => server.Answer("GET", git, new GitOverview([host], [organization, person, token], true)),
         };
     }
 
@@ -118,6 +137,10 @@ internal static class GitSamples
         else if (state is "choose")
         {
             model.ChooseBots(model.Accounts[0]);
+        }
+        else if (state is "reach")
+        {
+            model.SeeReach(model.Accounts[^1]);
         }
     }
 
