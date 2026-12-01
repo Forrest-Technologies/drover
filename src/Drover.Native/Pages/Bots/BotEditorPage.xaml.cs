@@ -63,6 +63,10 @@ public sealed partial class BotEditorPage : Screen
 
     private readonly StackPanel removeActions = new() { Orientation = Orientation.Horizontal, Spacing = Tokens.Number("DvSpace2") };
 
+    private readonly Dialog choosingParent = new() { Title = BotEditorViewModel.SelectParentLabel };
+
+    private readonly StackPanel parentRows = new() { Spacing = Tokens.Number("DvSpace2") };
+
     private readonly Dialog leaving = new() { Title = BotEditorViewModel.LeaveTitle };
 
     private readonly TextBlock leaveCause = Styles.Text(null, "DvTextParagraph");
@@ -76,6 +80,8 @@ public sealed partial class BotEditorPage : Screen
     private string? shownTitle;
 
     private string? removeChoices;
+
+    private string? parentChoices;
 
     #endregion
 
@@ -215,6 +221,7 @@ public sealed partial class BotEditorPage : Screen
         Form.Children.Add(column);
         Form.Children.Add(saveWordsSaid);
         Form.Children.Add(Removing());
+        Form.Children.Add(ChoosingParent());
         Form.Children.Add(Leaving());
         StickyBottom.Hold(saveBar, "DvSpace3");
     }
@@ -235,6 +242,7 @@ public sealed partial class BotEditorPage : Screen
         handleRow.Children.Add(paused);
         menu.Items.Add(MenuEntry(BotEditorViewModel.DuplicateLabel, () => _ = Model.Duplicate()));
         menu.Items.Add(MenuEntry(BotEditorViewModel.SaveAsFileLabel, () => _ = Model.SaveAsFile(PlatformFiles.SaveText)));
+        menu.Items.Add(MenuEntry(BotEditorViewModel.SelectParentLabel, Model.AskToChooseParent));
         menu.Items.Add(pauseOrResume);
         menu.Items.Add(MenuEntry(BotEditorViewModel.RemoveLabel, Model.AskToRemove));
         pauseOrResume.Selected += (_, _) => _ = Model.IsPaused ? Model.Resume() : Model.Pause();
@@ -349,6 +357,20 @@ public sealed partial class BotEditorPage : Screen
             }
         });
         return removing;
+    }
+
+    private Dialog ChoosingParent()
+    {
+        choosingParent.Body = BotParts.Column("DvSpace3", Styles.Text(BotEditorViewModel.SelectParentCause, "DvTextParagraph"), parentRows);
+        choosingParent.Actions = BotParts.Action(BotEditorViewModel.CloseLabel, () => Model.SetChoosingParent(false));
+        choosingParent.RegisterPropertyChangedCallback(Dialog.OpenProperty, (_, _) =>
+        {
+            if (!showing && choosingParent.Open != Model.ChoosingParent)
+            {
+                Model.SetChoosingParent(choosingParent.Open);
+            }
+        });
+        return choosingParent;
     }
 
     private Dialog Leaving()
@@ -470,8 +492,34 @@ public sealed partial class BotEditorPage : Screen
         }
 
         removing.Open = Model.Removing;
+        ShowParentChoices();
+        choosingParent.Open = Model.ChoosingParent;
         leaveCause.Show(Model.LeaveCause);
         leaving.Open = Model.Leaving;
+    }
+
+    private void ShowParentChoices()
+    {
+        var key = string.Join('|', Model.ParentChoices.Select(choice => $"{choice.BotId}:{choice.Name}:{choice.Current}"));
+
+        if (parentChoices == key)
+        {
+            return;
+        }
+
+        parentChoices = key;
+        parentRows.Fill(Model.ParentChoices.Select(choice =>
+        {
+            var pick = new Button
+            {
+                Content = choice.Current ? $"{choice.Name} (now)" : choice.Name,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                IsEnabled = !choice.Current,
+            };
+            pick.Click += (_, _) => _ = Model.MoveTo(choice.BotId);
+            return (UIElement)pick;
+        }));
     }
 
     #endregion

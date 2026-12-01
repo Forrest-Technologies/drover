@@ -527,6 +527,160 @@ public sealed class BotTreeApiTests(PostgresServer postgres) : ServerTestBase(po
 
     #endregion
 
+    #region Moving
+
+    [Fact]
+    public async Task Moving_a_bot_puts_it_and_everything_beneath_it_under_the_chosen_parent_and_rewrites_the_tree()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var connection = await CreateConnection(client, alice.SpaceId);
+        var atlas = await CreateBot(client, alice.SpaceId, connection.Id, "Atlas");
+        var forge = await CreateBot(client, alice.SpaceId, connection.Id, "Forge");
+        var anvil = await CreateBot(client, alice.SpaceId, connection.Id, "Anvil", forge.Id);
+        var spark = await CreateBot(client, alice.SpaceId, connection.Id, "Spark", anvil.Id);
+
+        var moved = await PutFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{forge.Id}/parent", new MoveBotRequest(atlas.Id));
+
+        moved.Should().Match<BotDetail>(bot => bot.ParentBotId == atlas.Id && bot.Depth == 1);
+        (await GetFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{anvil.Id}/definition")).Depth.Should().Be(2);
+        (await GetFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{spark.Id}/definition")).Depth.Should().Be(3);
+        (await Closure(alice, forge.Id)).Should().Equal((forge.Id, 0), (atlas.Id, 1));
+        (await Closure(alice, spark.Id)).Should().Equal((spark.Id, 0), (anvil.Id, 1), (forge.Id, 2), (atlas.Id, 3));
+        var change = (await Audit(alice, forge.Id)).Should().ContainSingle(found => found.Action == "bot.moved").Subject.Data.GetProperty("changes").GetProperty("parent_bot_id");
+        change.GetProperty("before").ValueKind.Should().Be(System.Text.Json.JsonValueKind.Null);
+        change.GetProperty("after").GetGuid().Should().Be(atlas.Id);
+    }
+
+    [Fact]
+    public async Task Moving_a_bot_to_no_parent_puts_it_at_the_top_and_a_move_to_where_it_is_changes_nothing()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var connection = await CreateConnection(client, alice.SpaceId);
+        var atlas = await CreateBot(client, alice.SpaceId, connection.Id, "Atlas");
+        var scout = await CreateBot(client, alice.SpaceId, connection.Id, "Scout", atlas.Id);
+        var tracker = await CreateBot(client, alice.SpaceId, connection.Id, "Tracker", scout.Id);
+
+        var same = await PutFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{scout.Id}/parent", new MoveBotRequest(atlas.Id));
+        var top = await PutFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{scout.Id}/parent", new MoveBotRequest(null));
+
+        same.ParentBotId.Should().Be(atlas.Id);
+        top.Should().Match<BotDetail>(bot => bot.ParentBotId == null && bot.Depth == 0);
+        (await GetFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{tracker.Id}/definition")).Depth.Should().Be(1);
+        (await Closure(alice, scout.Id)).Should().Equal((scout.Id, 0));
+        (await Closure(alice, tracker.Id)).Should().Equal((tracker.Id, 0), (scout.Id, 1));
+        (await Audit(alice, scout.Id)).Where(entry => entry.Action == "bot.moved").Should().ContainSingle("the move to where it already was is not a change");
+    }
+
+    [Fact]
+    public async Task A_bot_cannot_go_beneath_itself_or_a_bot_beneath_it_or_a_bot_that_is_not_of_this_space()
+    {
+        var alice = await SeedPerson("alice");
+        var bob = await SeedPerson("bob");
+        var client = await SignIn(alice);
+        var other = await SignIn(bob);
+        var connection = await CreateConnection(client, alice.SpaceId);
+        var elsewhere = await CreateBot(other, bob.SpaceId, (await CreateConnection(other, bob.SpaceId)).Id, "Elsewhere");
+        var atlas = await CreateBot(client, alice.SpaceId, connection.Id, "Atlas");
+        var scout = await CreateBot(client, alice.SpaceId, connection.Id, "Scout", atlas.Id);
+        var gone = await CreateBot(client, alice.SpaceId, connection.Id, "Gone");
+        (await client.Delete($"{Space(alice.SpaceId)}/bots/{gone.Id}")).EnsureSuccessStatusCode();
+
+        var onItself = await client.Put($"{Space(alice.SpaceId)}/bots/{atlas.Id}/parent", new MoveBotRequest(atlas.Id));
+        var beneathItself = await client.Put($"{Space(alice.SpaceId)}/bots/{atlas.Id}/parent", new MoveBotRequest(scout.Id));
+        var unknown = await client.Put($"{Space(alice.SpaceId)}/bots/{atlas.Id}/parent", new MoveBotRequest(Guid.NewGuid()));
+        var anotherSpace = await client.Put($"{Space(alice.SpaceId)}/bots/{atlas.Id}/parent", new MoveBotRequest(elsewhere.Id));
+        var removed = await client.Put($"{Space(alice.SpaceId)}/bots/{atlas.Id}/parent", new MoveBotRequest(gone.Id));
+
+        (await Title(onItself)).Should().Be("Atlas cannot go beneath itself or a bot beneath it.");
+        (await Title(beneathItself)).Should().Be("Atlas cannot go beneath itself or a bot beneath it.");
+
+        foreach (var refused in new[] { unknown, anotherSpace, removed })
+        {
+            refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            (await Title(refused)).Should().Be("Choose a parent bot of this space.");
+        }
+
+        (await Closure(alice, scout.Id)).Should().Equal((scout.Id, 0), (atlas.Id, 1));
+    }
+
+    [Fact]
+    public async Task A_move_counts_the_whole_branch_against_the_depth_and_children_caps()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var connection = await CreateConnection(client, alice.SpaceId);
+        var atlas = await CreateBot(client, alice.SpaceId, connection.Id, "Atlas");
+        var scout = await CreateBot(client, alice.SpaceId, connection.Id, "Scout", atlas.Id);
+        var forge = await CreateBot(client, alice.SpaceId, connection.Id, "Forge");
+        var anvil = await CreateBot(client, alice.SpaceId, connection.Id, "Anvil", forge.Id);
+        await SetSpaceCaps(alice.SpaceId, alice.UserId, new SpaceSettings { MaxBotDepth = 2, MaxChildrenPerBot = 1 });
+
+        var full = await client.Put($"{Space(alice.SpaceId)}/bots/{forge.Id}/parent", new MoveBotRequest(atlas.Id));
+        await SetSpaceCaps(alice.SpaceId, alice.UserId, new SpaceSettings { MaxBotDepth = 2 });
+        var tooDeep = await client.Put($"{Space(alice.SpaceId)}/bots/{forge.Id}/parent", new MoveBotRequest(scout.Id));
+        await SetBuildLimits(client, alice.SpaceId, atlas.Id, new BuildLimitsBody(null, 1));
+        var tooDeepBelow = await client.Put($"{Space(alice.SpaceId)}/bots/{forge.Id}/parent", new MoveBotRequest(atlas.Id));
+
+        (await Title(full)).Should().Be("This space allows at most 1 bot directly beneath one bot, and Atlas already has 1.");
+        (await Title(tooDeep)).Should().Be("This space allows bots at most 2 levels below the top, so Scout cannot have a bot beneath it.");
+        (await Title(tooDeepBelow)).Should().Be("Atlas allows bots at most 1 level beneath it.", "Anvil would sit two levels beneath Atlas");
+        (await Closure(alice, anvil.Id)).Should().Equal((anvil.Id, 0), (forge.Id, 1));
+    }
+
+    [Fact]
+    public async Task A_moved_bot_can_do_no_more_than_before_and_keeps_the_rules_of_the_bots_it_left()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var connection = await CreateConnection(client, alice.SpaceId);
+        var space = Space(alice.SpaceId);
+        var atlas = await CreateBot(client, alice.SpaceId, connection.Id, "Atlas");
+        var tools = await GetFor<List<BotToolEntry>>(client, $"{space}/bots/{atlas.Id}/tools");
+        var time = tools.Single(entry => entry.Name == "time.now").ToolId;
+        var list = tools.Single(entry => entry.Name == "crew.list").ToolId;
+        var scout = await CreateBot(client, alice.SpaceId, connection.Id, "Scout", atlas.Id);
+        await SetGrant(client, alice.SpaceId, scout.Id, list, "ask");
+        await SetGrant(client, alice.SpaceId, atlas.Id, time, "ask");
+        await SetGrant(client, alice.SpaceId, atlas.Id, list, "off");
+        var original = await PostFor<BotRuleResponse>(client, $"{space}/bots/{atlas.Id}/rules", BlockRule("Block time"), HttpStatusCode.Created);
+
+        await PutFor<BotDetail>(client, $"{space}/bots/{scout.Id}/parent", new MoveBotRequest(null));
+        var scoutTools = await GetFor<List<BotToolEntry>>(client, $"{space}/bots/{scout.Id}/tools");
+        var scoutRules = await GetFor<List<BotRuleResponse>>(client, $"{space}/bots/{scout.Id}/rules");
+
+        scoutTools.Single(entry => entry.ToolId == time).Grant.Should().Be("ask", "it was lowered to what Atlas could do");
+        scoutTools.Single(entry => entry.ToolId == list).Grant.Should().Be("off", "Atlas could not use it, so it was taken away");
+        scoutRules.Should().ContainSingle().Which.Should().Match<BotRuleResponse>(rule =>
+            !rule.Inherited && rule.BotId == scout.Id && rule.Name == original.Name && rule.Enabled && rule.Position == 0);
+        scoutRules[0].Id.Should().NotBe(original.Id, "the moved bot holds a copy, not Atlas's row");
+    }
+
+    [Fact]
+    public async Task A_rule_of_a_bot_that_stays_above_the_moved_bot_is_not_copied_and_only_admins_move_bots()
+    {
+        var alice = await SeedPerson("alice");
+        var member = await SeedMember(alice.SpaceId, "member", MembershipRole.Member);
+        var client = await SignIn(alice);
+        var asMember = await SignIn(member.Email, member.Password);
+        var connection = await CreateConnection(client, alice.SpaceId);
+        var space = Space(alice.SpaceId);
+        var root = await CreateBot(client, alice.SpaceId, connection.Id, "Root");
+        var atlas = await CreateBot(client, alice.SpaceId, connection.Id, "Atlas", root.Id);
+        var forge = await CreateBot(client, alice.SpaceId, connection.Id, "Forge", root.Id);
+        await PostFor<BotRuleResponse>(client, $"{space}/bots/{root.Id}/rules", BlockRule("Block time"), HttpStatusCode.Created);
+
+        var byMember = await asMember.Put($"{space}/bots/{forge.Id}/parent", new MoveBotRequest(atlas.Id));
+        await PutFor<BotDetail>(client, $"{space}/bots/{forge.Id}/parent", new MoveBotRequest(atlas.Id));
+        var forgeRules = await GetFor<List<BotRuleResponse>>(client, $"{space}/bots/{forge.Id}/rules");
+
+        byMember.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        forgeRules.Should().ContainSingle().Which.Inherited.Should().BeTrue("Root is still above it, and its rule still applies there");
+    }
+
+    #endregion
+
     #region Helpers
 
     private static BotRuleBody BlockRule(string name, bool enabled = true) =>
@@ -607,6 +761,13 @@ public sealed class BotTreeApiTests(PostgresServer postgres) : ServerTestBase(po
     {
         var response = await client.Post(path, body);
         response.StatusCode.Should().Be(expected, await response.Content.ReadAsStringAsync(Token));
+        return (await response.Content.ReadFromJsonAsync<T>(Token))!;
+    }
+
+    private static async Task<T> PutFor<T>(ApiClient client, string path, object body)
+    {
+        var response = await client.Put(path, body);
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Token));
         return (await response.Content.ReadFromJsonAsync<T>(Token))!;
     }
 

@@ -154,6 +154,9 @@ public sealed partial class BotEditorViewModel : ObservableObject
     /// <summary>Whether the dialog that asks about removing the bot is open.</summary>
     public bool Removing { get; private set; }
 
+    /// <summary>Whether the dialog that offers the bots this one may go beneath is open.</summary>
+    public bool ChoosingParent { get; private set; }
+
     /// <summary>Whether the dialog that asks about leaving without saving is open.</summary>
     public bool Leaving { get; private set; }
 
@@ -228,6 +231,14 @@ public sealed partial class BotEditorViewModel : ObservableObject
     public static string DuplicateLabel => "Duplicate";
 
     public static string SaveAsFileLabel => "Save as a file";
+
+    public static string SelectParentLabel => "Select parent";
+
+    public static string NoParentLabel => "No parent";
+
+    public static string SelectParentCause => "The bot and everything beneath it moves with it.";
+
+    public static string CloseLabel => "Close";
 
     public static string PauseLabel => "Pause";
 
@@ -309,6 +320,21 @@ public sealed partial class BotEditorViewModel : ObservableObject
     public IReadOnlyList<BotSummary> Beneath => CrewTree.Beneath(OtherBots, BotId);
 
     public string RemoveTitle => $"Remove {Saved?.Name}";
+
+    /// <summary>The bot at the top, then every bot it may go beneath: not itself and not a bot beneath it.</summary>
+    public IReadOnlyList<ParentChoice> ParentChoices
+    {
+        get
+        {
+            var below = Beneath.Select(bot => bot.Id).ToHashSet();
+            var current = Saved?.ParentBotId;
+            return
+            [
+                new(null, NoParentLabel, current is null),
+                .. OtherBots.Where(bot => !below.Contains(bot.Id)).Select(bot => new ParentChoice(bot.Id, bot.Name, current == bot.Id)),
+            ];
+        }
+    }
 
     public static string RemoveCause => "Its conversations are kept. It stops answering and leaves the list of bots.";
 
@@ -634,6 +660,45 @@ public sealed partial class BotEditorViewModel : ObservableObject
     public Task Pause() => SetStatus(() => api.PauseBot(SpaceId, BotId), "is paused. It starts no run until it is resumed.");
 
     public Task Resume() => SetStatus(() => api.ResumeBot(SpaceId, BotId), "is running again.");
+
+    /// <summary>Whether this person may move bots: owners and admins. The server decides every request as well.</summary>
+    public bool CanMove => SpaceRole is "owner" or "admin";
+
+    public void AskToChooseParent() => SetChoosingParent(true);
+
+    public void SetChoosingParent(bool value)
+    {
+        ChoosingParent = value && CanMove;
+        Notify();
+    }
+
+    /// <summary>
+    /// Moves the bot, with everything beneath it, to beneath <paramref name="parentBotId"/>, or to the top. The server
+    /// checks the move; a refusal is shown and the bot stays where it was. Its tools are read again, since a move
+    /// can lower them.
+    /// </summary>
+    public async Task MoveTo(Guid? parentBotId)
+    {
+        ChoosingParent = false;
+        Notify();
+
+        if (!CanMove)
+        {
+            return;
+        }
+
+        await Try(
+            async () =>
+            {
+                var moved = await api.MoveBot(SpaceId, BotId, parentBotId);
+                Saved = Saved! with { ParentBotId = moved.ParentBotId };
+                Tools = await api.ListBotTools(SpaceId, BotId);
+                toasts.Show(moved.ParentBotId is { } parent && OtherBots.FirstOrDefault(bot => bot.Id == parent) is { } above
+                    ? $"{Saved.Name} now works under {above.Name}."
+                    : $"{Saved.Name} is now at the top of the crew.");
+            },
+            problem => ActionProblem = problem);
+    }
 
     public void AskToRemove() => SetRemoving(true);
 
