@@ -372,6 +372,36 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
             .And.NotContain("sk-test-speech-key");
     }
 
+    [Fact]
+    public async Task PrepareCall_history_stays_within_the_budget_for_a_long_conversation()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var seeded = await SeedBotWithSpeech(client, alice.SpaceId, alice.UserId);
+        var padding = new string('x', 3_993);
+        var messages = Enumerable.Range(1, 20).Select(index => new Message
+        {
+            Role = index % 2 == 1 ? MessageRole.User : MessageRole.Assistant,
+            AuthorUserId = index % 2 == 1 ? alice.UserId : null,
+            AuthorBotId = index % 2 == 0 ? seeded.Bot.Id : null,
+            Parts = [new TextPart($"msg-{index:D2} {padding}")],
+            CreatedAt = Time.GetUtcNow(),
+        });
+        await SeedMessages(alice.SpaceId, alice.UserId, seeded.Thread.Id, [.. messages]);
+
+        var prepared = await Services.GetRequiredService<VoiceService>()
+            .PrepareCall(alice.SpaceId, alice.UserId, seeded.Thread.Id, Token);
+
+        prepared.Problem.Should().BeNull();
+        var history = prepared.Value!.Options.History;
+        history.Sum(turn => turn.Text.Length).Should().BeLessThanOrEqualTo(8_000);
+        history.Should().HaveCount(2);
+        history[0].FromBot.Should().BeFalse();
+        history[0].Text.Should().StartWith("msg-19 ");
+        history[1].FromBot.Should().BeTrue();
+        history[1].Text.Should().StartWith("msg-20 ");
+    }
+
     #endregion
 
     #region Refusals
