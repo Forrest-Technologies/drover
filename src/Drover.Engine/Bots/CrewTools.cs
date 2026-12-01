@@ -15,6 +15,21 @@ public static class CrewTools
         "bot_id": { "type": "string", "format": "uuid", "description": "The id of a bot beneath this one, as crew_list gives it." }
         """;
 
+    private const string ModelProperty =
+        """
+        "model": { "type": "string", "description": "Model id or display name from any usable model connection in this space. Leave out to keep the default model." }
+        """;
+
+    private const string ConnectionProperty =
+        """
+        "connection": { "type": "string", "description": "Optional model connection id or name when selecting a model. Leave out when the model name identifies one connection." }
+        """;
+
+    private const string ToolsProperty =
+        """
+        "tools": { "type": "array", "items": { "type": "string" }, "description": "Tool names or capability names to grant the bot (for example web.search, web.fetch, web, sandbox, computer use, desktop, image, or connected tool names). Choose sensible tools for the bot's purpose and include any tools the person asked for." }
+        """;
+
     private static readonly JsonSerializerOptions resultJson = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     #endregion
@@ -42,7 +57,7 @@ public static class CrewTools
         new(
             "crew.list",
             "List the crew",
-            "Lists the bots beneath this bot, at every depth, nearest first: each one's id, name, handle, what it is for, status, and the id of the bot it sits beneath.",
+            "Lists the bots beneath this bot, at every depth, nearest first: each one's id, name, handle, what it is for, model, status, and the id of the bot it sits beneath.",
             JsonElement.Parse("""{ "type": "object", "properties": {} }"""),
             ToolSensitivity.Read,
             async (call, cancellationToken) =>
@@ -57,13 +72,16 @@ public static class CrewTools
         new(
             "crew.add",
             "Make a bot",
-            "Makes a new bot beneath this bot, or beneath a bot already beneath it. The new bot talks to the same model as this bot and starts with no more tools than the bot it sits beneath. A person is always asked to approve each new bot before it is made. Returns the new bot.",
+            "Makes a new bot beneath this bot, or beneath a bot already beneath it. Pass model (and optional connection) to pick any usable model in the space, or leave them out to use this bot's model. Pass tools to grant the tools and capabilities appropriate for the new bot's purpose plus any tools the person asked for, rather than leaving it bare and handing out a manual setup checklist. A bot can only grant tools it holds itself. A person is asked once to approve each new bot, its model, and its requested tools before it is made. Returns the new bot with its resolved model, connection, and tools.",
             Schema(
-                """
+                $$"""
                 "name": { "type": "string", "description": "The new bot's name." },
                 "description": { "type": "string", "description": "What the new bot is for, in a sentence or two other bots can read." },
                 "instructions": { "type": "string", "description": "How the new bot works: the instructions it follows." },
-                "parent_id": { "type": "string", "format": "uuid", "description": "The id of a bot beneath this one to put the new bot beneath. Leave it out to put it directly beneath this bot." }
+                "parent_id": { "type": "string", "format": "uuid", "description": "The id of a bot beneath this one to put the new bot beneath. Leave it out to put it directly beneath this bot." },
+                {{ModelProperty.Trim()}},
+                {{ConnectionProperty.Trim()}},
+                {{ToolsProperty.Trim()}}
                 """,
                 "name", "description", "instructions"),
             ToolSensitivity.Write,
@@ -74,7 +92,10 @@ public static class CrewTools
                     Required(arguments, "name"),
                     Optional(arguments, "description") ?? string.Empty,
                     Optional(arguments, "instructions") ?? string.Empty,
-                    OptionalId(arguments, "parent_id"));
+                    OptionalId(arguments, "parent_id"),
+                    Optional(arguments, "model"),
+                    Optional(arguments, "connection"),
+                    OptionalTools(arguments));
                 var made = await call.Tenant.Transact(
                     services => services.GetRequiredService<CrewService>().Add(call.BotId, addition, cancellationToken),
                     cancellationToken);
@@ -83,7 +104,7 @@ public static class CrewTools
         {
             AlwaysAsks = true,
             DescribeForApproval = (call, cancellationToken) => call.Tenant.Transact(
-                services => services.GetRequiredService<CrewService>().DescribeAddition(call.BotId, OptionalId(call.Arguments, "parent_id"), cancellationToken),
+                services => services.GetRequiredService<CrewService>().DescribeAddition(call.BotId, LenientAddition(call.Arguments), cancellationToken),
                 cancellationToken),
         };
 
@@ -91,13 +112,16 @@ public static class CrewTools
         new(
             "crew.change",
             "Change a bot",
-            "Changes a bot beneath this bot: its name, what it is for, its instructions, or whether it is paused. A part left out stays as it is.",
+            "Changes a bot beneath this bot: its name, what it is for, its instructions, its model or connection, its granted tools, or whether it is paused. A part left out stays as it is. Pass model (and optional connection) to change the bot's model, and pass tools to grant tools or capabilities directly instead of asking the person to turn them on by hand. A bot can only grant tools it holds itself; gated tools ask the person once for approval. Returns the updated bot with its resolved model, connection, and tools.",
             Schema(
                 $$"""
                 {{BotIdProperty.Trim()}},
                 "name": { "type": "string", "description": "The bot's new name." },
                 "description": { "type": "string", "description": "What the bot is for, in a sentence or two other bots can read." },
                 "instructions": { "type": "string", "description": "The instructions the bot follows, in full." },
+                {{ModelProperty.Trim()}},
+                {{ConnectionProperty.Trim()}},
+                {{ToolsProperty.Trim()}},
                 "status": { "type": "string", "enum": ["active", "paused"], "description": "paused stops the bot from working until it is made active again." }
                 """,
                 "bot_id"),
@@ -110,12 +134,41 @@ public static class CrewTools
                     Optional(arguments, "name"),
                     Optional(arguments, "description", allowEmpty: true),
                     Optional(arguments, "instructions", allowEmpty: true),
-                    Status(arguments));
+                    Status(arguments),
+                    Optional(arguments, "model"),
+                    Optional(arguments, "connection"),
+                    OptionalTools(arguments));
                 var changed = await call.Tenant.Transact(
                     services => services.GetRequiredService<CrewService>().Change(call.BotId, targetId, change, cancellationToken),
                     cancellationToken);
                 return Result(Describe(changed));
-            });
+            })
+        {
+            RequiresApprovalForCall = async (call, cancellationToken) =>
+            {
+                if (LenientId(call.Arguments, "bot_id") is not { } targetId)
+                {
+                    return false;
+                }
+
+                var change = LenientChange(call.Arguments);
+                return change.Tools is { Count: > 0 }
+                    && await call.Tenant.Transact(
+                        services => services.GetRequiredService<CrewService>().ChangeRequiresApproval(call.BotId, targetId, change, cancellationToken),
+                        cancellationToken);
+            },
+            DescribeForApproval = async (call, cancellationToken) =>
+            {
+                if (LenientId(call.Arguments, "bot_id") is not { } targetId)
+                {
+                    return [];
+                }
+
+                return await call.Tenant.Transact(
+                    services => services.GetRequiredService<CrewService>().DescribeChange(call.BotId, targetId, LenientChange(call.Arguments), cancellationToken),
+                    cancellationToken);
+            },
+        };
 
     public static BuiltinTool RemoveFromCrew() =>
         new(
@@ -157,8 +210,26 @@ public static class CrewTools
         name = bot.Name,
         handle = bot.Handle,
         description = bot.DescriptionForBots,
+        model = bot.Model,
         status = Words.Of(bot.Status),
         parent_id = bot.ParentBotId,
+    };
+
+    private static object Describe(CrewBotResult result) => new
+    {
+        id = result.Bot.Id,
+        name = result.Bot.Name,
+        handle = result.Bot.Handle,
+        description = result.Bot.DescriptionForBots,
+        status = Words.Of(result.Bot.Status),
+        parent_id = result.Bot.ParentBotId,
+        model = result.Bot.Model,
+        model_name = result.ModelDisplayName,
+        connection_id = result.Bot.ModelConnectionId,
+        connection = string.IsNullOrWhiteSpace(result.ConnectionName) ? null : result.ConnectionName,
+        tools = result.Tools.Count > 0 ? result.Tools : null,
+        sandbox = result.Bot.SandboxPolicy is SandboxPolicy.None ? null : Words.Of(result.Bot.SandboxPolicy),
+        desktop = result.Bot.SandboxSettings.Desktop ? true : (bool?)null,
     };
 
     /// <summary>A result as the model reads it. A field with nothing to say is left out.</summary>
@@ -176,6 +247,26 @@ public static class CrewTools
             }
             """);
 
+    private static CrewAddition LenientAddition(JsonElement arguments) =>
+        new(
+            Optional(arguments, "name") ?? string.Empty,
+            Optional(arguments, "description") ?? string.Empty,
+            Optional(arguments, "instructions") ?? string.Empty,
+            LenientId(arguments, "parent_id"),
+            Optional(arguments, "model"),
+            Optional(arguments, "connection"),
+            OptionalTools(arguments, lenient: true));
+
+    private static CrewChange LenientChange(JsonElement arguments) =>
+        new(
+            Optional(arguments, "name"),
+            Optional(arguments, "description", allowEmpty: true),
+            Optional(arguments, "instructions", allowEmpty: true),
+            LenientStatus(arguments),
+            Optional(arguments, "model"),
+            Optional(arguments, "connection"),
+            OptionalTools(arguments, lenient: true));
+
     private static string Required(JsonElement arguments, string name) =>
         Optional(arguments, name) ?? throw new BuiltinToolException($"The argument {name} is required and must be text.");
 
@@ -188,6 +279,45 @@ public static class CrewTools
             ? text
             : null;
 
+    private static List<string>? OptionalTools(JsonElement arguments, bool lenient = false)
+    {
+        if (arguments.ValueKind is not JsonValueKind.Object
+            || !arguments.TryGetProperty("tools", out var value)
+            || value.ValueKind is JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (value.ValueKind is JsonValueKind.String)
+        {
+            var single = value.GetString()?.Trim();
+
+            if (string.IsNullOrEmpty(single))
+            {
+                return null;
+            }
+
+            return [single];
+        }
+
+        if (value.ValueKind is not JsonValueKind.Array
+            || value.EnumerateArray().Any(item => item.ValueKind is not JsonValueKind.String))
+        {
+            return lenient
+                ? null
+                : throw new BuiltinToolException("The argument tools must be a list of tool or capability names.");
+        }
+
+        List<string> items =
+        [
+            .. value.EnumerateArray()
+                .Select(item => item.GetString()?.Trim())
+                .Where(text => !string.IsNullOrEmpty(text))
+                .OfType<string>(),
+        ];
+        return items.Count == 0 ? null : items;
+    }
+
     private static Guid RequiredId(JsonElement arguments, string name) =>
         OptionalId(arguments, name) ?? throw new BuiltinToolException($"The argument {name} is required and must be a bot's id, as crew_list gives it.");
 
@@ -197,6 +327,9 @@ public static class CrewTools
             : Guid.TryParse(text.Trim(), out var id)
                 ? id
                 : throw new BuiltinToolException($"The argument {name} must be a bot's id, as crew_list gives it.");
+
+    private static Guid? LenientId(JsonElement arguments, string name) =>
+        Optional(arguments, name) is { } text && Guid.TryParse(text.Trim(), out var id) ? id : null;
 
     private static BotsBeneath? Beneath(JsonElement arguments) =>
         Optional(arguments, "beneath") is not { } word
@@ -210,6 +343,14 @@ public static class CrewTools
             "active" => BotStatus.Active,
             "paused" => BotStatus.Paused,
             _ => throw new BuiltinToolException("The argument status is active or paused."),
+        };
+
+    private static BotStatus? LenientStatus(JsonElement arguments) =>
+        Optional(arguments, "status") switch
+        {
+            "active" => BotStatus.Active,
+            "paused" => BotStatus.Paused,
+            _ => null,
         };
 
     #endregion

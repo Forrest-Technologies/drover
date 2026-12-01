@@ -121,22 +121,73 @@ public sealed class DeploymentPolicyTests
     }
 
     [Fact]
-    public void A_self_hosted_operator_may_raise_any_limit_but_not_turn_on_a_locked_permission()
+    public void A_self_hosted_operator_may_raise_any_limit()
     {
         var raised = DeploymentPolicy.SelfHosted with
         {
             MaxDelegationDepth = 50,
             MaxDelegationTreeCostCents = 1_000_000,
             MaxTokensPerRun = 50_000_000,
+            MaxRulesPerBot = 500,
+            MaxSandboxRetentionDays = 60,
         };
 
         raised.FindProblems(DeploymentPolicy.SelfHostedName, DeploymentPolicy.SelfHosted, null, new(false, false))
             .Should().BeEmpty("a limit on a self-hosted server is a safe default its operator may raise");
         raised.FindLoosenedRules(DeploymentPolicy.Hosted)
-            .Should().Contain(nameof(DeploymentPolicy.MaxDelegationDepth), "the hosted preset still holds every limit");
-        (DeploymentPolicy.SelfHosted with { AllowWrittenRulePatterns = true })
-            .FindLoosenedRules(DeploymentPolicy.SelfHosted, limitsAreDefaults: true)
-            .Should().Contain(nameof(DeploymentPolicy.AllowWrittenRulePatterns), "only limits rise; a locked permission stays locked");
+            .Should().Contain(
+                [nameof(DeploymentPolicy.MaxDelegationDepth), nameof(DeploymentPolicy.MaxRulesPerBot), nameof(DeploymentPolicy.MaxSandboxRetentionDays)],
+                "the hosted preset still holds every limit");
+    }
+
+    [Fact]
+    public void A_hosted_operator_may_not_raise_a_limit_past_the_preset()
+    {
+        var hosted = DeploymentPolicy.Hosted with { MaxRulesPerBot = 51, MaxSandboxRetentionDays = 15 };
+
+        hosted.FindLoosenedRules(DeploymentPolicy.Hosted)
+            .Should().BeEquivalentTo([nameof(DeploymentPolicy.MaxRulesPerBot), nameof(DeploymentPolicy.MaxSandboxRetentionDays)]);
+        hosted.FindProblems(DeploymentPolicy.HostedName, DeploymentPolicy.Hosted, null, new ServerFacts(true, false))
+            .Should().Contain(problem => problem.Contains(nameof(DeploymentPolicy.MaxRulesPerBot), StringComparison.Ordinal))
+            .And.Contain(problem => problem.Contains(nameof(DeploymentPolicy.MaxSandboxRetentionDays), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Locked_permissions_stay_locked_for_a_self_hosted_operator()
+    {
+        var loosened = DeploymentPolicy.SelfHosted with
+        {
+            AllowHostStdioMcp = true,
+            AllowOperatorContentAccess = true,
+            AllowTelemetryContent = true,
+            RequireSetupCode = false,
+        };
+
+        loosened.FindLoosenedRules(DeploymentPolicy.SelfHosted, limitsAreDefaults: true)
+            .Should().BeEquivalentTo(
+                [nameof(DeploymentPolicy.AllowHostStdioMcp), nameof(DeploymentPolicy.AllowOperatorContentAccess), nameof(DeploymentPolicy.AllowTelemetryContent), nameof(DeploymentPolicy.RequireSetupCode)]);
+    }
+
+    [Fact]
+    public void Only_written_patterns_may_be_loosened_by_a_self_hosted_operator()
+    {
+        DeploymentPolicy.Rules.Where(rule => rule.SelfHostedMayLoosen)
+            .Select(rule => rule.Name)
+            .Should().Equal(nameof(DeploymentPolicy.AllowWrittenRulePatterns));
+    }
+
+    [Fact]
+    public void A_self_hosted_operator_may_turn_on_written_patterns_but_a_hosted_operator_may_not()
+    {
+        var selfHosted = DeploymentPolicy.SelfHosted with { AllowWrittenRulePatterns = true };
+        var hosted = DeploymentPolicy.Hosted with { AllowWrittenRulePatterns = true };
+
+        selfHosted.FindProblems(DeploymentPolicy.SelfHostedName, DeploymentPolicy.SelfHosted, null, new ServerFacts(false, false))
+            .Should().BeEmpty("a self-hosted operator may turn written patterns on; the save-time checks refuse what can be refused there, and the decision to accept the rest is the operator's");
+        hosted.FindLoosenedRules(DeploymentPolicy.Hosted)
+            .Should().Contain(nameof(DeploymentPolicy.AllowWrittenRulePatterns), "the hosted preset keeps written patterns locked off");
+        hosted.FindProblems(DeploymentPolicy.HostedName, DeploymentPolicy.Hosted, null, new ServerFacts(true, false))
+            .Should().Contain(problem => problem.Contains(nameof(DeploymentPolicy.AllowWrittenRulePatterns), StringComparison.Ordinal));
     }
 
     [Fact]
@@ -186,6 +237,18 @@ public sealed class DeploymentPolicyTests
             .Should().BeEmpty("the recording limit is a default a self-hosted operator may raise");
         (DeploymentPolicy.Hosted with { MaxCallMinutes = 31 }).FindLoosenedRules(DeploymentPolicy.Hosted)
             .Should().Equal(nameof(DeploymentPolicy.MaxCallMinutes));
+    }
+
+    [Fact]
+    public void A_limit_at_the_largest_number_reads_as_no_limit()
+    {
+        foreach (var rule in DeploymentPolicy.Rules.Where(rule => rule.IsLimit))
+        {
+            var raised = DeploymentPolicy.SelfHosted with { };
+            typeof(DeploymentPolicy).GetProperty(rule.Name)!.SetValue(raised, int.MaxValue);
+
+            rule.ReadText(raised).Should().Be(PolicyRule.NoLimit, rule.Name);
+        }
     }
 
     [Fact]

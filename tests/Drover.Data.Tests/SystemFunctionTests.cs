@@ -482,7 +482,7 @@ public sealed class SystemFunctionTests(PostgresFixture postgres)
             ("forget_tool_credentials", "SELECT sys.forget_tool_credentials(@connection)", 0, [("connection", Guid.CreateVersion7())]),
             ("clear_project_threads", "SELECT sys.clear_project_threads(@project)", 0, [("as_space", world.SpaceA), ("as_user", world.UserA1), ("project", Guid.CreateVersion7())]),
             ("sandboxes_to_sweep", "SELECT * FROM sys.sandboxes_to_sweep(@now, @stuck, @limit)", 0, [("now", DateTime.UtcNow), ("stuck", DateTime.UtcNow.AddMinutes(-10)), ("limit", 10)]),
-            ("expired_uploads", "SELECT * FROM sys.expired_uploads(@limit)", 0, [("limit", 10)]),
+            ("expired_uploads", "SELECT * FROM sys.expired_uploads(@limit, @older_than)", 0, [("limit", 10), ("older_than", TimeSpan.FromDays(7))]),
             ("claim_pending_upload_deletions", "SELECT * FROM sys.claim_pending_upload_deletions(@limit)", 0, [("limit", 10)]),
             ("claim_due_schedules", "SELECT * FROM sys.claim_due_schedules(@now, @until, @limit)", 0, [("now", DateTime.UtcNow), ("until", DateTime.UtcNow.AddMinutes(5)), ("limit", 10)]),
             ("purge_expired", "SELECT sys.purge_expired(@limit)", 0, [("limit", 10)]),

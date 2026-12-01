@@ -52,6 +52,18 @@ public sealed record NewBot(
 
     /// <summary>The bot starts paused: it does nothing until a person turns it on. For a bot whose instructions came from a file.</summary>
     public bool Paused { get; init; }
+
+    /// <summary>Initial sandbox policy for the new bot. Null leaves it as <see cref="Drover.Domain.Bots.SandboxPolicy.None"/>.</summary>
+    public SandboxPolicy? SandboxPolicy { get; init; }
+
+    /// <summary>Initial sandbox settings for the new bot. Null uses default settings.</summary>
+    public SandboxSettings? SandboxSettings { get; init; }
+
+    /// <summary>
+    /// Additional tool grants requested at creation time, bounded by the parent's effective grants when creating
+    /// beneath a parent. Never direct.
+    /// </summary>
+    public IReadOnlyList<WantedGrant> AdditionalGrants { get; init; } = [];
 }
 
 /// <summary>The result of a change to a bot. With neither a bot nor a problem, there is no such bot.</summary>
@@ -64,6 +76,9 @@ public sealed record BotChange(Bot? Bot, string? Problem)
 
     /// <summary>The bots beneath a removed bot that went with it or moved up, by the choice the person made.</summary>
     public IReadOnlyList<Guid> Beneath { get; init; } = [];
+
+    /// <summary>The tool names granted to a newly created bot, sorted alphabetically.</summary>
+    public IReadOnlyList<string> GrantedTools { get; init; } = [];
 
     /// <summary>The changed bot as its editor shows it, or null when the change did not happen.</summary>
     public BotView? View => Bot is null ? null : new BotView(Bot, SandboxSharedWith);

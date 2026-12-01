@@ -37,6 +37,8 @@ public static class EngineServiceExtensions
         services.TryAddSingleton<RunScopes>();
         services.TryAddSingleton<MemoryFeed>();
         services.TryAddSingleton<MemoryForgetRetry>();
+        services.AddOptions<SandboxControlOptions>();
+        services.AddOptions<FilesOptions>();
         services.TryAddScoped<PolicyService>();
         return services;
     }

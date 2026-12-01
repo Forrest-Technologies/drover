@@ -111,9 +111,10 @@ public sealed class RuleService(
 
         var own = await rules.GetRules(botId, cancellationToken);
 
-        if (own.Count >= RuleValidator.MaxRulesPerBot)
+        var maxRules = policy.Deployment.MaxRulesPerBot;
+        if (own.Count >= maxRules)
         {
-            return new RuleChange(null, $"A bot has at most {RuleValidator.MaxRulesPerBot} rules of its own. Remove one first.");
+            return new RuleChange(null, $"A bot has at most {maxRules} rules of its own. Remove one first.");
         }
 
         var rule = new BotRule

@@ -20,6 +20,7 @@ public static class DeploymentPolicyExtensions
             .WithBoundedGitAccounts()
             .WithPersonalGitTokens()
             .WithBoundedBotsPerSpace()
+            .WithBoundedRules()
             .WithBoundedSchedules()
             .WithBoundedFiles()
             .WithBoundedDelegation()
@@ -81,6 +82,7 @@ public static class DeploymentPolicyExtensions
             MaxSandboxCommandSeconds = DeploymentPolicy.HostedMaxSandboxCommandSeconds,
             MaxSandboxFileBytes = DeploymentPolicy.HostedMaxSandboxFileBytes,
             MaxSandboxIdleMinutes = DeploymentPolicy.HostedMaxSandboxIdleMinutes,
+            MaxSandboxRetentionDays = DeploymentPolicy.HostedMaxSandboxRetentionDays,
             AllowOpenSandboxNetwork = false,
             AllowDesktopSandboxes = false,
         };
@@ -102,6 +104,9 @@ public static class DeploymentPolicyExtensions
 
     public static DeploymentPolicy WithBoundedBotsPerSpace(this DeploymentPolicy policy) =>
         policy with { MaxBotsPerSpace = DeploymentPolicy.HostedMaxBotsPerSpace };
+
+    public static DeploymentPolicy WithBoundedRules(this DeploymentPolicy policy) =>
+        policy with { MaxRulesPerBot = DeploymentPolicy.HostedMaxRulesPerBot };
 
     public static DeploymentPolicy WithBoundedSandboxSecrets(this DeploymentPolicy policy) =>
         policy with { MaxSandboxSecretsPerSpace = DeploymentPolicy.HostedMaxSandboxSecretsPerSpace };

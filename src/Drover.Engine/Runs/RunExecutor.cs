@@ -992,7 +992,10 @@ public sealed partial class RunExecutor(
         InputSchema = tool.Tool.InputSchema,
         DefinitionHash = tool.Tool.DefinitionHash,
         Sensitivity = tool.Sensitivity,
-        RequiresApproval = session.EffectNow(tool, tool.Effect) is GrantEffect.Ask || session.RuleAsks(tool) || session.JudgedRuleReaches(tool),
+        RequiresApproval = session.EffectNow(tool, tool.Effect) is GrantEffect.Ask
+            || tool.Builtin is { RequiresApprovalForCall: not null }
+            || session.RuleAsks(tool)
+            || session.JudgedRuleReaches(tool),
         DefinedByServer = tool.Builtin is null,
     };
 
