@@ -107,11 +107,18 @@ public sealed class AccountFlowsWithAnotherCookieTests(PostgresServer postgres) 
     public async Task Setup_with_stale_cookie_returns_201()
     {
         var (client, _, _) = await SetUpFirstAccount("gone@example.test");
+        var stale = client.Cookie("__Host-Drover.Session");
         await EmptyAccounts();
         var code = Services.GetRequiredService<SetupCode>().Display;
 
         (await client.Get("/api/setup")).StatusCode.Should().Be(HttpStatusCode.OK);
-        var created = await client.Post(
+
+        // Rejecting the cookie signs that request out, so the old account's antiforgery token no longer matches.
+        // A new token is issued with no session cookie, then the stale cookie is sent with setup.
+        var browser = NewClient();
+        (await browser.Get("/api/antiforgery")).EnsureSuccessStatusCode();
+        browser.SetCookie("__Host-Drover.Session", stale!);
+        var created = await browser.Post(
             "/api/setup",
             new SetupRequest("owner@example.test", "Owner", NewPassword(), code));
 
