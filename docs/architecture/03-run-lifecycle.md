@@ -249,7 +249,7 @@ Live delivery inside a server is a convenience, not the record. A subscriber tha
 | `tool.approved`, `tool.denied` | Tool call id, who decided. Written by the decision endpoint, or the hand-back endpoint for a request for a person at the screen, while the run waits. |
 | `tool.started` | Tool call id |
 | `tool.output` | Tool call id, stream (`stdout` or `stderr`), text. Output a built-in tool streams while it runs (a sandbox command's output), redacted, between the call's `tool.started` and `tool.completed`. One call streams at most `Runs:MaxToolOutputCharacters` (200,000 by default); past it the log says once that the rest is left out. The tool's result is separate and not affected. |
-| `tool.completed` | Tool call id, outcome (`completed`, `failed`, `refused`, `interrupted`, `cancelled`), redacted result preview, duration |
+| `tool.completed` | Tool call id, outcome (`completed`, `failed`, `refused`, `interrupted`, `cancelled`), redacted result preview, duration. The preview keeps the first 500 characters, except for `conversation.show`: a card is already validated and bounded, and a client cannot draw it from half of its JSON, so its result is kept whole |
 | `delegation.started`, `delegation.completed` | Tool call id, child run id, child bot id; the child's thread id (`started`; events written before it was recorded have none); outcome and result summary (`completed`) |
 | `usage.recorded` | Tokens and cost for one model call; the cost is null when the price is not known |
 

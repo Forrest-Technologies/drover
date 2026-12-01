@@ -31,7 +31,11 @@ public sealed class ToolRepository(DroverDbContext db)
             $"SELECT pg_advisory_xact_lock(hashtextextended(sys.current_space()::text, {CatalogLockSeed}))",
             cancellationToken);
 
-    /// <summary>Gives an existing bot the new tool's default grant without overwriting a choice already stored.</summary>
+    /// <summary>
+    /// Gives a bot that has no grant on the new tool its default grant, without overwriting a choice already stored.
+    /// A bot added in this transaction is not in the database yet, so it is read from the change tracker as well: a
+    /// space seeds the card tool while it is making the first bot beneath a parent.
+    /// </summary>
     public async Task AddGrantToBotsWithout(Guid toolId, GrantEffect effect, CancellationToken cancellationToken)
     {
         var bots = await db.Bots.AsNoTracking()
@@ -39,7 +43,19 @@ public sealed class ToolRepository(DroverDbContext db)
             .Select(bot => bot.Id)
             .ToListAsync(cancellationToken);
 
-        db.ToolGrants.AddRange(bots.Select(botId => new ToolGrant { BotId = botId, ToolId = toolId, Effect = effect }));
+        var pending = db.ChangeTracker.Entries<Bot>()
+            .Where(entry => entry.State is EntityState.Added)
+            .Select(entry => entry.Entity.Id)
+            .ToList();
+        var granted = db.ToolGrants.Local
+            .Where(grant => grant.ToolId == toolId)
+            .Select(grant => grant.BotId)
+            .ToHashSet();
+
+        db.ToolGrants.AddRange(bots.Concat(pending)
+            .Where(botId => !granted.Contains(botId))
+            .Distinct()
+            .Select(botId => new ToolGrant { BotId = botId, ToolId = toolId, Effect = effect }));
     }
 
     /// <summary>The space's built-in tool rows, tracked, so the caller can refresh them.</summary>

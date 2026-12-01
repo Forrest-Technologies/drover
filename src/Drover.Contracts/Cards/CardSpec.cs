@@ -33,22 +33,28 @@ public record CardSpec
 public sealed record RepliesSpec([property: JsonPropertyName("replies")] IReadOnlyList<string> Replies) : CardSpec;
 
 
-/// <summary>A question with options and, always, the extra answer a person types.</summary>
+/// <summary>
+/// A question with options and, always, the extra answer a person types. <see cref="Multiple"/> is null when a model
+/// leaves it out or sends null; the server reads that as one answer.
+/// </summary>
 public sealed record ChoicesSpec(
     [property: JsonPropertyName("choices")] IReadOnlyList<string> Choices,
-    [property: JsonPropertyName("multiple")] bool Multiple) : CardSpec;
+    [property: JsonPropertyName("multiple")] bool? Multiple) : CardSpec;
 
 
 /// <summary>A short form of fields, in the order the bot wrote them.</summary>
 public sealed record FormSpec([property: JsonPropertyName("fields")] IReadOnlyList<CardField> Fields) : CardSpec;
 
 
-/// <summary>One field of a form. Its name is the key an answer carries, never a hidden value.</summary>
+/// <summary>
+/// One field of a form. Its name is the key an answer carries, never a hidden value. <see cref="Required"/> is null
+/// when a model leaves it out or sends null; the server reads that as optional.
+/// </summary>
 public sealed record CardField(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("label")] string Label,
     [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("required")] bool Required,
+    [property: JsonPropertyName("required")] bool? Required,
     [property: JsonPropertyName("min")] double? Min,
     [property: JsonPropertyName("max")] double? Max,
     [property: JsonPropertyName("options")] IReadOnlyList<string>? Options);
@@ -70,11 +76,14 @@ public sealed record TableSpec(
     [property: JsonPropertyName("rows")] IReadOnlyList<IReadOnlyList<string>> Rows) : CardSpec;
 
 
-/// <summary>A board of figures, states and rows that may link outside the app.</summary>
+/// <summary>
+/// A board of figures, states and rows that may link outside the app. A model may leave <see cref="States"/> or
+/// <see cref="Rows"/> out, or send null: the server stores an empty list, because both are optional.
+/// </summary>
 public sealed record BoardSpec(
     [property: JsonPropertyName("figures")] IReadOnlyList<CardFigure> Figures,
-    [property: JsonPropertyName("states")] IReadOnlyList<CardItem> States,
-    [property: JsonPropertyName("rows")] IReadOnlyList<CardRow> Rows) : CardSpec;
+    [property: JsonPropertyName("states")] IReadOnlyList<CardItem>? States,
+    [property: JsonPropertyName("rows")] IReadOnlyList<CardRow>? Rows) : CardSpec;
 
 
 /// <summary>One figure of a board: a value and its label, with a state when the bot set one.</summary>

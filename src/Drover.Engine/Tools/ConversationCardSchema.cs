@@ -7,34 +7,59 @@ internal static class ConversationCardSchema
 
     public static JsonElement Build(CardCeilings limits)
     {
+        const string kinds = """
+            Required. replies needs replies; choices needs choices; form needs fields; checklist needs items;
+            table needs columns and rows; board needs figures.
+            """;
         var choice = Text(CardLimits.MinChoiceCharacters, CardLimits.MaxChoiceCharacters);
         var boardStates = new[] { CardKinds.BoardOk, CardKinds.BoardAttention, CardKinds.BoardFailed, CardKinds.BoardUnknown };
         var properties = new JsonObject
         {
-            ["kind"] = Words(CardKinds.Replies, CardKinds.Choices, CardKinds.Form, CardKinds.Checklist, CardKinds.Table, CardKinds.Board),
-            ["title"] = Text(CardLimits.MinTitleCharacters, CardLimits.MaxTitleCharacters),
-            ["text"] = Text(CardLimits.MinTextCharacters, CardLimits.MaxTextCharacters),
-            ["replies"] = List(Text(CardLimits.MinReplyCharacters, CardLimits.MaxReplyCharacters), CardLimits.MinReplies, limits.MaxCardReplies),
-            ["choices"] = List(choice, CardLimits.MinChoices, limits.MaxCardChoices),
-            ["multiple"] = Type("boolean"),
-            ["fields"] = List(Field(limits), CardLimits.MinFields, limits.MaxCardFormFields),
-            ["items"] = List(Item(Text(CardLimits.MinChecklistItemCharacters, CardLimits.MaxChecklistItemCharacters),
-                CardKinds.ItemToDo, CardKinds.ItemDoing, CardKinds.ItemDone, CardKinds.ItemFailed), CardLimits.MinChecklistItems, limits.MaxCardChecklistItems),
-            ["columns"] = List(Text(CardLimits.MinColumnNameCharacters, CardLimits.MaxColumnNameCharacters),
-                CardLimits.MinTableColumns, limits.MaxCardTableColumns),
-            ["rows"] = new JsonObject
-            {
-                ["anyOf"] = new JsonArray(
-                    List(List(Text(CardLimits.MinCellCharacters, CardLimits.MaxCellCharacters), 0, limits.MaxCardTableColumns),
-                        CardLimits.MinTableRows, limits.MaxCardTableRows),
-                    List(BoardRow(), CardLimits.MinBoardRows, limits.MaxCardBoardRows)),
-            },
-            ["figures"] = List(Figure(boardStates), CardLimits.MinBoardFigures, limits.MaxCardBoardFigures),
-            ["states"] = List(Item(Text(CardLimits.MinStateLabelCharacters, CardLimits.MaxStateLabelCharacters), boardStates),
-                CardLimits.MinBoardStates, limits.MaxCardBoardStates),
+            ["kind"] = Described(
+                Words(CardKinds.Replies, CardKinds.Choices, CardKinds.Form, CardKinds.Checklist, CardKinds.Table, CardKinds.Board), kinds),
+            ["title"] = Described(Text(CardLimits.MinTitleCharacters, CardLimits.MaxTitleCharacters), "Required for every kind."),
+            ["text"] = Described(Text(CardLimits.MinTextCharacters, CardLimits.MaxTextCharacters), "Optional for every kind."),
+            ["replies"] = Described(
+                List(Text(CardLimits.MinReplyCharacters, CardLimits.MaxReplyCharacters), CardLimits.MinReplies, limits.MaxCardReplies),
+                "Required for replies."),
+            ["choices"] = Described(List(choice, CardLimits.MinChoices, limits.MaxCardChoices), "Required for choices."),
+            ["multiple"] = Described(Type("boolean"), "Optional for choices. True when more than one may be chosen."),
+            ["fields"] = Described(List(Field(limits), CardLimits.MinFields, limits.MaxCardFormFields), "Required for form."),
+            ["items"] = Described(
+                List(Item(Text(CardLimits.MinChecklistItemCharacters, CardLimits.MaxChecklistItemCharacters),
+                    CardKinds.ItemToDo, CardKinds.ItemDoing, CardKinds.ItemDone, CardKinds.ItemFailed),
+                    CardLimits.MinChecklistItems, limits.MaxCardChecklistItems),
+                "Required for checklist."),
+            ["columns"] = Described(
+                List(Text(CardLimits.MinColumnNameCharacters, CardLimits.MaxColumnNameCharacters),
+                    CardLimits.MinTableColumns, limits.MaxCardTableColumns),
+                "Required for table."),
+            ["rows"] = Described(
+                new JsonObject
+                {
+                    ["anyOf"] = new JsonArray(
+                        List(List(Text(CardLimits.MinCellCharacters, CardLimits.MaxCellCharacters), 0, limits.MaxCardTableColumns),
+                            CardLimits.MinTableRows, limits.MaxCardTableRows),
+                        List(BoardRow(), CardLimits.MinBoardRows, limits.MaxCardBoardRows)),
+                },
+                "Required for table, optional for board."),
+            ["figures"] = Described(
+                List(Figure(boardStates), CardLimits.MinBoardFigures, limits.MaxCardBoardFigures), "Required for board."),
+            ["states"] = Described(
+                List(Item(Text(CardLimits.MinStateLabelCharacters, CardLimits.MaxStateLabelCharacters), boardStates),
+                    CardLimits.MinBoardStates, limits.MaxCardBoardStates),
+                "Optional for board. Omit it when there is no state row."),
         };
 
-        return JsonSerializer.SerializeToElement(Object(properties, "kind", "title"));
+        var schema = Object(properties, "kind", "title");
+        schema["oneOf"] = new JsonArray(
+            Requirement(CardKinds.Replies, "replies"),
+            Requirement(CardKinds.Choices, "choices"),
+            Requirement(CardKinds.Form, "fields"),
+            Requirement(CardKinds.Checklist, "items"),
+            Requirement(CardKinds.Table, "columns", "rows"),
+            Requirement(CardKinds.Board, "figures"));
+        return JsonSerializer.SerializeToElement(schema);
     }
 
     #endregion
@@ -78,6 +103,19 @@ internal static class ConversationCardSchema
                 ["link"] = new JsonObject { ["type"] = "string", ["maxLength"] = CardLimits.MaxLinkCharacters, ["format"] = "uri" },
             },
             "label");
+
+    private static JsonObject Requirement(string kind, params string[] required) =>
+        new()
+        {
+            ["properties"] = new JsonObject { ["kind"] = new JsonObject { ["const"] = kind } },
+            ["required"] = Strings(required),
+        };
+
+    private static JsonObject Described(JsonObject schema, string description)
+    {
+        schema["description"] = description;
+        return schema;
+    }
 
     private static JsonObject Object(JsonObject properties, params string[] required) =>
         new()
