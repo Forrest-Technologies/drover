@@ -62,6 +62,44 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>
+    /// Registers Poe's own sign-in and the provider that calls with the key it makes. The provider's client has the
+    /// same wide timeouts and retry rules as the other model clients. The sign-in's client has no retry: its one
+    /// request spends a one-time code. Both flows read <see cref="PoeSignInOptions"/>, bound by the caller to
+    /// <see cref="PoeSignInOptions.Section"/>, and follow a change of it without a restart.
+    /// </summary>
+    public static IServiceCollection AddPoeSignIn(this IServiceCollection services)
+    {
+        services.AddModelHttpClient(PoeProvider.HttpClientName);
+        services.AddHttpClient(PoeSignIn.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30));
+        services.AddOptions<PoeSignInOptions>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<PoeProvider>();
+        services.AddSingleton<IModelClientProvider>(provider => provider.GetRequiredService<PoeProvider>());
+        services.AddSingleton<IModelSignIn, PoeSignIn>();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Registers the xAI plan: its provider, on the Responses API with the person's own token, and its device-code
+    /// sign-in. The model client follows the same wide timeouts and retry rules as OpenAI's. The sign-in's client has
+    /// no retries. The server binds <see cref="XaiPlanOptions"/> from <see cref="XaiPlanOptions.Section"/>.
+    /// </summary>
+    public static IServiceCollection AddXaiPlanProvider(this IServiceCollection services)
+    {
+        services.AddModelHttpClient(XaiPlanProvider.HttpClientName);
+        services.AddHttpClient(XaiPlanSignIn.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30));
+        services.AddOptions<XaiPlanOptions>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<XaiPlanProvider>();
+        services.AddSingleton<IModelClientProvider>(provider => provider.GetRequiredService<XaiPlanProvider>());
+        services.AddSingleton<XaiPlanSignIn>();
+        services.AddSingleton<IModelSignIn>(provider => provider.GetRequiredService<XaiPlanSignIn>());
+
+        return services;
+    }
+
+    /// <summary>
     /// Registers the ChatGPT plan: its provider, on the Responses API with the person's own token, and its sign-in.
     /// The model calls have their own client and pipeline, under the same rules as OpenAI's except that a call the
     /// plan limited is not sent again: the plan's limit is the person's, and the provider asks apps to pause, not to

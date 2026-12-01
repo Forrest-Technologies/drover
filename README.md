@@ -73,7 +73,7 @@ Sandboxes are optional and need a service key in `.env`. With one line set and a
 
 ### Models and cost
 
-Use the built-in hosted provider, or any server that speaks the chat completions API, including one on your own network. You can set fallback models for a whole space or for one bot. The Usage screen shows cost per run and per bot.
+Use the built-in hosted provider, or any server that speaks the chat completions API, including one on your own network. You can pick a named provider, paste a key, or sign in where the provider offers it. You can set fallback models for a whole space or for one bot. The Usage screen shows cost per run and per bot.
 
 ### Memory, routines, rules, and extensions
 
@@ -156,7 +156,7 @@ docker compose up --build
 
 The log prints a one-time setup code. Open [localhost:8080/setup](http://localhost:8080/setup), enter the code, create your account, and connect a model. Compose generates the database passwords and keeps them in Docker volumes.
 
-**Connect a model.** Pick the built-in provider and paste a key, or choose Compatible endpoint and give the base address of a server that speaks the chat completions API (the key is optional there). Test connection tells you whether it worked. DroverHand stores the key encrypted and won't show it again.
+**Connect a model.** Pick a named provider and paste a key, or sign in where the provider offers it, or choose Compatible endpoint and give the base address of a server that speaks the chat completions API (the key is optional there). Test connection tells you whether it worked. DroverHand stores the key encrypted and won't show it again.
 
 **Connect a tool server.** In Tool connections (`/tools`), add the server's MCP address and choose how DroverHand identifies itself: nothing, a header, or a sign-in. Then grant its tools to a bot in the bot editor (`/bots`).
 

@@ -141,3 +141,42 @@ public static class AnthropicRig
 
     #endregion
 }
+
+public static class PoeRig
+{
+    #region Public Methods
+
+    public const string ModelId = "local-model";
+
+    public static Rig Start(string fixtureName)
+    {
+        var handler = new RecordedHandler(RecordedFixture.Load("poe_signin", fixtureName));
+        var settings = new ChangingOptions<PoeSignInOptions>(new PoeSignInOptions { ClientId = PoeSignInRig.TestClientId });
+        var provider = new PoeProvider(new FixtureHttpClientFactory(handler), settings);
+        var connection = new ModelEndpoint(PoeProvider.ConnectionKind, settings.CurrentValue.ApiAddress);
+
+        return new Rig(new ProviderUnderTest(provider, connection, TestKeys.Generate(), ModelId, handler.Wire), handler);
+    }
+
+    #endregion
+}
+
+public static class XaiPlanRig
+{
+    #region Public Methods
+
+    public const string ModelId = "gpt-test-reasoner";
+
+    public static Rig Start(string fixtureName)
+    {
+        var handler = new RecordedHandler(RecordedFixture.Load("xai_signin", fixtureName));
+        var settings = new ChangingOptions<XaiPlanOptions>(new XaiPlanOptions());
+        var provider = new XaiPlanProvider(new FixtureHttpClientFactory(handler), settings);
+        var connection = new ModelEndpoint(XaiPlanProvider.ConnectionKind, settings.CurrentValue.ApiAddress);
+        var subject = new ProviderUnderTest(provider, connection, TestKeys.Generate(), ModelId, handler.Wire) { Wire = ResponsesWire.Instance };
+
+        return new Rig(subject, handler);
+    }
+
+    #endregion
+}
