@@ -1632,7 +1632,7 @@ public sealed class BotEditorViewModelTests : ViewModelTest
         var saved = Rule("A second rule", RuleWords.BeforeReply, "block", new RuleConditionBody("judged") { Statement = Sentence });
         saved = saved with { Id = Guid.Parse("0196f1a0-0000-7000-8000-0000000000a9") };
         Server.Answer("POST", $"{bot}/rules", saved, HttpStatusCode.Created);
-        var editor = await OpenEditor("Rules, 1 rule");
+        var editor = await OpenEditor("Rules, 1 rule, 1 off");
         editor.Toggle(Rules, true);
         var part = editor.RulesPart;
         part.TypeSentence(Sentence);
