@@ -139,7 +139,7 @@ internal sealed class ConversationModelPicker
         }
 
         extendQueued = true;
-        _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        _ = scroll.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             extendQueued = false;
             Extend();
@@ -199,7 +199,7 @@ internal sealed class ConversationModelPicker
         return panel;
     }
 
-    private static FrameworkElement RowContent(ModelOption option, string? provider, bool selected)
+    private static Grid RowContent(ModelOption option, string? provider, bool selected)
     {
         var words = new StackPanel();
         words.Children.Add(new TextBlock { Text = option.Label, TextWrapping = TextWrapping.Wrap });
@@ -256,6 +256,8 @@ internal sealed class ConversationModelPicker
 
     private sealed class RowPanel : StackPanel
     {
+        #region Constructors
+
         public RowPanel(TextBlock header, PlainButton button)
         {
             Spacing = 0;
@@ -265,9 +267,15 @@ internal sealed class ConversationModelPicker
             Children.Add(button);
         }
 
+        #endregion
+
+        #region Properties
+
         public TextBlock Header { get; }
 
         public PlainButton Button { get; }
+
+        #endregion
     }
 
     #endregion
