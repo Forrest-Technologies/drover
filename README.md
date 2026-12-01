@@ -79,7 +79,7 @@ Use the built-in hosted provider, or any server that speaks the chat completions
 
 - **Memory.** A bot keeps notes per person. You can read, edit, forget, and restore them from the conversation. Self-hosted operators can [connect Honcho](docs/self-hosting.md#memory-service) so a bot can learn from private conversations and recall facts in later chats.
 - **Routines.** A prompt plus a cron schedule and a time zone. Each run starts a new conversation or continues the last one.
-- **Rules.** Per-bot rules that redact text, ask first, block a call, or stop the run. Starters cover "ask before anything that writes", card numbers and keys, and quiet hours. Removing a rule offers Undo, even after you leave the bot editor.
+- **Rules.** Per-bot rules that redact text, ask first, block a call, or stop the run. Starters cover "ask before anything that writes", card numbers and keys, and quiet hours. A message you write in passing that states a standing rule is offered back to you as a rule to keep, with one press to add it. Removing a rule offers Undo, even after you leave the bot editor.
 - **Extensions.** One JSON file of data that adds to what a space can use: a tool server to connect, themes its members can choose, rules to add to a bot, and its own settings. You see what's in it before anything is added. It applies nothing by itself: it can't grant a tool, give a bot a rule, or change anyone's look.
 - **Bot files.** A bot is saved as a file from its own menu and imported on the Bots screen. You read every character of its instructions first, and it starts paused with only the tools any new bot has.
 

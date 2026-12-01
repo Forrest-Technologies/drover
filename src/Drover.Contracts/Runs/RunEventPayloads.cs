@@ -76,6 +76,13 @@ public sealed record RuleFired(Guid RuleId, string RuleName, string Checkpoint, 
 /// </summary>
 public sealed record RuleChecked(Guid RuleId, string Checkpoint, string Outcome, double? Probability, long ElapsedMs, Guid? ToolCallId);
 
+/// <summary>
+/// Data of <c>rule.suggested</c>: a decision model read a person's message as a standing instruction, and the
+/// author was offered the rule. Only the ids travel: the sentence, and everything the model was sent, stay out of
+/// the event log. Whoever can see the conversation sees that ids, and never what the sentence says.
+/// </summary>
+public sealed record RuleSuggested(Guid SuggestionId, Guid MessageId);
+
 /// <summary>Data of <c>usage.recorded</c>: what one model call used. <see cref="Cost"/> is null when its price is not known.</summary>
 public sealed record UsageRecorded(int Step, long Input, long Output, long Cached, decimal? Cost, string Currency);
 

@@ -87,7 +87,11 @@ public sealed class RuleService(
     public Task<RuleChange> Create(Guid botId, BotRuleBody body, Guid actorUserId, CancellationToken cancellationToken) =>
         Create(botId, body, AuditActor.Person(actorUserId), cancellationToken);
 
-    internal async Task<RuleChange> Create(Guid botId, BotRuleBody body, AuditActor actor, CancellationToken cancellationToken)
+    /// <summary>Creates a rule the person just asked for from a suggested one; the audit entry names the suggestion it came from.</summary>
+    public Task<RuleChange> CreateFromSuggestion(Guid botId, BotRuleBody body, Guid actorUserId, Guid suggestionId, CancellationToken cancellationToken) =>
+        Create(botId, body, AuditActor.Person(actorUserId), cancellationToken, suggestionId);
+
+    internal async Task<RuleChange> Create(Guid botId, BotRuleBody body, AuditActor actor, CancellationToken cancellationToken, Guid? suggestionId = null)
     {
         // Rule writes share the tree lock with a remove that copies rules up. Without it a rule saved while a bot
         // is removed can land on a bot that no longer binds anyone, or be lost from the copies the move makes.
@@ -125,7 +129,7 @@ public sealed class RuleService(
         };
         rules.Add(rule);
         Place(own, rule, body.Position ?? own.Count);
-        audit.Record(actor, "rule.added", AuditTargets.Bot, botId, null, Snapshot(rule), About(rule));
+        audit.Record(actor, "rule.added", AuditTargets.Bot, botId, null, Snapshot(rule), About(rule, suggestionId));
 
         logger.LogInformation("Rule {RuleId} added to bot {BotId}", rule.Id, botId);
         return new RuleChange(new InheritedRule(rule, bot.Name, 0), null);
@@ -498,7 +502,17 @@ public sealed class RuleService(
             _ => "Model checks can miss. Require approval for irreversible actions.",
         };
 
-    private static JsonObject About(BotRule rule) => new() { ["rule_id"] = rule.Id };
+    private static JsonObject About(BotRule rule, Guid? suggestionId = null)
+    {
+        var about = new JsonObject { ["rule_id"] = rule.Id };
+
+        if (suggestionId is { } id)
+        {
+            about["suggestion_id"] = id;
+        }
+
+        return about;
+    }
 
     // The sample's JSON, or why it cannot be read. Nothing is an empty object: a tool called with no arguments.
     private static (JsonElement? Json, string? Problem) ReadJson(string? text)

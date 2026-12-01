@@ -108,6 +108,7 @@ global using Drover.Server.Models;
 global using Drover.Server.Policy;
 global using Drover.Server.Projects;
 global using Drover.Server.Push;
+global using Drover.Server.Rules;
 global using Drover.Server.Runs;
 global using Drover.Server.Sandboxes;
 global using Drover.Server.Security;

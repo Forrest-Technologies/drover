@@ -484,6 +484,12 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(32)")
                     .HasColumnName("status");
 
+                b.Property<bool>("SuggestRules")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(true)
+                    .HasColumnName("suggest_rules");
+
                 b.HasKey("Id")
                     .HasName("pk_bots");
 
@@ -1828,6 +1834,136 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("ck_bot_rules_effect", "effect IN ('redact', 'ask', 'block', 'stop')");
 
                         t.HasCheckConstraint("ck_bot_rules_position", "position >= 0");
+                    });
+            });
+
+        modelBuilder.Entity("Drover.Domain.Rules.RuleSuggestion", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("AudienceUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("audience_user_id");
+
+                b.Property<Guid>("BotId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("bot_id");
+
+                b.Property<string>("Checkpoint")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("checkpoint");
+
+                b.Property<string>("ClosedReason")
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)")
+                    .HasColumnName("closed_reason");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at")
+                    .HasDefaultValueSql("now()");
+
+                b.Property<DateTimeOffset?>("DecidedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("decided_at");
+
+                b.Property<string>("Effect")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("effect");
+
+                b.Property<Guid>("MessageId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("message_id");
+
+                b.Property<Guid?>("RuleId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("rule_id");
+
+                b.Property<Guid>("SpaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("space_id");
+
+                b.Property<string>("Statement")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("statement");
+
+                b.Property<string>("StatementKey")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("statement_key");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("status");
+
+                b.Property<Guid>("ThreadId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("thread_id");
+
+                b.Property<string>("ToolScope")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("tool_scope");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_rule_suggestions");
+
+                b.HasIndex("SpaceId", "BotId", "StatementKey")
+                    .HasDatabaseName("ix_rule_suggestions_space_id_bot_id_statement_key");
+
+                b.HasIndex("SpaceId", "MessageId")
+                    .HasDatabaseName("ix_rule_suggestions_space_id_message_id");
+
+                b.HasIndex("SpaceId", "ThreadId")
+                    .IsUnique()
+                    .HasFilter("status = 'waiting'")
+                    .HasDatabaseName("ux_rule_suggestions_waiting_thread");
+
+                b.HasIndex("SpaceId", "ThreadId", "AudienceUserId")
+                    .HasDatabaseName("ix_rule_suggestions_space_id_thread_id_audience_user_id");
+
+                b.HasIndex("SpaceId", "MessageId", "AudienceUserId")
+                    .HasDatabaseName("ix_rule_suggestions_space_id_message_id_audience_user_id");
+
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_rule_suggestions_user_id");
+
+                b.ToTable("rule_suggestions", t =>
+                    {
+                        t.HasCheckConstraint("ck_rule_suggestions_closed_reason", "closed_reason IS NULL OR closed_reason IN ('bot_removed', 'no_longer_editor', 'judged_rules_off')");
+
+                        t.HasCheckConstraint("ck_rule_suggestions_checkpoint", "checkpoint IN ('before_tool', 'after_tool', 'before_reply', 'message_arrives')");
+
+                        t.HasCheckConstraint("ck_rule_suggestions_checkpoint_allowed", "checkpoint IN ('before_tool', 'before_reply')");
+
+                        t.HasCheckConstraint("ck_rule_suggestions_effect", "effect IN ('redact', 'ask', 'block', 'stop')");
+
+                        t.HasCheckConstraint("ck_rule_suggestions_effect_allowed", "effect IN ('ask', 'block', 'stop')");
+
+                        t.HasCheckConstraint("ck_rule_suggestions_statement", "char_length(statement) BETWEEN 1 AND 200");
+
+                        t.HasCheckConstraint("ck_rule_suggestions_statement_key", "statement_key ~ '^[0-9a-f]{64}$'");
+
+                        t.HasCheckConstraint("ck_rule_suggestions_status", "status IN ('waiting', 'added', 'declined', 'closed')");
+
+                        t.HasCheckConstraint("ck_rule_suggestions_tool_scope", "tool_scope IN ('changes', 'all')");
                     });
             });
 
@@ -3585,6 +3721,40 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasPrincipalKey("SpaceId", "Id")
                     .OnDelete(DeleteBehavior.Restrict)
                     .HasConstraintName("fk_bot_rules_bots_space_id_managing_bot_id");
+            });
+
+        modelBuilder.Entity("Drover.Domain.Rules.RuleSuggestion", b =>
+            {
+                b.HasOne("Drover.Domain.Bots.Bot", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "BotId")
+                    .HasPrincipalKey("SpaceId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_rule_suggestions_bots_space_id_bot_id");
+
+                b.HasOne("Drover.Domain.Threads.Message", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "MessageId", "AudienceUserId")
+                    .HasPrincipalKey("SpaceId", "Id", "AudienceUserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_rule_suggestions_messages_message_id_audience_user_id");
+
+                b.HasOne("Drover.Domain.Threads.ChatThread", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "ThreadId", "AudienceUserId")
+                    .HasPrincipalKey("SpaceId", "Id", "AudienceUserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_rule_suggestions_threads_thread_id_audience_user_id");
+
+                b.HasOne("Drover.Data.Identity.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_rule_suggestions_asp_net_users_user_id");
             });
 
         modelBuilder.Entity("Drover.Domain.Runs.AgentSession", b =>

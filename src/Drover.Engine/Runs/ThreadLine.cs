@@ -1,7 +1,10 @@
 namespace Drover.Engine.Runs;
 
-/// <summary>A run that was just queued, and the events to publish once its transaction has committed.</summary>
-public sealed record QueuedRun(Run Run, IReadOnlyList<RunEvent> Events);
+/// <summary>
+/// A run that was just queued, the events to publish once its transaction has committed, and the message that
+/// started it.
+/// </summary>
+public sealed record QueuedRun(Run Run, IReadOnlyList<RunEvent> Events, Message? Trigger = null);
 
 /// <summary>
 /// A thread's line of work. A thread has one root run at a time. A message sent while that run works is stored as
@@ -54,7 +57,7 @@ public sealed class ThreadLine(
             new RunStatusChanged(RunStatus.Queued.ToWireName(), null, null, run.Attempt, null));
         var stored = await events.Append(run.Id, thread, [queued], cancellationToken);
         await runs.SignalWorkers(cancellationToken);
-        return new QueuedRun(run, stored);
+        return new QueuedRun(run, stored, trigger);
     }
 
     /// <summary>

@@ -2852,12 +2852,30 @@ internal sealed class FeedHost : IAsyncDisposable
 
     public static Task<FeedHost> Open()
     {
-        var port = FreePort();
-        var host = new FeedHost($"http://127.0.0.1:{port}/");
-        host.listener.Prefixes.Add(host.Address);
-        host.listener.Start();
-        _ = host.Serve();
-        return Task.FromResult(host);
+        // The port is probed and released before the listener takes it, so another test can grab it in between.
+        // Retry with a fresh port instead of failing the run over the race.
+        for (var attempt = 0; ; attempt++)
+        {
+            var port = FreePort();
+            var host = new FeedHost($"http://127.0.0.1:{port}/");
+            host.listener.Prefixes.Add(host.Address);
+
+            try
+            {
+                host.listener.Start();
+                _ = host.Serve();
+                return Task.FromResult(host);
+            }
+            catch (HttpListenerException)
+            {
+                host.listener.Close();
+
+                if (attempt >= 4)
+                {
+                    throw;
+                }
+            }
+        }
     }
 
     /// <summary>

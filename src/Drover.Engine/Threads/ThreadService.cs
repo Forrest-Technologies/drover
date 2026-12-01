@@ -57,7 +57,8 @@ public sealed class ThreadService(
     AuditLog audit,
     ILogger<ThreadService> logger,
     TimeProvider time,
-    IOptions<DeploymentPolicyOptions> deployment)
+    IOptions<DeploymentPolicyOptions> deployment,
+    RuleSuggestionRepository suggestions)
 {
     #region Private Fields
 
@@ -358,6 +359,24 @@ public sealed class ThreadService(
         await threads.FindThread(threadId, cancellationToken) is null
             ? null
             : [.. await messages.ListMessages(threadId, cancellationToken), .. await messages.ListPendingMessages(threadId, cancellationToken)];
+
+    /// <summary>
+    /// The suggestions these messages carry for <paramref name="userId"/>, read in the tenant scope the caller already
+    /// opened. Nobody else's are returned. Callers outside that scope use <see cref="RuleSuggestions.Briefs"/>.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, RuleSuggestionResponse>> SuggestionBriefs(
+        IReadOnlyList<Message> sent,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        if (sent.Count == 0)
+        {
+            return new Dictionary<Guid, RuleSuggestionResponse>();
+        }
+
+        var found = await suggestions.ListForMessages([.. sent.Select(message => message.Id)], userId, cancellationToken);
+        return RuleSuggestions.ToBriefs(found);
+    }
 
     /// <summary>The versions of each place in the thread that has more than one, by the id of every version.</summary>
     public Task<IReadOnlyDictionary<Guid, IReadOnlyList<Guid>>> ListVersions(Guid threadId, CancellationToken cancellationToken) =>

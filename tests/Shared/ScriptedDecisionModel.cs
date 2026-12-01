@@ -12,6 +12,8 @@ public sealed class ScriptedDecisionModel : IDecisionModel
 
     private readonly ConcurrentQueue<bool> scopes = new();
 
+    private readonly ConcurrentQueue<EffectivePolicy?> policies = new();
+
     #endregion
 
     #region Properties
@@ -20,6 +22,9 @@ public sealed class ScriptedDecisionModel : IDecisionModel
 
     /// <summary>For each request, whether a tenant scope was open in the flow that asked.</summary>
     public IReadOnlyList<bool> ScopeOpen => [.. scopes];
+
+    /// <summary>For each request, the outbound policy active while it was asked, if any.</summary>
+    public IReadOnlyList<EffectivePolicy?> Policies => [.. policies];
 
     /// <summary>What every rule's "applies" question is answered.</summary>
     public double Applies { get; set; } = 0.95;
@@ -40,6 +45,7 @@ public sealed class ScriptedDecisionModel : IDecisionModel
     {
         requests.Enqueue(request);
         scopes.Enqueue(TenantScope.IsOpenInCurrentFlow);
+        policies.Enqueue(OutboundAttempt.Current?.Policy);
         return Answer?.Invoke(request, cancellationToken) ?? Task.FromResult(Uniform(request));
     }
 

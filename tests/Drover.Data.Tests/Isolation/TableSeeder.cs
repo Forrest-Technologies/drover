@@ -94,6 +94,15 @@ public sealed class SeedRow(
             ? parent.Key[column]
             : throw new InvalidOperationException($"'{Table}' has no parent row in '{parentTable}'.");
 
+    /// <summary>
+    /// A key column of the row <paramref name="parentTable"/> itself points at in <paramref name="ancestorTable"/>.
+    /// The suite seeds each parent on its own, so two parents that have to name the same row do not.
+    /// </summary>
+    public object? ParentOf(string parentTable, string ancestorTable, string column = "id") =>
+        parents.TryGetValue(parentTable, out var parent) && parent.Parents.TryGetValue(ancestorTable, out var ancestor)
+            ? ancestor.Key[column]
+            : throw new InvalidOperationException($"'{Table}' has no '{ancestorTable}' row above '{parentTable}'.");
+
     /// <summary>The space id of the seeded parent row in <paramref name="parentTable"/>, or null when unplaced.</summary>
     public Guid? ParentSpaceId(string parentTable) =>
         parents.TryGetValue(parentTable, out var parent) ? parent.Placement.SpaceId : null;
