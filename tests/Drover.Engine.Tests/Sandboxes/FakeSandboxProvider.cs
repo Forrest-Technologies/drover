@@ -47,6 +47,9 @@ public sealed class FakeSandboxProvider : ISandboxProvider
     /// <summary>When set, every set of the network rules fails with this failure, as the provider would.</summary>
     public SandboxProviderException? NetworkPolicyFailure { get; set; }
 
+    /// <summary>When set, every keep-alive fails with this failure, as the provider would.</summary>
+    public SandboxProviderException? KeepAliveFailure { get; set; }
+
     /// <summary>When set, every check of a handle finds another group's metadata.</summary>
     public bool MetadataMismatch { get; set; }
 
@@ -137,6 +140,11 @@ public sealed class FakeSandboxProvider : ISandboxProvider
 
     public Task KeepAlive(SandboxHandle sandbox, TimeSpan idle, CancellationToken cancellationToken)
     {
+        if (KeepAliveFailure is { } failure)
+        {
+            throw failure;
+        }
+
         Check(sandbox).KeptFor = idle;
         return Task.CompletedTask;
     }

@@ -232,6 +232,23 @@ public sealed class SandboxCommandLocksTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Another_server_process_waits_for_a_network_gate_through_the_database_lock()
+    {
+        var space = Guid.NewGuid();
+        var sandbox = Guid.NewGuid();
+        var here = Locks(AppName());
+        var elsewhere = Locks(AppName());
+        await using var holder = await here.HoldNetwork(space, sandbox, TestContext.Current.CancellationToken);
+
+        var waiting = elsewhere.HoldNetwork(space, sandbox, TestContext.Current.CancellationToken);
+
+        await Task.Delay(shortWait, TestContext.Current.CancellationToken);
+        waiting.IsCompleted.Should().BeFalse("the database lock keeps a second process out");
+        await holder.DisposeAsync();
+        await using var taken = await waiting.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
     public async Task A_network_change_does_not_wait_behind_a_command_on_the_same_sandbox()
     {
         var locks = Locks(AppName());
