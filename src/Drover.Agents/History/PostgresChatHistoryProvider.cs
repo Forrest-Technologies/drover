@@ -29,8 +29,8 @@ namespace Drover.Agents.History;
 /// <para>
 /// A bot whose compaction is summarization is given, on a main thread that has a summary, the summary as a labeled
 /// first message and then only the messages after it. The summary is Drover's own column on the thread, read fresh
-/// for each model call; nothing is read from the framework's session. For sliding window, truncation and tool results the framework shortens
-/// the outgoing copy of history once it reaches the configured or catalog token threshold.
+/// for each model call; nothing is read from the framework's session. For a sliding window the framework drops the oldest messages from
+/// the outgoing copy of history once it reaches the bot's token threshold.
 /// </para>
 /// </remarks>
 public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) : ChatHistoryProvider
@@ -136,23 +136,14 @@ public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) 
     private async Task<List<ChatMessage>> Compact(List<ChatMessage> history, CancellationToken cancellationToken)
     {
         var bot = run.Execution.Bot;
-        if (bot.CompactAtTokens is not { } threshold || history.Count == 0 ||
-            bot.Compaction is CompactionStrategy.None or CompactionStrategy.Summarization)
+        if (bot.CompactAtTokens is not { } threshold || history.Count == 0 || bot.Compaction is not CompactionStrategy.SlidingWindow)
         {
             return history;
         }
 
         var trigger = FrameworkCompaction.CompactionTriggers.TokensExceed(threshold);
-        var keep = Math.Max(1, bot.KeepRecentMessages ?? 1);
-        FrameworkCompaction.CompactionStrategy strategy = bot.Compaction switch
-        {
-            CompactionStrategy.SlidingWindow => new FrameworkCompaction.SlidingWindowCompactionStrategy(trigger, keep),
-            CompactionStrategy.ToolResults => new FrameworkCompaction.ToolResultCompactionStrategy(trigger, keep)
-            {
-                ToolCallFormatter = _ => "[DroverHand omitted an earlier tool result.]",
-            },
-            _ => new FrameworkCompaction.TruncationCompactionStrategy(trigger, keep),
-        };
+        var keep = Math.Max(1, bot.KeepRecentMessages ?? CompactionThreshold.DefaultKeepRecentMessages);
+        var strategy = new FrameworkCompaction.SlidingWindowCompactionStrategy(trigger, keep);
         return [.. await FrameworkCompaction.CompactionProvider.CompactAsync(strategy, history, logger, cancellationToken)];
     }
 

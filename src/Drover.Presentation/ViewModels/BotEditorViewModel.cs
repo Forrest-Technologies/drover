@@ -1000,7 +1000,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
         connectionId,
         model,
         new ModelSettingsBody(null, null, null, "off", false),
-        new MemorySettingsBody(false, "none", null, null),
+        new MemorySettingsBody(false, "summarization", null, null),
         "none",
         new SandboxSettingsBody("off", [], null),
         [],
