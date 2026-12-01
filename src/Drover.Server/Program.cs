@@ -67,6 +67,7 @@ builder.Services.AddDroverDecisionModels();
 builder.Services.AddDroverRunEngine(builder.Configuration);
 builder.Services.AddDroverMemory(builder.Configuration, policy.Rules);
 builder.Services.AddDroverSandboxes(builder.Configuration, policy.Rules);
+builder.Services.AddDroverGit(builder.Configuration);
 builder.Services.AddDroverWebTools(builder.Configuration);
 builder.Services.AddDroverVoice(builder.Configuration);
 builder.Services.AddDroverSecretVault(keyRingPath, builder.Configuration["DataProtection:CertificatePath"], builder.Configuration["DataProtection:CertificateKeyPath"]);

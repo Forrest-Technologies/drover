@@ -332,11 +332,11 @@ public sealed class ChatViewModelTests : IDisposable
     [Fact]
     public async Task The_model_choice_is_offered_only_when_the_bot_may_answer_with_more_than_one()
     {
-        List<string?> chosen = [];
+        List<(string? Model, Guid? ConnectionId)> chosen = [];
         var composer = Composer();
-        composer.OnModelChosen = model =>
+        composer.OnModelChosen = (model, connectionId) =>
         {
-            chosen.Add(model);
+            chosen.Add((model, connectionId));
             return Task.CompletedTask;
         };
 
@@ -361,9 +361,68 @@ public sealed class ChatViewModelTests : IDisposable
         await composer.ChooseModel("sample-stronger");
         await composer.ChooseModel(ComposerViewModel.BotsOwnModel);
 
-        chosen.Should().Equal(["sample-stronger", null], "choosing what is already chosen asks nothing, and the bot's own is no choice at all");
+        chosen.Should().Equal(
+            [("sample-stronger", null), (null, null)],
+            "choosing what is already chosen asks nothing, and the bot's own is no choice at all");
         composer.ShowModels(null);
         composer.HasModelChoice.Should().BeFalse("nothing is offered while the server has not said what may be chosen");
+    }
+
+    [Fact]
+    public async Task A_saved_choice_outside_the_offered_catalog_can_still_be_reset()
+    {
+        var composer = Composer();
+        List<(string? Model, Guid? ConnectionId)> chosen = [];
+        composer.OnModelChosen = (model, connectionId) =>
+        {
+            chosen.Add((model, connectionId));
+            return Task.CompletedTask;
+        };
+        composer.ShowModels(new("sample-default", "Sample default", "previous-model", []));
+
+        composer.HasModelChoice.Should().BeTrue();
+        await composer.ChooseModel(composer.ModelOptions.Single());
+
+        chosen.Should().Equal([(null, null)]);
+        composer.HasModelChoice.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Models_with_the_same_id_on_different_connections_remain_distinct_choices()
+    {
+        var botConnection = Guid.NewGuid();
+        var firstConnection = Guid.NewGuid();
+        var secondConnection = Guid.NewGuid();
+        List<(string? Model, Guid? ConnectionId)> chosen = [];
+        var composer = Composer();
+        composer.OnModelChosen = (model, connectionId) =>
+        {
+            chosen.Add((model, connectionId));
+            return Task.CompletedTask;
+        };
+        composer.ShowModels(new(
+            "sample-default",
+            "Sample default",
+            "shared-model",
+            [
+                new("sample-default", "Sample default", botConnection, "Sample default provider"),
+                new("shared-model", "Shared on first", firstConnection, "First provider"),
+                new("shared-model", "Shared on second", secondConnection, "Second provider"),
+            ],
+            botConnection,
+            secondConnection));
+
+        composer.ModelOptions.Should().Equal(
+            new ModelOption(ComposerViewModel.BotsOwnModel, "Use the bot's default"),
+            new ModelOption("shared-model", "Shared on first", firstConnection, "First provider"),
+            new ModelOption("shared-model", "Shared on second", secondConnection, "Second provider"));
+        composer.ChosenModel.Should().Be("shared-model");
+        composer.ChosenModelConnectionId.Should().Be(secondConnection);
+        composer.ActiveModelName.Should().Be("Shared on second");
+
+        await composer.ChooseModel(composer.ModelOptions[1]);
+
+        chosen.Should().Equal([("shared-model", firstConnection)]);
     }
 
     [Fact]

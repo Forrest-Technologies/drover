@@ -123,11 +123,7 @@ public static class Motion
     /// </summary>
     public static void Type(TextBlock block, string text)
     {
-        if (typing.Remove(block, out var before))
-        {
-            before.Stop();
-        }
-
+        StopTyping(block);
         block.Text = text;
         if (!Loops || text.Length is 0)
         {
@@ -185,6 +181,14 @@ public static class Motion
         var storyboard = new Storyboard();
         storyboard.Children.Add(settle);
         storyboard.Begin();
+    }
+
+    public static void StopTyping(TextBlock block)
+    {
+        if (typing.Remove(block, out var before))
+        {
+            before.Stop();
+        }
     }
 
     /// <summary>The work ended, so the motion ends with it and the element is left as it is at rest.</summary>

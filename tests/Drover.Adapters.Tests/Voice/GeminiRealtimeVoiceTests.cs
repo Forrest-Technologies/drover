@@ -77,6 +77,51 @@ public sealed class GeminiRealtimeVoiceTests
     }
 
     [Fact]
+    public async Task A_live_sample_sends_text_and_returns_audio_without_a_microphone()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        var sent = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Logging.ClearProviders();
+        await using var server = builder.Build();
+        server.UseWebSockets();
+        server.Map(GeminiProvider.LivePath, async context =>
+        {
+            using var socket = await context.WebSockets.AcceptWebSocketAsync();
+            await Receive(socket, "setup", context.RequestAborted);
+            await Send(socket, """{"setupComplete":{}}""", context.RequestAborted);
+            var input = await Receive(socket, "realtimeInput", context.RequestAborted);
+            sent.SetResult(input.GetProperty("text").GetString());
+            await Send(socket, """
+                {"serverContent":{"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm;rate=24000","data":"BQY="}}]},
+                "turnComplete":true}}
+                """, context.RequestAborted);
+            await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, context.RequestAborted);
+        });
+        await server.StartAsync(cancellation);
+        var clients = new ServiceCollection();
+        clients.AddGeminiProvider();
+        clients.AddHttpClient(GeminiProvider.LiveHttpClientName)
+            .AddHttpMessageHandler(() => new FixtureSocketHandler(new Uri(server.Urls.Single())));
+        await using var services = clients.BuildServiceProvider();
+        var adapter = services.GetRequiredService<IRealtimeVoice>();
+        var connection = new ModelEndpoint(GeminiProvider.ConnectionKind, GeminiProvider.BaseAddress);
+        var options = new RealtimeVoiceOptions("sample-live", "Kore", "Speak the sample.") { SampleText = "Say hello." };
+
+        await using var call = await adapter.Open(connection, TestKeys.Generate(), options, cancellation);
+        List<RealtimeVoiceEvent> events = [];
+        await foreach (var item in call.Read(cancellation))
+        {
+            events.Add(item);
+        }
+
+        (await sent.Task.WaitAsync(cancellation)).Should().Be("Say hello.");
+        events.OfType<RealtimeAudioOut>().Single().Samples.ToArray().Should().Equal(5, 6);
+        events[^1].Should().BeOfType<RealtimeBotSaid>();
+    }
+
+    [Fact]
     public async Task Catalog_marks_only_bidirectional_models_for_calls_and_keeps_the_chat_model()
     {
         var script = new GeminiScript(ScriptedAnswer.Json(new

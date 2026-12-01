@@ -26,6 +26,23 @@ public sealed partial class DroverApi
     public Task<List<ThreadSummary>> ListThreads(Guid spaceId, Guid botId, CancellationToken cancellationToken = default) =>
         Get<List<ThreadSummary>>($"{Space(spaceId)}/bots/{botId}/threads", cancellationToken);
 
+    /// <summary>One newest-first page of the caller's side chats with one bot.</summary>
+    public Task<SideChatPage> ListSideChats(
+        Guid spaceId,
+        Guid botId,
+        SideChatCursor? before = null,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"{Space(spaceId)}/bots/{botId}/side-chats";
+        if (before is not null)
+        {
+            var activity = Uri.EscapeDataString(before.LastActivityAt.ToString("O"));
+            path = $"{path}?beforeActivityAt={activity}&beforeId={before.Id}";
+        }
+
+        return Get<SideChatPage>(path, cancellationToken);
+    }
+
     public Task<ThreadSummary> CreateThread(Guid spaceId, Guid botId, string? title = null, CancellationToken cancellationToken = default) =>
         CreateThread(spaceId, botId, title, projectId: null, cancellationToken);
 
@@ -56,6 +73,10 @@ public sealed partial class DroverApi
     public Task<ThreadSummary> GetThread(Guid spaceId, Guid threadId, CancellationToken cancellationToken = default) =>
         Get<ThreadSummary>($"{Space(spaceId)}/threads/{threadId}", cancellationToken);
 
+    /// <summary>Permanently deletes a private side chat owned by the caller.</summary>
+    public Task DeleteSideChat(Guid spaceId, Guid threadId, CancellationToken cancellationToken = default) =>
+        SendForNothing(HttpMethod.Delete, $"{Space(spaceId)}/threads/{threadId}", cancellationToken);
+
     /// <summary>
     /// The server's running summary of a main thread. <see cref="ConversationSummary.Text"/> is null until the first
     /// one is written, and always for a side chat.
@@ -67,12 +88,35 @@ public sealed partial class DroverApi
     public Task<ConversationModelChoice> GetConversationModels(Guid spaceId, Guid threadId, CancellationToken cancellationToken = default) =>
         Get<ConversationModelChoice>($"{Space(spaceId)}/threads/{threadId}/models", cancellationToken);
 
+    /// <summary>The conversation's allowed models across every model connection in the space.</summary>
+    public Task<ConversationModelChoice> GetConversationModelsAcrossConnections(
+        Guid spaceId,
+        Guid threadId,
+        CancellationToken cancellationToken = default) =>
+        Get<ConversationModelChoice>($"{Space(spaceId)}/threads/{threadId}/models?allConnections=true", cancellationToken);
+
     /// <summary>
     /// Makes the conversation answer with <paramref name="model"/> from its next run; null goes back to the bot's own.
     /// A model the bot may not use is refused with the reason.
     /// </summary>
     public Task<ConversationModelChoice> ChooseConversationModel(Guid spaceId, Guid threadId, string? model, CancellationToken cancellationToken = default) =>
         Send<ConversationModelChoice>(HttpMethod.Put, $"{Space(spaceId)}/threads/{threadId}/model", new ChooseModelRequest(model), cancellationToken);
+
+    /// <summary>
+    /// Makes the conversation answer through <paramref name="connectionId"/> with <paramref name="model"/>. Null
+    /// values go back to the bot's own model.
+    /// </summary>
+    public Task<ConversationModelChoice> ChooseConversationModelAcrossConnections(
+        Guid spaceId,
+        Guid threadId,
+        string? model,
+        Guid? connectionId,
+        CancellationToken cancellationToken = default) =>
+        Send<ConversationModelChoice>(
+            HttpMethod.Put,
+            $"{Space(spaceId)}/threads/{threadId}/model?allConnections=true",
+            new ChooseModelRequest(model, connectionId),
+            cancellationToken);
 
     /// <summary>
     /// The messages of the conversations the caller may read whose words match <paramref name="words"/>, best match

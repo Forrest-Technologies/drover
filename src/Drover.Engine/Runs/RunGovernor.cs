@@ -484,6 +484,7 @@ public sealed class RunGovernor(
             EarlierCallsOfSameTool = toolCall.EarlierCallsOfSameTool,
             Redact = session.Redactor.Redact,
             RedactJson = session.Redactor.Redact,
+            RememberSecret = session.Redactor.Remember,
             IsTainted = () => session.Tainted,
             AnnounceMessage = session.AnnounceChangedMessage,
         };

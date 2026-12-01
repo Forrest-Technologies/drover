@@ -90,6 +90,9 @@ public static class EngineServiceExtensions
         services.AddSingleton<ScheduleRunner>();
         services.AddScoped<RuleService>();
         services.AddScoped<SandboxSecretService>();
+        services.AddScoped<GitAccountService>();
+        services.AddSingleton<GitSignIns>();
+        services.AddSingleton<GitHostAccess>();
         services.AddScoped<ThreadService>();
         services.AddScoped<ProjectService>();
         services.AddScoped<ConversationModels>();

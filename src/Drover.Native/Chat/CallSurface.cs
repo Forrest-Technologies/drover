@@ -48,6 +48,8 @@ public sealed class CallSurface : Grid
 
     private readonly CallViewModel model;
 
+    private Guid? threadId;
+
     // How the parts were last placed: as the bar or the full surface, and which of them showed.
     private string? placedAs;
 
@@ -101,13 +103,29 @@ public sealed class CallSurface : Grid
 
     #endregion
 
+    #region Properties
+
+    /// <summary>The conversation this copy of the surface stands above.</summary>
+    public Guid? ThreadId
+    {
+        get => threadId;
+        set
+        {
+            threadId = value;
+            Show();
+        }
+    }
+
+    #endregion
+
     #region Private Methods
 
     private void Show()
     {
-        Visibility = Shown(model.Active);
+        var belongsHere = threadId is not null && threadId == model.ThreadId;
+        Visibility = Shown(model.Active && belongsHere);
 
-        if (!model.Active || model.Bot is not { } bot)
+        if (!model.Active || !belongsHere || model.Bot is not { } bot)
         {
             spoken.Say(null);
             return;

@@ -152,6 +152,10 @@ public sealed record DeploymentPolicy
 
     public const int HostedMaxSandboxSecretsPerSpace = 50;
 
+    public const int SelfHostedMaxGitAccountsPerSpace = 50;
+
+    public const int HostedMaxGitAccountsPerSpace = 10;
+
     public const int SelfHostedMaxFileBytes = 25 * 1024 * 1024;
 
     public const int HostedMaxFileBytes = 10 * 1024 * 1024;
@@ -320,6 +324,12 @@ public sealed record DeploymentPolicy
 
     /// <summary>The most sandbox secrets a space may hold. Each is a credential the operator's server keeps and hands out.</summary>
     public int MaxSandboxSecretsPerSpace { get; init; } = SelfHostedMaxSandboxSecretsPerSpace;
+
+    /// <summary>
+    /// The most git host accounts a space may connect. On a shared server every space's bots use the operator's one
+    /// registration with each host, so each account adds load the host counts against all of them.
+    /// </summary>
+    public int MaxGitAccountsPerSpace { get; init; } = SelfHostedMaxGitAccountsPerSpace;
 
     /// <summary>The most bytes of one file a person attaches to a message. A larger one is refused, not cut.</summary>
     public int MaxFileBytes { get; init; } = SelfHostedMaxFileBytes;
@@ -714,6 +724,11 @@ public sealed record DeploymentPolicy
             policy => policy.MaxSandboxSecretsPerSpace,
             HostedMaxSandboxSecretsPerSpace,
             Enforcement.Now("SandboxSecretService, when a secret is added")),
+        PolicyRule.Limit(
+            nameof(MaxGitAccountsPerSpace),
+            policy => policy.MaxGitAccountsPerSpace,
+            HostedMaxGitAccountsPerSpace,
+            Enforcement.Now("GitAccountService, when an account is connected")),
         PolicyRule.Limit(
             nameof(MaxFileBytes),
             policy => policy.MaxFileBytes,

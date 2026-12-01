@@ -54,7 +54,7 @@ public static class SandboxTools
         new(
             "sandbox.run",
             "Run a command",
-            "Runs a bash command in this bot's sandbox, an isolated computer with its own files, and returns its exit code and output. The output also shows live while it runs.",
+            "Runs a bash command in this bot's sandbox, an isolated computer with its own files, and returns its exit code and output. The output also shows live while it runs. Git over HTTPS already has this bot's access to the repositories a person gave it: clone with https:// addresses and push without signing in.",
             Schema(
                 """
                 "command": { "type": "string", "description": "The bash command line to run." },

@@ -39,6 +39,12 @@ public sealed class ConditionDraft
 
     public string Limit { get; set; } = "20";
 
+    /// <summary>The sentence a judged condition checks.</summary>
+    public string Statement { get; set; } = string.Empty;
+
+    /// <summary>How sure the check must be, as a percent from 50 to 99. Empty uses the server's usual 80.</summary>
+    public string Confidence { get; set; } = "80";
+
     #endregion
 
     #region Public Methods
@@ -57,6 +63,10 @@ public sealed class ConditionDraft
             TimeZone = body.TimeZone ?? timeZone,
             Counter = body.Counter ?? "tool_calls",
             Limit = body.Limit?.ToString(CultureInfo.InvariantCulture) ?? "20",
+            Statement = body.Statement ?? string.Empty,
+            Confidence = body.MinConfidence is { } confidence
+                ? Math.Round(confidence * 100, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture)
+                : "80",
         };
         draft.Tools.UnionWith(body.Tools ?? []);
         draft.ToolKinds.UnionWith(body.ToolKinds ?? []);
@@ -79,6 +89,7 @@ public sealed class ConditionDraft
 
             // The server knows this as a list with no input named: every email address anywhere in the tool's input.
             RuleWords.AddressesNotInList => new RuleConditionBody("not_in_list") { Entries = entries },
+            "judged" => new RuleConditionBody(Kind) { Statement = Statement.Trim(), MinConfidence = ConfidenceValue(Confidence) },
             "time_is" => new RuleConditionBody(Kind)
             {
                 From = Clock(From),
@@ -101,12 +112,22 @@ public sealed class ConditionDraft
     // A time field gives hours and minutes, and seconds too in some browsers. The server reads HH:mm.
     private static string Clock(string time) => time.Length > 5 ? time[..5] : time;
 
+    // Empty is the server's usual 80. Anything else is a percent the server checks again.
+    private static double? ConfidenceValue(string text) =>
+        int.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var percent) ? percent / 100d : null;
+
     #endregion
 }
 
 /// <summary>A rule while a person is writing it.</summary>
 public sealed class RuleDraft
 {
+    #region Private Fields
+
+    private const int MaxNameLength = 100;
+
+    #endregion
+
     #region Properties
 
     public string Name { get; set; } = string.Empty;
@@ -119,6 +140,21 @@ public sealed class RuleDraft
 
     public List<ConditionDraft> Conditions { get; } = [];
 
+    /// <summary>True when this draft was read from one sentence. Its body is rebuilt from the three choices.</summary>
+    private bool SentenceRule { get; set; }
+
+    /// <summary>The sentence, kept apart from the name so a long sentence is not cut down to a name.</summary>
+    public string Statement { get; set; } = string.Empty;
+
+    /// <summary>Which tools a sentence about a tool covers: changing, every, or chosen.</summary>
+    public string Applies { get; set; } = RuleWords.AppliesChanging;
+
+    /// <summary>How sure, as a percent from 50 to 99. 80 is filled in.</summary>
+    public string Confidence { get; set; } = "80";
+
+    /// <summary>The tools a person names when the sentence covers chosen tools.</summary>
+    public HashSet<string> ChosenTools { get; } = [];
+
     #endregion
 
     #region Public Methods
@@ -130,17 +166,60 @@ public sealed class RuleDraft
         return draft;
     }
 
-    public BotRuleBody ToBody() => new(Name.Trim(), Enabled, Checkpoint, Effect, [.. Conditions.Select(condition => condition.ToBody())]);
+    /// <summary>The preview of a sentence the server read. A reply that would ask is held to the sentence instead.</summary>
+    public static RuleDraft FromSentence(BotRuleBody body)
+    {
+        var judged = body.Conditions?.FirstOrDefault(condition => condition.Kind == "judged");
+        var applies = body.Conditions?.Any(condition => condition.Kind == "tool_is") == true
+            ? RuleWords.AppliesChosen
+            : body.Conditions?.Any(condition => condition.Kind == "tool_kind") == true
+                ? RuleWords.AppliesChanging
+                : RuleWords.AppliesEvery;
+        var draft = new RuleDraft
+        {
+            SentenceRule = true,
+            Name = body.Name ?? string.Empty,
+            Enabled = body.Enabled,
+            Checkpoint = body.Checkpoint ?? RuleWords.BeforeTool,
+            Effect = body.Effect ?? "ask",
+            Statement = judged?.Statement ?? string.Empty,
+            Applies = applies,
+            Confidence = judged?.MinConfidence is { } confidence
+                ? Math.Round(confidence * 100, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture)
+                : "80",
+        };
+
+        if (draft.Checkpoint == RuleWords.BeforeReply && draft.Effect == "ask")
+        {
+            draft.Effect = "block";
+        }
+
+        var tools = body.Conditions?.FirstOrDefault(condition => condition.Kind == "tool_is")?.Tools;
+        if (tools is not null)
+        {
+            draft.ChosenTools.UnionWith(tools);
+        }
+
+        return draft;
+    }
+
+    /// <summary>Empty is allowed: the server uses 80. Any other text has to be a percent from 50 to 99.</summary>
+    public static bool ConfidenceHolds(string text) =>
+        string.IsNullOrWhiteSpace(text)
+        || (int.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var percent) && percent is >= 50 and <= 99);
+
+    public BotRuleBody ToBody() => SentenceRule ? SentenceBody() : new(Name.Trim(), Enabled, Checkpoint, Effect, [.. Conditions.Select(condition => condition.ToBody())]);
 
     /// <summary>
     /// Moves the rule to another checkpoint and drops what means nothing there: conditions that checkpoint does not
-    /// have, and an effect it cannot carry out.
+    /// have, and an effect it cannot carry out. A sentence stays at the two moments that can judge one.
     /// </summary>
     public void MoveTo(string checkpoint)
     {
         Checkpoint = checkpoint;
         var allowed = RuleWords.Conditions(checkpoint).Select(choice => choice.Value).ToHashSet(StringComparer.Ordinal);
-        Conditions.RemoveAll(condition => !allowed.Contains(condition.Kind));
+        var keepsSentence = checkpoint is RuleWords.BeforeTool or RuleWords.BeforeReply;
+        Conditions.RemoveAll(condition => condition.Kind == "judged" ? !keepsSentence : !allowed.Contains(condition.Kind));
         var effects = RuleWords.Effects(checkpoint);
 
         if (effects.All(choice => choice.Value != Effect))
@@ -148,6 +227,44 @@ public sealed class RuleDraft
             Effect = effects[0].Value;
         }
     }
+
+    #endregion
+
+    #region Private Methods
+
+    private BotRuleBody SentenceBody()
+    {
+        List<RuleConditionBody> conditions = [];
+
+        if (Checkpoint == RuleWords.BeforeTool)
+        {
+            if (Applies == RuleWords.AppliesChosen)
+            {
+                conditions.Add(new RuleConditionBody("tool_is") { Tools = [.. ChosenTools.Order(StringComparer.Ordinal)] });
+            }
+            else if (Applies != RuleWords.AppliesEvery)
+            {
+                conditions.Add(new RuleConditionBody("tool_kind") { ToolKinds = ["write", "critical"] });
+            }
+        }
+
+        var effect = Checkpoint == RuleWords.BeforeReply && Effect == "ask" ? "block" : Effect;
+        conditions.Add(new RuleConditionBody("judged")
+        {
+            Statement = Statement.Trim(),
+            MinConfidence = string.IsNullOrWhiteSpace(Confidence) ? null : ConditionConfidence(),
+        });
+        var name = string.IsNullOrWhiteSpace(Name) ? Statement.Trim() : Name.Trim();
+        if (name.Length > MaxNameLength)
+        {
+            name = name[..MaxNameLength];
+        }
+
+        return new BotRuleBody(name, Enabled, Checkpoint, effect, conditions);
+    }
+
+    private double? ConditionConfidence() =>
+        int.TryParse(Confidence.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var percent) ? percent / 100d : null;
 
     #endregion
 }

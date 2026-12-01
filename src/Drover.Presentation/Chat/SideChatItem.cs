@@ -11,4 +11,5 @@ public sealed record SideChatItem(
     string BotName,
     int BotHue,
     bool Working,
-    Attention Attention = Attention.None);
+    Attention Attention = Attention.None,
+    bool CanDelete = false);

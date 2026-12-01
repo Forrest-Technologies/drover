@@ -23,6 +23,7 @@ All live in `Drover.Domain`. Each has a conformance suite in `Drover.Adapters.Co
 | `IMemoryProvider` | Learn from eligible private conversations and recall facts in later runs | `Drover.Adapters.Honcho` over the Honcho v3 API | A provider that passes the memory conformance suite |
 | `IWebSearch` | Search the web, for the `web.search` tool | `Drover.Adapters.SearXng`: the operator's own SearXNG instance through its JSON search API, which a self-hoster runs without an account or a key | Venice's search endpoint; any provider with a plain HTTP API and operator key |
 | `ISpeechToText`, `ITextToSpeech`, `IRealtimeVoice` | Write down a recording, read text aloud, and hold a live call with a speech-to-speech model ([15-model-providers.md](15-model-providers.md#voice)) | `Drover.Adapters.OpenAICompatible`, for any endpoint that speaks the compatible audio and realtime protocols, with `HttpClient` and `ClientWebSocket` and no added package; the same adapter on its own client serves the server's own speech service | Venice's speech endpoints |
+| `IGitHost` | Sign a person in at a git host to find the accounts they may connect, list an account's repositories, and issue a short-lived credential narrowed to one bot's repositories and access ([20-git-hosts.md](20-git-hosts.md)) | `Drover.Adapters.GitHub`: the operator's GitHub App, through GitHub's device flow and REST API | A host with a device flow and narrowed, expiring tokens, such as GitLab or Forgejo, as a second adapter |
 | `IPushChannel` | Deliver a wake-up to one subscription | Web Push, which also serves UnifiedPush | Apple relay, Google |
 | `IFileStore` | Store and fetch blobs by key | Local volume | S3-compatible through `AWSSDK.S3` |
 | `IEmailSender` | Send account email | SMTP through MailKit (Phase 2) | |
@@ -103,6 +104,8 @@ No library is used for E2B or for Apple's push service. Neither has an official 
 `Drover.Adapters.Honcho` uses the ASP.NET Core shared framework for the HTTP client factory, options, and a bounded session provisioning cache. Its Honcho v3 requests use `System.Text.Json` without a vendor SDK.
 
 `Drover.Adapters.SearXng` adds no package either. It uses `System.Net.Http`, `System.Text.Json`, and the client factory that arrives with `Microsoft.Extensions.Http.Resilience`, and it is the only project that knows SearXNG's request and answer shapes.
+
+`Drover.Adapters.GitHub` adds no package. It uses `System.Net.Http`, `System.Text.Json`, `System.Security.Cryptography` for the app's RS256 token, and the client factory that arrives with `Microsoft.Extensions.Http.Resilience`. It is the only project that knows GitHub's device flow, installation and token shapes. GitHub's own .NET client is not used: the adapter makes five calls, and the client would put its types beside DroverHand's for no gain.
 
 `Drover.Adapters.SystemOne` adds no package. It uses `System.Net.Http`, `System.Text.Json`, and the client factory that arrives with `Microsoft.Extensions.Http.Resilience`, and it is the only project that knows the state-and-questions API's request and answer shapes and each provider's address, header and envelope. The API is small: one POST with a JSON body, and no provider ships a .NET client for it.
 

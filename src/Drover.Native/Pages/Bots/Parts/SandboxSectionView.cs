@@ -15,6 +15,12 @@ public sealed class SandboxSectionView : EditorPart
 
     private readonly Link openSandbox = new() { Text = SandboxSectionViewModel.OpenSandbox };
 
+    private readonly FlowPanel git = new() { Gap = Tokens.Number("DvSpace4") };
+
+    private readonly TextBlock gitWords = Styles.Text(null).Inked("DvText2");
+
+    private readonly Link manageGit = new() { Text = SandboxSectionViewModel.ManageGit, Address = SandboxSectionViewModel.GitAddress };
+
     private readonly Select policy;
 
     private readonly TextBlock meaning = BotParts.Hint();
@@ -73,6 +79,12 @@ public sealed class SandboxSectionView : EditorPart
         openSandbox.MinHeight = Targets.Minimum;
         live.Children.Add(liveWords);
         live.Children.Add(openSandbox);
+        gitWords.VerticalAlignment = VerticalAlignment.Center;
+        gitWords.TextWrapping = TextWrapping.Wrap;
+        manageGit.MinHeight = Targets.Minimum;
+        AutomationProperties.SetName(manageGit, SandboxSectionViewModel.ManageGitName);
+        git.Children.Add(gitWords);
+        git.Children.Add(manageGit);
         policy = new Select { Label = SandboxSectionViewModel.PolicyLabel }.OnChanged(Quiet, value => Editor.Edit(draft => draft.SandboxPolicy = value));
         var legend = BotParts.ChoiceLabel(SandboxSectionViewModel.ShareLegend);
         share.Children.Add(legend);
@@ -102,7 +114,7 @@ public sealed class SandboxSectionView : EditorPart
             settings.Children.Add(child);
         }
 
-        foreach (var child in new UIElement[] { provider, live, policy, meaning, noOtherBots, share, settings })
+        foreach (var child in new UIElement[] { provider, live, git, policy, meaning, noOtherBots, share, settings })
         {
             Parts.Add(child);
         }
@@ -119,6 +131,9 @@ public sealed class SandboxSectionView : EditorPart
         live.Shown(part.Live is not null);
         liveWords.Show(part.Live);
         openSandbox.Address = part.SandboxAddress;
+        git.Shown(part.GitLine is not null);
+        gitWords.Show(part.GitLine);
+        manageGit.Shown(part.ManagesGit);
         policy.Show(SandboxSectionViewModel.Policies, Draft.SandboxPolicy);
         meaning.Show(part.Meaning);
         noOtherBots.Shown(part.SharingShown && part.OtherBots.Count == 0);

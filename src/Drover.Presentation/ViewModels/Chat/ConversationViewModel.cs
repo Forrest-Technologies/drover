@@ -60,6 +60,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
     private RunView? run;
 
+    private ThreadRunTiming? handedRunTiming;
+
     private string? reconnecting;
 
     private CancellationTokenSource? watch;
@@ -120,8 +122,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         this.display = display;
         display?.PropertyChanged += DisplayChanged;
 
-        Composer.RecentModels = () => session.Current is { } person
-            ? display?.Recent(person.UserId, Bot.ModelConnectionId) ?? []
+        Composer.RecentModels = () => session.Current is { } person && display is not null
+            ? display.Recent(person.UserId, Bot.ModelConnectionId, Composer.ModelOptions)
             : [];
         seenThreadRevision = pendingThreadRevision = parameters.ThreadRevision;
         Composer.OnSend = text => Rendered(Send(text));
@@ -129,7 +131,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         Composer.OnFiles = files => Rendered(Attach(files));
         Composer.OnNotice = (words, kind) => toasts.Show(words, kind);
         Composer.OnRemoveFile = id => Rendered(RemoveFile(id));
-        Composer.OnModelChosen = model => Rendered(ChooseModel(model));
+        Composer.OnModelChosen = (model, connectionId) => Rendered(ChooseModel(model, connectionId));
         List.OnRetry = () => Rendered(Retry());
         List.OnShowVersion = messageId => Rendered(ShowVersion(messageId));
         List.OnRegenerate = replyId => Rendered(Regenerate(replyId));
@@ -309,6 +311,37 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         return Ready = ReadAgain();
     }
 
+    /// <summary>
+    /// Makes this conversation's thread when a call needs it before a message or file does. A refusal is shown in
+    /// the conversation and leaves the call unopened.
+    /// </summary>
+    public async Task<Guid?> OpenForCall()
+    {
+        if (ReadOnly || loading || missing || LoadFailed || gone)
+        {
+            return null;
+        }
+
+        problem = null;
+        try
+        {
+            return (await OpenThread()).Id;
+        }
+        catch (OperationCanceledException) when (left.IsCancellationRequested)
+        {
+            logger.LogDebug("Stopped opening a call for thread {ThreadId}", thread?.Id);
+            problem = "The call was not started. This conversation is no longer open.";
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(exception, "A conversation could not be opened for a call in the {Screen}", nameof(ConversationViewModel));
+            problem = $"The call was not started. {Failures.Sentence(exception, "Check that the server is running.")}";
+        }
+
+        Changed();
+        return null;
+    }
+
     #endregion
 
     #region Loading
@@ -379,6 +412,11 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
             await Task.WhenAll(said, tools, models);
             (stored, history) = (await said, await tools);
             Composer.ShowModels(await models);
+
+            if (!Main)
+            {
+                await Tell(OnThreadChanged, thread);
+            }
 
             ResumeActiveRun(thread);
             await ReportBusy();
@@ -518,7 +556,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     {
         try
         {
-            return await api.GetConversationModels(SpaceId, threadId);
+            return await api.GetConversationModelsAcrossConnections(SpaceId, threadId);
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
@@ -528,7 +566,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     }
 
     // The server decides whether the bot may answer with the model. A refusal says why, and the choice goes back.
-    private async Task ChooseModel(string? model)
+    private async Task ChooseModel(string? model, Guid? connectionId)
     {
         if (thread is not { } shown)
         {
@@ -537,11 +575,12 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
         try
         {
-            var choice = await api.ChooseConversationModel(SpaceId, shown.Id, model);
+            var choice = await api.ChooseConversationModelAcrossConnections(SpaceId, shown.Id, model, connectionId);
             Composer.ShowModels(choice);
-            if (session.Current is { } person && model is not null && choice.Chosen == model)
+            if (session.Current is { } person && model is not null
+                && choice.Chosen == model && choice.ChosenConnectionId == connectionId)
             {
-                display?.Remember(person.UserId, Bot.ModelConnectionId, model);
+                display?.Remember(person.UserId, connectionId ?? Bot.ModelConnectionId, model);
             }
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
@@ -699,7 +738,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     // The first message of a new side chat makes its thread, and the address follows.
     private async Task<ThreadSummary> StartSideChat()
     {
-        var made = await api.CreateThread(SpaceId, Bot.Id);
+        var made = await api.CreateThread(SpaceId, Bot.Id, cancellationToken: left);
         returnToComposer = true;
         await Tell(OnThreadStarted, made);
         return made;
@@ -1255,6 +1294,9 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
         if (child is null || child.Status is not ("queued" or "running" or "waiting"))
         {
+            handedRunTiming = child is { FinishedAt: { } end }
+                ? new(child.Id, child.Status, child.StartedAt, end)
+                : null;
             history = await LoadToolHistory(threadId, null);
             return;
         }
@@ -1298,7 +1340,6 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
             stored = await api.ListMessages(SpaceId, threadId, cancellationToken);
             history = await LoadToolHistory(threadId, null, cancellationToken);
-            run = null;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -1556,6 +1597,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         List.Thinking = Thinking;
         List.Working = Working;
         List.Waiting = Waiting;
+        List.Run = run;
+        List.LastRunTiming = ReadOnly ? handedRunTiming : thread?.LastRunTiming;
         List.ModelIsChosen = Composer.ChosenModel != ComposerViewModel.BotsOwnModel;
         List.Model = Composer.ActiveModelName ?? (List.ModelIsChosen ? Composer.ChosenModel : Bot.Model);
         List.Status.Enabled = display?.ShowStatusBar ?? true;

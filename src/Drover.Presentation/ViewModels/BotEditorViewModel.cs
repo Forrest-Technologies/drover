@@ -76,7 +76,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
         (this.api, this.session, this.navigator, this.toasts, this.logger) = (api, session, navigator, toasts, logger);
         ModelPart = new(this);
         ToolsPart = new(this, api, logger);
-        RulesPart = new(this, api, logger);
+        RulesPart = new(this, api, session, logger);
         RoutinesPart = new(this, api, session, logger);
         SandboxPart = new(this);
     }
@@ -115,11 +115,17 @@ public sealed partial class BotEditorViewModel : ObservableObject
 
     public bool WrittenPatterns { get; private set; } = true;
 
+    /// <summary>Whether a rule can be written as one sentence: available, no decision model, or turned off.</summary>
+    public string SentenceRules { get; private set; } = SentenceRuleOffer.TurnedOff;
+
     public BotSandboxOptions SandboxOptions { get; private set; } = new(Available: true, OpenNetwork: true, MaxIdleMinutes: 0, Desktop: true);
 
     public BotRunLimitOptions? RunLimitOptions { get; private set; }
 
     public BotSandboxStatus? SandboxStatus { get; private set; }
+
+    /// <summary>The git accounts this bot may use, for the Sandbox section. Empty when it has none or they could not be read.</summary>
+    public IReadOnlyList<BotGitAccessResponse> GitAccess { get; private set; } = [];
 
     public IReadOnlyList<BotSummary> OtherBots { get; private set; } = [];
 
@@ -528,7 +534,9 @@ public sealed partial class BotEditorViewModel : ObservableObject
             ToolConnections = await api.ListToolConnections(SpaceId);
             Tools = await api.ListBotTools(SpaceId, BotId);
             Schedules = await api.ListBotSchedules(SpaceId, BotId);
-            WrittenPatterns = (await api.GetBotRuleOptions(SpaceId, BotId)).WrittenPatterns;
+            var ruleOptions = await api.GetBotRuleOptions(SpaceId, BotId);
+            WrittenPatterns = ruleOptions.WrittenPatterns;
+            SentenceRules = ruleOptions.SentenceRules;
             SandboxOptions = await api.GetBotSandboxOptions(SpaceId, BotId);
             RunLimitOptions = await api.GetBotRunLimitOptions(SpaceId, BotId);
             if (!RunLimitOptions.CanRemoveUsageLimit && Draft!.UnlimitedTokens)
@@ -542,6 +550,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
             Rules = await api.ListBotRules(SpaceId, BotId);
             ExtensionStarters = await ReadExtensionStarters();
             SandboxStatus = await ReadSandbox();
+            GitAccess = await ListGitAccess();
             Readers = await ListReaders();
         }
         catch (DroverApiException refused) when (refused.StatusCode is HttpStatusCode.Forbidden)
@@ -859,6 +868,11 @@ public sealed partial class BotEditorViewModel : ObservableObject
             open.Add(LimitsSection);
             openedSection = LimitsSection;
         }
+        else if (string.Equals(section, RulesSection, StringComparison.OrdinalIgnoreCase))
+        {
+            open.Add(RulesSection);
+            openedSection = RulesSection;
+        }
     }
 
     /// <summary>The sandbox's state for the Sandbox section. The editor works without it, so a failure only leaves it out.</summary>
@@ -872,6 +886,20 @@ public sealed partial class BotEditorViewModel : ObservableObject
         {
             logger.LogInformation(exception, "The sandbox state is left out of the {Screen} screen", nameof(BotEditorViewModel));
             return null;
+        }
+    }
+
+    /// <summary>The git accounts the bot may use. The editor works without them, so a failure only leaves the line out.</summary>
+    private async Task<IReadOnlyList<BotGitAccessResponse>> ListGitAccess()
+    {
+        try
+        {
+            return await api.ListBotGitAccess(SpaceId, BotId);
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogInformation(exception, "The git accounts are left out of the {Screen} screen", nameof(BotEditorViewModel));
+            return [];
         }
     }
 

@@ -2,16 +2,17 @@ namespace Drover.Engine.Sandboxes;
 
 /// <summary>
 /// A running command's output as text: decoded per stream (a character split across two pieces is kept whole),
-/// scrubbed of the sandbox's access token (a token split across two pieces is caught too, because the tail that could
-/// start one is held back until more arrives), streamed to the run as it comes, and kept up to a limit for the result.
+/// scrubbed of the secrets the command was given, the sandbox's access token and any git credential (one split across
+/// two pieces is caught too, because the tail that could start one is held back until more arrives), streamed to the
+/// run as it comes, and kept up to a limit for the result.
 /// </summary>
-public sealed class CommandTranscript(string token, int keepPerStream, Func<ToolOutputChunk, Task> output)
+public sealed class CommandTranscript(IReadOnlyList<string> secrets, int keepPerStream, Func<ToolOutputChunk, Task> output)
 {
     #region Private Fields
 
-    private readonly StreamText stdout = new(ToolOutputChunk.Stdout, token, keepPerStream);
+    private readonly StreamText stdout = new(ToolOutputChunk.Stdout, secrets, keepPerStream);
 
-    private readonly StreamText stderr = new(ToolOutputChunk.Stderr, token, keepPerStream);
+    private readonly StreamText stderr = new(ToolOutputChunk.Stderr, secrets, keepPerStream);
 
     #endregion
 
@@ -57,6 +58,10 @@ public sealed class CommandTranscript(string token, int keepPerStream, Func<Tool
     public static string Scrub(string text, string token) =>
         string.IsNullOrEmpty(token) ? text : text.Replace(token, Redactor.Mark, StringComparison.Ordinal);
 
+    /// <summary>The text with every whole occurrence of each secret replaced, the longest first.</summary>
+    public static string Scrub(string text, IReadOnlyList<string> secrets) =>
+        secrets.OrderByDescending(secret => secret.Length).Aggregate(text, Scrub);
+
     #endregion
 
     #region Private Methods
@@ -73,7 +78,7 @@ public sealed class CommandTranscript(string token, int keepPerStream, Func<Tool
 
     #region Nested Types
 
-    private sealed class StreamText(string name, string token, int keep)
+    private sealed class StreamText(string name, IReadOnlyList<string> secrets, int keep)
     {
         #region Private Fields
 
@@ -102,8 +107,8 @@ public sealed class CommandTranscript(string token, int keepPerStream, Func<Tool
         {
             var chars = new char[decoder.GetCharCount(bytes, flush: false)];
             decoder.GetChars(bytes, chars, flush: false);
-            var text = Scrub($"{held}{new string(chars)}", token);
-            var wait = Math.Min(text.Length, Math.Max(token.Length - 1, 0));
+            var text = Scrub($"{held}{new string(chars)}", secrets);
+            var wait = Math.Min(text.Length, Math.Max(secrets.Select(secret => secret.Length).DefaultIfEmpty(0).Max() - 1, 0));
             held = text[^wait..];
             return Keep(text[..^wait]);
         }
@@ -112,7 +117,7 @@ public sealed class CommandTranscript(string token, int keepPerStream, Func<Tool
         {
             var rest = new char[decoder.GetCharCount([], flush: true)];
             decoder.GetChars([], rest, flush: true);
-            var text = Scrub($"{held}{new string(rest)}", token);
+            var text = Scrub($"{held}{new string(rest)}", secrets);
             held = string.Empty;
             return Keep(text);
         }
