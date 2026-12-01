@@ -3,7 +3,7 @@ namespace Drover.Server.Tests;
 /// <summary>
 /// Written rule patterns are off in both presets by default, so a server as it starts saves none and runs none. A
 /// self-hosted operator may turn them on (<c>Drover:Policy:Rules:AllowWrittenRulePatterns=true</c>, see
-/// <see cref="PolicyMatrixTests"/>); the hosted preset keeps them off. A rule that has one all the same is not run
+/// <see cref="SelfHostedWrittenPatternsTests"/>); the hosted preset keeps them off. A rule that has one all the same is not run
 /// as written: it takes its effect, and whoever reads it back is told why.
 /// </summary>
 public sealed class WrittenPatternSwitchTests(PostgresServer postgres) : ServerTestBase(postgres)

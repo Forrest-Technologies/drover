@@ -15,7 +15,8 @@ public partial class UnsentUploadRetention : Migration
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         // The age an unsent upload may reach before it is swept is the operator's setting now (Files:UnsentUploadDays),
-        // so the function takes the interval instead of fixing one day. Nothing else about it changes.
+        // so the function takes the interval instead of fixing one day. The interval must be at least one day,
+        // so no caller can pull fresh uploads of any space into the sweep however small a cutoff they pass.
         migrationBuilder.DropSystemFunction("expired_uploads", "integer");
         migrationBuilder.CreateSystemFunction(
             "expired_uploads",
@@ -24,6 +25,10 @@ public partial class UnsentUploadRetention : Migration
             """
             #variable_conflict use_column
             BEGIN
+              IF older_than IS NULL OR older_than < interval '1 day' THEN
+                RAISE EXCEPTION 'sys.expired_uploads requires an age limit of at least 1 day, got %', older_than
+                  USING ERRCODE = '22023';
+              END IF;
               RETURN QUERY
               WITH found AS (
                 SELECT f.space_id AS found_space,

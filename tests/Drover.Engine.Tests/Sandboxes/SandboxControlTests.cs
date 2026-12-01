@@ -2327,6 +2327,17 @@ public sealed class SandboxControlTests(PostgresServer postgres)
         }
     }
 
+    [Fact]
+    public async Task A_persons_command_is_still_capped_by_the_hosted_deployment_however_high_the_setting()
+    {
+        var provider = new FakeSandboxProvider();
+        await using var world = await ControlWorld(provider, policy: DeploymentPolicy.Hosted, commandLimit: 900);
+
+        await Control(world).Run(world.SpaceId, world.UserId, world.BotId, "ls", RunWorld.Token);
+
+        provider.Commands.Single().Timeout.Should().Be(TimeSpan.FromSeconds(DeploymentPolicy.HostedMaxSandboxCommandSeconds));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]

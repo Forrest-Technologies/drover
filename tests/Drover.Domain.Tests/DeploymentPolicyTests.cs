@@ -153,13 +153,37 @@ public sealed class DeploymentPolicyTests
     }
 
     [Fact]
+    public void Locked_permissions_stay_locked_for_a_self_hosted_operator()
+    {
+        var loosened = DeploymentPolicy.SelfHosted with
+        {
+            AllowHostStdioMcp = true,
+            AllowOperatorContentAccess = true,
+            AllowTelemetryContent = true,
+            RequireSetupCode = false,
+        };
+
+        loosened.FindLoosenedRules(DeploymentPolicy.SelfHosted, limitsAreDefaults: true)
+            .Should().BeEquivalentTo(
+                [nameof(DeploymentPolicy.AllowHostStdioMcp), nameof(DeploymentPolicy.AllowOperatorContentAccess), nameof(DeploymentPolicy.AllowTelemetryContent), nameof(DeploymentPolicy.RequireSetupCode)]);
+    }
+
+    [Fact]
+    public void Only_written_patterns_may_be_loosened_by_a_self_hosted_operator()
+    {
+        DeploymentPolicy.Rules.Where(rule => rule.SelfHostedMayLoosen)
+            .Select(rule => rule.Name)
+            .Should().Equal(nameof(DeploymentPolicy.AllowWrittenRulePatterns));
+    }
+
+    [Fact]
     public void A_self_hosted_operator_may_turn_on_written_patterns_but_a_hosted_operator_may_not()
     {
         var selfHosted = DeploymentPolicy.SelfHosted with { AllowWrittenRulePatterns = true };
         var hosted = DeploymentPolicy.Hosted with { AllowWrittenRulePatterns = true };
 
         selfHosted.FindProblems(DeploymentPolicy.SelfHostedName, DeploymentPolicy.SelfHosted, null, new ServerFacts(false, false))
-            .Should().BeEmpty("the match timeout and the save-time checks bound what a written pattern costs");
+            .Should().BeEmpty("a self-hosted operator may turn written patterns on; the save-time checks refuse what can be refused there, and the decision to accept the rest is the operator's");
         hosted.FindLoosenedRules(DeploymentPolicy.Hosted)
             .Should().Contain(nameof(DeploymentPolicy.AllowWrittenRulePatterns), "the hosted preset keeps written patterns locked off");
         hosted.FindProblems(DeploymentPolicy.HostedName, DeploymentPolicy.Hosted, null, new ServerFacts(true, false))

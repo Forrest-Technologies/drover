@@ -26,9 +26,9 @@ public sealed record PolicyRule(
     public bool IsLimit { get; init; }
 
     /// <summary>
-    /// A locked rule the self-hosted preset lets its operator loosen past the preset, because what bounds it now lives
-    /// outside the preset: a written pattern is bounded by the match timeout and the save-time checks, not by the
-    /// preset. The hosted preset keeps the rule locked.
+    /// A locked rule the self-hosted preset lets its operator loosen past the preset, because the bound on what it
+    /// can cost is the operator's judgment about who may save such a rule, not a number the preset can hold. The
+    /// hosted preset keeps the rule locked.
     /// </summary>
     public bool SelfHostedMayLoosen { get; init; }
 

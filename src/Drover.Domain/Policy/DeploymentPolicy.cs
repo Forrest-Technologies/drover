@@ -554,12 +554,12 @@ public sealed record DeploymentPolicy
     public bool SpaceAdminsSeeServerStatus { get; init; } = true;
 
     /// <summary>
-    /// Whether a bot rule may look for text with a pattern a person wrote. The expression engine guards against
-    /// costly text and bounds a match by its match timeout, and a pattern that would take too much is refused when
-    /// the rule is saved, so whoever may save a rule cannot stop the server. Off in both presets by decision; a
-    /// self-hosted operator may turn it on, and the hosted preset keeps it off. Off, a rule with such a condition is
-    /// refused when it is saved, and one saved earlier is never built or run: it counts as not checked and takes
-    /// its effect. "Contains" and the built-in kinds stay.
+    /// Whether a bot rule may look for text with a pattern a person wrote. A written pattern is not bounded in what
+    /// it costs the engine to build its states: the match timeout only stops a match after the states exist, so a
+    /// pattern under the save-time caps can still be expensive and no timeout will say so. Off in both presets by
+    /// decision; a self-hosted operator may turn it on, and the hosted preset keeps it off. Off, a rule with such a
+    /// condition is refused when it is saved, and one saved earlier is never built or run: it counts as not checked
+    /// and takes its effect. "Contains" and the built-in kinds stay.
     /// </summary>
     public bool AllowWrittenRulePatterns { get; init; }
 

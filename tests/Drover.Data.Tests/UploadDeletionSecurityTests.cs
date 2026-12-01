@@ -110,6 +110,49 @@ public sealed class UploadDeletionSecurityTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Discovery_refuses_an_age_cutoff_below_one_day()
+    {
+        await using var scratch = await postgres.CreateScratchDatabase();
+        await using var provider = scratch.BuildServices();
+        var world = await TenantWorld.Seed(provider);
+        await SaveUploads(provider, world, 3);
+
+        await using var connection = new NpgsqlConnection(scratch.AppConnectionString);
+        await connection.OpenAsync(Token);
+
+        foreach (var interval in new[] { "interval '0 seconds'", "interval '-1 day'", "NULL::interval" })
+        {
+            await using var refused = new NpgsqlCommand($"SELECT * FROM sys.expired_uploads(50, {interval})", connection);
+            var thrown = await (() => refused.ExecuteReaderAsync(Token))
+                .Should().ThrowAsync<PostgresException>("a cutoff below one day must be refused outright");
+            thrown.Which.SqlState.Should().Be(PostgresErrorCodes.InvalidParameterValue);
+        }
+
+        (await Scalar<long>(
+            AdminFor(scratch),
+            "SELECT count(*) FROM files")).Should().Be(3, "a refused discovery touches no upload");
+    }
+
+    [Fact]
+    public async Task The_locked_reread_refuses_an_age_cutoff_below_one_day()
+    {
+        await using var scratch = await postgres.CreateScratchDatabase();
+        await using var provider = scratch.BuildServices();
+        var world = await TenantWorld.Seed(provider);
+        var upload = (await SaveUploads(provider, world, 1)).Single();
+
+        await using var session = await TenantSession.Open(provider, world.SpaceA, world.UserA1);
+        var repository = session.Scope.ServiceProvider.GetRequiredService<FileRepository>();
+
+        foreach (var olderThan in new[] { TimeSpan.Zero, TimeSpan.FromDays(-1) })
+        {
+            var refused = () => repository.GetExpiredUploadForUpdate(upload.Id, upload.ThreadId, olderThan, Token);
+            (await refused.Should().ThrowAsync<ArgumentOutOfRangeException>())
+                .Which.ParamName.Should().Be("olderThan");
+        }
+    }
+
+    [Fact]
     public async Task Receipt_claiming_is_id_only_audited_and_caps_a_pass_at_fifty()
     {
         await using var scratch = await postgres.CreateScratchDatabase();

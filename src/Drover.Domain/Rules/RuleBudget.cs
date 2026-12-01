@@ -7,8 +7,9 @@ namespace Drover.Domain.Rules;
 /// no way to search text without a budget. When the budget is spent, what is still to be decided could not be
 /// checked, and a rule that could not be checked applies. One cost cannot be counted, and nothing here bounds it:
 /// what a written pattern does inside the expression engine during one match. The clock is read between matches
-/// only, and the engine's own match timeout is not looked at while it builds states. That is why no preset runs
-/// written patterns (<see cref="RulePatterns"/>). A match that does fail part way ends the budget.
+/// only, and the engine's own match timeout is not looked at while it builds states. That is why written patterns
+/// are off by default and stay locked off in the hosted preset (<see cref="RulePatterns"/>). A match that does fail
+/// part way ends the budget.
 /// </summary>
 public sealed class RuleBudget(long work, TimeSpan backstop)
 {

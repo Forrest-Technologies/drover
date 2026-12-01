@@ -89,7 +89,7 @@ public sealed class SandboxControlService(
     /// The longest a person's command runs, set by the operator with <c>Drover:Sandbox:PersonCommandSeconds</c>; no
     /// ceiling here. The deployment rule <c>MaxSandboxCommandSeconds</c> still stops the command in the broker.
     /// </summary>
-    private TimeSpan CommandLimit => TimeSpan.FromSeconds(Math.Max(1, commandOptions.Value.PersonCommandSeconds));
+    private TimeSpan CommandLimit => TimeSpan.FromSeconds(commandOptions.Value.PersonCommandSeconds);
 
     /// <summary>
     /// Runs when a screen request has joined the shared screenshot, taken or being taken, and before it waits for it.

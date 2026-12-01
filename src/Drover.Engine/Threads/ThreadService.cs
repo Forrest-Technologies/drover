@@ -89,7 +89,7 @@ public sealed class ThreadService(
         RunEventTypes.RunCancelled,
     ];
 
-    // The per-list bound until the conversations list is paged (#567); rows past the newest of these are not
+    // The per-list bound until the conversation list is paged (#1216); rows past the newest of these are not
     // reachable yet. Not a deployment rule and not removed here because the paging change owns this call site.
     private const int ListLimit = 200;
 

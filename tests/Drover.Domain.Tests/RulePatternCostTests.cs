@@ -3,7 +3,7 @@ namespace Drover.Domain.Tests;
 /// <summary>
 /// What a written pattern may cost. The expression engine does not guard against a costly pattern and nothing can
 /// stop one match once it has begun, so a server runs written patterns only where its deployment rule says so, and
-/// no preset does. Where they are off, one is never built. Where they are on, what can be read off a pattern is
+/// neither preset turns them on by default (a self-hosted operator may). Where they are off, one is never built. Where they are on, what can be read off a pattern is
 /// refused at save, and a match that fails part way takes the rule's effect.
 /// </summary>
 public sealed class RulePatternCostTests
@@ -177,7 +177,7 @@ public sealed class RulePatternCostTests
         DeploymentPolicy.Hosted.AllowWrittenRulePatterns.Should().BeFalse();
         DeploymentPolicy.SelfHosted.AllowWrittenRulePatterns.Should().BeFalse();
         (DeploymentPolicy.SelfHosted with { AllowWrittenRulePatterns = true }).FindLoosenedRules(DeploymentPolicy.SelfHosted, limitsAreDefaults: true)
-            .Should().BeEmpty("a self-hosted server may turn them on: the match timeout and the save-time checks bound the cost");
+            .Should().BeEmpty("a self-hosted server may turn them on; the hosted preset keeps them off");
         (DeploymentPolicy.Hosted with { AllowWrittenRulePatterns = true }).FindLoosenedRules(DeploymentPolicy.Hosted)
             .Should().Contain(nameof(DeploymentPolicy.AllowWrittenRulePatterns), "the hosted preset keeps written patterns off");
     }
