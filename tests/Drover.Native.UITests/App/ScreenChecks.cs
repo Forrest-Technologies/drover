@@ -508,6 +508,11 @@ internal sealed class ScreenChecks(Window window, CheckSettings settings)
             Find("MessageList") is { } list && Words(list).Any(words => words.Contains(settings.Reply, StringComparison.Ordinal))
                 ? list
                 : null);
+
+        // The reply's text arrives before the event that ends its run, and until that event Stop still stands for this
+        // run. A step after this one that looked for Stop would find this run's and stop a run that has already ended,
+        // so the step ends only once the run has.
+        await Until("the reply's run to end", () => Find("ComposerStop") is null ? Find("ComposerSend") : null);
     }
 
     // The system's own file picker is another app: the harness chooses the picture there while this step waits, so
