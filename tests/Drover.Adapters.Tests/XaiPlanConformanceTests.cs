@@ -54,7 +54,7 @@ public sealed class XaiPlanConformanceTests : ModelProviderConformance
     [Fact]
     public async Task A_voice_named_model_is_listed_for_chat_and_not_for_speech()
     {
-        const string body = """
+        var body = """
             {"object":"list","data":[{"id":"grok-voice-1","object":"model"},{"id":"whisper-1","object":"model"}]}
             """;
         var handler = new ScriptedHandler((_, _, _) => Task.FromResult(ScriptedHandler.Json(HttpStatusCode.OK, body)));

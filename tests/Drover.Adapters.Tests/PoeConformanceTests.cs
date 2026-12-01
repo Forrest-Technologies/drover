@@ -53,7 +53,7 @@ public sealed class PoeConformanceTests : ModelProviderConformance
     [Fact]
     public async Task A_listed_model_keeps_the_catalog_price_and_no_speech_mark()
     {
-        const string body = """
+        var body = """
             {"object":"list","data":[{"id":"local-model","pricing":{"prompt":"0.000002","completion":"0.000006"}}]}
             """;
         var handler = new ScriptedHandler((_, _, _) => Task.FromResult(ScriptedHandler.Json(HttpStatusCode.OK, body)));
