@@ -319,8 +319,7 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
         messages.Should().Contain(message => message.Role == "tool"
             && message.Parts.Any(part => part.Kind == "tool_result"
                 && !part.IsError
-                && part.Result is { } cardResult
-                && cardResult.Contains("MSFT snapshot", StringComparison.Ordinal)));
+                && (part.Result ?? string.Empty).Contains("MSFT snapshot", StringComparison.Ordinal)));
     }
 
     [Fact]
