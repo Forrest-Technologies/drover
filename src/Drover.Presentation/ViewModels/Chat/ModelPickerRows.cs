@@ -1,6 +1,6 @@
 namespace Drover.Presentation.ViewModels.Chat;
 
-/// <summary>One row in the conversation's model picker: an offered option, the group it sits in, and whether it opens that group.</summary>
+/// <summary>One row in the picker: an offered option, the group it sits in, and whether it opens that group.</summary>
 public sealed record ModelPickerRow(ModelOption Option, string Group, string Provider, bool StartsGroup, bool Recent)
 {
     /// <summary>What names the row to a keyed list.</summary>
@@ -57,7 +57,10 @@ public sealed class ModelPickerRows
     /// <summary>The rows on the page, in the order they are drawn.</summary>
     public IReadOnlyList<ModelPickerRow> Shown { get; private set; } = [];
 
-    /// <summary>True while more rows can be loaded at the end of the page. The window is fed reversed, so the rows past the end sit before it.</summary>
+    /// <summary>
+    /// True while more rows can be loaded at the end of the page. The window is fed reversed, so the rows past the
+    /// end sit before it.
+    /// </summary>
     public bool HasMore => window.Earlier > 0;
 
     #endregion
@@ -65,10 +68,15 @@ public sealed class ModelPickerRows
     #region Public Methods
 
     /// <summary>Offers these options, with the name to use for models whose own provider is not named.</summary>
-    public void SetOptions(IReadOnlyList<ModelOption> offered, string? defaultProvider, Func<IReadOnlyList<ModelOption>>? recentModels)
+    public void SetOptions(
+        IReadOnlyList<ModelOption> offered,
+        string? defaultProvider,
+        Func<IReadOnlyList<ModelOption>>? recentModels)
     {
         options = [.. offered];
-        fallbackProvider = string.IsNullOrWhiteSpace(defaultProvider) ? "Models on this connection" : defaultProvider.Trim();
+        fallbackProvider = string.IsNullOrWhiteSpace(defaultProvider)
+            ? "Models on this connection"
+            : defaultProvider.Trim();
         recents = recentModels;
         Rebuild();
     }
@@ -144,7 +152,8 @@ public sealed class ModelPickerRows
         List<ModelPickerRow> grouped = [];
         foreach (var row in rows)
         {
-            grouped.Add(row with { StartsGroup = previous is null || !string.Equals(previous.Group, row.Group, StringComparison.Ordinal) });
+            var starts = previous is null || !string.Equals(previous.Group, row.Group, StringComparison.Ordinal);
+            grouped.Add(row with { StartsGroup = starts });
             previous = row;
         }
 

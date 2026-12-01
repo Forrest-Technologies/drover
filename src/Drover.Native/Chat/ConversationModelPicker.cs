@@ -232,7 +232,8 @@ internal sealed class ConversationModelPicker
 
         panel.Header.Text = row.Group;
         panel.Header.Visibility = row.StartsGroup ? Visibility.Visible : Visibility.Collapsed;
-        var selected = composer.ChosenModel == row.Option.Value && composer.ChosenModelConnectionId == row.Option.ConnectionId;
+        var selected = composer.ChosenModel == row.Option.Value
+            && composer.ChosenModelConnectionId == row.Option.ConnectionId;
         panel.Button.Content = RowContent(row.Option, row.Recent ? row.Provider : null, selected);
         panel.Button.Fill = selected ? "DvBg3" : null;
         AutomationProperties.SetName(panel.Button, $"{row.Option.Label}, {row.Provider}");
