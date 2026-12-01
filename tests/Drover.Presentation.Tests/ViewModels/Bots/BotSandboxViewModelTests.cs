@@ -236,7 +236,7 @@ public sealed class BotSandboxViewModelTests : IAsyncDisposable
 
         await Open();
 
-        Page.NoScreenNote.Should().Be("This server does not offer sandboxes with a screen. Its operator decides that.");
+        Page.NoScreenNote.Should().Be("This server does not offer sandboxes with a screen.");
         Page.NoScreenLinksToSettings.Should().BeFalse("no setting of the bot gives it a screen on this server");
         Page.Views.Select(tab => tab.Label).Should().Equal("Terminal");
     }
@@ -277,7 +277,7 @@ public sealed class BotSandboxViewModelTests : IAsyncDisposable
         await Open();
 
         Page.HoldWords.Should()
-            .Be($"A bot asked another member of this space to take over this screen on {since.ToLocalTime().ToString("d MMM, HH:mm", CultureInfo.CurrentCulture)}. The bots that share this sandbox wait until it is handed back.");
+            .Be($"A bot asked another member of this space to take over this screen on {since.ToLocalTime().ToString("d MMM, HH:mm", CultureInfo.CurrentCulture)}. Bots that share this sandbox will wait until the screen is handed back.");
         BotSandboxViewModel.StopHoldLabel.Should().Be("Stop the run that holds it");
         Page.StoppingHold = true;
         BotSandboxViewModel.StopHoldTitle.Should().Be("Stop the run that holds the screen");
@@ -320,7 +320,7 @@ public sealed class BotSandboxViewModelTests : IAsyncDisposable
         await Open();
 
         Page.HoldWords.Should()
-            .Be("A bot asked you to take over this screen. The bots that share this sandbox wait until it is handed back. Do it on the screen below, then answer in the conversation.");
+            .Be("A bot asked you to take over this screen. Bots that share this sandbox will wait until the screen is handed back. Do it on the screen below, then answer in the conversation.");
     }
 
     [Fact]

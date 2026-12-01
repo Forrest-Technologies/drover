@@ -60,7 +60,7 @@ public sealed class RoutineRowViewModel
 
     public static string OpenStarted => "Open the conversation it started";
 
-    public static string SwitchLabel => "Runs on its own";
+    public static string SwitchLabel => "Run on schedule";
 
     public static string RunOnce => "Run once now";
 
@@ -68,7 +68,7 @@ public sealed class RoutineRowViewModel
 
     public static string Remove => "Remove";
 
-    public static string OnlyTheMaker => "Only the person who made it can change what it sends or when, because it runs as them.";
+    public static string OnlyTheMaker => "Only the creator can edit the prompt or schedule.";
 
     public string Sentence => RoutineWords.Sentence(Routine.Cron, Routine.TimeZone);
 
@@ -79,14 +79,24 @@ public sealed class RoutineRowViewModel
 
     public bool ReadWholeShown => !CanRewrite && RoutineWords.FirstLine(Routine.Prompt) != Routine.Prompt.Trim();
 
-    public string SwitchAbout => $"{Sentence}: {RoutineWords.FirstLine(Routine.Prompt)}";
+    public string SwitchAbout
+    {
+        get
+        {
+            var prompt = new StringInfo(RoutineWords.FirstLine(Routine.Prompt));
+            var preview = prompt.LengthInTextElements <= 48
+                ? prompt.String
+                : $"{prompt.SubstringByTextElements(0, 48).TrimEnd()}…";
+            return string.IsNullOrEmpty(preview) ? Sentence : $"{preview} · {Sentence}";
+        }
+    }
 
     public string Next => (Routine.Enabled, BotPaused, Routine.NextRun) switch
     {
-        (false, _, _) => "Off. It does not run until it is turned on.",
+        (false, _, _) => "Off",
         (_, true, _) => $"Does not run while {BotName} is paused.",
         (_, _, { } next) => $"Runs {RoutineWords.Moment(next, Routine.TimeZone)}",
-        _ => "The next run time is not known yet.",
+        _ => "Next run unknown",
     };
 
     public string Last =>

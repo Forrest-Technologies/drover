@@ -28,7 +28,8 @@ public sealed record MessageResponse(
     string? Model = null,
     IReadOnlyList<Guid>? Versions = null,
     bool Edited = false,
-    Guid? AuthorUserId = null);
+    Guid? AuthorUserId = null,
+    RuleSuggestionResponse? Suggestion = null);
 
 /// <summary>
 /// One part of a message. <see cref="Kind"/> names it (text, reasoning, source, tool_call, tool_result, image, file,

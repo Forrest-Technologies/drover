@@ -66,7 +66,7 @@ public sealed class CardAnswersTests(PostgresServer postgres)
         await world.Post(threadId, "I want to work on something else.");
         var closed = await Post(world, threadId, new CardAnswer(cardId, Choices: [0]));
         closed.Problem.Should().Be(PostProblem.Closed);
-        closed.Detail.Should().Be("This card was already answered or the conversation went on.");
+        closed.Detail.Should().Be("This card has already been answered, or the conversation has moved on.");
     }
 
     [Fact]

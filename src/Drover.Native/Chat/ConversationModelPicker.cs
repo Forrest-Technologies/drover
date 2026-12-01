@@ -99,19 +99,19 @@ internal sealed class ConversationModelPicker
         List<ModelRow> rows = [];
         if (query.Length == 0)
         {
-            var byId = options.ToDictionary(row => row.Option.Value, row => row.Option);
-            foreach (var id in composer.RecentModels?.Invoke() ?? [])
+            var offered = options.Select(row => row.Option).ToHashSet();
+            foreach (var recent in composer.RecentModels?.Invoke() ?? [])
             {
-                if (byId.TryGetValue(id, out var recent))
+                if (offered.Contains(recent))
                 {
-                    rows.Add(new($"recent:{id}", "Recent models", recent));
+                    rows.Add(new($"recent:{recent.Key}", "Recent models", recent.Provider ?? fallback, recent));
                 }
             }
         }
 
         rows.AddRange(options.OrderBy(row => row.Provider, StringComparer.OrdinalIgnoreCase)
             .ThenBy(row => row.Option.Label, StringComparer.OrdinalIgnoreCase)
-            .Select(row => new ModelRow($"model:{row.Option.Value}", row.Provider, row.Option)));
+            .Select(row => new ModelRow($"model:{row.Option.Key}", row.Provider, row.Provider, row.Option)));
 
         // The window opens at the end of its input. Reverse it so the picker starts with the first search results.
         rows.Reverse();
@@ -146,7 +146,11 @@ internal sealed class ConversationModelPicker
                 choices.Children.Add(label);
             }
 
-            var option = AddChoice(composer, row.Option);
+            var option = AddChoice(
+                composer,
+                row.Option,
+                row.Provider,
+                showProvider: row.Group == "Recent models");
             first ??= option;
         }
 
@@ -167,10 +171,21 @@ internal sealed class ConversationModelPicker
         }
     }
 
-    private PlainButton AddChoice(ComposerViewModel composer, ModelOption option)
+    private PlainButton AddChoice(
+        ComposerViewModel composer,
+        ModelOption option,
+        string? provider = null,
+        bool showProvider = false)
     {
-        var selected = composer.ChosenModel == option.Value;
-        var words = new TextBlock { Text = option.Label, TextWrapping = TextWrapping.Wrap };
+        var selected = composer.ChosenModel == option.Value
+            && composer.ChosenModelConnectionId == option.ConnectionId;
+        var words = new StackPanel();
+        words.Children.Add(new TextBlock { Text = option.Label, TextWrapping = TextWrapping.Wrap });
+        if (showProvider && provider is not null)
+        {
+            words.Children.Add(Styles.Text(provider, "DvTextSecondary"));
+        }
+
         var row = new Grid { ColumnSpacing = Tokens.Number("DvSpace2") };
         row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new() { Width = new(Tokens.Number("DvIcon16")) });
@@ -185,12 +200,12 @@ internal sealed class ConversationModelPicker
 
         var button = RowButton(row);
         button.Fill = selected ? "DvBg3" : null;
-        AutomationProperties.SetName(button, option.Label);
+        AutomationProperties.SetName(button, provider is not null ? $"{option.Label}, {provider}" : option.Label);
         AutomationProperties.SetItemStatus(button, selected ? "Active model" : string.Empty);
         button.Click += async (_, _) =>
         {
             flyout.Hide();
-            await composer.ChooseModel(option.Value);
+            await composer.ChooseModel(option);
         };
         choices.Children.Add(button);
         return button;
@@ -223,7 +238,7 @@ internal sealed class ConversationModelPicker
 
     #region Nested Types
 
-    private sealed record ModelRow(string Key, string Group, ModelOption Option);
+    private sealed record ModelRow(string Key, string Group, string Provider, ModelOption Option);
 
     #endregion
 }

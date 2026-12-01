@@ -116,8 +116,10 @@ public sealed class ToolCallLedger(RunContext run)
         run.Database.Transact(
             async services =>
             {
+                // The row is locked until this transaction ends. A clear therefore waits for a lock held across a
+                // restart, and it reads an argument change that committed under that lock.
                 var row = await services.GetRequiredService<ToolCallRepository>()
-                    .GetToolCall(ToolCallIds.For(run.Execution.RunId, callId), cancellationToken);
+                    .GetToolCallForUpdate(ToolCallIds.For(run.Execution.RunId, callId), cancellationToken);
 
                 if (row is not { DecidedByUserId: null, DecidedByWindowId: null, StartedAt: null, Status: ToolCallStatus.PendingApproval or ToolCallStatus.Approved }
                     || !JsonElement.DeepEquals(row.Arguments, run.Governor.Redact(arguments)))

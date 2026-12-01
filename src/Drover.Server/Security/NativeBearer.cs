@@ -47,9 +47,12 @@ public static class NativeBearer
             return false;
         }
 
-        var services = context.RequestServices;
         var userId = principal.GetUserId();
         var cancellationToken = context.RequestAborted;
+
+        // Own scope, so a bearer check never sets the request's user. A leftover session cookie stays out of it.
+        await using var scope = context.RequestServices.GetRequiredService<IServiceScopeFactory>().CreateAsyncScope();
+        var services = scope.ServiceProvider;
         var stamp = await services.GetRequiredService<AccountService>().GetSecurityStamp(userId, cancellationToken);
         return stamp is not null
             && SessionStamp.HasStamp(principal, stamp)

@@ -41,8 +41,6 @@ public sealed class BotService(
 
     private const int MaxAnswerTokens = 1_000_000;
 
-    private const int MaxCompactAtTokens = 10_000_000;
-
     private const int MaxKeptMessages = 10_000;
 
     #endregion
@@ -239,6 +237,7 @@ public sealed class BotService(
         bot.Avatar = edit.Avatar;
         bot.DescriptionForBots = edit.DescriptionForBots;
         bot.AcceptsBotRequests = edit.AcceptsBotRequests ?? bot.AcceptsBotRequests;
+        bot.SuggestRules = edit.SuggestRules ?? bot.SuggestRules;
         bot.Instructions = edit.Instructions;
         bot.ModelConnectionId = edit.ModelConnectionId;
         bot.Model = edit.Model.Trim();
@@ -298,6 +297,7 @@ public sealed class BotService(
             BuildLimits = source.BuildLimits,
             RunLimits = source.RunLimits with { UncappedUsageAcknowledged = false },
             AcceptsBotRequests = source.AcceptsBotRequests,
+            SuggestRules = source.SuggestRules,
             CreatedByUserId = actorUserId,
         };
         var sharedWith = await bots.ListSandboxShares(id, cancellationToken);
@@ -368,6 +368,68 @@ public sealed class BotService(
     public static string HasBotsBeneath(Bot bot, int children) =>
         $"{bot.Name} has {Count(children, "bot")} directly beneath it. Choose whether they are removed with it or kept and moved up.";
 
+    /// <summary>
+    /// Moves a bot, with everything beneath it, to beneath another bot of the space, or to the top when
+    /// <paramref name="newParentId"/> is null. A bot cannot go beneath itself or a bot beneath it, and the new place
+    /// must keep every cap the tree has: the space's depth and children caps and each new ancestor's own limits,
+    /// counting the whole branch. The moved bot's own grants are lowered to what its former parent could do, so it
+    /// never does more after the move than before, and it keeps a copy of every switched-on rule of a former ancestor
+    /// that no longer applies to it. Each change is audited; a refusal changes nothing.
+    /// </summary>
+    public async Task<BotChange> Move(Guid id, Guid? newParentId, AuditActor actor, CancellationToken cancellationToken)
+    {
+        await bots.LockTree(cancellationToken);
+
+        if (await bots.GetBotForUpdate(id, cancellationToken) is not { } bot)
+        {
+            return BotChange.NotFound;
+        }
+
+        if (bot.ParentBotId == newParentId)
+        {
+            return new BotChange(bot, null) { SandboxSharedWith = await bots.ListSandboxShares(id, cancellationToken) };
+        }
+
+        Bot? parent = null;
+
+        if (newParentId is { } parentId)
+        {
+            if (parentId == id || await bots.IsBeneath(parentId, id, cancellationToken))
+            {
+                return new BotChange(null, $"{bot.Name} cannot go beneath itself or a bot beneath it.");
+            }
+
+            parent = await bots.LockBot(parentId, cancellationToken);
+
+            if (parent is null)
+            {
+                return new BotChange(null, "Choose a parent bot of this space.");
+            }
+
+            var branch = await bots.ListDescendants(id, cancellationToken);
+            var levels = branch.Count == 0 ? 0 : branch.Max(below => below.Depth) - bot.Depth;
+
+            if (await FindTreeProblem(parent, levels, cancellationToken) is { } problem)
+            {
+                return new BotChange(null, problem);
+            }
+        }
+
+        await LowerToFormerParent(bot, actor, cancellationToken);
+        await CopyFormerRules(bot, parent, actor, cancellationToken);
+        var former = bot.ParentBotId;
+        await bots.MoveBranch(bot, parent, cancellationToken);
+        audit.Record(
+            actor,
+            "bot.moved",
+            AuditTargets.Bot,
+            bot.Id,
+            new JsonObject { ["parent_bot_id"] = former },
+            new JsonObject { ["parent_bot_id"] = parent?.Id });
+        logger.LogInformation("Bot {BotId} moved from beneath {FormerBotId} to beneath {BotParentId}", bot.Id, former, parent?.Id);
+        return new BotChange(bot, null) { SandboxSharedWith = await bots.ListSandboxShares(id, cancellationToken) };
+    }
+
     #endregion
 
     #region Private Methods
@@ -404,6 +466,7 @@ public sealed class BotService(
             bot.BuildLimits,
             bot.RunLimits,
             bot.AcceptsBotRequests,
+            bot.SuggestRules,
             bot.Status,
         });
 
@@ -518,17 +581,29 @@ public sealed class BotService(
     /// that moves up follows every rule it followed before. Rules switched off bound nothing and are not copied; a
     /// rule of a bot above still applies through the closure rows. Only direct children get copies.
     /// </summary>
-    private async Task CopyRules(
+    private Task CopyRules(
         Bot removed,
         Bot moved,
         IReadOnlyList<BotRule> removedRules,
+        AuditActor actor,
+        CancellationToken cancellationToken) =>
+        CopyRules(moved, [.. removedRules.Where(rule => rule.Enabled).Select(rule => (removed, rule))], "removed_bot_id", actor, cancellationToken);
+
+    /// <summary>
+    /// Gives the moved bot a copy of each source rule as its own, ahead of the rules it already had and in the order
+    /// given. <paramref name="fromKey"/> names, in each audit entry, the bot a copy came from.
+    /// </summary>
+    private async Task CopyRules(
+        Bot moved,
+        IReadOnlyList<(Bot Origin, BotRule Rule)> sources,
+        string fromKey,
         AuditActor actor,
         CancellationToken cancellationToken)
     {
         var own = await rules.GetRules(moved.Id, cancellationToken);
         var position = 0;
 
-        foreach (var source in removedRules.Where(rule => rule.Enabled))
+        foreach (var (origin, source) in sources)
         {
             var copy = new BotRule
             {
@@ -547,9 +622,47 @@ public sealed class BotService(
             {
                 ["rule_id"] = copy.Id,
                 ["copied_from_rule_id"] = source.Id,
-                ["removed_bot_id"] = removed.Id,
+                [fromKey] = origin.Id,
             };
             audit.Record(actor, "rule.added", AuditTargets.Bot, moved.Id, null, RuleService.Snapshot(copy), about);
+        }
+    }
+
+    /// <summary>A moved bot's own grants, lowered to what its former parent could do, so it gains nothing by the move.</summary>
+    private async Task LowerToFormerParent(Bot bot, AuditActor actor, CancellationToken cancellationToken)
+    {
+        if (bot.ParentBotId is { } formerId)
+        {
+            await LowerGrants(bot, await tools.ListEffectiveGrants(formerId, cancellationToken), actor, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// A moved bot keeps following the switched-on rules of every former ancestor that will no longer be above it, as
+    /// its own copies, highest ancestor first. A rule of a bot that stays above it still applies through the closure rows.
+    /// </summary>
+    private async Task CopyFormerRules(Bot bot, Bot? newParent, AuditActor actor, CancellationToken cancellationToken)
+    {
+        var kept = new HashSet<Guid>();
+
+        if (newParent is not null)
+        {
+            foreach (var above in await bots.ListSelfAndAncestors(newParent.Id, cancellationToken))
+            {
+                kept.Add(above.Id);
+            }
+        }
+
+        List<(Bot Origin, BotRule Rule)> lost = [];
+
+        foreach (var above in (await bots.ListSelfAndAncestors(bot.Id, cancellationToken)).Where(above => above.Id != bot.Id && !kept.Contains(above.Id)))
+        {
+            lost.AddRange((await rules.GetRules(above.Id, cancellationToken)).Where(rule => rule.Enabled).Select(rule => (above, rule)));
+        }
+
+        if (lost.Count > 0)
+        {
+            await CopyRules(bot, lost, "former_ancestor_bot_id", actor, cancellationToken);
         }
     }
 
@@ -688,37 +801,11 @@ public sealed class BotService(
 
         // A model the catalog does not know is taken on trust; one it knows is held to what it can do.
         var known = await connections.FindCatalogEntry(edit.ModelConnectionId, edit.Model.Trim(), cancellationToken);
-        var capabilityProblem = known is null ? null : FindCapabilityProblem(settings, known);
+        var capabilityProblem = known is null ? null : ModelSettingsRules.FindProblem(settings, known);
         return capabilityProblem ?? await fallbacks.FindProblem(
             settings.Fallbacks,
             new ModelFallback(edit.ModelConnectionId, edit.Model.Trim()),
             cancellationToken);
-    }
-
-    private static string? FindCapabilityProblem(ModelSettings settings, ModelCatalogEntry known)
-    {
-        var can = known.EffectiveCapabilities;
-
-        if (settings.MaxOutputTokens > can.MaxOutputTokens)
-        {
-            return $"{known.DisplayName} writes at most {can.MaxOutputTokens} tokens in one answer.";
-        }
-
-        if (settings.ReasoningEffort is { } effort && !can.ReasoningEfforts.Contains(effort, StringComparer.OrdinalIgnoreCase))
-        {
-            return can.ReasoningEfforts.Count == 0
-                ? $"{known.DisplayName} has no reasoning effort to set."
-                : $"{known.DisplayName} takes these reasoning efforts: {string.Join(", ", can.ReasoningEfforts)}.";
-        }
-
-        if (settings.WebSearch is not WebSearchMode.Off && !can.WebSearch)
-        {
-            return $"{known.DisplayName} has no built-in web search.";
-        }
-
-        return settings.StructuredOutput && !can.StructuredOutput
-            ? $"{known.DisplayName} does not support structured output."
-            : null;
     }
 
     /// <summary>
@@ -743,12 +830,17 @@ public sealed class BotService(
     {
         if (memory is null)
         {
-            return "Choose how long threads are kept short: none, sliding_window, summarization, tool_results, or truncation.";
+            return "Choose how long threads are kept short: summarization or sliding_window.";
         }
 
-        if (memory.CompactAtTokens is <= 0 or > MaxCompactAtTokens)
+        if (memory.CompactAtTokens is <= 0 or > CompactionThreshold.MaxTokens)
         {
-            return $"The size at which a thread is shortened is above zero and at most {MaxCompactAtTokens} tokens.";
+            return $"The size at which a thread is shortened is above zero and at most {CompactionThreshold.MaxTokens} tokens.";
+        }
+
+        if (memory.CompactAtPercent is <= 0 or > CompactionThreshold.MaxPercent)
+        {
+            return $"The share of the model's context at which a thread is shortened is from 1 to {CompactionThreshold.MaxPercent} percent.";
         }
 
         return memory.KeepRecentMessages is < 0 or > MaxKeptMessages
@@ -884,10 +976,13 @@ public sealed class BotService(
     /// beneath one bot, the parent's own limit on its children, and each bot above's limit on how deep beneath it
     /// the tree may go. A cap left empty does not limit.
     /// </summary>
-    private async Task<string?> FindTreeProblem(Bot parent, CancellationToken cancellationToken)
+    private Task<string?> FindTreeProblem(Bot parent, CancellationToken cancellationToken) => FindTreeProblem(parent, 0, cancellationToken);
+
+    // Beneath the bot added there may be a branch of <paramref name="levels"/> more levels: moving one counts its deepest bot.
+    private async Task<string?> FindTreeProblem(Bot parent, int levels, CancellationToken cancellationToken)
     {
         var caps = await GetSpaceCaps(cancellationToken);
-        var depth = parent.Depth + 1;
+        var depth = parent.Depth + 1 + levels;
 
         if (caps.MaxBotDepth is { } maxDepth && depth > maxDepth)
         {

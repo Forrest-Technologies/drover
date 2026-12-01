@@ -136,6 +136,8 @@ internal sealed class CheckServer(
         builder.ConfigureServices(services =>
         {
             services.AddSingleton<IModelClientProvider>(_ => new ScriptedModelProvider(script));
+            services.AddSingleton<Drover.Engine.Rules.FindDecisionModel>(_ => (_, _, _) =>
+                Task.FromResult<Drover.Engine.Rules.SpaceDecisionModel?>(new(new CheckDecisionModel(), "check-judge", null)));
 
             if (sandbox is not null)
             {
@@ -146,4 +148,33 @@ internal sealed class CheckServer(
     }
 
     #endregion
+}
+
+/// <summary>Answers the three questions that read a sentence, so the editor can offer that field during the checks.</summary>
+internal sealed class CheckDecisionModel : Drover.Domain.Decisions.IDecisionModel
+{
+    public Task<Drover.Domain.Decisions.DecisionAnswer> Decide(Drover.Domain.Decisions.DecisionRequest request, CancellationToken cancellationToken)
+    {
+        var answers = new Dictionary<string, Drover.Domain.Decisions.DecisionResult>(StringComparer.Ordinal);
+
+        foreach (var question in request.Questions)
+        {
+            if (question.Choices.Count == 0)
+            {
+                answers[question.Name] = new() { Yes = 0.9 };
+                continue;
+            }
+
+            var choices = new Dictionary<string, double>(StringComparer.Ordinal);
+
+            for (var index = 0; index < question.Choices.Count; index++)
+            {
+                choices[question.Choices[index]] = index == 0 ? 0.9 : 0.05;
+            }
+
+            answers[question.Name] = new() { Choices = choices };
+        }
+
+        return Task.FromResult(new Drover.Domain.Decisions.DecisionAnswer(answers, 1));
+    }
 }

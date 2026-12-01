@@ -73,6 +73,7 @@ const botId = '0196f1a0-0000-7000-8000-000000000004';
 const connectionId = '0196f1a0-0000-7000-8000-000000000003';
 const speechId = '0196f1a0-0000-7000-8000-0000000000c1';
 const threadId = '0196f1a0-0000-7000-8000-000000000005';
+const sideThreadId = '0196f1a0-0000-7000-8000-000000000007';
 const replyId = '0196f1a0-0000-7000-8000-000000000006';
 const runId = '0196f1a0-0000-7000-8000-000000000009';
 const space = `/api/spaces/${spaceId}`;
@@ -80,6 +81,7 @@ const person = role => ({ userId: '00000000-0000-7000-8000-0000000000a1', email:
 const connection = { id: connectionId, name: 'Sample connection', kind: 'venice', baseUrl: null, hasKey: true, status: 'ready', defaultModel: 'sample-model', balances: [], balanceReadAt: null, lastCheckedAt: null };
 const bot = { id: botId, name: 'Sample bot', handle: 'sample-bot', instructions: 'Sample instructions', modelConnectionId: connectionId, model: 'sample-model', status: 'active' };
 const thread = { id: threadId, botId, lastActivityAt: '2026-11-18T00:00:00Z', isMain: true };
+const sideThread = { ...thread, id: sideThreadId, isMain: false, title: 'Sample side call' };
 const reply = {
     id: replyId, threadId, position: 1, role: 'assistant', runId,
     parts: [{ kind: 'text', text: 'Sample reply: the harbor office opens at nine.' }], createdAt: thread.lastActivityAt,
@@ -219,7 +221,7 @@ async function checkVoice(theme, width) {
             await route.fulfill({ contentType: 'audio/wav', body: wav(tone(1.5)) });
             return;
         }
-        if (address === `${space}/threads/${threadId}/call`) {
+        if ([threadId, sideThreadId].some(id => address === `${space}/threads/${id}/call`)) {
             if (scene.callRefusal) {
                 await problem(409, scene.callRefusal);
                 return;
@@ -241,14 +243,20 @@ async function checkVoice(theme, width) {
         else if (address.endsWith(`/bots/${botId}`)) { body = bot; }
         else if (address.endsWith(`/bots/${botId}/notify`)) { body = { notifies: false }; }
         else if (address.endsWith(`/bots/${botId}/sandbox`)) { body = { available: false, hasSandbox: false, desktop: false, state: 'none' }; }
+        else if (address.endsWith(`/bots/${botId}/threads`) && method === 'POST') {
+            await route.fulfill({ status: 201, json: sideThread });
+            return;
+        }
         else if (address.endsWith(`/bots/${botId}/threads`)) { body = [thread]; }
+        else if (address.endsWith(`/bots/${botId}/side-chats`)) { body = { chats: [sideThread], older: null }; }
+        else if (address.endsWith(`/threads/${sideThreadId}`)) { body = sideThread; }
         else if (address.endsWith('/main-thread') || address.endsWith(`/threads/${threadId}`)) { body = thread; }
         else if (address === `${space}/threads/${threadId}/models`) { body = { botModel: bot.model, botModelName: bot.model, chosen: null, models: [{ model: bot.model, name: bot.model }] }; }
         else if (address.endsWith('/summary')) { body = { text: null }; }
         else if (address.endsWith('/seen')) { await route.fulfill({ status: 204 }); return; }
         else if (address.endsWith('/stream')) { await route.fulfill({ contentType: 'text/event-stream', body: ': connected\n\n' }); return; }
         else if (address.endsWith('/attachment-rules')) { body = { maxFileBytes: 26214400, maxFilesPerMessage: 10, modelReadsImages: true, hasSandbox: false }; }
-        else if (address.endsWith('/messages')) { body = [reply]; }
+        else if (address.endsWith('/messages')) { body = address.includes(sideThreadId) ? [] : [reply]; }
         else if (address.endsWith('/tool-events')) { body = []; }
         else { await route.fulfill({ status: 404, body: '' }); return; }
         await route.fulfill({ json: body });
@@ -257,8 +265,7 @@ async function checkVoice(theme, width) {
     const button = name => page.getByRole('button', { name, exact: true });
     // The app is drawn on a canvas under its accessible elements, so a press is a real pointer press where the
     // button's accessible box stands: the browser counts it as the person's own, which sound needs.
-    const press = async name => {
-        const target = button(name);
+    const press = async (name, target = button(name)) => {
         await target.waitFor({ state: 'attached', timeout: 15000 });
         // The box is read once it has stopped moving: a part just laid out again is placed a moment later.
         let box = await target.boundingBox();
@@ -458,6 +465,23 @@ async function checkVoice(theme, width) {
     await snap('call-ended');
     await press('Close');
     await until(async () => await page.getByRole('heading', { name: 'Call ended', exact: true }).count() === 0, 'the call surface to close');
+
+    progress(`call in a new side chat ${width} ${theme}`);
+    call.line = null;
+    await open(`/talk/${botId}/side/new`);
+    await press('Call in a new side chat', page.locator('[xamlautomationid="SideChatCall"]'));
+    await page.waitForURL(url => url.pathname === `/talk/${botId}/side/${sideThreadId}`);
+    await state('Connecting');
+    await until(() => call.line !== null, 'the side chat call socket');
+    assert.equal(new URL(call.line.url()).pathname, `${space}/threads/${sideThreadId}/call`);
+    tell({ type: 'ready', model: 'sample-realtime', voice: 'sample-voice' });
+    await state('Listening');
+    await snap('side-chat-call');
+    const sideFrames = call.frames.length;
+    await page.getByRole('link', { name: 'All side chats with Sample bot', exact: true }).press('Enter');
+    await page.waitForURL(url => url.pathname === `/talk/${botId}/side`);
+    await until(() => call.frames.slice(sideFrames).some(frame => frame.type === 'hangup'), 'the side chat call to end');
+    await button('Hang up').waitFor({ state: 'detached' });
 
     // Without a model that can hold a call, the press says what is missing and opens nothing.
     progress(`call without a model ${width} ${theme}`);

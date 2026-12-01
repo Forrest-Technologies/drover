@@ -60,7 +60,13 @@ public sealed class BotDraft
 
     public bool MemoryEnabled { get; set; }
 
-    public string Compaction { get; set; } = "none";
+    public string Compaction { get; set; } = "summarization";
+
+    /// <summary>True when the start point is a count of tokens a person gave; false when it is a percent of the model's context.</summary>
+    public bool CompactByTokens { get; set; }
+
+    /// <summary>The share of the model's context, empty for the default, which is <see cref="CompactionThreshold.DefaultPercent"/>.</summary>
+    public string CompactAtPercent { get; set; } = string.Empty;
 
     public string CompactAtTokens { get; set; } = string.Empty;
 
@@ -108,6 +114,8 @@ public sealed class BotDraft
 
     public bool AcceptsBotRequests { get; set; } = true;
 
+    public bool SuggestRules { get; set; } = true;
+
     /// <summary>
     /// Tool grants a person chose in the Sandbox section, by tool, applied through the tools API when the bot is saved
     /// and dropped when the changes are discarded.
@@ -134,7 +142,9 @@ public sealed class BotDraft
         WebSearch = bot.ModelSettings.WebSearch,
         StructuredOutput = bot.ModelSettings.StructuredOutput,
         MemoryEnabled = bot.MemorySettings.Enabled,
-        Compaction = bot.MemorySettings.Compaction,
+        Compaction = bot.MemorySettings.Compaction is "sliding_window" or "truncation" ? "sliding_window" : "summarization",
+        CompactByTokens = bot.MemorySettings.CompactAtTokens is not null,
+        CompactAtPercent = Text(bot.MemorySettings.CompactAtPercent),
         CompactAtTokens = Text(bot.MemorySettings.CompactAtTokens),
         KeepRecentMessages = Text(bot.MemorySettings.KeepRecentMessages),
         MaxNoteCharacters = bot.MemorySettings.MaxNoteCharacters,
@@ -155,6 +165,7 @@ public sealed class BotDraft
         MaxDelegations = Text(bot.RunLimits.MaxDelegations),
         MaxJudgedChecks = bot.RunLimits.MaxJudgedChecks,
         AcceptsBotRequests = bot.AcceptsBotRequests,
+        SuggestRules = bot.SuggestRules,
     };
 
     /// <summary>
@@ -188,7 +199,8 @@ public sealed class BotDraft
         (string Name, string Value)[] wholeNumbers =
         [
             ("The longest answer", MaxOutputTokens),
-            ("The size at which a conversation is shortened", CompactAtTokens),
+            ("The size at which a conversation is shortened", CompactByTokens ? CompactAtTokens : string.Empty),
+            ("The share of the model's context at which a conversation is shortened", CompactByTokens ? string.Empty : CompactAtPercent),
             ("The number of recent messages to keep", KeepRecentMessages),
             ("The idle time", IdleTimeoutMinutes),
             ("The number of bots it may build", MaxChildren),
@@ -224,7 +236,14 @@ public sealed class BotDraft
             ModelConnectionId,
             Model.Trim(),
             new ModelSettingsBody(ReadDecimal(Temperature), ReadWhole(MaxOutputTokens), ReasoningEffort.Length == 0 ? null : ReasoningEffort, WebSearch, StructuredOutput),
-            new MemorySettingsBody(MemoryEnabled, Compaction, ReadWhole(CompactAtTokens), ReadWhole(KeepRecentMessages), MaxNoteCharacters, MaxNotesCharacters),
+            new MemorySettingsBody(
+                MemoryEnabled,
+                Compaction,
+                CompactByTokens ? ReadWhole(CompactAtTokens) : null,
+                ReadWhole(KeepRecentMessages),
+                MaxNoteCharacters,
+                MaxNotesCharacters,
+                CompactByTokens ? null : ReadWhole(CompactAtPercent)),
             SandboxPolicy,
             new SandboxSettingsBody(Network, Hosts, ReadWhole(IdleTimeoutMinutes), Desktop, ScreenReader),
             [.. SandboxSharedWith.Order()],
@@ -236,7 +255,8 @@ public sealed class BotDraft
                 UnlimitedTokens && UncappedUsageAcknowledged,
                 MaxJudgedChecks),
             HandleFollowsName: !HandleChosen,
-            AcceptsBotRequests: AcceptsBotRequests);
+            AcceptsBotRequests: AcceptsBotRequests,
+            SuggestRules: SuggestRules);
 
     /// <summary>
     /// Clears the model settings the chosen model does not have, so a setting made for another model is not sent
@@ -280,6 +300,21 @@ public sealed class BotDraft
     private static string Text(double? number) => number?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
 
     private static string Text(int? number) => number?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+
+    /// <summary>
+    /// Where shortening starts for this draft on a model with the given limits, the way the server works it out, or null
+    /// when it cannot be known: a share was chosen and the model's context is not.
+    /// </summary>
+    public int? CompactionTokens(ModelCapabilitiesResponse? model) =>
+        CompactionThreshold.Tokens(
+            CompactByTokens ? ReadWhole(CompactAtTokens) : null,
+            CompactByTokens ? null : ReadWhole(CompactAtPercent),
+            model?.ContextSize,
+            ReadWhole(MaxOutputTokens) ?? model?.MaxOutputSize);
+
+    /// <summary>Where shortening would start on this model if the default share were chosen: a starting point to type over.</summary>
+    public int? DefaultCompactionTokens(ModelCapabilitiesResponse? model) =>
+        CompactionThreshold.Tokens(null, null, model?.ContextSize, ReadWhole(MaxOutputTokens) ?? model?.MaxOutputSize);
 
     private static double? ReadDecimal(string text) =>
         double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : null;

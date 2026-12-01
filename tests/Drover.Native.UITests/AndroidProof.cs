@@ -189,7 +189,7 @@ internal sealed class AndroidProof(ILogger logger, string artifacts)
                 await Keep($"{name} screenshot", async () =>
                 {
                     await using var image = File.Create(Path.Combine(artifacts, $"rotation-{name}.png"));
-                    await Capture(serial, image, png: true);
+                    await AndroidApp.Capture(serial, image, png: true);
                 });
                 if (!rendered)
                 {
@@ -218,7 +218,7 @@ internal sealed class AndroidProof(ILogger logger, string artifacts)
     private static async Task<bool> ConversationFrameIsPainted(string serial, bool landscape)
     {
         using var raw = new MemoryStream();
-        await Capture(serial, raw, png: false);
+        await AndroidApp.Capture(serial, raw, png: false);
         return PaintedInOrientation(raw.GetBuffer().AsSpan(0, (int)raw.Length), landscape);
     }
 
@@ -567,26 +567,6 @@ internal sealed class AndroidProof(ILogger logger, string artifacts)
             $"{(node.Left + node.Right) / 2}",
             $"{(node.Top + node.Bottom) / 2}");
 
-    private static async Task Capture(string serial, Stream destination, bool png)
-    {
-        var start = new ProcessStartInfo("adb") { RedirectStandardOutput = true };
-        string[] arguments = png
-            ? ["-s", serial, "exec-out", "screencap", "-p"]
-            : ["-s", serial, "exec-out", "screencap"];
-        foreach (var argument in arguments)
-        {
-            start.ArgumentList.Add(argument);
-        }
-
-        using var app = Process.Start(start) ?? throw new InvalidOperationException("adb did not start.");
-        await app.StandardOutput.BaseStream.CopyToAsync(destination);
-        await app.WaitForExitAsync();
-        if (app.ExitCode is not 0)
-        {
-            throw new InvalidOperationException($"adb screencap exited with {app.ExitCode}.");
-        }
-    }
-
     private static Process StartRecording(string serial)
     {
         var start = new ProcessStartInfo("adb") { RedirectStandardOutput = true, RedirectStandardError = true };
@@ -611,7 +591,7 @@ internal sealed class AndroidProof(ILogger logger, string artifacts)
         await Keep("the final screenshot", async () =>
         {
             await using var file = File.Create(Path.Combine(artifacts, "final-screen.png"));
-            await Capture(serial, file, png: true);
+            await AndroidApp.Capture(serial, file, png: true);
         });
         await Keep("the device log", async () =>
         {

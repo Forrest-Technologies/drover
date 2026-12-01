@@ -27,7 +27,14 @@ internal sealed class LiveVoiceSession(VoiceSocket socket, TimeProvider time) : 
 
     private static readonly TimeSpan check = TimeSpan.FromMilliseconds(100);
 
+    private static readonly TimeSpan previewFrame = TimeSpan.FromMilliseconds(100);
+
+    private static readonly byte[] previewSilence = new byte[
+        RealtimeAudio.SampleRate * RealtimeAudio.BytesPerSample * RealtimeAudio.Channels / 10];
+
     private readonly Utterance person = new();
+
+    private bool preview;
 
     private readonly Utterance bot = new();
 
@@ -67,14 +74,21 @@ internal sealed class LiveVoiceSession(VoiceSocket socket, TimeProvider time) : 
     public async IAsyncEnumerable<RealtimeVoiceEvent> Read([EnumeratorCancellation] CancellationToken cancellationToken)
     {
         Task<JsonDocument?>? receiving = null;
+        var lastSent = time.GetTimestamp();
 
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (preview && time.GetElapsedTime(lastSent) >= previewFrame)
+            {
+                await SendAudio(previewSilence, cancellationToken);
+                lastSent = time.GetTimestamp();
+            }
+
             receiving ??= socket.Receive(cancellationToken);
 
             // While words wait to become whole, the clock is looked at between messages as well as after them.
-            if (WordsWait && await Task.WhenAny(receiving, Task.Delay(check, time, cancellationToken)) != receiving)
+            if ((preview || WordsWait) && await Task.WhenAny(receiving, Task.Delay(check, time, cancellationToken)) != receiving)
             {
                 foreach (var whole in CloseTheQuiet(everything: false))
                 {
@@ -141,6 +155,26 @@ internal sealed class LiveVoiceSession(VoiceSocket socket, TimeProvider time) : 
     /// </summary>
     public async Task Start(RealtimeVoiceOptions options, CancellationToken cancellationToken)
     {
+        preview = options.SampleText is not null;
+        var input = options.SampleText is { } sample
+            ?
+            [
+                new
+                {
+                    type = "message",
+                    role = "developer",
+                    content = new[]
+                    {
+                        new
+                        {
+                            type = "input_text",
+                            text = $"Speak immediately in English. Say this sentence once, then listen: {sample}",
+                        },
+                    },
+                },
+            ]
+            : LiveText.History(options.History);
+
         await socket.Send(
             new
             {
@@ -148,8 +182,8 @@ internal sealed class LiveVoiceSession(VoiceSocket socket, TimeProvider time) : 
                 session = new
                 {
                     model = options.Model,
-                    instructions = LiveText.Instructions(options),
-                    input = LiveText.History(options.History),
+                    instructions = preview ? options.Instructions : LiveText.Instructions(options),
+                    input,
                     audio = new
                     {
                         format = new { type = RealtimeAudio.MediaType, rate = RealtimeAudio.SampleRate },
@@ -193,12 +227,17 @@ internal sealed class LiveVoiceSession(VoiceSocket socket, TimeProvider time) : 
             case "session.output_audio.delta":
                 if (VoiceSocket.ReadString(root, "delta") is { Length: > 0 } audio && VoiceSocket.TryDecode(audio, out var samples))
                 {
+                    if (preview)
+                    {
+                        bot.Touch(time.GetTimestamp());
+                    }
+
                     yield return new RealtimeAudioOut(samples);
                 }
 
                 break;
 
-            case "session.output_transcript.delta":
+            case "session.output_transcript.delta" when !preview:
                 if (VoiceSocket.ReadString(root, "delta") is { Length: > 0 } saying)
                 {
                     bot.Add(saying, time.GetTimestamp());
@@ -266,9 +305,13 @@ internal sealed class LiveVoiceSession(VoiceSocket socket, TimeProvider time) : 
             handedOver.Clear();
         }
 
-        if ((everything || bot.QuietFor(Quiet, now, time)) && bot.Take() is { } answered)
+        if (bot.Waits && (everything || bot.QuietFor(Quiet, now, time)))
         {
-            yield return new RealtimeBotSaid(answered);
+            var answered = bot.Take();
+            if (preview || answered is not null)
+            {
+                yield return new RealtimeBotSaid(answered ?? string.Empty);
+            }
         }
     }
 

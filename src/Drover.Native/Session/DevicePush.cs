@@ -93,7 +93,7 @@ public sealed class DevicePush : StackPanel
         {
             var status = new FlexPanel { Gap = 0 };
             status.Children.Add(new Link { Text = "Open the status page", Address = Addresses.Status });
-            status.Children.Add(Styles.Text(" to see what the server needs.", "DvTextSecondary"));
+            status.Children.Add(Styles.Text(" for any server changes you need to make.", "DvTextSecondary"));
             Children.Add(status);
         }
     }
@@ -134,7 +134,9 @@ public sealed class DevicePush : StackPanel
     private Disclosure LateNotice(IDeviceNotificationSettings settings)
     {
         var body = new StackPanel { Spacing = Tokens.Number("DvSpace2") };
-        body.Children.Add(Styles.Text("Check whether Android restricts your notification distributor in the background.", "DvTextSecondary"));
+        body.Children.Add(Styles.Text(
+            "Check whether Android is restricting your notification distributor in the background.",
+            "DvTextSecondary"));
         body.Children.Add(Quiet("Open battery settings", () => _ = settings.OpenBatterySettings()));
         return new Disclosure { Title = "If notifications arrive late", Body = body };
     }

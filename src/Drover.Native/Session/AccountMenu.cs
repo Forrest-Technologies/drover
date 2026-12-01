@@ -128,6 +128,11 @@ public sealed class AccountMenu : Grid
         menu.Items.Add(Item("Appearance", model.OpenAppearance));
         menu.Items.Add(Item("Models", () => model.Open(Addresses.Models)));
         menu.Items.Add(Item("Extensions", () => model.Open(Addresses.Extensions)));
+        if (model.ShowsGit)
+        {
+            menu.Items.Add(Item(GitViewModel.ScreenTitle, () => model.Open(Addresses.Git)));
+        }
+
         menu.Items.Add(Item("Notifications", model.OpenNotifications));
         menu.Items.Add(Item(VoiceWords.PageTitle, () => model.Open(Addresses.Voice)));
         if (model.ShowsUpdates)

@@ -2,8 +2,8 @@ namespace Drover.Engine.Tests.Rules;
 
 /// <summary>
 /// Rules written as a sentence inside a real run, against a real database and the real agent runtime, with a
-/// scripted decision model. The engine asks once per checkpoint, decides in code, and fails toward a person: until a
-/// tool can pause for a judged rule, a call a person would be asked about is refused and says approval is needed.
+/// scripted decision model. The engine asks once per checkpoint, decides in code, and fails toward a person: a call
+/// a person would be asked about waits, and the tool does not run until they answer.
 /// </summary>
 public sealed class JudgedChecksTests(PostgresServer postgres)
 {
@@ -399,7 +399,7 @@ public sealed class JudgedChecksTests(PostgresServer postgres)
         return world;
     }
 
-    // The rule stops the run when it applies; unsure, a person is asked instead, so the run goes on and the tool does not run.
+    // The rule stops the run when it applies. When the check is unsure, a person is asked instead: the run waits, and the tool does not run.
     private static async Task<RuleChecked?> ExpectAPersonIsAsked(RunWorld world, string? outcome)
     {
         var runId = await world.Post(await world.NewThread(), "Send it");

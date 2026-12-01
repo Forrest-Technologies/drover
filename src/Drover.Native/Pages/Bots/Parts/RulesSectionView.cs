@@ -17,11 +17,23 @@ public sealed class RulesSectionView : EditorPart
 
     private readonly NamedGroup own = new(RulesSectionViewModel.OwnName, null);
 
+    private readonly TextBlock replyNote = BotParts.Hint();
+
     private readonly StackPanel starts = new() { Spacing = Tokens.Number("DvSpace4") };
 
     private readonly FlowPanel starters = new() { Gap = Tokens.Number("DvSpace2") };
 
     private IReadOnlyList<RuleStarter>? shownStarters;
+
+    private readonly StackPanel sentenceOffer = new() { Spacing = Tokens.Number("DvSpace2") };
+
+    private readonly Field sentenceField;
+
+    private readonly Button sentenceAdd;
+
+    private readonly Link sentenceLink;
+
+    private readonly TextBlock sentenceOff;
 
     private readonly Button add;
 
@@ -59,6 +71,10 @@ public sealed class RulesSectionView : EditorPart
 
     private RuleForm? shownForm;
 
+    private RuleDraft? shownSentence;
+
+    private SentenceRuleForm? shownSentenceForm;
+
     #endregion
 
     #region Constructors
@@ -68,6 +84,26 @@ public sealed class RulesSectionView : EditorPart
     {
         var part = editor.RulesPart;
         AutomationProperties.SetLiveSetting(loading, AutomationLiveSetting.Polite);
+        sentenceField = new Field { Label = RulesSectionViewModel.SentenceLabel, Placeholder = RulesSectionViewModel.SentencePlaceholder };
+        AutomationProperties.SetAutomationId(sentenceField, "SentenceRuleField");
+        sentenceField.Submitted += (_, _) => AddSentence();
+        sentenceField.OnChanged(Quiet, value => part.TypeSentence(value));
+        sentenceAdd = BotParts.Action(RulesSectionViewModel.AddSentenceLabel, AddSentence);
+        AutomationProperties.SetAutomationId(sentenceAdd, "SentenceRuleAdd");
+        sentenceLink = new Link { Address = Addresses.Models, Text = RulesSectionViewModel.ConnectModelLine };
+        AutomationProperties.SetName(sentenceLink, RulesSectionViewModel.ConnectModelLine);
+        AutomationProperties.SetAutomationId(sentenceLink, "SentenceRulesLink");
+        sentenceOff = BotParts.Hint(RulesSectionViewModel.SentenceRulesOffLine);
+        sentenceOff.TextWrapping = TextWrapping.Wrap;
+        AutomationProperties.SetName(sentenceOff, RulesSectionViewModel.SentenceRulesOffLine);
+        AutomationProperties.SetAutomationId(sentenceOff, "SentenceRulesLine");
+        replyNote.TextWrapping = TextWrapping.Wrap;
+        // These words stay plain text. A name or an automation id publishes the line as a named control,
+        // and then the sentence is not text on the page.
+        sentenceOffer.Children.Add(sentenceField);
+        sentenceOffer.Children.Add(sentenceAdd);
+        sentenceOffer.Children.Add(sentenceLink);
+        sentenceOffer.Children.Add(sentenceOff);
         add = BotParts.IconAction(IconName.Plus, RulesSectionViewModel.WriteRule, part.Add);
         starts.Children.Add(add);
         starts.Children.Add(new NamedGroup(RulesSectionViewModel.StartersLegend, "DvSpace3", BotParts.ChoiceLabel(RulesSectionViewModel.StartersLegend), starters));
@@ -92,7 +128,7 @@ public sealed class RulesSectionView : EditorPart
         tryFrame = new Border { Child = tryIt, Padding = new(0, Tokens.Number("DvSpace4"), 0, 0), BorderThickness = new(0, Tokens.Number("DvBorder"), 0, 0) };
         tryFrame.WhenShownOrRethemed(() => tryFrame.BorderBrush = Tokens.Brush(tryFrame, "DvLine"));
 
-        foreach (var child in new UIElement[] { BotParts.Hint(RuleWords.Intro), patternsOff, inherited, own, starts, form, tryFrame })
+        foreach (var child in new UIElement[] { BotParts.Hint(RuleWords.Intro), patternsOff, sentenceOffer, inherited, own, replyNote, starts, form, tryFrame })
         {
             loaded.Children.Add(child);
         }
@@ -118,12 +154,14 @@ public sealed class RulesSectionView : EditorPart
         }
 
         patternsOff.Shown(!part.WrittenPatterns);
+        ShowSentence(part);
         announcement.Say(part.Announcement);
+        replyNote.Shown(part.ReplyNote is not null).Show(part.ReplyNote);
         ShowRules(inherited, part.Inherited, part.Busy);
         ShowRules(own, part.Own, part.Busy);
-        starts.Shown(part.Draft is null);
+        starts.Shown(part.CanChange && part.Draft is null && part.SentenceDraft is null);
         ShowStarters(part);
-        startProblem.Show(part.Draft is null ? part.Problem : null);
+        startProblem.Show(part.Draft is null && part.SentenceDraft is null ? part.Problem : null);
         ShowForm(part);
         ShowTrial(part);
         MoveFocus(part);
@@ -181,6 +219,36 @@ public sealed class RulesSectionView : EditorPart
         ((Button)starts.Children[0]).IsEnabled = !part.Busy;
     }
 
+    // The field, or the one line that says why a sentence cannot be written.
+    private void ShowSentence(RulesSectionViewModel part)
+    {
+        sentenceOffer.Shown(part.SentenceFieldShown || part.ConnectModelShown || part.SentenceOffShown);
+        sentenceField.Shown(part.SentenceFieldShown);
+        sentenceAdd.Shown(part.SentenceFieldShown);
+        sentenceLink.Shown(part.ConnectModelShown);
+        sentenceOff.Shown(part.SentenceOffShown);
+
+        if (part.SentenceFieldShown)
+        {
+            sentenceField.Show(part.Sentence);
+            sentenceField.Disabled = part.Busy;
+            sentenceField.Error = part.Problem;
+            sentenceAdd.IsEnabled = !part.Busy;
+        }
+        else
+        {
+            sentenceField.Error = null;
+        }
+    }
+
+    // Add reads the field now. A click can arrive before the field's change event has updated the sentence.
+    private void AddSentence()
+    {
+        var part = Editor.RulesPart;
+        part.TypeSentence(sentenceField.ReadValue());
+        _ = part.AddSentence();
+    }
+
     // The form is built for each rule a person starts writing or opens, and kept while they work on it.
     private void ShowForm(RulesSectionViewModel part)
     {
@@ -188,11 +256,24 @@ public sealed class RulesSectionView : EditorPart
         {
             shownDraft = part.Draft;
             shownForm = part.Draft is { } draft ? new RuleForm(part, draft) : null;
-            form.Content = shownForm;
         }
 
-        form.Shown(shownForm is not null);
+        if (!ReferenceEquals(shownSentence, part.SentenceDraft))
+        {
+            shownSentence = part.SentenceDraft;
+            shownSentenceForm = part.SentenceDraft is { } sentence ? new SentenceRuleForm(part, sentence) : null;
+        }
+
+        var content = (UIElement?)shownForm ?? shownSentenceForm;
+
+        if (!ReferenceEquals(form.Content, content))
+        {
+            form.Content = content;
+        }
+
+        form.Shown(content is not null);
         shownForm?.Show();
+        shownSentenceForm?.Show();
     }
 
     private void ShowTrial(RulesSectionViewModel part)

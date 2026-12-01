@@ -32,6 +32,7 @@ public static class SpaceEndpoints
         root.MapExtensionEndpoints();
         root.MapBotNotifyEndpoints();
         root.MapThreadEndpoints();
+        root.MapRuleSuggestionEndpoints();
         root.MapFileEndpoints();
         root.MapRunEndpoints();
         root.MapRunStreamEndpoints();
@@ -44,6 +45,7 @@ public static class SpaceEndpoints
         // A bot's sandbox waits on the provider, so its controls open their own short scopes.
         root.MapSandboxEndpoints();
         root.MapSandboxSecretEndpoints();
+        root.MapGitEndpoints();
         return api;
     }
 

@@ -568,7 +568,7 @@ public sealed class FileService(
     {
         await using var work = await scope.Begin(cancellationToken);
 
-        if (await threads.FindThread(threadId, cancellationToken) is not { } thread)
+        if (await threads.GetThreadForUpload(threadId, cancellationToken) is not { } thread)
         {
             return new FileUpload(null, FileProblem.NotFound);
         }

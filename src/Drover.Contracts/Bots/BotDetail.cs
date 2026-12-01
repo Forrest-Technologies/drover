@@ -25,7 +25,8 @@ public sealed record BotDetail(
     Guid? CreatedByUserId,
     Guid? CreatedByBotId,
     bool HandleChosen = false,
-    bool AcceptsBotRequests = true);
+    bool AcceptsBotRequests = true,
+    bool SuggestRules = true);
 
 /// <summary>A bot's picture: an uploaded file, or a short symbol. With neither, the bot's drawn character is shown.</summary>
 public sealed record BotAvatarBody(string? Emoji, Guid? FileId);
@@ -69,7 +70,8 @@ public sealed record BotModelChain(IReadOnlyList<ModelChainEntry> Models);
 
 /// <summary>
 /// Whether the bot keeps notes about the person it works for, how long a note and all of them together may be (a null
-/// leaves the server's limit), and how it keeps a long thread inside the model's context.
+/// leaves the server's limit), and how it keeps a long thread inside the model's context: the strategy, where it starts
+/// (a token count, which wins, or a percent of the model's usable input), and how many newest messages it leaves alone.
 /// </summary>
 public sealed record MemorySettingsBody(
     bool Enabled,
@@ -77,7 +79,8 @@ public sealed record MemorySettingsBody(
     int? CompactAtTokens,
     int? KeepRecentMessages,
     int? MaxNoteCharacters = null,
-    int? MaxNotesCharacters = null);
+    int? MaxNotesCharacters = null,
+    int? CompactAtPercent = null);
 
 /// <summary>
 /// What a bot's sandbox may reach, how long it keeps running after its last use, whether it has a screen, and which

@@ -96,7 +96,7 @@ public static class RequestCompaction
     }
 
     public static ModelProviderException TooLong(string model, long estimate, long context) =>
-        new(ModelFailure.TooLong, $"The last message and its files are longer than {model} can read ({estimate:N0} of {context:N0} tokens). Send less at once, or choose a model with a larger context.");
+        new(ModelFailure.TooLong, $"The last message and its files are longer than {model} can read ({estimate:N0} of {context:N0} tokens). Send a shorter message or fewer files, or choose a model with a larger context.");
 
     #endregion
 

@@ -126,6 +126,7 @@ public sealed class ModelConnectionsPage : Screen
     public ModelConnectionsPage()
     {
         nameField = PageParts.Field("Connection name", string.Empty, value => model.Name = value);
+        AutomationProperties.SetAutomationId(nameField, "ModelConnectionName");
         baseUrlField = PageParts.Field("Base address", string.Empty, value => model.BaseUrl = value, "url");
         blankField = PageParts.Field(string.Empty, string.Empty, value =>
         {
@@ -136,7 +137,7 @@ public sealed class ModelConnectionsPage : Screen
         });
         keyField = PageParts.Field("Key", string.Empty, value => model.ApiKey = value, "password", model.Named.KeyHint);
         newKeyField = PageParts.Field("New key", string.Empty, value => model.NewKey = value, "password",
-            "Stored encrypted. It is not shown again.");
+            "Stored encrypted and never shown again.");
         provider.RegisterPropertyChangedCallback(Select.ValueProperty, (_, _) => ChooseProvider(provider.Value));
         providerSegments.RegisterPropertyChangedCallback(SegmentedControl.ValueProperty, (_, _) => ChooseProvider(providerSegments.Value));
         providersFailed.Action += async (_, _) => { await model.RetryProviders(); UpdateAddForm(); };
@@ -381,7 +382,7 @@ public sealed class ModelConnectionsPage : Screen
         }
 
         settingsProblem.Text = model.SettingsProblem;
-        settingsBusy.Text = busy ? "Saving what you set." : string.Empty;
+        settingsBusy.Text = busy ? "Saving settings." : string.Empty;
         settingsBusy.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         useProvidersValues.Visibility = form.OffersUseProvidersValues ? Visibility.Visible : Visibility.Collapsed;
         useProvidersValues.IsEnabled = !busy;
@@ -419,14 +420,14 @@ public sealed class ModelConnectionsPage : Screen
         if (!model.CanEdit)
         {
             return Styles.Text(
-                "This space has no model connections yet. An owner or admin of the space can add one.",
+                "This space has no model connections yet. A space owner or admin can add one.",
                 "DvTextSecondary");
         }
 
         var empty = new EmptyState
         {
             Title = "No model connection yet",
-            Cause = "A bot needs a model. Add a connection, then choose it in a bot's Model section.",
+            Cause = "Bots need a model. Add a connection, then choose it from a bot's Model section.",
             ActionLabel = "Add a model connection",
         };
         empty.Action += (_, _) => OpenAddSheet();
@@ -547,7 +548,7 @@ public sealed class ModelConnectionsPage : Screen
         }
 
         addProblem.Text = model.AddProblem;
-        addBusy.Text = busy ? "Adding the connection." : string.Empty;
+        addBusy.Text = busy ? "Adding connection." : string.Empty;
         addBusy.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         cancelAdd.IsEnabled = !busy;
         addButton.IsEnabled = providers.ShowsForm && !busy;
@@ -587,7 +588,7 @@ public sealed class ModelConnectionsPage : Screen
         newKeyField.Value = model.Replacing is null ? string.Empty : model.NewKey;
         newKeyField.Disabled = busy;
         replaceProblem.Text = model.KeyProblem;
-        replaceBusy.Text = busy ? "Saving the key." : string.Empty;
+        replaceBusy.Text = busy ? "Saving key." : string.Empty;
         replaceBusy.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         cancelReplace.IsEnabled = !busy;
         saveKey.IsEnabled = !busy && model.Replacing is not null;
@@ -649,7 +650,7 @@ public sealed class ModelConnectionsPage : Screen
             if (catalog.Count == 0)
             {
                 beneath.Children.Add(Styles.Text(
-                    "This connection has no listed models. You can enter a model ID in the bot's Model section.",
+                    "This connection does not list any models. Enter a model ID in the bot's Model section.",
                     "DvTextSecondary"));
             }
 

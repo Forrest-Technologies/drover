@@ -79,7 +79,7 @@ public static class RunEndpoints
             RetryOutcome.NotFound => TypedResults.NotFound(),
             RetryOutcome.Forbidden => TypedResults.Forbid(),
             RetryOutcome.NotRetryable => TypedResults.Problem(
-                title: "This run cannot be tried again: something came after it, or it did not fail.",
+                title: "This run cannot be tried again because it did not fail or something came after it.",
                 statusCode: StatusCodes.Status409Conflict),
             RetryOutcome.BotUnavailable => TypedResults.Problem(
                 title: "This bot is paused or removed, so it cannot answer.",
@@ -145,7 +145,7 @@ public static class RunEndpoints
         {
             DecisionOutcome.NotFound => TypedResults.NotFound(),
             DecisionOutcome.Forbidden => TypedResults.Forbid(),
-            DecisionOutcome.NotWaiting => TypedResults.Problem(title: "This call is not waiting for an answer any more.", statusCode: StatusCodes.Status409Conflict),
+            DecisionOutcome.NotWaiting => TypedResults.Problem(title: "This call is no longer waiting for an answer.", statusCode: StatusCodes.Status409Conflict),
             DecisionOutcome.WrongKind => TypedResults.Problem(title: wrongKind, statusCode: StatusCodes.Status409Conflict),
             DecisionOutcome.ButtonHeld => TypedResults.Problem(
                 title: ButtonHeldSentence,

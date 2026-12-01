@@ -20,6 +20,19 @@ public sealed class ConversationStatusTests
     #region Nothing Said Yet
 
     [Fact]
+    public void The_message_timestamp_format_defaults_to_twelve_hour_and_persists()
+    {
+        var device = new MemorySettings();
+        var settings = new ConversationDisplaySettings(device, NullLogger<ConversationDisplaySettings>.Instance);
+
+        settings.MessageTimes.Should().Be(MessageTimeFormat.TwelveHour);
+        settings.MessageTimes = MessageTimeFormat.Relative;
+
+        var saved = new ConversationDisplaySettings(device, NullLogger<ConversationDisplaySettings>.Instance);
+        saved.MessageTimes.Should().Be(MessageTimeFormat.Relative);
+    }
+
+    [Fact]
     public void A_new_conversation_shows_its_model_as_plain_text_and_asks_the_server_nothing()
     {
         var status = Shown(new([], Model: Model));
@@ -90,6 +103,31 @@ public sealed class ConversationStatusTests
             "provider/model-3", "provider/model-6", "provider/model-5", "provider/model-4", "provider/model-2");
         settings.Recent(Guid.NewGuid(), connection).Should().BeEmpty();
         settings.Recent(person, Guid.NewGuid()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void The_combined_recent_models_stay_short_and_include_a_legacy_servers_choice()
+    {
+        var settings = new ConversationDisplaySettings(new MemorySettings(), NullLogger<ConversationDisplaySettings>.Instance);
+        var person = Guid.NewGuid();
+        var botConnection = Guid.NewGuid();
+        var legacy = new ModelOption("legacy-model", "Legacy model");
+        List<ModelOption> offered = [legacy];
+        settings.Remember(person, botConnection, legacy.Value);
+        settings.Recent(person, botConnection, offered).Should().Equal(legacy);
+
+        for (var index = 1; index <= 6; index++)
+        {
+            var option = new ModelOption($"model-{index}", $"Model {index}", Guid.NewGuid(), $"Provider {index}");
+            offered.Add(option);
+            settings.Remember(person, option.ConnectionId!.Value, option.Value);
+        }
+
+        var recent = settings.Recent(person, botConnection, offered);
+
+        recent.Should().HaveCount(5);
+        recent.Select(option => option.Value).Should().Equal("model-6", "model-5", "model-4", "model-3", "model-2");
+        recent.Should().OnlyContain(option => offered.Contains(option));
     }
 
     #endregion

@@ -82,6 +82,45 @@ public sealed class MainThreadApiTests(PostgresServer postgres) : ServerTestBase
         listed.Should().ContainSingle("the requests that lost made nothing");
     }
 
+    [Fact]
+    public async Task Side_chats_are_paged_newest_first_without_the_main_conversation()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        var api = new DroverApi(NewRelay(client)) { AntiforgeryToken = client.Cookie("XSRF-TOKEN") };
+        await api.OpenMainThread(alice.SpaceId, bot.Id, Token);
+
+        for (var number = 1; number <= 95; number++)
+        {
+            await api.CreateThread(alice.SpaceId, bot.Id, $"Side {number}", Token);
+        }
+
+        var all = (await api.ListThreads(alice.SpaceId, bot.Id, Token)).Where(thread => !thread.IsMain).ToList();
+        List<ThreadSummary> paged = [];
+        List<int> pageSizes = [];
+        SideChatCursor? cursor = null;
+        SideChatCursor? firstCursor = null;
+
+        do
+        {
+            var page = await api.ListSideChats(alice.SpaceId, bot.Id, cursor, Token);
+            pageSizes.Add(page.Chats.Count);
+            paged.AddRange(page.Chats);
+            cursor = page.Older;
+            firstCursor ??= cursor;
+        }
+        while (cursor is not null);
+
+        var offsetCursor = firstCursor! with { LastActivityAt = firstCursor.LastActivityAt.ToOffset(TimeSpan.FromHours(5)) };
+        var afterOffsetCursor = await api.ListSideChats(alice.SpaceId, bot.Id, offsetCursor, Token);
+
+        pageSizes.Should().Equal(30, 30, 30, 5);
+        paged.Should().NotContain(thread => thread.IsMain);
+        paged.Select(thread => thread.Id).Should().Equal(all.Select(thread => thread.Id));
+        afterOffsetCursor.Chats.Select(thread => thread.Id).Should().Equal(all.Skip(30).Take(30).Select(thread => thread.Id));
+    }
+
     #endregion
 
     #region Who Sees It
@@ -153,13 +192,87 @@ public sealed class MainThreadApiTests(PostgresServer postgres) : ServerTestBase
         var main = await OpenMain(client, alice.SpaceId, bot.Id);
         var side = await PostFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads", new CreateThreadRequest(null), HttpStatusCode.Created);
 
-        await Ask(client, alice.SpaceId, main.Id, "Plan my week");
-        await Ask(client, alice.SpaceId, side.Id, "Plan my weekend");
+        var mainRunId = await Ask(client, alice.SpaceId, main.Id, "Plan my week");
+        var sideRunId = await Ask(client, alice.SpaceId, side.Id, "Plan my weekend");
         var mainAfter = await GetFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/threads/{main.Id}");
         var sideAfter = await GetFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/threads/{side.Id}");
 
         mainAfter.Title.Should().BeNull();
         sideAfter.Title.Should().Be("Plan my weekend");
+
+        var mainRun = await GetFor<RunSummary>(client, $"{Space(alice.SpaceId)}/runs/{mainRunId}");
+        var sideRun = await GetFor<RunSummary>(client, $"{Space(alice.SpaceId)}/runs/{sideRunId}");
+        var mainTiming = new ThreadRunTiming(mainRun.Id, "completed", mainRun.StartedAt, mainRun.FinishedAt!.Value);
+        var sideTiming = new ThreadRunTiming(sideRun.Id, "completed", sideRun.StartedAt, sideRun.FinishedAt!.Value);
+        mainAfter.LastRunTiming.Should().Be(mainTiming);
+        sideAfter.LastRunTiming.Should().Be(sideTiming);
+        (await OpenMain(client, alice.SpaceId, bot.Id)).LastRunTiming.Should().Be(mainTiming);
+    }
+
+    #endregion
+
+    #region Side Chat Deletion
+
+    [Fact]
+    public async Task The_owner_can_delete_a_side_chat_with_history_and_keep_the_main_thread()
+    {
+        script = new ScriptedModel([new TextOutput("Side answer.")]);
+        var alice = await SeedPerson("alice");
+        var member = await SeedMember(alice.SpaceId, "member", MembershipRole.Member);
+        var client = await SignIn(alice);
+        var otherClient = await SignIn(member.Email, member.Password);
+        var bot = await CreateBot(client, alice.SpaceId);
+        var main = await OpenMain(client, alice.SpaceId, bot.Id);
+        var side = await PostFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads",
+            new CreateThreadRequest("Side"), HttpStatusCode.Created);
+        var sidePath = $"{Space(alice.SpaceId)}/threads/{side.Id}";
+        var mainPath = $"{Space(alice.SpaceId)}/threads/{main.Id}";
+        using var content = new StringContent("Sample attachment");
+        var uploaded = await client.PostContent($"{sidePath}/files?name=sample.txt", content);
+        uploaded.StatusCode.Should().Be(HttpStatusCode.Created, await uploaded.Content.ReadAsStringAsync(Token));
+        var file = (await uploaded.Content.ReadFromJsonAsync<FileResponse>(Token))!;
+        var storedPath = Path.Combine(DroverFactory.FilesPath(KeyRingPath), FileStorageKeys.For(alice.SpaceId, file.Id));
+        File.Exists(storedPath).Should().BeTrue();
+        var runId = await Ask(client, alice.SpaceId, side.Id, "A question in the side chat", [file.Id]);
+        var runPath = $"{Space(alice.SpaceId)}/runs/{runId}";
+        var usagePath = $"{Space(alice.SpaceId)}/usage?period=30d&zone=UTC";
+        var usage = (await GetFor<CrewUsage>(client, usagePath)).Crew.Single().Own;
+        usage.InputTokens.Should().BePositive();
+        var api = new DroverApi(NewRelay(client)) { AntiforgeryToken = client.Cookie("XSRF-TOKEN") };
+
+        (await otherClient.Delete(sidePath)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await client.Delete(mainPath)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        await api.DeleteSideChat(alice.SpaceId, side.Id, Token);
+
+        (await client.Get(sidePath)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await client.Get($"{sidePath}/messages")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await client.Delete(sidePath)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await client.Get($"{Space(alice.SpaceId)}/files/{file.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        File.Exists(storedPath).Should().BeFalse();
+        (await GetFor<RunSummary>(client, runPath)).Status.Should().Be("completed");
+        (await GetFor<CrewUsage>(client, usagePath)).Crew.Single().Own.Should().Be(usage);
+        (await client.Get($"{runPath}/usage")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await OpenMain(client, alice.SpaceId, bot.Id)).Should().Be(main);
+    }
+
+    [Fact]
+    public async Task An_active_run_blocks_side_chat_deletion()
+    {
+        script = new ScriptedModel([new PauseOutput()]);
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        var side = await PostFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads",
+            new CreateThreadRequest("Side"), HttpStatusCode.Created);
+        var path = $"{Space(alice.SpaceId)}/threads/{side.Id}";
+        var sent = await PostFor<SendMessageResponse>(client, $"{path}/messages",
+            new SendMessageRequest("Work on this"), HttpStatusCode.Accepted);
+        await script.Paused.WaitAsync(patience, Token);
+
+        (await client.Delete(path)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await GetFor<ThreadSummary>(client, path)).ActiveRunId.Should().Be(sent.Run.Id);
+        await client.Post($"{Space(alice.SpaceId)}/runs/{sent.Run.Id}/cancel", null);
     }
 
     #endregion
@@ -195,9 +308,15 @@ public sealed class MainThreadApiTests(PostgresServer postgres) : ServerTestBase
     }
 
     /// <summary>Sends one message to the thread and waits for the run that answers it to end.</summary>
-    private static async Task Ask(ApiClient client, Guid spaceId, Guid threadId, string text)
+    private static async Task<Guid> Ask(
+        ApiClient client,
+        Guid spaceId,
+        Guid threadId,
+        string text,
+        IReadOnlyList<Guid>? fileIds = null)
     {
-        var sent = await PostFor<SendMessageResponse>(client, $"{Space(spaceId)}/threads/{threadId}/messages", new SendMessageRequest(text), HttpStatusCode.Accepted);
+        var sent = await PostFor<SendMessageResponse>(client, $"{Space(spaceId)}/threads/{threadId}/messages",
+            new SendMessageRequest(text, FileIds: fileIds), HttpStatusCode.Accepted);
         var watch = Stopwatch.StartNew();
 
         while (true)
@@ -207,7 +326,7 @@ public sealed class MainThreadApiTests(PostgresServer postgres) : ServerTestBase
             if (run.Status is "completed" or "failed")
             {
                 run.Status.Should().Be("completed", run.Error?.Message);
-                return;
+                return run.Id;
             }
 
             (watch.Elapsed < patience).Should().BeTrue($"run {sent.Run.Id} should end; it is {run.Status}");

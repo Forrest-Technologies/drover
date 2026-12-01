@@ -54,6 +54,30 @@ public sealed class CompatibleLiveVoiceTests : IAsyncLifetime
     #region Tests
 
     [Fact]
+    public async Task A_live_sample_seeds_a_greeting_and_sends_silence()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        var socket = new ClientWebSocket();
+        var previewAddress = new UriBuilder(address) { Scheme = "ws", Path = "/v1/live/sessions" };
+        await socket.ConnectAsync(previewAddress.Uri, cancellation);
+        await using var session = new LiveVoiceSession(new VoiceSocket(socket), time);
+        var options = new RealtimeVoiceOptions("gpt-live-1.1", "marin", "Speak the sample.") { SampleText = "Say hello." };
+        await session.Start(options, cancellation);
+        await using var events = session.Read(cancellation).GetAsyncEnumerator(cancellation);
+
+        var audio = (await ReadWhileQuiet(events, 1)).Single().Should().BeOfType<RealtimeAudioOut>().Subject;
+        audio.Samples.ToArray().Should().Equal(1, 2);
+        (await ReadWhileQuiet(events, 1)).Should().Equal(new RealtimeBotSaid(string.Empty));
+
+        var frames = received.ToArray();
+        var greeting = frames[0].GetProperty("session").GetProperty("input")[0];
+        greeting.GetProperty("role").GetString().Should().Be("developer");
+        greeting.GetProperty("content")[0].GetProperty("text").GetString().Should().Contain("Say hello.");
+        frames[1].GetProperty("type").GetString().Should().Be("session.input_audio.append");
+        frames[1].GetProperty("audio").GetBytesFromBase64().Should().OnlyContain(sample => sample == 0);
+    }
+
+    [Fact]
     public async Task A_call_joins_the_words_into_utterances_hands_work_over_after_them_and_reports_what_it_came_to()
     {
         var socket = new System.Net.WebSockets.ClientWebSocket();
@@ -245,6 +269,8 @@ public sealed class CompatibleLiveVoiceTests : IAsyncLifetime
         seenQuery = context.Request.QueryString.ToString();
         using var socket = await context.WebSockets.AcceptWebSocketAsync();
         var buffer = new byte[256 * 1024];
+        var preview = false;
+        var sentPreview = false;
 
         while (true)
         {
@@ -265,7 +291,18 @@ public sealed class CompatibleLiveVoiceTests : IAsyncLifetime
                     return;
 
                 case "session.start":
+                    preview = message.GetProperty("session").GetProperty("input").EnumerateArray()
+                        .Any(part => part.GetProperty("role").GetString() == "developer");
                     await Say(socket, """{"type":"session.started","event_id":"evt_1","session":{"id":"live_1","status":"active","expires_at":1788555600}}""", context.RequestAborted);
+                    break;
+
+                case "session.input_audio.append" when preview:
+                    if (!sentPreview)
+                    {
+                        await Say(socket, """{"type":"session.output_audio.delta","delta":"AQI="}""", context.RequestAborted);
+                        sentPreview = true;
+                    }
+
                     break;
 
                 case "session.input_audio.append":

@@ -214,15 +214,15 @@ public sealed class RunGovernor(
         && await RuleFor(callId, tool, arguments, cancellationToken) is { Effect: RuleEffect.Block or RuleEffect.Stop };
 
     /// <summary>
-    /// True when a held call may go on with no person. Only a call held because a rule written as a sentence could
-    /// apply to it is ever cleared, and only when the bot is active, the grant as it stands now allows the call (not
-    /// ask, and not a tool that always asks), no rule decided by code could ask about the tool, and the rules, with the
-    /// verdict made where the call was first read, ask nothing about it. Nothing here grants anything: the gate
-    /// decides about the call again when it is made, and refuses what a rule blocks.
+    /// True when a held call may go on with no person. A rule must have reached the tool when it was offered.
+    /// The live grant must allow the call and the rules must ask nothing about these arguments.
+    /// The gate still refuses what a rule blocks.
     /// </summary>
     public async Task<bool> ClearsWithoutAPerson(string callId, string toolName, JsonElement arguments, CancellationToken cancellationToken)
     {
-        if (session.FindToolByModelName(toolName) is not { } tool || session.RuleAsks(tool) || !session.JudgedRuleReaches(tool))
+        if (session.FindToolByModelName(toolName) is not { } tool
+            || session.EffectNow(tool, tool.Effect) is not GrantEffect.Allow
+            || !(session.RuleAsks(tool) || session.JudgedRuleReaches(tool)))
         {
             return false;
         }
@@ -484,6 +484,7 @@ public sealed class RunGovernor(
             EarlierCallsOfSameTool = toolCall.EarlierCallsOfSameTool,
             Redact = session.Redactor.Redact,
             RedactJson = session.Redactor.Redact,
+            RememberSecret = session.Redactor.Remember,
             IsTainted = () => session.Tainted,
             AnnounceMessage = session.AnnounceChangedMessage,
         };

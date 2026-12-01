@@ -20,6 +20,8 @@
     <ProjectReference Include="..\..\src\Drover.Adapters.E2B\Drover.Adapters.E2B.csproj" />
     <ProjectReference Include="..\..\src\Drover.Adapters.Honcho\Drover.Adapters.Honcho.csproj" />
     <ProjectReference Include="..\Drover.Adapters.Conformance\Drover.Adapters.Conformance.csproj" />
+    <!-- The explicit live test drives the screening against a real decision model. -->
+    <ProjectReference Include="..\..\src\Drover.Adapters.SystemOne\Drover.Adapters.SystemOne.csproj" />
   </ItemGroup>
 
   <ItemGroup>

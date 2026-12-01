@@ -119,6 +119,8 @@ public sealed class RunReducerTests
             message.IsStreaming && message.Step == 1 && message.Parts.Single().Kind == "text" && message.Parts.Single().Text == "Let me look.");
         stored.Messages.Should().ContainSingle().Which.Should().Match<MessageView>(message =>
             !message.IsStreaming && message.Step == 1 && message.Id == streaming.Messages[0].Id);
+        streaming.Messages[0].At.Should().Be(log[firstDelta].CreatedAt);
+        stored.Messages[0].At.Should().Be(RunEventTypes.Read<MessageCompleted>(log[completed]).Message.CreatedAt);
     }
 
     [Fact]
@@ -138,6 +140,10 @@ public sealed class RunReducerTests
         ended.Status.Should().Be("cancelled");
         ended.Reason.Should().Be("cancelled_by_user");
         ended.IsActive.Should().BeFalse();
+        paused.StartedAt.Should().Be(log.First(stored => stored.Type == RunEventTypes.RunStarted).CreatedAt);
+        paused.FinishedAt.Should().BeNull();
+        ended.StartedAt.Should().Be(paused.StartedAt);
+        ended.FinishedAt.Should().Be(log.Last(stored => stored.Type == RunEventTypes.RunCancelled).CreatedAt);
     }
 
     [Fact]

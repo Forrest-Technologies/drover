@@ -251,7 +251,9 @@ public sealed class TalkViewModelTests : WorkspaceTest
     [Fact]
     public async Task A_side_chat_says_what_it_has_so_a_word_in_the_crew_can_be_traced_to_it()
     {
-        Server.Answer("GET", $"{Space}/bots/{botId}/threads", new[] { Thread(null), Side with { Attention = new(false, false, true, null) } });
+        var side = Side with { Attention = new(false, false, true, null) };
+        Server.Answer("GET", $"{Space}/bots/{botId}/threads", new[] { Thread(null), side });
+        Server.Answer("GET", $"{Space}/bots/{botId}/side-chats", new SideChatPage([side], null));
 
         await Go($"/talk/{botId}/side");
 
@@ -587,7 +589,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
 
         await Until(() => MainPane.LoadFailed.Should().BeTrue());
         MainPane.LoadFailedNotice.Title.Should().Be("DroverHand could not load this conversation");
-        MainPane.LoadFailedNotice.Cause.Should().Be("The server failed to answer. Try again, and check the server log if it keeps happening.");
+        MainPane.LoadFailedNotice.Cause.Should().Be("The server could not answer. Try again. If it keeps happening, check the server log.");
         MainPane.LoadFailedNotice.ActionLabel.Should().Be("Try again");
         MainPane.LoadFailedNotice.ActionHref.Should().BeNull("the action is here, not a link away");
         MainPane.List.Problem.Should().BeNull("the failure is the pane's state, not a line under the messages");
@@ -1311,6 +1313,17 @@ public sealed class TalkViewModelTests : WorkspaceTest
         side.Way().Should().Be(way);
 
     [Fact]
+    public async Task The_bot_in_the_main_conversation_header_opens_its_settings()
+    {
+        await Go(Addresses.Talk(botId));
+        await Until(() => Talk.Shown.Should().NotBeNull());
+
+        Talk.OpenBotSettings();
+
+        Address.Should().Be($"bots/{botId}");
+    }
+
+    [Fact]
     public async Task An_earlier_run_opens_in_the_activity_rail_by_its_own_address()
     {
         await Go(Addresses.Activity(botId, runId));
@@ -1387,6 +1400,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
     public async Task The_side_chats_open_beside_the_main_conversation_and_say_what_a_side_chat_is()
     {
         Server.Answer("GET", $"{Space}/bots/{botId}/threads", new[] { Thread(null), Side });
+        Server.Answer("GET", $"{Space}/bots/{botId}/side-chats", new SideChatPage([Side], null));
 
         await Go($"/talk/{botId}/side");
 
@@ -1405,6 +1419,68 @@ public sealed class TalkViewModelTests : WorkspaceTest
     }
 
     [Fact]
+    public async Task The_side_chat_list_reads_older_pages_from_the_server()
+    {
+        var olderId = Guid.Parse("0196f1a0-0000-7000-8000-00000000000b");
+        var older = Side with { Id = olderId, Title = "Older side chat", LastActivityAt = DateTimeOffset.UnixEpoch.AddDays(-1) };
+        var cursor = new SideChatCursor(Side.LastActivityAt, Side.Id);
+        Server.AnswerInTurn(
+            "GET",
+            $"{Space}/bots/{botId}/side-chats",
+            new SideChatPage([Side], cursor),
+            new SideChatPage([older], null));
+
+        await Go($"/talk/{botId}/side");
+
+        await Until(() => Talk.SideChats.Should().ContainSingle().Which.Id.Should().Be(sideId));
+        Talk.HasMoreSideChats.Should().BeTrue();
+        await Do(Talk.LoadMoreSideChats);
+
+        Talk.SideChats.Select(chat => chat.Id).Should().Equal(sideId, olderId);
+        Talk.HasMoreSideChats.Should().BeFalse();
+        Server.Addresses.Should().Contain(address =>
+            address.StartsWith($"GET {Space}/bots/{botId}/side-chats?beforeActivityAt=", StringComparison.Ordinal)
+            && address.EndsWith($"&beforeId={sideId}", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Reconnecting_reloads_cached_side_chat_pages_after_a_delete()
+    {
+        var signals = Server.Stream($"{Space}/stream");
+        var botThreads = $"{Space}/bots/{botId}/threads";
+        var pages = $"{Space}/bots/{botId}/side-chats";
+        Server.Answer("GET", botThreads, new[] { Thread(null), Side });
+        Server.AnswerInTurn("GET", pages, new SideChatPage([Side], null), new SideChatPage([], null));
+
+        await Go(Addresses.SideChats(botId));
+        await Until(() => Talk.SideChats.Should().ContainSingle().Which.Id.Should().Be(sideId));
+        Server.Answer("GET", botThreads, new[] { Thread(null) });
+
+        await signals.Send(new UserSignal(UserSignalKinds.Reconnected, null, null));
+
+        await Until(() => Server.Sent("GET", pages).Should().HaveCount(2));
+        await Until(() => Talk.SideChats.Should().BeEmpty());
+    }
+
+    [Fact]
+    public async Task Reconnecting_leaves_a_side_chat_deleted_while_disconnected()
+    {
+        var signals = Server.Stream($"{Space}/stream");
+        var path = $"{Space}/threads/{sideId}";
+        Server.Answer("GET", path, Side);
+        Server.Answer("GET", $"{path}/messages", Array.Empty<MessageResponse>());
+
+        await Go(Addresses.SideChat(botId, sideId));
+        await Until(() => Talk.CanDeleteOpenSideChat.Should().BeTrue());
+        Server.Answer("GET", path, HttpStatusCode.NotFound);
+
+        await signals.Send(new UserSignal(UserSignalKinds.Reconnected, null, null));
+
+        await Until(() => Navigator.Current.Should().Be(Addresses.SideChats(botId)));
+        Talk.SidePane.Should().BeNull();
+    }
+
+    [Fact]
     public async Task A_side_chat_shows_its_own_messages_under_its_title_with_a_way_back_to_the_others()
     {
         Server.Answer("GET", $"{Space}/bots/{botId}/threads", new[] { Thread(null), Side });
@@ -1419,6 +1495,31 @@ public sealed class TalkViewModelTests : WorkspaceTest
         Talk.AllSideChatsName.Should().Be("All side chats with Marshal");
         await Until(() => MainPane.Messages.Should().HaveCount(2, "the main conversation is still there"));
         SidePane.ReadOnly.Should().BeFalse("each conversation has its own field");
+    }
+
+    [Fact]
+    public async Task Deleting_the_open_side_chat_requires_confirmation_and_returns_to_the_list()
+    {
+        Server.Answer("GET", $"{Space}/threads/{sideId}", Side);
+        Server.Answer("GET", $"{Space}/threads/{sideId}/messages", Array.Empty<MessageResponse>());
+        Server.Answer("DELETE", $"{Space}/threads/{sideId}", HttpStatusCode.NoContent);
+        var path = $"/talk/{botId}/side/{sideId}";
+        await Go(path);
+        await Until(() => Talk.CanDeleteOpenSideChat.Should().BeTrue());
+
+        Talk.AskToDeleteOpenSideChat();
+        Talk.SideChatToDelete.Should().Be(Side.Title);
+        Talk.KeepSideChat();
+        await Do(Talk.DeleteSideChat);
+        Server.Sent("DELETE", $"{Space}/threads/{sideId}").Should().BeEmpty();
+
+        Talk.AskToDeleteOpenSideChat();
+        await Do(Talk.DeleteSideChat);
+
+        Server.Sent("DELETE", $"{Space}/threads/{sideId}").Should().ContainSingle();
+        await Until(() => Talk.Side.Should().Be(SideView.List));
+        Talk.SidePane.Should().BeNull();
+        Talk.CanDeleteOpenSideChat.Should().BeFalse();
     }
 
     [Fact]
@@ -1497,6 +1598,59 @@ public sealed class TalkViewModelTests : WorkspaceTest
         SidePane.Should().BeSameAs(written, "the conversation on screen is kept, not made again");
         Server.Sent("GET", $"{Space}/threads/{sideId}/messages").Should().BeEmpty("the conversation on screen is kept, not loaded again");
         focused.Should().BeGreaterThan(0, "the cursor goes back to the message field after the address changed");
+    }
+
+    [Fact]
+    public async Task A_call_can_open_a_new_side_chat_before_it_has_a_message()
+    {
+        Server.Answer("POST", $"{Space}/bots/{botId}/threads", Side with { Title = null }, HttpStatusCode.Created);
+        await Go($"/talk/{botId}/side/new");
+        await Until(() => Talk.SideTitle.Should().Be("New side chat"));
+
+        var opened = await SidePane.OpenForCall();
+
+        opened.Should().Be(sideId);
+        await Until(() => Address.Should().Be($"talk/{botId}/side/{sideId}"));
+        Server.Sent("POST", $"{Space}/bots/{botId}/threads").Should().ContainSingle();
+        SidePane.ThreadId.Should().Be(sideId);
+    }
+
+    [Fact]
+    public async Task A_late_side_chat_creation_does_not_reopen_a_rail_the_person_closed()
+    {
+        var path = $"{Space}/bots/{botId}/threads";
+        Server.Answer("POST", path, Side, HttpStatusCode.Created);
+        var finishing = Server.Hold("POST", path, ignoreCancellation: true);
+        await Go(Addresses.NewSideChat(botId));
+        await Until(() => Talk.SidePane.Should().NotBeNull());
+        var opening = SidePane.OpenForCall();
+        await Until(() => Server.Sent("POST", path).Should().ContainSingle());
+
+        await Go(Addresses.Talk(botId));
+        finishing.SetResult();
+        await opening;
+
+        Navigator.Current.Should().Be(Addresses.Talk(botId));
+        Talk.SidePane.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_call_whose_new_side_chat_is_refused_stays_closed_and_says_why()
+    {
+        Server.Refuse(
+            "POST",
+            $"{Space}/bots/{botId}/threads",
+            HttpStatusCode.Conflict,
+            "This bot cannot open another side chat.");
+        await Go($"/talk/{botId}/side/new");
+        await Until(() => Talk.SideTitle.Should().Be("New side chat"));
+
+        var opened = await SidePane.OpenForCall();
+
+        opened.Should().BeNull();
+        Address.Should().Be($"talk/{botId}/side/new");
+        await Until(() => SidePane.List.Problem.Should().Be(
+            "The call was not started. This bot cannot open another side chat."));
     }
 
     [Fact]
@@ -1728,7 +1882,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
     public async Task A_retry_the_server_refuses_says_why()
     {
         Main(Thread(null) with { Attention = new(false, false, false, Failure) });
-        Server.Refuse("POST", $"{Space}/runs/{failedRunId}/retry", HttpStatusCode.Conflict, "This run cannot be tried again: something came after it, or it did not fail.");
+        Server.Refuse("POST", $"{Space}/runs/{failedRunId}/retry", HttpStatusCode.Conflict, "This run cannot be tried again because it did not fail or something came after it.");
         await Go($"/talk/{botId}");
         await Until(() => MainPane.List.Failure.Should().NotBeNull());
 
@@ -2455,6 +2609,8 @@ public sealed class TalkViewModelTests : WorkspaceTest
 
         await Until(() => MainPane.Composer.ChosenModel.Should().Be("sample-stronger"));
         Server.Sent("PUT", $"{Space}/threads/{threadId}/model").Single().Should().Contain("sample-stronger");
+        Server.Addresses.Should().Contain($"GET {Space}/threads/{threadId}/models?allConnections=true");
+        Server.Addresses.Should().Contain($"PUT {Space}/threads/{threadId}/model?allConnections=true");
     }
 
     [Fact]

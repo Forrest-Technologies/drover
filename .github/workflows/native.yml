@@ -117,7 +117,16 @@ jobs:
             exit 1
           fi
           adb -s "${serial}" install -r "$RUNNER_TEMP"/ui-checks-android/*-Signed.apk
+          adb -s "${serial}" shell wm size 360x800
+          adb -s "${serial}" shell wm density 160
+          adb -s "${serial}" shell settings put secure show_ime_with_hard_keyboard 1
+          export DROVER_ANDROID_SCREENSHOTS="${GITHUB_WORKSPACE}/artifacts/android-layout"
           DROVER_ANDROID_SERIAL="${serial}" dotnet run --project tests/Drover.Native.UITests -c Release --no-build -- android
+          test -s "$DROVER_ANDROID_SCREENSHOTS/model-connection-keyboard-dark.png"
+          test -s "$DROVER_ANDROID_SCREENSHOTS/model-connection-keyboard-light.png"
+          adb -s "${serial}" shell wm size reset
+          adb -s "${serial}" shell wm density reset
+          adb -s "${serial}" shell settings delete secure show_ime_with_hard_keyboard
           adb install -r "$RUNNER_TEMP"/unreachable-android/*-Signed.apk
           DROVER_UNREACHABLE_OPEN_ONLY=1 python3 scripts/check-native-android-text-editing.py
           adb install -r "$RUNNER_TEMP"/field-check-android/*-Signed.apk

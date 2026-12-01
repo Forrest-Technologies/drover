@@ -18,6 +18,35 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
     #region A Call
 
     [Fact]
+    public async Task A_live_sample_uses_the_selected_voice_without_opening_a_conversation()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var connection = await CreateConnection(client, alice.SpaceId);
+        await SeedModels(alice.SpaceId, alice.UserId, connection.Id, ("preview", new ModelCapabilities { RealtimeVoice = true }));
+        var path = $"{Space(alice.SpaceId)}/voice";
+        var settings = new VoiceSettingsRequest(null, null, new VoiceChoiceBody(connection.Id, "preview", "sage"));
+        (await client.Put($"{path}/settings", settings)).EnsureSuccessStatusCode();
+
+        var pending = client.Post($"{path}/live-sample");
+        await WaitFor(() => !Speech.Calls.IsEmpty);
+        var call = Speech.Calls.Single();
+        call.Does(new RealtimeAudioOut(new byte[] { 1, 2, 3, 4 }), new RealtimeBotSaid("Voice sample."));
+
+        using var response = await pending.WaitAsync(Patience, Token);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("audio/pcm");
+        response.Headers.CacheControl!.NoStore.Should().BeTrue();
+        (await response.Content.ReadAsByteArrayAsync(Token)).Should().Equal(1, 2, 3, 4);
+        call.Options.Model.Should().Be("preview");
+        call.Options.Voice.Should().Be("sage");
+        call.Options.SampleText.Should().Be("This is a sample of this voice.");
+        call.Options.History.Should().BeEmpty();
+        call.HungUp.Should().BeTrue();
+        Speech.Spoken.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_call_carries_audio_both_ways_and_leaves_its_words_in_the_conversation()
     {
         var alice = await SeedPerson("alice");
@@ -181,6 +210,27 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
         frames.Should().Contain(frame => frame.Type == VoiceCallMessages.Failed && frame.Message == VoiceCallSession.RunStarted);
         frames[^1].Reason.Should().Be(VoiceCallEndReasons.Server);
         messages.Should().BeEmpty("the run is the conversation's one writer");
+    }
+
+    [Fact]
+    public async Task A_side_chat_deleted_from_another_screen_ends_its_call()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var seeded = await SeedBotWithSpeech(client, alice.SpaceId, alice.UserId);
+        var side = await Read<ThreadSummary>(await client.Post(
+            $"{Space(alice.SpaceId)}/bots/{seeded.Bot.Id}/threads",
+            new CreateThreadRequest(null)));
+
+        using var socket = await Call(client, alice.SpaceId, side.Id);
+        await NextFrame(socket);
+        (await client.Delete($"{Space(alice.SpaceId)}/threads/{side.Id}")).EnsureSuccessStatusCode();
+        Speech.Calls.Single().Does(new RealtimePersonSaid("Hello?"), new RealtimeBotSaid("Hi."));
+        var frames = await FramesUntilEnded(socket);
+
+        frames.Should().Contain(frame =>
+            frame.Type == VoiceCallMessages.Failed && frame.Message == VoiceCallSession.ConversationGone);
+        frames[^1].Reason.Should().Be(VoiceCallEndReasons.Server);
     }
 
     [Fact]

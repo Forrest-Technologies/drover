@@ -31,6 +31,9 @@ public static class VoiceEndpoints
         voice.MapPost("/speak", Speak)
             .WithName("SpeakText")
             .WithSummary("Reads a message's text, or a sample text, aloud and streams the audio as it is made.");
+        voice.MapPost("/live-sample", SampleLive)
+            .WithName("SampleLiveVoice")
+            .WithSummary("Plays a short sample using the space's selected live voice model.");
         return space;
     }
 
@@ -153,6 +156,26 @@ public static class VoiceEndpoints
         }
 
         await failure.ToProblem().ExecuteAsync(context);
+    }
+
+    #endregion
+
+    #region Live Samples
+
+    private static async Task<Results<FileContentHttpResult, ProblemHttpResult>> SampleLive(
+        HttpContext context,
+        VoiceService voice)
+    {
+        var access = context.GetSpaceAccess();
+        var sample = await voice.SampleLive(access.SpaceId, access.UserId, context.RequestAborted);
+
+        if (sample.Value is not { } bytes)
+        {
+            return sample.Problem!.ToProblem();
+        }
+
+        context.Response.Headers.CacheControl = "no-store";
+        return TypedResults.Bytes(bytes, RealtimeAudio.MediaType);
     }
 
     #endregion

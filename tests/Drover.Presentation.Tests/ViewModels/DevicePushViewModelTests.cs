@@ -37,8 +37,8 @@ public sealed class DevicePushViewModelTests : IDisposable
     #region The Control
 
     [Theory]
-    [InlineData(PushState.Off, "Turn on notifications on this device")]
-    [InlineData(PushState.On, "Turn off notifications on this device")]
+    [InlineData(PushState.Off, "Turn notifications on for this device")]
+    [InlineData(PushState.On, "Turn notifications off for this device")]
     [InlineData(PushState.Blocked, null)]
     [InlineData(PushState.NotSupported, null)]
     [InlineData(PushState.NeedsHomeScreen, null)]
@@ -47,7 +47,7 @@ public sealed class DevicePushViewModelTests : IDisposable
     {
         PushWords.Action(state).Should().Be(action);
         PushWords.Sentence(state).Should().NotBeNullOrEmpty();
-        PushWords.Contents.Should().Be("A notification names the bot and the event. It never shows message text.");
+        PushWords.Contents.Should().Be("Notifications name the bot and what happened. They never show message text.");
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public sealed class DevicePushViewModelTests : IDisposable
         control.State.Should().Be(PushState.On);
         device.AskedWith.Should().Be(SampleKey);
         server.Requests.Should().Contain(request => request.Method == "PUT" && request.Path == "/api/push/device" && request.Body.Contains("sample-device"));
-        PushWords.Action(control.State!.Value).Should().Be("Turn off notifications on this device");
+        PushWords.Action(control.State!.Value).Should().Be("Turn notifications off for this device");
         control.Working.Should().BeFalse();
     }
 

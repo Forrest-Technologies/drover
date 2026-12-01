@@ -42,6 +42,8 @@ public abstract class PolicyMatrixTests(PostgresServer postgres, string preset) 
 
     private readonly FakeModelSignIn open = new(FakeModelSignIn.OpenKind, isPersonalPlan: false);
 
+    private readonly List<Uri> xaiCalls = [];
+
     #endregion
 
     #region Properties
@@ -50,7 +52,11 @@ public abstract class PolicyMatrixTests(PostgresServer postgres, string preset) 
     {
         get
         {
-            var settings = new Dictionary<string, string?>(base.Settings) { ["DROVER_POLICY"] = preset };
+            var settings = new Dictionary<string, string?>(base.Settings)
+            {
+                ["DROVER_POLICY"] = preset,
+                [$"{PoeSignInOptions.Section}:ClientId"] = "poe-test-client",
+            };
 
             foreach (var (key, value) in preset == DeploymentPolicy.HostedName ? KeyRingCertificate.Settings : [])
             {
@@ -497,6 +503,29 @@ public abstract class PolicyMatrixTests(PostgresServer postgres, string preset) 
         }
     }
 
+    [Fact]
+    public async Task SubscriptionSignIn_refuses_the_xai_plan_on_a_hosted_server_and_keeps_poe_when_its_client_id_is_set()
+    {
+        var (email, password, _, spaceId) = await SeedPerson("poe");
+        var client = NewClient();
+        (await client.SignIn(email, password)).EnsureSuccessStatusCode();
+        var path = $"/api/spaces/{spaceId}/model-connections/sign-in";
+
+        if (Setting(nameof(DeploymentPolicy.SubscriptionSignIn)) != nameof(SubscriptionSignInMode.Available))
+        {
+            var personal = await client.Post(path, new StartModelSignInRequest(XaiPlanSignIn.ConnectionKind, null));
+
+            personal.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await personal.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("title").GetString().Should().Be(ModelCredentials.NotAvailable);
+            xaiCalls.Should().BeEmpty("a refused personal plan sends nothing");
+        }
+
+        var poe = await client.Post(path, new StartModelSignInRequest(PoeSignIn.ConnectionKind, FakeModelSignIn.RedirectUri.AbsoluteUri));
+
+        poe.StatusCode.Should().Be(HttpStatusCode.OK, await poe.Content.ReadAsStringAsync(Token));
+        new Uri((await poe.Content.ReadFromJsonAsync<ModelSignInStarted>(Token))!.Address).Host.Should().Be("poe.com");
+    }
+
     #endregion
 
     #region Overrides
@@ -510,6 +539,7 @@ public abstract class PolicyMatrixTests(PostgresServer postgres, string preset) 
         services.AddSingleton<IModelClientProvider>(_ => new ScriptedModelProvider(new ScriptedModel(), FakeModelSignIn.OpenKind));
         services.AddSingleton<IModelSignIn>(plan);
         services.AddSingleton<IModelSignIn>(open);
+        services.AddHttpClient(XaiPlanSignIn.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new RecordingXai(xaiCalls));
     }
 
     #endregion
@@ -560,6 +590,23 @@ public abstract class PolicyMatrixTests(PostgresServer postgres, string preset) 
     }
 
     #endregion
+}
+
+/// <summary>Counts calls to the xAI sign-in client. A refused kind must not make one.</summary>
+file sealed class RecordingXai(List<Uri> calls) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        lock (calls)
+        {
+            calls.Add(request.RequestUri ?? new Uri("https://auth.x.ai/oauth2/device/code"));
+        }
+
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+        });
+    }
 }
 
 public sealed class SelfHostedPolicyMatrixTests(PostgresServer postgres)

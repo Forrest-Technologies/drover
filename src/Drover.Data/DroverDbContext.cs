@@ -34,9 +34,15 @@ public sealed class DroverDbContext : IdentityUserContext<User, Guid, UserClaim,
 
     public DbSet<BotRule> BotRules => Set<BotRule>();
 
+    public DbSet<RuleSuggestion> RuleSuggestions => Set<RuleSuggestion>();
+
     public DbSet<SandboxSecret> SandboxSecrets => Set<SandboxSecret>();
 
     public DbSet<SandboxSecretBot> SandboxSecretBots => Set<SandboxSecretBot>();
+
+    public DbSet<GitAccount> GitAccounts => Set<GitAccount>();
+
+    public DbSet<GitAccess> GitAccess => Set<GitAccess>();
 
     public DbSet<AllowAllWindow> AllowAllWindows => Set<AllowAllWindow>();
 

@@ -36,10 +36,16 @@ internal sealed class PrecompressedFiles(RequestDelegate next, StaticFileOptions
         return next(context);
     }
 
-    /// <summary>Gives a compressed answer the type of the file it stands for, and says how it is encoded.</summary>
+    /// <summary>Sets the cache policy for a served file and describes its encoding.</summary>
     public static void Describe(StaticFileResponseContext file)
     {
         var response = file.Context.Response;
+        if (response.StatusCode is StatusCodes.Status200OK
+            or StatusCodes.Status206PartialContent
+            or StatusCodes.Status304NotModified)
+        {
+            response.Headers.CacheControl = ClientFileCaching.For(file.Context.Request.Path);
+        }
 
         // A cache in front of the server keeps the plain and the compressed answer apart.
         response.Headers.Append(HeaderNames.Vary, HeaderNames.AcceptEncoding);

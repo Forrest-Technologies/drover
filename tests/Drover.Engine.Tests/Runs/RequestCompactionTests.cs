@@ -29,7 +29,7 @@ public sealed class RequestCompactionTests
         var request = new ModelChatRequest([new("user", [new ModelText(new string('x', 500))])], new());
         RequestCompaction.Fit(request, "sample", 1000, 50, 1, 1).Should().BeSameAs(request);
         var fit = () => RequestCompaction.Fit(request, "sample", 100, 50, 1, 1);
-        fit.Should().Throw<ModelProviderException>().WithMessage("*Send less at once*");
+        fit.Should().Throw<ModelProviderException>().WithMessage("*Send a shorter message or fewer files*");
     }
 
     [Fact]

@@ -448,7 +448,7 @@ public sealed class AttachedFileTests(PostgresServer postgres)
         var post = await world.PostRaw(threadId, "three", fileIds: ids);
 
         post.Problem.Should().Be(PostProblem.Invalid);
-        post.Detail.Should().Be("A message carries at most 2 files on this server.");
+        post.Detail.Should().Be("This server's file limit per message is 2.");
     }
 
     [Fact]

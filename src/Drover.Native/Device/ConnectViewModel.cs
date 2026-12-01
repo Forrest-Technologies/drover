@@ -62,7 +62,7 @@ public sealed partial class ConnectViewModel(
         catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException)
         {
             logger.LogWarning(exception, "Could not connect to the DroverHand server");
-            Problem = "Could not reach Drover. Check the address and try again.";
+            Problem = "Could not reach DroverHand. Check the address and try again.";
         }
         finally
         {

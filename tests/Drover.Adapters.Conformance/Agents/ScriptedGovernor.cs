@@ -48,6 +48,12 @@ public sealed class ScriptedGovernor(ScriptedTools tools, IReadOnlyDictionary<st
     /// <summary>Every reply the runtime asked the governor to rule on, as the model said it.</summary>
     public IReadOnlyList<string> RuledReplies => [.. ruledReplies];
 
+    /// <summary>
+    /// When true, a call the framework holds for approval is cleared with no person. The gate still decides, and the
+    /// ledger records the clear only for this call id and these arguments.
+    /// </summary>
+    public bool ClearsHeldCalls { get; init; }
+
     #endregion
 
     #region Interface Implementations
@@ -97,6 +103,9 @@ public sealed class ScriptedGovernor(ScriptedTools tools, IReadOnlyDictionary<st
         ruledReplies.Enqueue(text);
         return Task.FromResult(ReplyRule?.Invoke(text) ?? text);
     }
+
+    public Task<bool> ClearsWithoutAPerson(string callId, string toolName, JsonElement arguments, CancellationToken cancellationToken) =>
+        Task.FromResult(ClearsHeldCalls);
 
     #endregion
 }

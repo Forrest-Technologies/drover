@@ -12,6 +12,9 @@ public static class BotEndpoints
         bots.MapPost("/", CreateBot).RequireSpaceRole(MembershipRole.Admin).WithName("CreateBot");
         bots.MapGet("/{botId:guid}", GetBot).WithName("GetBot");
         bots.MapGet("/{botId:guid}/threads", ListThreads).WithName("ListThreads");
+        bots.MapGet("/{botId:guid}/side-chats", ListSideChats)
+            .WithName("ListSideChats")
+            .WithSummary("One newest-first page of the caller's side chats with this bot.");
         bots.MapPost("/{botId:guid}/threads", CreateThread).WithName("CreateThread");
         bots.MapPut("/{botId:guid}/main-thread", OpenMainThread).WithName("OpenMainThread");
         bots.MapBotFileEndpoints();
@@ -64,6 +67,35 @@ public static class BotEndpoints
             : TypedResults.Ok(found.Select(view => view.Thread.ToSummary(view.ActiveRunId, view.Attention)).ToList());
     }
 
+    private static async Task<Results<Ok<SideChatPage>, NotFound, ProblemHttpResult>> ListSideChats(
+        Guid botId,
+        DateTimeOffset? beforeActivityAt,
+        Guid? beforeId,
+        HttpContext context,
+        ThreadService threads)
+    {
+        if (beforeActivityAt.HasValue != beforeId.HasValue)
+        {
+            return TypedResults.Problem(
+                title: "A side chat page cursor needs both its activity time and id.",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var found = await threads.ListSideChats(
+            botId,
+            context.GetSpaceAccess().UserId,
+            beforeActivityAt?.ToUniversalTime(),
+            beforeId,
+            context.RequestAborted);
+        return found is null
+            ? TypedResults.NotFound()
+            : TypedResults.Ok(new SideChatPage(
+                [.. found.Chats.Select(view => view.Thread.ToSummary(view.ActiveRunId, view.Attention))],
+                found.OlderId is { } olderId && found.OlderActivityAt is { } olderActivityAt
+                    ? new(olderActivityAt, olderId)
+                    : null));
+    }
+
     private static async Task<Results<Created<ThreadSummary>, NotFound>> CreateThread(
         Guid botId,
         CreateThreadRequest? request,
@@ -85,7 +117,12 @@ public static class BotEndpoints
         ThreadService threads)
     {
         var main = await threads.OpenMainThread(botId, context.GetSpaceAccess().UserId, context.RequestAborted);
-        return main is null ? TypedResults.NotFound() : TypedResults.Ok(main.Thread.ToSummary(main.ActiveRunId, main.Attention));
+        return main is null
+            ? TypedResults.NotFound()
+            : TypedResults.Ok(main.Thread.ToSummary(main.ActiveRunId, main.Attention) with
+            {
+                LastRunTiming = main.LastRunTiming,
+            });
     }
 
     #endregion

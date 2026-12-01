@@ -18,7 +18,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261129152856_LivenessStyle";
+    public override string LastMigrationId => "20261201023603_GitTokenNamesAndOwners";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -483,6 +483,12 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(32)
                     .HasColumnType("character varying(32)")
                     .HasColumnName("status");
+
+                b.Property<bool>("SuggestRules")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(true)
+                    .HasColumnName("suggest_rules");
 
                 b.HasKey("Id")
                     .HasName("pk_bots");
@@ -1017,6 +1023,146 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("ck_files_project_audience", "project_id IS NULL OR (message_id IS NULL AND audience_user_id = sys.everyone())");
 
                         t.HasCheckConstraint("ck_files_size", "size >= 0");
+                    });
+            });
+
+        modelBuilder.Entity("Drover.Domain.Git.GitAccess", b =>
+            {
+                b.Property<Guid>("SpaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("space_id");
+
+                b.Property<Guid>("GitAccountId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("git_account_id");
+
+                b.Property<Guid>("BotId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("bot_id");
+
+                b.Property<string>("Access")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("access");
+
+                b.Property<DateTimeOffset>("GrantedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("granted_at")
+                    .HasDefaultValueSql("now()");
+
+                b.Property<Guid>("GrantedByUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("granted_by_user_id");
+
+                b.Property<List<string>>("Repositories")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("text[]")
+                    .HasColumnName("repositories")
+                    .HasDefaultValueSql("'{}'::text[]");
+
+                b.HasKey("SpaceId", "GitAccountId", "BotId")
+                    .HasName("pk_git_access");
+
+                b.HasIndex("GrantedByUserId")
+                    .HasDatabaseName("ix_git_access_granted_by_user_id");
+
+                b.HasIndex("SpaceId", "BotId")
+                    .HasDatabaseName("ix_git_access_space_id_bot_id");
+
+                b.ToTable("git_access", t =>
+                    {
+                        t.HasCheckConstraint("ck_git_access_access", "access IN ('read', 'write')");
+
+                        t.HasCheckConstraint("ck_git_access_repositories", "cardinality(repositories) <= 100");
+                    });
+            });
+
+        modelBuilder.Entity("Drover.Domain.Git.GitAccount", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("ConnectedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("connected_at")
+                    .HasDefaultValueSql("now()");
+
+                b.Property<Guid>("ConnectedByUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("connected_by_user_id");
+
+                b.Property<string>("ExternalId")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("external_id");
+
+                b.Property<string>("Host")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("host");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("kind");
+
+                b.Property<string>("Label")
+                    .HasMaxLength(60)
+                    .HasColumnType("character varying(60)")
+                    .HasColumnName("label");
+
+                b.Property<string>("Login")
+                    .IsRequired()
+                    .HasMaxLength(39)
+                    .HasColumnType("character varying(39)")
+                    .HasColumnName("login");
+
+                b.Property<Guid>("SpaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("space_id");
+
+                b.Property<bool>("TokenIsPersonal")
+                    .HasColumnType("boolean")
+                    .HasColumnName("token_is_personal");
+
+                b.Property<Guid?>("TokenSecretId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("token_secret_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_git_accounts");
+
+                b.HasAlternateKey("SpaceId", "Id")
+                    .HasName("ak_git_accounts_space_id_id");
+
+                b.HasIndex("ConnectedByUserId")
+                    .HasDatabaseName("ix_git_accounts_connected_by_user_id");
+
+                b.HasIndex("SpaceId", "Host", "ExternalId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_git_accounts_space_id_host_external_id")
+                    .HasFilter("token_secret_id IS NULL");
+
+                b.HasIndex("SpaceId", "Host", "ExternalId", "ConnectedByUserId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_git_accounts_space_id_host_external_id_connected_by_user_id")
+                    .HasFilter("token_secret_id IS NOT NULL");
+
+                b.ToTable("git_accounts", t =>
+                    {
+                        t.HasCheckConstraint("ck_git_accounts_host", "host ~ '^[a-z][a-z0-9_]{0,31}$'");
+
+                        t.HasCheckConstraint("ck_git_accounts_kind", "kind IN ('user', 'organization')");
+
+                        t.HasCheckConstraint("ck_git_accounts_login", "login ~ '^[a-z0-9](?:[a-z0-9-]{0,38})$'");
                     });
             });
 
@@ -1688,6 +1834,136 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("ck_bot_rules_effect", "effect IN ('redact', 'ask', 'block', 'stop')");
 
                         t.HasCheckConstraint("ck_bot_rules_position", "position >= 0");
+                    });
+            });
+
+        modelBuilder.Entity("Drover.Domain.Rules.RuleSuggestion", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("AudienceUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("audience_user_id");
+
+                b.Property<Guid>("BotId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("bot_id");
+
+                b.Property<string>("Checkpoint")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("checkpoint");
+
+                b.Property<string>("ClosedReason")
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)")
+                    .HasColumnName("closed_reason");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at")
+                    .HasDefaultValueSql("now()");
+
+                b.Property<DateTimeOffset?>("DecidedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("decided_at");
+
+                b.Property<string>("Effect")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("effect");
+
+                b.Property<Guid>("MessageId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("message_id");
+
+                b.Property<Guid?>("RuleId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("rule_id");
+
+                b.Property<Guid>("SpaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("space_id");
+
+                b.Property<string>("Statement")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("statement");
+
+                b.Property<string>("StatementKey")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("statement_key");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("status");
+
+                b.Property<Guid>("ThreadId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("thread_id");
+
+                b.Property<string>("ToolScope")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("tool_scope");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_rule_suggestions");
+
+                b.HasIndex("SpaceId", "BotId", "StatementKey")
+                    .HasDatabaseName("ix_rule_suggestions_space_id_bot_id_statement_key");
+
+                b.HasIndex("SpaceId", "MessageId")
+                    .HasDatabaseName("ix_rule_suggestions_space_id_message_id");
+
+                b.HasIndex("SpaceId", "ThreadId")
+                    .IsUnique()
+                    .HasFilter("status = 'waiting'")
+                    .HasDatabaseName("ux_rule_suggestions_waiting_thread");
+
+                b.HasIndex("SpaceId", "ThreadId", "AudienceUserId")
+                    .HasDatabaseName("ix_rule_suggestions_space_id_thread_id_audience_user_id");
+
+                b.HasIndex("SpaceId", "MessageId", "AudienceUserId")
+                    .HasDatabaseName("ix_rule_suggestions_space_id_message_id_audience_user_id");
+
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_rule_suggestions_user_id");
+
+                b.ToTable("rule_suggestions", t =>
+                    {
+                        t.HasCheckConstraint("ck_rule_suggestions_closed_reason", "closed_reason IS NULL OR closed_reason IN ('bot_removed', 'no_longer_editor', 'judged_rules_off')");
+
+                        t.HasCheckConstraint("ck_rule_suggestions_checkpoint", "checkpoint IN ('before_tool', 'after_tool', 'before_reply', 'message_arrives')");
+
+                        t.HasCheckConstraint("ck_rule_suggestions_checkpoint_allowed", "checkpoint IN ('before_tool', 'before_reply')");
+
+                        t.HasCheckConstraint("ck_rule_suggestions_effect", "effect IN ('redact', 'ask', 'block', 'stop')");
+
+                        t.HasCheckConstraint("ck_rule_suggestions_effect_allowed", "effect IN ('ask', 'block', 'stop')");
+
+                        t.HasCheckConstraint("ck_rule_suggestions_statement", "char_length(statement) BETWEEN 1 AND 200");
+
+                        t.HasCheckConstraint("ck_rule_suggestions_statement_key", "statement_key ~ '^[0-9a-f]{64}$'");
+
+                        t.HasCheckConstraint("ck_rule_suggestions_status", "status IN ('waiting', 'added', 'declined', 'closed')");
+
+                        t.HasCheckConstraint("ck_rule_suggestions_tool_scope", "tool_scope IN ('changes', 'all')");
                     });
             });
 
@@ -2436,7 +2712,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("secrets", t =>
                     {
-                        t.HasCheckConstraint("ck_secrets_kind", "kind IN ('model_key', 'tool_header', 'oauth_tokens', 'oauth_client_secret', 'sandbox_provider_key', 'sandbox_token', 'push_key', 'sandbox_environment', 'decision_key')");
+                        t.HasCheckConstraint("ck_secrets_kind", "kind IN ('model_key', 'tool_header', 'oauth_tokens', 'oauth_client_secret', 'sandbox_provider_key', 'sandbox_token', 'push_key', 'sandbox_environment', 'decision_key', 'git_token')");
                     });
             });
 
@@ -2560,6 +2836,10 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(200)
                     .HasColumnType("character varying(200)")
                     .HasColumnName("model");
+
+                b.Property<Guid?>("ModelConnectionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("model_connection_id");
 
                 b.Property<string>("Origin")
                     .IsRequired()
@@ -3273,6 +3553,42 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_files_threads_space_id_thread_id_audience_user_id");
             });
 
+        modelBuilder.Entity("Drover.Domain.Git.GitAccess", b =>
+            {
+                b.HasOne("Drover.Data.Identity.User", null)
+                    .WithMany()
+                    .HasForeignKey("GrantedByUserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_git_access_asp_net_users_granted_by_user_id");
+
+                b.HasOne("Drover.Domain.Bots.Bot", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "BotId")
+                    .HasPrincipalKey("SpaceId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_git_access_bots_space_id_bot_id");
+
+                b.HasOne("Drover.Domain.Git.GitAccount", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "GitAccountId")
+                    .HasPrincipalKey("SpaceId", "Id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_git_access_git_accounts_space_id_git_account_id");
+            });
+
+        modelBuilder.Entity("Drover.Domain.Git.GitAccount", b =>
+            {
+                b.HasOne("Drover.Data.Identity.User", null)
+                    .WithMany()
+                    .HasForeignKey("ConnectedByUserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_git_accounts_asp_net_users_connected_by_user_id");
+            });
+
         modelBuilder.Entity("Drover.Domain.Memory.MemoryNote", b =>
             {
                 b.HasOne("Drover.Data.Identity.User", null)
@@ -3405,6 +3721,40 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasPrincipalKey("SpaceId", "Id")
                     .OnDelete(DeleteBehavior.Restrict)
                     .HasConstraintName("fk_bot_rules_bots_space_id_managing_bot_id");
+            });
+
+        modelBuilder.Entity("Drover.Domain.Rules.RuleSuggestion", b =>
+            {
+                b.HasOne("Drover.Domain.Bots.Bot", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "BotId")
+                    .HasPrincipalKey("SpaceId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_rule_suggestions_bots_space_id_bot_id");
+
+                b.HasOne("Drover.Domain.Threads.Message", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "MessageId", "AudienceUserId")
+                    .HasPrincipalKey("SpaceId", "Id", "AudienceUserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_rule_suggestions_messages_message_id_audience_user_id");
+
+                b.HasOne("Drover.Domain.Threads.ChatThread", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "ThreadId", "AudienceUserId")
+                    .HasPrincipalKey("SpaceId", "Id", "AudienceUserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_rule_suggestions_threads_thread_id_audience_user_id");
+
+                b.HasOne("Drover.Data.Identity.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_rule_suggestions_asp_net_users_user_id");
             });
 
         modelBuilder.Entity("Drover.Domain.Runs.AgentSession", b =>

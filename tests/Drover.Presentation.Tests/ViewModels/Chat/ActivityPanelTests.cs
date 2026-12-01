@@ -267,7 +267,7 @@ public sealed class ActivityPanelTests : IDisposable
         var log = ChatBench.Load<List<RunEventResponse>>($"{ThreeBots}.json");
         var asked = log.First(stored => stored.Type == RunEventTypes.ToolApprovalRequested);
         var call = RunEventTypes.Read<ToolApprovalRequested>(asked).ToolCallId;
-        Server.Refuse("POST", $"{space}/tool-calls/{call}/decision", HttpStatusCode.Conflict, "This call is not waiting for an answer any more.");
+        Server.Refuse("POST", $"{space}/tool-calls/{call}/decision", HttpStatusCode.Conflict, "This call is no longer waiting for an answer.");
         var page = await OpenLive(ThreeBots, log.Where(stored => stored.Seq <= asked.Seq + 2));
         await ChatBench.Eventually(() => Sentences(page).Should().Contain("Checker: Asked to check the time. Waiting for you."));
         var detail = Choose(page, "Checker: Asked to check the time.");
