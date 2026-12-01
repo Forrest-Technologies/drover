@@ -456,7 +456,7 @@ public sealed partial class RuleSuggestions(
 
     private async Task<Outcome?> Ask(SpaceDecisionModel model, Gate gate, CancellationToken cancellationToken)
     {
-        var redact = new Redactor([]).Redact;
+        Func<string, string> redact = new Redactor([]).Redact;
         Dictionary<string, string> state = new(StringComparer.Ordinal)
         {
             ["message"] = gate.Text,
