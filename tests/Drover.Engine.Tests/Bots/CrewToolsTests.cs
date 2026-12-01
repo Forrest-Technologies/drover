@@ -816,9 +816,9 @@ public sealed class CrewToolsTests(PostgresServer postgres)
                 Name = name,
                 Kind = kind,
                 AuthKind = ModelAuthKind.SignIn,
-                CredentialScope = CredentialScope.User,
+                CredentialScope = CredentialScope.PerUser,
                 DefaultModel = catalogModels.Length > 0 ? catalogModels[0].Model : null,
-                Status = ConnectionStatus.Connected,
+                Status = ConnectionStatus.Ready,
             };
             db.ModelConnections.Add(connection);
 
