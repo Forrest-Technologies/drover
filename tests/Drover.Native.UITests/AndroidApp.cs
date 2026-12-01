@@ -68,6 +68,26 @@ internal sealed class AndroidApp : IAppUnderCheck
     public static Task<string> AdbWithheld(string serial, params string[] arguments) =>
         Run(["-s", serial, .. arguments], withhold: true);
 
+    public static async Task Capture(string serial, Stream destination, bool png)
+    {
+        var start = new ProcessStartInfo("adb") { RedirectStandardOutput = true };
+        string[] arguments = png
+            ? ["-s", serial, "exec-out", "screencap", "-p"]
+            : ["-s", serial, "exec-out", "screencap"];
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using var app = Process.Start(start) ?? throw new InvalidOperationException("adb did not start.");
+        await app.StandardOutput.BaseStream.CopyToAsync(destination);
+        await app.WaitForExitAsync();
+        if (app.ExitCode is not 0)
+        {
+            throw new InvalidOperationException($"adb screencap exited with {app.ExitCode}.");
+        }
+    }
+
     #endregion
 
     #region Interface Implementations
@@ -132,6 +152,8 @@ internal sealed class AndroidApp : IAppUnderCheck
     private static async Task<IReadOnlyList<string>> ReadReport(string serial, string runId)
     {
         var watch = Stopwatch.StartNew();
+        var captured = new HashSet<string>(StringComparer.Ordinal);
+        string[] screenshots = ["model-connection-keyboard-dark", "model-connection-keyboard-light"];
 
         while (true)
         {
@@ -142,6 +164,18 @@ internal sealed class AndroidApp : IAppUnderCheck
             if (lines.Any(line => line.StartsWith(Program.ResultPrefix, StringComparison.Ordinal)) || watch.Elapsed > patience)
             {
                 return lines;
+            }
+
+            foreach (var screenshot in screenshots)
+            {
+                if (lines.Contains($"ui-check capture: {screenshot}") && captured.Add(screenshot))
+                {
+                    var directory = Path.Combine("artifacts", "android-layout");
+                    Directory.CreateDirectory(directory);
+                    await using var image = File.Create(Path.Combine(directory, $"{screenshot}.png"));
+                    await Capture(serial, image, png: true);
+                    await Adb(serial, "shell", "input", "keyevent", "KEYCODE_BACK");
+                }
             }
 
             await Task.Delay(TimeSpan.FromSeconds(1));

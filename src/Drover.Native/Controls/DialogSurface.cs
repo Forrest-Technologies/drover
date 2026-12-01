@@ -95,8 +95,9 @@ internal sealed partial class DialogSurface
         layer.Children.Add(safeArea);
         safeArea.Children.Add(panel);
 #if ANDROID
-        // Popups are siblings of the shell, so they also need to respect the window's visible bounds.
-        SafeArea.Attach(safeArea);
+        // Popups are siblings of the shell and must reserve their own space for system bars and the keyboard.
+        SafeArea.Attach(safeArea, avoidKeyboard: true);
+        scroll.SizeChanged += (_, _) => RevealFocusedEditor(scroll);
         safeArea.RegisterPropertyChangedCallback(Grid.PaddingProperty, (_, _) =>
         {
             if (popup.XamlRoot is { } root)
@@ -202,6 +203,28 @@ internal sealed partial class DialogSurface
     #endregion
 
     #region Private Methods
+
+#if ANDROID
+    private void RevealFocusedEditor(ScrollViewer scroll)
+    {
+        if (popup.XamlRoot is not { } root
+            || !Windows.UI.ViewManagement.InputPane.GetForCurrentView().Visible
+            || FocusManager.GetFocusedElement(root) is not FrameworkElement editor)
+        {
+            return;
+        }
+
+        for (var at = VisualTreeHelper.GetParent(editor); at is not null; at = VisualTreeHelper.GetParent(at))
+        {
+            if (ReferenceEquals(at, scroll))
+            {
+                editor.StartBringIntoView(new() { AnimationDesired = false });
+                return;
+            }
+        }
+    }
+
+#endif
 
     private static void FocusInitial(object sender, RoutedEventArgs args)
     {
