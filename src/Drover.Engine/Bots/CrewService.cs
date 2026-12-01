@@ -124,7 +124,7 @@ public sealed class CrewService(
             return [];
         }
 
-        var modelDetail = await DescribeModelForApproval(caller.Model, addition.Model, addition.Connection, cancellationToken);
+        var modelDetail = await DescribeModelForApproval(caller.Model, addition.Model, addition.Connection, preferredModel: null, cancellationToken);
         List<ToolApprovalDetail> details = [new(ToolApprovalRequested.ModelDetail, modelDetail)];
 
         if (addition.Tools is { Count: > 0 })
@@ -249,7 +249,7 @@ public sealed class CrewService(
             return false;
         }
 
-        var loaded = await LoadToolCatalog(cancellationToken);
+        var loaded = await LoadToolCatalog(ensureBuiltins: false, cancellationToken);
         var callerCeilings = await tools.ListEffectiveGrants(caller.Id, cancellationToken);
         var parentCeilings = parent.Id == caller.Id ? callerCeilings : await tools.ListEffectiveGrants(parent.Id, cancellationToken);
         var grantableIds = GrantableIds(callerCeilings, parentCeilings);
@@ -259,6 +259,8 @@ public sealed class CrewService(
         {
             return false;
         }
+
+        var anyGated = false;
 
         foreach (var tool in resolved.Tools)
         {
@@ -271,11 +273,11 @@ public sealed class CrewService(
 
             if (IsGatedTool(tool, effect, connection))
             {
-                return true;
+                anyGated = true;
             }
         }
 
-        return false;
+        return anyGated;
     }
 
     /// <summary>What a person approving a <c>crew.change</c> call should see beside its arguments.</summary>
@@ -292,7 +294,7 @@ public sealed class CrewService(
 
         if (change.Model is not null || change.Connection is not null)
         {
-            var modelDetail = await DescribeModelForApproval(target.Model, change.Model, change.Connection, cancellationToken);
+            var modelDetail = await DescribeModelForApproval(target.Model, change.Model, change.Connection, preferredModel: target.Model, cancellationToken);
             details.Add(new(ToolApprovalRequested.ModelDetail, modelDetail));
         }
 
@@ -398,21 +400,22 @@ public sealed class CrewService(
     }
 
     private async Task<string> DescribeModelForApproval(
-        string defaultModel,
+        string fallbackLabel,
         string? modelQuery,
         string? connectionQuery,
+        string? preferredModel,
         CancellationToken cancellationToken)
     {
         if (modelQuery is null && connectionQuery is null)
         {
-            return defaultModel;
+            return fallbackLabel;
         }
 
         var snapshot = await models.ListUsableModels(cancellationToken);
-        var resolved = CrewMatching.ResolveModel(snapshot, modelQuery, connectionQuery, defaultModel);
+        var resolved = CrewMatching.ResolveModel(snapshot, modelQuery, connectionQuery, preferredModel);
         return resolved.Selected is { } selected
             ? CrewMatching.FormatModel(selected)
-            : (modelQuery ?? connectionQuery ?? defaultModel).Trim();
+            : (modelQuery ?? connectionQuery ?? fallbackLabel).Trim();
     }
 
     private async Task<PreparedTools> PrepareToolGrants(
@@ -426,7 +429,7 @@ public sealed class CrewService(
             return new([], false, false);
         }
 
-        var loaded = await LoadToolCatalog(cancellationToken);
+        var loaded = await LoadToolCatalog(ensureBuiltins: true, cancellationToken);
         var callerCeilings = await tools.ListEffectiveGrants(caller.Id, cancellationToken);
         var parentCeilings = parent.Id == caller.Id ? callerCeilings : await tools.ListEffectiveGrants(parent.Id, cancellationToken);
         var grantableIds = GrantableIds(callerCeilings, parentCeilings);
@@ -475,7 +478,7 @@ public sealed class CrewService(
         bool currentDesktop,
         CancellationToken cancellationToken)
     {
-        var loaded = await LoadToolCatalog(cancellationToken);
+        var loaded = await LoadToolCatalog(ensureBuiltins: false, cancellationToken);
         var callerCeilings = await tools.ListEffectiveGrants(callerId, cancellationToken);
         var parentCeilings = parentId == callerId ? callerCeilings : await tools.ListEffectiveGrants(parentId, cancellationToken);
         var grantableIds = GrantableIds(callerCeilings, parentCeilings);
@@ -586,9 +589,11 @@ public sealed class CrewService(
         || SandboxTools.IsSandboxTool(tool.Name)
         || (tool.ToolConnectionId is not null && tool.SensitivityOn(connection) is not ToolSensitivity.Read);
 
-    private async Task<LoadedToolCatalog> LoadToolCatalog(CancellationToken cancellationToken)
+    private async Task<LoadedToolCatalog> LoadToolCatalog(bool ensureBuiltins, CancellationToken cancellationToken)
     {
-        var builtinRows = await catalog.EnsureBuiltins(cancellationToken);
+        var builtinRows = ensureBuiltins
+            ? await catalog.EnsureBuiltins(cancellationToken)
+            : await tools.ListBuiltinTools(cancellationToken);
         var connectionRows = await tools.ListConnectionTools(cancellationToken);
         List<Tool> allTools = [.. builtinRows, .. connectionRows];
         var connectionsById = (await toolConnections.ListConnections(cancellationToken)).ToDictionary(connection => connection.Id);

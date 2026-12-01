@@ -262,14 +262,9 @@ public sealed class GrantService(
         else if (effect is { } changed && stored is not null && (stored.Effect != changed || (allowDirect && stored.IsDirect != isDirect)))
         {
             // The review state is never touched here: choosing an effect is not reading a changed definition.
-            // A bot never turns a non-direct grant into a direct one, and never downgrades an admin's direct grant into broken state.
+            // A bot changing an existing grant clears IsDirect so a bot-raised grant always narrows along the tree.
             stored.Effect = changed;
-
-            if (allowDirect)
-            {
-                stored.IsDirect = isDirect;
-            }
-
+            stored.IsDirect = isDirect;
             stored.GrantedByUserId = actor.UserId;
             stored.GrantedByBotId = actor.BotId;
         }
