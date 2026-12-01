@@ -4,8 +4,8 @@ namespace Drover.Server.Security;
 /// The session and the security stamp in the session cookie. The cookie names its row in <c>user_sessions</c>, and
 /// every request checks the row is still there, so signing out, changing the password, or a reset ends the session on
 /// the server, copied cookies included. The cookie also carries the stamp it was issued with, and every few minutes
-/// that is checked against the database too. Both checks run in a scope with only the user set. A missing session
-/// row, a changed stamp, or a user who no longer exists signs the cookie out.
+/// that is checked against the database too. Both checks run in their own scope, with only the user set, and never
+/// set the request's user. A missing session row, a changed stamp, or a user who no longer exists signs the cookie out.
 /// </summary>
 public static class SessionStamp
 {
@@ -64,25 +64,38 @@ public static class SessionStamp
             return;
         }
 
-        var sessions = services.GetRequiredService<SessionService>();
         var userId = principal.GetUserId();
+        var renew = now - DateTimeOffset.FromUnixTimeSeconds(checkedAt) >= checkInterval;
+        var open = false;
+        string? stamp = null;
 
-        if (now - DateTimeOffset.FromUnixTimeSeconds(checkedAt) < checkInterval)
+        // Own scope, disposed before this method returns, so the request's tenant context stays unset.
+        await using (var scope = services.GetRequiredService<IServiceScopeFactory>().CreateAsyncScope())
         {
-            if (!await sessions.IsOpen(userId, sessionId, cancellationToken))
-            {
-                await Reject(context);
-            }
+            var scoped = scope.ServiceProvider;
+            var sessions = scoped.GetRequiredService<SessionService>();
 
+            if (!renew)
+            {
+                open = await sessions.IsOpen(userId, sessionId, cancellationToken);
+            }
+            else
+            {
+                stamp = await scoped.GetRequiredService<AccountService>().GetSecurityStamp(userId, cancellationToken);
+                open = stamp is not null
+                    && HasStamp(principal, stamp)
+                    && await sessions.Renew(userId, sessionId, cancellationToken);
+            }
+        }
+
+        if (!open)
+        {
+            await Reject(context);
             return;
         }
 
-        var current = await services.GetRequiredService<AccountService>().GetSecurityStamp(userId, cancellationToken);
-
-        if (current is null || !HasStamp(principal, current)
-            || !await sessions.Renew(userId, sessionId, cancellationToken))
+        if (!renew || stamp is not { } current)
         {
-            await Reject(context);
             return;
         }
 
