@@ -8,7 +8,8 @@ namespace Drover.Domain.Rules;
 /// match that ran 17 seconds and took 4.7 GB). Trying a pattern on sample text first does not make it safe either:
 /// it was built, was beaten, and cost as much as what it guarded against. So the built-in patterns, which are
 /// Drover's own, always run, and a pattern a person wrote runs only where the deployment rule
-/// AllowWrittenRulePatterns is on, which it is in no preset. What is refused when a rule is saved is what can be
+/// AllowWrittenRulePatterns is on; it is off in both presets by default, a self-hosted operator may turn it on,
+/// and the hosted preset keeps it off. What is refused when a rule is saved is what can be
 /// read off the pattern: constructs that need backtracking, a count over <see cref="MaxRepeat"/>, and a pattern
 /// the engine says is too large. A match that fails part way ends the evaluation's budget, so the rule takes its
 /// effect.

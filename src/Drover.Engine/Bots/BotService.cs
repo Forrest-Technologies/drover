@@ -482,7 +482,7 @@ public sealed class BotService(
         audit.Record(actor, "bot.removed", AuditTargets.Bot, bot.Id, before, new JsonObject { ["status"] = Words.Of(BotStatus.Removed) }, about);
         await bots.RemoveSandboxSharesOf(bot.Id, cancellationToken);
 
-        if (await sandboxes.RetireLiveForOwner(bot.Id, time.GetUtcNow() + SandboxSweep.Retention, cancellationToken))
+        if (await sandboxes.RetireLiveForOwner(bot.Id, time.GetUtcNow() + policies.SandboxRetention(), cancellationToken))
         {
             logger.LogInformation("Bot {BotId} was removed; its sandbox is retired", bot.Id);
         }

@@ -11,13 +11,14 @@ public sealed record DeploymentPolicy
 
     /// <summary>
     /// The rules whose value is looser than the preset allows. A rule the operator may set freely never counts, and
-    /// with <paramref name="limitsAreDefaults"/>, as on a self-hosted server, neither does a limit: there a limit is
-    /// a safe starting value the operator may raise, never a ceiling on what they can do with their own server.
+    /// with <paramref name="limitsAreDefaults"/>, as on a self-hosted server, neither does a limit (there a limit is
+    /// a safe starting value the operator may raise, never a ceiling on what they can do with their own server) or a
+    /// rule the self-hosted preset lets its operator loosen.
     /// </summary>
     public IReadOnlyList<string> FindLoosenedRules(DeploymentPolicy preset, bool limitsAreDefaults = false) =>
     [
         .. Rules
-            .Where(rule => rule.IsLocked && !(limitsAreDefaults && rule.IsLimit) && rule.Looseness(this) > rule.Looseness(preset))
+            .Where(rule => rule.IsLocked && !(limitsAreDefaults && (rule.IsLimit || rule.SelfHostedMayLoosen)) && rule.Looseness(this) > rule.Looseness(preset))
             .Select(rule => rule.Name),
     ];
 
@@ -124,6 +125,13 @@ public sealed record DeploymentPolicy
 
     public const int HostedMaxSandboxIdleMinutes = 15;
 
+    /// <summary>
+    /// No limit on how long a retired sandbox may be kept on a self-hosted server; the hosted preset keeps it short.
+    /// </summary>
+    public const int SelfHostedMaxSandboxRetentionDays = int.MaxValue;
+
+    public const int HostedMaxSandboxRetentionDays = 14;
+
     public const int SelfHostedMaxConversationSummarySeconds = 120;
 
     public const int HostedMaxConversationSummarySeconds = 60;
@@ -139,6 +147,10 @@ public sealed record DeploymentPolicy
     public const int SelfHostedMaxBotsPerSpace = 1000;
 
     public const int HostedMaxBotsPerSpace = 100;
+
+    public const int SelfHostedMaxRulesPerBot = 50;
+
+    public const int HostedMaxRulesPerBot = 50;
 
     public const int SelfHostedMinScheduleIntervalMinutes = 1;
 
@@ -282,6 +294,13 @@ public sealed record DeploymentPolicy
     public int MaxSandboxIdleMinutes { get; init; } = SelfHostedMaxSandboxIdleMinutes;
 
     /// <summary>
+    /// The most days a retired sandbox is kept before the sweep destroys it. Counted from the day the sandbox was
+    /// retired; the default a retired sandbox is kept is seven days, and never more than this. On a self-hosted
+    /// server there is no cap; on the hosted service a sandbox is never kept longer than fourteen days.
+    /// </summary>
+    public int MaxSandboxRetentionDays { get; init; } = SelfHostedMaxSandboxRetentionDays;
+
+    /// <summary>
     /// A bot's sandbox may reach the whole internet (private ranges are always denied). Off in the hosted preset: under
     /// the operator's provider account, what a stranger's sandbox does on the open internet is the operator's liability.
     /// </summary>
@@ -311,6 +330,12 @@ public sealed record DeploymentPolicy
     /// the operator's database and a bot that can be run, so a shared server bounds it more tightly.
     /// </summary>
     public int MaxBotsPerSpace { get; init; } = SelfHostedMaxBotsPerSpace;
+
+    /// <summary>
+    /// The most rules one bot may hold of its own. Inherited rules do not count. The default is what a server has
+    /// had since rules shipped; a self-hosted operator may raise it, or set it to the largest number for no limit.
+    /// </summary>
+    public int MaxRulesPerBot { get; init; } = SelfHostedMaxRulesPerBot;
 
     /// <summary>
     /// The fewest minutes allowed between two times a schedule is due. Every time a schedule fires is a run on the
@@ -529,11 +554,12 @@ public sealed record DeploymentPolicy
     public bool SpaceAdminsSeeServerStatus { get; init; } = true;
 
     /// <summary>
-    /// Whether a bot rule may look for text with a pattern a person wrote. The expression engine guards against
-    /// costly text and not against a costly pattern, and nothing can stop one match once it has begun, so whoever
-    /// may save a rule could stop the whole server. Off in every preset until Drover has a matcher whose cost is
-    /// bounded. Off, a rule with such a condition is refused when it is saved, and one saved earlier is never built
-    /// or run: it counts as not checked and takes its effect. "Contains" and the built-in kinds stay.
+    /// Whether a bot rule may look for text with a pattern a person wrote. A written pattern is not bounded in what
+    /// it costs the engine to build its states: the match timeout only stops a match after the states exist, so a
+    /// pattern under the save-time caps can still be expensive and no timeout will say so. Off in both presets by
+    /// decision; a self-hosted operator may turn it on, and the hosted preset keeps it off. Off, a rule with such a
+    /// condition is refused when it is saved, and one saved earlier is never built or run: it counts as not checked
+    /// and takes its effect. "Contains" and the built-in kinds stay.
     /// </summary>
     public bool AllowWrittenRulePatterns { get; init; }
 
@@ -692,6 +718,11 @@ public sealed record DeploymentPolicy
             policy => policy.MaxSandboxIdleMinutes,
             HostedMaxSandboxIdleMinutes,
             Enforcement.Now("SandboxBroker, on every use of a sandbox, and BotService, when a bot is saved")),
+        PolicyRule.Limit(
+            nameof(MaxSandboxRetentionDays),
+            policy => policy.MaxSandboxRetentionDays,
+            HostedMaxSandboxRetentionDays,
+            Enforcement.Now("BotService, when a bot is removed and its sandbox is retired")),
         PolicyRule.Permission(
             nameof(AllowOpenSandboxNetwork),
             policy => policy.AllowOpenSandboxNetwork,
@@ -715,6 +746,11 @@ public sealed record DeploymentPolicy
             policy => policy.MaxBotsPerSpace,
             HostedMaxBotsPerSpace,
             Enforcement.Now("BotService, on every path that makes a bot: created, created beneath a parent, duplicated, or made by a bot")),
+        PolicyRule.Limit(
+            nameof(MaxRulesPerBot),
+            policy => policy.MaxRulesPerBot,
+            HostedMaxRulesPerBot,
+            Enforcement.Now("RuleService, when a bot rule is saved")),
         PolicyRule.Floor(
             nameof(MinScheduleIntervalMinutes),
             policy => policy.MinScheduleIntervalMinutes,
@@ -939,7 +975,8 @@ public sealed record DeploymentPolicy
         PolicyRule.Permission(
             nameof(AllowWrittenRulePatterns),
             policy => policy.AllowWrittenRulePatterns,
-            Enforcement.Now("RuleService, when a rule is saved, tried, or read for a run")),
+            Enforcement.Now("RuleService, when a rule is saved, tried, or read for a run"),
+            selfHostedMayLoosen: true),
         PolicyRule.Permission(
             nameof(AllowConversationSummaries),
             policy => policy.AllowConversationSummaries,

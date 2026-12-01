@@ -88,7 +88,7 @@ public sealed class UploadDeletionSecurityTests(PostgresFixture postgres)
             (await age.ExecuteNonQueryAsync(Token)).Should().Be(52);
         }
 
-        await using var discover = new NpgsqlCommand("SELECT * FROM sys.expired_uploads(500)", connection, transaction);
+        await using var discover = new NpgsqlCommand("SELECT * FROM sys.expired_uploads(500, interval '1 day')", connection, transaction);
         await using var reader = await discover.ExecuteReaderAsync(Token);
         List<Guid> found = [];
 
@@ -107,6 +107,52 @@ public sealed class UploadDeletionSecurityTests(PostgresFixture postgres)
             AdminFor(scratch),
             "SELECT row_count FROM sys.audit WHERE function_name = 'expired_uploads' ORDER BY id DESC LIMIT 1"))
             .Should().Be(50);
+    }
+
+    [Fact]
+    public async Task Discovery_refuses_an_age_cutoff_below_one_day()
+    {
+        await using var scratch = await postgres.CreateScratchDatabase();
+        await using var provider = scratch.BuildServices();
+        var world = await TenantWorld.Seed(provider);
+        await SaveUploads(provider, world, 3);
+
+        await using var connection = new NpgsqlConnection(scratch.AppConnectionString);
+        await connection.OpenAsync(Token);
+
+        foreach (var interval in new[] { "interval '0 seconds'", "interval '-1 day'", "NULL::interval" })
+        {
+            await using var refused = new NpgsqlCommand($"SELECT * FROM sys.expired_uploads(50, {interval})", connection);
+            Func<Task<NpgsqlDataReader>> probe = () => refused.ExecuteReaderAsync(Token);
+            var thrown = await probe.Should().ThrowAsync<PostgresException>("a cutoff below one day must be refused outright");
+            thrown.Which.SqlState.Should().Be(PostgresErrorCodes.InvalidParameterValue);
+        }
+
+        (await Scalar<long>(
+            AdminFor(scratch),
+            "SELECT count(*) FROM files")).Should().Be(3, "a refused discovery touches no upload");
+    }
+
+    [Fact]
+    public async Task The_locked_reread_refuses_an_age_cutoff_below_one_day()
+    {
+        await using var scratch = await postgres.CreateScratchDatabase();
+        await using var provider = scratch.BuildServices();
+        var world = await TenantWorld.Seed(provider);
+        var upload = (await SaveUploads(provider, world, 1)).Single();
+
+        await using var scope = provider.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        services.GetRequiredService<TenantContext>().Set(world.SpaceA, world.UserA1);
+        await using var work = await services.GetRequiredService<TenantScope>().Begin(Token);
+        var repository = services.GetRequiredService<FileRepository>();
+
+        foreach (var olderThan in new[] { TimeSpan.Zero, TimeSpan.FromDays(-1) })
+        {
+            Func<Task<StoredFile?>> refused = () => repository.GetExpiredUploadForUpdate(upload.Id, upload.ThreadId!.Value, olderThan, Token);
+            (await refused.Should().ThrowAsync<ArgumentOutOfRangeException>())
+                .Which.ParamName.Should().Be("olderThan");
+        }
     }
 
     [Fact]

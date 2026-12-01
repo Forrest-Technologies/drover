@@ -8,8 +8,6 @@ public static class RuleValidator
 {
     #region Private Fields
 
-    public const int MaxRulesPerBot = 50;
-
     public const int MaxConditions = 10;
 
     public const int MaxNameLength = 100;
