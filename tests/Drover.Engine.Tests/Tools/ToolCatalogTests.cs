@@ -267,7 +267,7 @@ public sealed class ToolCatalogTests(PostgresServer postgres)
             .Select(tool => tool.Id)
             .SingleAsync(RunWorld.Token));
 
-    private static Task DeleteCardTool(RunWorld world) =>
+    private static Task<int> DeleteCardTool(RunWorld world) =>
         world.Read(async db =>
         {
             var tools = db.Tools.Where(tool => tool.Name == ConversationCards.ShowName);
