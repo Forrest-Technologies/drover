@@ -1108,7 +1108,7 @@ public sealed class SandboxBroker(
 
         await DestroyRetired(caller.Tenant, target, cancellationToken);
         var idle = IdleFor(target.Owner);
-        var keepFor = keepAtLeast is { } longer && longer > idle ? longer : idle;
+        var keepFor = KeepFor(keepAtLeast, idle);
         var newSandbox = false;
         var resumedAt = time.GetUtcNow();
 
@@ -1123,7 +1123,7 @@ public sealed class SandboxBroker(
 
             target = await Locate(caller, environment, create: true, cancellationToken) ?? throw MadeSandboxMissing();
             idle = IdleFor(target.Owner);
-            keepFor = keepAtLeast is { } longer && longer > idle ? longer : idle;
+            keepFor = KeepFor(keepAtLeast, idle);
             resumedAt = time.GetUtcNow();
             handle = await Resume(caller.Tenant, target, keepFor, cancellationToken)
                 ?? throw new BuiltinToolException("The sandbox provider lost the sandbox again right after it was made. Try again later.");
@@ -1592,7 +1592,7 @@ public sealed class SandboxBroker(
                 }
 
                 var owner = await services.GetRequiredService<BotRepository>().FindBot(row.OwnerBotId, cancellationToken);
-                return (row, owner is null ? null : NetworkFor(owner).Normalized());
+                return (Row: row, Wanted: owner is null ? (NetworkPolicy?)null : NetworkFor(owner).Normalized());
             },
             cancellationToken);
 
@@ -1904,6 +1904,10 @@ public sealed class SandboxBroker(
     #region Private Methods
 
     private static InvalidOperationException MadeSandboxMissing() => new("A sandbox that may be made is always found.");
+
+    /// <summary>The provider keeps the sandbox for at least the asked time, and never less than its idle time.</summary>
+    private static TimeSpan KeepFor(TimeSpan? keepAtLeast, TimeSpan idle) =>
+        keepAtLeast is { } longer && longer > idle ? longer : idle;
 
     /// <summary>
     /// Whether the row records <paramref name="wanted"/> as the rules in force, on a sandbox that is running and not
