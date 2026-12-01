@@ -7,3 +7,9 @@ condition = "AND"
 paths = ['''^src/Drover\.Native/Theme/Tokens\.xaml$''']
 regexTarget = "line"
 regexes = ['''^\s*<SolidColorBrush x:Key="DvHead(?:[0-9]|1[01])Brush" Color="\{StaticResource DvHead(?:[0-9]|1[01])\}" />\s*$''']
+
+[[allowlists]]
+description = "Repeated-letter private-key fixture in the rule-suggestions tests. That commit is on another branch, and this scan reads every branch."
+condition = "AND"
+commits = ["55329a557e18d144e6ea3d5629784749f3cfffbd"]
+paths = ['''^tests/Drover\.Engine\.Tests/Rules/RuleSuggestionsTests\.cs$''']
