@@ -33,13 +33,13 @@ public static class RunReducer
     private static RunView ApplyOwn(RunView view, RunEventResponse stored) => stored.Type switch
     {
         RunEventTypes.RunQueued or RunEventTypes.RunStarted or RunEventTypes.RunWaiting or RunEventTypes.RunCompleted
-            or RunEventTypes.RunFailed or RunEventTypes.RunCancelled => ChangeStatus(view, RunEventTypes.Read<RunStatusChanged>(stored)),
+            or RunEventTypes.RunFailed or RunEventTypes.RunCancelled => ChangeStatus(view, stored),
         RunEventTypes.StepStarted => StartMessage(view, RunEventTypes.Read<StepChanged>(stored)),
         RunEventTypes.StepDiscarded => DiscardMessage(view, RunEventTypes.Read<StepChanged>(stored)),
-        RunEventTypes.MessageDelta => AppendDelta(view, RunEventTypes.Read<MessageDelta>(stored)),
+        RunEventTypes.MessageDelta => AppendDelta(view, RunEventTypes.Read<MessageDelta>(stored), stored.CreatedAt),
         RunEventTypes.MessageCompleted => CompleteMessage(view, RunEventTypes.Read<MessageCompleted>(stored).Message),
         RunEventTypes.MessageDelivered => CompleteMessage(view, RunEventTypes.Read<MessageDelivered>(stored).Message),
-        RunEventTypes.ToolRequested => RequestTool(view, RunEventTypes.Read<ToolRequested>(stored)),
+        RunEventTypes.ToolRequested => RequestTool(view, RunEventTypes.Read<ToolRequested>(stored), stored.CreatedAt),
         RunEventTypes.ToolApprovalRequested => AwaitApproval(view, RunEventTypes.Read<ToolApprovalRequested>(stored)),
         RunEventTypes.ToolApproved => ChangeTool(view, RunEventTypes.Read<ToolDecided>(stored).ToolCallId, tool => tool with { State = "approved" }),
         RunEventTypes.ToolDenied => ChangeTool(view, RunEventTypes.Read<ToolDecided>(stored).ToolCallId, tool => tool with { State = "denied" }),
@@ -55,18 +55,24 @@ public static class RunReducer
     };
 
     // A run that is over has no call left open: one that still waited for an answer was stopped with it.
-    private static RunView ChangeStatus(RunView view, RunStatusChanged changed) =>
-        view with
+    private static RunView ChangeStatus(RunView view, RunEventResponse stored)
+    {
+        var changed = RunEventTypes.Read<RunStatusChanged>(stored);
+        return view with
         {
             Status = changed.Status,
             Reason = changed.Reason,
             Error = changed.Error,
             Attempt = changed.Attempt,
+            StartedAt = stored.Type is RunEventTypes.RunStarted ? view.StartedAt ?? stored.CreatedAt : view.StartedAt,
+            FinishedAt = changed.Status is "completed" or "failed" or "cancelled" ? stored.CreatedAt : null,
             Usage = changed.Usage ?? view.Usage,
             ToolCalls = changed.Status is "completed" or "failed" or "cancelled" && view.ToolCalls.Any(tool => tool.IsOpen)
                 ? [.. view.ToolCalls.Select(tool => tool.Settled())]
                 : view.ToolCalls,
         };
+
+    }
 
     private static RunView StartMessage(RunView view, StepChanged step) =>
         view.Messages.Any(message => message.Id == step.MessageId)
@@ -77,7 +83,7 @@ public static class RunReducer
     private static RunView DiscardMessage(RunView view, StepChanged step) =>
         view with { Messages = view.Messages.RemoveAll(message => message.Id == step.MessageId && message.IsStreaming) };
 
-    private static RunView AppendDelta(RunView view, MessageDelta delta)
+    private static RunView AppendDelta(RunView view, MessageDelta delta, DateTimeOffset at)
     {
         var index = view.Messages.FindIndex(message => message.Id == delta.MessageId);
         var message = index < 0 ? new MessageView(delta.MessageId, "assistant", [], IsStreaming: true, null) : view.Messages[index];
@@ -95,7 +101,11 @@ public static class RunReducer
         }
 
         var part = parts[delta.PartIndex];
-        var grown = message with { Parts = parts.SetItem(delta.PartIndex, part with { Text = $"{part.Text}{delta.Text}" }) };
+        var grown = message with
+        {
+            At = message.At ?? at,
+            Parts = parts.SetItem(delta.PartIndex, part with { Text = $"{part.Text}{delta.Text}" }),
+        };
         return view with { Messages = index < 0 ? view.Messages.Add(grown) : view.Messages.SetItem(index, grown) };
     }
 
@@ -106,7 +116,7 @@ public static class RunReducer
         return view with { Messages = index < 0 ? view.Messages.Add(completed) : view.Messages.SetItem(index, completed) };
     }
 
-    private static RunView RequestTool(RunView view, ToolRequested requested) =>
+    private static RunView RequestTool(RunView view, ToolRequested requested, DateTimeOffset at) =>
         view.ToolCalls.Any(tool => tool.ToolCallId == requested.ToolCallId)
             ? view
             : view with
@@ -117,7 +127,8 @@ public static class RunReducer
                     requested.Title,
                     requested.Arguments,
                     requested.Effect,
-                    "requested")),
+                    "requested")
+                { RequestedAt = at }),
             };
 
     private static RunView AwaitApproval(RunView view, ToolApprovalRequested approval) =>

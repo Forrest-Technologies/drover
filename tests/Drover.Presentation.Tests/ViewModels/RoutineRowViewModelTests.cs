@@ -74,7 +74,7 @@ public sealed class RoutineRowViewModelTests
         var routine = new RoutineItem(Guid.NewGuid(), "Write the brief.", "0 8 * * *", "UTC", true, null, null);
         var row = new RoutineRowViewModel { Routine = routine, BotName = "Sample bot" };
 
-        row.Next.Should().Be("The next run time is not known yet.");
+        row.Next.Should().Be("Next run unknown");
     }
 
     [Fact]
@@ -84,10 +84,20 @@ public sealed class RoutineRowViewModelTests
         var row = new RoutineRowViewModel { Routine = routine, BotName = "Sample bot", CanChange = true, CanRewrite = false };
 
         row.CanRewrite.Should().BeFalse("only Run once now and Remove are offered");
-        RoutineRowViewModel.OnlyTheMaker.Should().Be("Only the person who made it can change what it sends or when, because it runs as them.");
-        RoutineRowViewModel.SwitchLabel.Should().Be("Runs on its own");
-        row.SwitchAbout.Should().Be("Every weekday at 08:00, Berlin time: Write the brief.");
-        row.Next.Should().Be("Off. It does not run until it is turned on.");
+        RoutineRowViewModel.OnlyTheMaker.Should().Be("Only the creator can edit the prompt or schedule.");
+        RoutineRowViewModel.SwitchLabel.Should().Be("Run on schedule");
+        row.SwitchAbout.Should().Be("Write the brief. · Every weekday at 08:00, Berlin time");
+        row.Next.Should().Be("Off");
+    }
+
+    [Fact]
+    public void The_schedule_toggle_uses_a_short_prompt_preview()
+    {
+        var preview = $"{new string('a', 47)}e\u0301";
+        var routine = new RoutineItem(Guid.NewGuid(), $"{preview} and more", "0 8 * * *", "UTC", false, null, null);
+        var row = new RoutineRowViewModel { Routine = routine, BotName = "Sample bot" };
+
+        row.SwitchAbout.Should().Be($"{preview}… · {row.Sentence}");
     }
 
     [Fact]

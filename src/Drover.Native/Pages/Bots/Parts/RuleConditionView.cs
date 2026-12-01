@@ -88,10 +88,21 @@ public sealed class RuleConditionView : Border
         ],
         RuleWords.AddressesNotInList => [Entries(RulesSectionViewModel.AllowedLabel, RulesSectionViewModel.AddressesHint), BotParts.Hint(RuleWords.NotCaughtAddresses)],
         "time_is" => TimeIs(),
+        "judged" => Judged(),
         _ => [Pair(
             Text(RulesSectionViewModel.MoreThanLabel, Condition.Limit, null, value => Condition.Limit = value),
             Choice(RulesSectionViewModel.OfLabel, RuleWords.Counters, Condition.Counter, value => Condition.Counter = value))],
     };
+
+    private IEnumerable<UIElement> Judged()
+    {
+        var sure = Text(RulesSectionViewModel.HowSureLabel, Condition.Confidence, null, value => Condition.Confidence = value);
+        return
+        [
+            Text(RulesSectionViewModel.SentenceStatementLabel, Condition.Statement, null, value => Condition.Statement = value),
+            new Disclosure { Title = RulesSectionViewModel.MoreLabel, Body = sure },
+        ];
+    }
 
     private IEnumerable<UIElement> ToolIs() =>
         part.ToolNames.Count == 0

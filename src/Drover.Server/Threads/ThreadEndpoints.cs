@@ -111,7 +111,10 @@ public static class ThreadEndpoints
 
     private static async Task<Results<Ok<ThreadSummary>, NotFound>> GetThread(Guid threadId, HttpContext context, ThreadService threads) =>
         await threads.FindThread(threadId, context.GetSpaceAccess().UserId, context.RequestAborted) is { } view
-            ? TypedResults.Ok(view.Thread.ToSummary(view.ActiveRunId, view.Attention))
+            ? TypedResults.Ok(view.Thread.ToSummary(view.ActiveRunId, view.Attention) with
+            {
+                LastRunTiming = view.LastRunTiming,
+            })
             : TypedResults.NotFound();
 
     private static async Task<Results<NoContent, NotFound, ForbidHttpResult, ProblemHttpResult>> DeleteSideChat(

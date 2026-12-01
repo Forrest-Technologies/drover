@@ -122,6 +122,17 @@ public sealed class ChatEntry : ContentControl
 
     private readonly TextBlock pending = Styles.Text(null, "DvTextCaption");
 
+    private readonly PlainButton timestamp = new()
+    {
+        Ink = "DvText3",
+        FontSize = Tokens.Number("DvText12"),
+        MinWidth = Targets.Minimum,
+        Padding = Tokens.Space("DvSpace2", "DvSpace1"),
+        RingInside = true,
+    };
+
+    private readonly Flyout timestampDetail = new();
+
     private readonly ReplyFooter footer = new();
 
     private readonly MessageVersions versions = new();
@@ -233,6 +244,10 @@ public sealed class ChatEntry : ContentControl
         // The focus is read once it has settled: on its way from one part of a reply to the next it is nowhere.
         GotFocus += (_, _) => ShowFocus();
         LostFocus += (_, _) => DispatcherQueue.TryEnqueue(ShowFocus);
+        AutomationProperties.SetAutomationId(timestamp, "MessageTimestamp");
+        timestamp.Click += (_, _) => timestampDetail.ShowAt(timestamp);
+        timestampDetail.Placement = FlyoutPlacementMode.Top;
+        Loaded += (_, _) => RefreshTimestamp();
         footer.UsageClosed += () => DispatcherQueue.TryEnqueue(ShowFocus);
         Tapped += Pressed;
         KeyDown += KeyPressed;
@@ -261,6 +276,7 @@ public sealed class ChatEntry : ContentControl
         }
 
         (shown, with, moment, newest) = (message, parameters, isMoment, isNewest);
+        RefreshTimestamp();
         var wanted = ChatRows.Shape(message, parameters.Compact);
 
         // A theme may set a conversation another way, so what is laid out is for the shape and the style both.
@@ -290,6 +306,34 @@ public sealed class ChatEntry : ContentControl
                 && message.Tools.SequenceEqual(before.Tools)
                 && message.Files.SequenceEqual(before.Files)
                 && message.Sources.SequenceEqual(before.Sources)));
+
+    internal void RefreshTimestamp()
+    {
+        var at = shown?.At;
+        timestamp.Visibility = Shown(at is not null);
+        if (at is not { } sent)
+        {
+            return;
+        }
+
+        var zone = TimeZoneInfo.Local;
+        var label = MessageTimes.Label(sent, DateTimeOffset.UtcNow, zone);
+        var full = MessageTimes.Full(sent, zone);
+        if (timestamp.Content is string shownLabel && shownLabel == label && timestamp.Tag is string exact
+            && exact == full)
+        {
+            return;
+        }
+
+        timestamp.Tag = full;
+        timestamp.Content = label;
+        ToolTipService.SetToolTip(timestamp, full);
+        AutomationProperties.SetName(timestamp, full);
+        var detail = Styles.Text(full);
+        detail.TextWrapping = TextWrapping.Wrap;
+        detail.MaxWidth = Tokens.Number("DvTooltipWidth");
+        timestampDetail.Content = detail;
+    }
 
     private bool HasAnyShown()
     {
@@ -333,24 +377,30 @@ public sealed class ChatEntry : ContentControl
     private FrameworkElement Lay(ChatEntryShape wanted, bool bubbles)
     {
         Detach(words, unusableReply, reasoning, ledger, ledgerAfter, sources, tools, files, footer, versions, editor);
-        Detach(bubble, reply, sentBy, pending, plate, head, name, run);
+        Detach(bubble, reply, sentBy, pending, plate, head, name, run, timestamp);
         fromRow = null;
         words.HorizontalAlignment = HorizontalAlignment.Stretch;
 
-        return wanted switch
+        var layout = wanted switch
         {
-            ChatEntryShape.Person => PersonColumn(),
-            ChatEntryShape.Tools => Column(HorizontalAlignment.Stretch, tools, sources, files, versions),
-            ChatEntryShape.Compact => Column(HorizontalAlignment.Stretch, reasoning, ledger, words, editor, unusableReply, ledgerAfter, sources, tools, files),
+            ChatEntryShape.Person => (FrameworkElement)PersonColumn(),
+            ChatEntryShape.Tools => Column(HorizontalAlignment.Stretch, tools, sources, files, timestamp, versions),
+            ChatEntryShape.Compact => Column(
+                HorizontalAlignment.Stretch, reasoning, ledger, words, editor, unusableReply,
+                ledgerAfter, sources, tools, files, timestamp),
             ChatEntryShape.Continued => Continued(bubbles),
             _ => bubbles ? SpokenInBubbles() : Spoken(),
         };
+        timestamp.HorizontalAlignment = wanted is ChatEntryShape.Person
+            ? HorizontalAlignment.Right
+            : HorizontalAlignment.Left;
+        return layout;
     }
 
     private StackPanel PersonColumn()
     {
         versions.HoldMore(more);
-        return Column(HorizontalAlignment.Right, bubble, editor, sentBy, files, pending, versions);
+        return Column(HorizontalAlignment.Right, bubble, editor, sentBy, files, pending, timestamp, versions);
     }
 
     // Words further on in a turn hang under its head, in line with its words: the work done since the words before,
@@ -362,10 +412,12 @@ public sealed class ChatEntry : ContentControl
         footer.HoldMore(more);
         if (!bubbles)
         {
-            return Column(HorizontalAlignment.Stretch, ledger, words, editor, unusableReply, ledgerAfter, sources, tools, files, footer);
+            return Column(HorizontalAlignment.Stretch, ledger, words, editor, unusableReply,
+                ledgerAfter, sources, tools, files, timestamp, footer);
         }
 
-        var column = Column(HorizontalAlignment.Stretch, ledger, InBubble(), editor, unusableReply, ledgerAfter, sources, tools, files, footer);
+        var column = Column(HorizontalAlignment.Stretch, ledger, InBubble(), editor, unusableReply,
+            ledgerAfter, sources, tools, files, timestamp, footer);
         reply.HorizontalAlignment = HorizontalAlignment.Left;
         return column;
     }
@@ -415,7 +467,8 @@ public sealed class ChatEntry : ContentControl
         footer.HoldMore(more);
         var from = From(withHead: true);
         var side = HorizontalAlignment.Stretch;
-        var body = Column(side, from, reasoning, ledger, InBubble(), editor, unusableReply, ledgerAfter, sources, tools, files, footer);
+        var body = Column(side, from, reasoning, ledger, InBubble(), editor, unusableReply,
+            ledgerAfter, sources, tools, files, timestamp, footer);
         reply.HorizontalAlignment = HorizontalAlignment.Left;
         return body;
     }
@@ -431,7 +484,8 @@ public sealed class ChatEntry : ContentControl
         // A reply's versions and the way to another reply stand on its footer's one line, after copy.
         footer.Hold(versions);
         footer.HoldMore(more);
-        var body = Column(HorizontalAlignment.Stretch, from, reasoning, ledger, words, editor, unusableReply, ledgerAfter, sources, tools, files, footer);
+        var body = Column(HorizontalAlignment.Stretch, from, reasoning, ledger, words, editor, unusableReply,
+            ledgerAfter, sources, tools, files, timestamp, footer);
         body.Padding = new(0, Tokens.Number("DvSpace1"), 0, 0);
 
         var row = new Grid { ColumnSpacing = Tokens.Number("DvSpace3") };

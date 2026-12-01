@@ -79,7 +79,7 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
             second.Id,
             "other-model",
             new ModelSettingsBody(0.4, 900, "high", "automatic", true, [new ModelFallbackBody(second.Id, "backup-model")], UseSpaceFallbacks: false),
-            new MemorySettingsBody(true, "summarization", 60_000, 12, 300, 4000),
+            new MemorySettingsBody(true, "sliding_window", 60_000, 12, 300, 4000, 75),
             "named",
             new SandboxSettingsBody("allowlist", ["Example.com", "api.example.org"], 30, Desktop: true, new ScreenReaderBody(second.Id, " seeing ")),
             [other.Id],
@@ -439,6 +439,30 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
         renamed.Handle.Should().StartWith(BotHandles.Stem(longName)).And.EndWith("-2", "the stem is taken by the bot made with that name");
     }
 
+    [Fact]
+    public async Task A_new_bot_summarizes_and_an_older_screen_may_still_save_a_word_that_used_to_be_valid()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        var route = $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition";
+        var fresh = await GetFor<BotDetail>(client, route);
+        fresh.MemorySettings.Compaction.Should().Be("summarization");
+        fresh.MemorySettings.CompactAtPercent.Should().BeNull("the server's default applies until a person chooses");
+
+        foreach (var (sent, kept) in new[] { ("none", "summarization"), ("tool_results", "summarization"), ("truncation", "sliding_window") })
+        {
+            var saved = await PutFor<BotDetail>(
+                client,
+                route,
+                new UpdateBotRequest(null, null, null, null, null, null, null, null, new MemorySettingsBody(true, sent, 20_000, 3), null, null, null, null, null));
+
+            saved.MemorySettings.Compaction.Should().Be(kept, $"{sent} is read as the nearest strategy left");
+            saved.MemorySettings.CompactAtTokens.Should().Be(20_000, "the rest of the setting is kept");
+            saved.MemorySettings.KeepRecentMessages.Should().Be(3);
+        }
+    }
+
     [Theory]
     [MemberData(nameof(RefusedEdits))]
     public async Task An_edit_that_does_not_hold_is_refused_in_words_and_nothing_changes(string what, UpdateBotRequest edit, string expected)
@@ -475,7 +499,9 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
             { "web search on a model without it", nothing with { Model = "plain", ModelSettings = new ModelSettingsBody(null, null, null, "on", false) }, "no built-in web search" },
             { "structured output on a model without it", nothing with { Model = "plain", ModelSettings = new ModelSettingsBody(null, null, null, "off", true) }, "structured output" },
             { "misspelled compaction", nothing with { MemorySettings = new MemorySettingsBody(true, "squash", null, null) }, "how long threads are kept short" },
-            { "negative threshold", nothing with { MemorySettings = new MemorySettingsBody(true, "truncation", -1, null) }, "above zero" },
+            { "negative threshold", nothing with { MemorySettings = new MemorySettingsBody(true, "sliding_window", -1, null) }, "above zero" },
+            { "no share of the context", nothing with { MemorySettings = new MemorySettingsBody(true, "summarization", null, null, null, null, 0) }, "from 1 to 100 percent" },
+            { "more than all of the context", nothing with { MemorySettings = new MemorySettingsBody(true, "summarization", null, null, null, null, 101) }, "from 1 to 100 percent" },
             { "misspelled sandbox", nothing with { SandboxPolicy = "public" }, "A sandbox is" },
             { "host with a scheme", nothing with { SandboxSettings = new SandboxSettingsBody("allowlist", ["https://example.com"], null) }, "is not a host name" },
             { "shared with a stranger", nothing with { SandboxPolicy = "named", SandboxSharedWith = [Guid.CreateVersion7()] }, "only with bots of this space" },
@@ -485,11 +511,11 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
             { "negative build limit", nothing with { BuildLimits = new BuildLimitsBody(-1, null) }, "build limit" },
             { "endless reasoning effort on a model nobody knows", nothing with { ModelSettings = new ModelSettingsBody(null, null, new string('x', 2_000_000), "off", false) }, "reasoning effort" },
             { "an answer longer than any model writes", nothing with { ModelSettings = new ModelSettingsBody(null, int.MaxValue, null, "off", false) }, "longest answer" },
-            { "a threshold larger than any context", nothing with { MemorySettings = new MemorySettingsBody(true, "truncation", int.MaxValue, null) }, "at most" },
-            { "more kept messages than a thread holds", nothing with { MemorySettings = new MemorySettingsBody(true, "truncation", null, int.MaxValue) }, "at most" },
-            { "a note longer than the server allows", nothing with { MemorySettings = new MemorySettingsBody(true, "none", null, null, DeploymentPolicy.SelfHostedMaxMemoryNoteCharacters + 1) }, "A note may hold at most 1000 characters on this server" },
-            { "an empty allowance for one note", nothing with { MemorySettings = new MemorySettingsBody(true, "none", null, null, 0) }, "A note may hold at most" },
-            { "more notes than the server allows", nothing with { MemorySettings = new MemorySettingsBody(true, "none", null, null, null, DeploymentPolicy.SelfHostedMaxMemoryCharactersPerPerson + 1) }, "notes about one person may hold at most 20000 characters" },
+            { "a threshold larger than any context", nothing with { MemorySettings = new MemorySettingsBody(true, "sliding_window", int.MaxValue, null) }, "at most" },
+            { "more kept messages than a thread holds", nothing with { MemorySettings = new MemorySettingsBody(true, "sliding_window", null, int.MaxValue) }, "at most" },
+            { "a note longer than the server allows", nothing with { MemorySettings = new MemorySettingsBody(true, "summarization", null, null, DeploymentPolicy.SelfHostedMaxMemoryNoteCharacters + 1) }, "A note may hold at most 1000 characters on this server" },
+            { "an empty allowance for one note", nothing with { MemorySettings = new MemorySettingsBody(true, "summarization", null, null, 0) }, "A note may hold at most" },
+            { "more notes than the server allows", nothing with { MemorySettings = new MemorySettingsBody(true, "summarization", null, null, null, DeploymentPolicy.SelfHostedMaxMemoryCharactersPerPerson + 1) }, "notes about one person may hold at most 20000 characters" },
             { "a host that is nothing", nothing with { SandboxSettings = new SandboxSettingsBody("allowlist", [null!], null) }, "is not a host name" },
             { "a blank host", nothing with { SandboxSettings = new SandboxSettingsBody("allowlist", [" "], null) }, "is not a host name" },
         };

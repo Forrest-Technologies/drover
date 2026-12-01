@@ -69,7 +69,8 @@ public sealed record BotModelChain(IReadOnlyList<ModelChainEntry> Models);
 
 /// <summary>
 /// Whether the bot keeps notes about the person it works for, how long a note and all of them together may be (a null
-/// leaves the server's limit), and how it keeps a long thread inside the model's context.
+/// leaves the server's limit), and how it keeps a long thread inside the model's context: the strategy, where it starts
+/// (a token count, which wins, or a percent of the model's usable input), and how many newest messages it leaves alone.
 /// </summary>
 public sealed record MemorySettingsBody(
     bool Enabled,
@@ -77,7 +78,8 @@ public sealed record MemorySettingsBody(
     int? CompactAtTokens,
     int? KeepRecentMessages,
     int? MaxNoteCharacters = null,
-    int? MaxNotesCharacters = null);
+    int? MaxNotesCharacters = null,
+    int? CompactAtPercent = null);
 
 /// <summary>
 /// What a bot's sandbox may reach, how long it keeps running after its last use, whether it has a screen, and which

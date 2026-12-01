@@ -14,8 +14,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Drover.Data.Migrations;
 
 [DbContext(typeof(DroverDbContext))]
-[Migration("20261201002352_GitTokenNamesAndOwners")]
-partial class _20261201002352_GitTokenNamesAndOwners
+[Migration("20261201023603_GitTokenNamesAndOwners")]
+partial class _20261201023603_GitTokenNamesAndOwners
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)

@@ -422,6 +422,16 @@ const screens = [
     ['bots', '/bots', 'Bots'],
     ['bot-editor', `/bots/${botId}`, 'Sample bot'],
     ['bot-editor-limits', `/bots/${botId}?section=limits`, 'Sample bot'],
+    ['sentence-rule', `/bots/${botId}?section=rules`, 'Sample bot'],
+    ['sentence-rule-preview', `/bots/${botId}?section=rules`, 'Sample bot'],
+    ['sentence-rule-unread', `/bots/${botId}?section=rules`, 'Sample bot'],
+    ['sentence-rule-saved', `/bots/${botId}?section=rules`, 'Sample bot'],
+    ['sentence-rule-applies', `/bots/${botId}?section=rules`, 'Sample bot'],
+    ['sentence-rule-passes', `/bots/${botId}?section=rules`, 'Sample bot'],
+    ['sentence-rule-unsure', `/bots/${botId}?section=rules`, 'Sample bot'],
+    ['sentence-rule-no-model', `/bots/${botId}?section=rules`, 'Sample bot'],
+    ['sentence-rule-off', `/bots/${botId}?section=rules`, 'Sample bot'],
+    ['sentence-rule-reply', `/bots/${botId}?section=rules`, 'Sample bot'],
     ['bot-editor-tools', `/bots/${botId}`, 'Sample bot'],
     ['bot-new', '/bots/new', 'New bot'],
     ['sandbox-terminal', `/bots/${botId}/sandbox?tab=terminal`, "Sample bot's sandbox"],
@@ -603,6 +613,8 @@ try {
             // The files the conversation uploaded, in order, by name and bytes: each pasted or dropped file adds one.
             const uploadedFiles = [];
             let projectMoved = false;
+            // Rule requests seen while a scene is saving one, so a missed note can say whether the save was sent.
+            const rulesSeen = [];
             let previewFrameRequests = [];
             let revokedPreviewGrants = [];
             let externalBeaconRequests = 0;
@@ -640,6 +652,9 @@ try {
                 const address = new URL(route.request().url()).pathname;
                 let body;
                 const method = route.request().method();
+                if (address.includes('/rules')) {
+                    rulesSeen.push(`${method} ${address}`);
+                }
                 if (address === '/api/session' && current === 'sign-in') { await route.fulfill({ status: 401 }); return; }
                 if (address === '/api/session') {
                     body = (current === 'project-member' || current === 'rule-checks-member')
@@ -736,7 +751,17 @@ try {
                 else if (address.endsWith(`/bots/${botId}/sandbox`)) { body = { available: true, hasSandbox: true, desktop: current === 'conversation', state: 'running' }; }
                 else if (address.endsWith(`/bots/${botId}/git`)) { body = []; }
                 else if (address.endsWith('/sandbox/options')) { body = { available: true, maxIdleMinutes: 60 }; }
-                else if (address.endsWith('/rules/options')) { body = { writtenPatterns: true }; }
+                else if (address.endsWith('/rules/options')) {
+                    const sentenceRules = current === 'sentence-rule-no-model' ? 'no_decision_model'
+                        : current === 'sentence-rule-off' ? 'turned_off'
+                            : 'available';
+                    // A later scene asks this again. The browser must not reuse the previous answer.
+                    await route.fulfill({
+                        json: { writtenPatterns: true, sentenceRules },
+                        headers: { 'cache-control': 'no-store' },
+                    });
+                    return;
+                }
                 else if (address.endsWith('/limits/options')) {
                     body = current === 'bot-editor-limits'
                         ? { maxSteps: null, maxTokens: 5000000, maxDelegations: 2147483647, canRemoveUsageLimit: true }
@@ -1060,6 +1085,86 @@ try {
                         lastRunAt: '2026-11-28T09:00:00Z', lastOutcome: 'silent',
                     }];
                 }
+                else if (address.endsWith('/rules/read-sentence') && method === 'POST') {
+                    const sent = route.request().postDataJSON() ?? {};
+                    const sentence = typeof sent.sentence === 'string' ? sent.sentence : '';
+                    const reply = current === 'sentence-rule-reply';
+                    body = {
+                        draft: {
+                            name: sentence.slice(0, 100),
+                            enabled: true,
+                            checkpoint: reply ? 'before_reply' : 'before_tool',
+                            effect: reply ? 'block' : 'ask',
+                            conditions: reply
+                                ? [{ kind: 'judged', statement: sentence }]
+                                : [
+                                    { kind: 'tool_kind', toolKinds: ['write', 'critical'] },
+                                    { kind: 'judged', statement: sentence },
+                                ],
+                        },
+                        note: current === 'sentence-rule-unread' ? 'The reading could not be made.' : null,
+                    };
+                }
+                else if (address.endsWith('/rules') && method === 'POST' && current === 'sentence-rule-reply') {
+                    // The same shape as a rule the list returns. Copying the request back can add properties the
+                    // page cannot read, and then the saved rule, including the whole-reply note, never appears.
+                    // 201 is what creating a rule answers with.
+                    await route.fulfill({
+                        status: 201,
+                        json: {
+                            id: '0196f1a0-0000-7000-8000-0000000000a8',
+                            botId,
+                            botName: 'Sample bot',
+                            inherited: false,
+                            name: 'Always ask me before sending an email.',
+                            enabled: true,
+                            position: 0,
+                            checkpoint: 'before_reply',
+                            effect: 'block',
+                            conditions: [{ kind: 'judged', statement: 'Always ask me before sending an email.' }],
+                            notes: [],
+                        },
+                    });
+                    rulesSeen.push('fulfilled create');
+                    return;
+                }
+                else if (address.endsWith('/rules/try') && method === 'POST') {
+                    const outcome = current === 'sentence-rule-passes'
+                        ? { effect: null, judgment: 'passes', probability: 0.05 }
+                        : current === 'sentence-rule-unsure'
+                            ? { effect: 'ask', judgment: 'unsure', probability: 0.61 }
+                            : { effect: 'ask', judgment: 'applies', probability: 0.92 };
+                    body = {
+                        effect: outcome.effect,
+                        ruleId: '0196f1a0-0000-7000-8000-0000000000a7',
+                        ruleName: 'Always ask me before sending an email.',
+                        why: 'the sentence',
+                        redactedText: null,
+                        redactedJson: null,
+                        applied: ['Always ask me before sending an email.'],
+                        catchesCommonForms: false,
+                        judgment: outcome.judgment,
+                        probability: outcome.probability,
+                    };
+                }
+                else if (address.endsWith('/rules') && method === 'GET' && ['sentence-rule-saved', 'sentence-rule-applies', 'sentence-rule-passes', 'sentence-rule-unsure'].includes(current)) {
+                    body = [{
+                        id: '0196f1a0-0000-7000-8000-0000000000a7',
+                        botId,
+                        botName: 'Sample bot',
+                        inherited: false,
+                        name: 'Always ask me before sending an email.',
+                        enabled: true,
+                        position: 0,
+                        checkpoint: 'before_tool',
+                        effect: 'ask',
+                        conditions: [
+                            { kind: 'tool_kind', toolKinds: ['write', 'critical'] },
+                            { kind: 'judged', statement: 'Always ask me before sending an email.' },
+                        ],
+                        notes: [],
+                    }];
+                }
                 else if (address.endsWith(`/bots/${botId}/tools`)
                     && (current === 'bot-editor-tools' || current === 'bot-editor-scroll-tools')) { body = editorTools; }
                 else if (address.endsWith(`/bots/${botId}/tools`)
@@ -1141,7 +1246,9 @@ try {
                     : null;
                 const target = address;
                 if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'rule-checks-member'
-                    || name === 'rule-checks-off' || name === 'conversation-load-failed'
+                    || name === 'rule-checks-off' || name === 'sentence-rule-no-model' || name === 'sentence-rule-off'
+                    || name === 'sentence-rule-reply'
+                    || name === 'conversation-load-failed'
                     || name === 'conversation-picker' || name === 'conversation-quick-replies'
                     || name === 'conversation-picker-answered-elsewhere' || name === 'conversation-approval' || name === 'conversation-form'
                     || Object.hasOwn(displayCalls, name)) {
@@ -1323,6 +1430,85 @@ try {
                     }
                     for (const name of ['Play a sample', 'Play a live voice sample']) {
                         await page.getByRole('button', { name, exact: true }).waitFor({ state: 'attached', timeout: 5000 });
+                    }
+                }
+                if (name.startsWith('sentence-rule')) {
+                    const sentence = 'Always ask me before sending an email.';
+                    const read = `Before a tool that changes something: "${sentence}" Asks you. (judged, not guaranteed)`;
+                    if (name === 'sentence-rule-no-model') {
+                        await page.getByRole('link', { name: 'To write rules as sentences, connect a decision model.', exact: true })
+                            .waitFor({ state: 'visible', timeout: 15000 });
+                        assert.equal(await page.getByRole('textbox', { name: 'Write a rule', exact: true }).count(), 0);
+                    } else if (name === 'sentence-rule-off') {
+                        await waitForShown(page, 'Rules written as a sentence are turned off on this server.');
+                        assert.equal(await page.getByRole('textbox', { name: 'Write a rule', exact: true }).count(), 0);
+                    } else if (name === 'sentence-rule' || name === 'sentence-rule-preview' || name === 'sentence-rule-unread') {
+                        const field = page.getByRole('textbox', { name: 'Write a rule', exact: true });
+                        await field.waitFor({ state: 'visible', timeout: 15000 });
+                        if (name !== 'sentence-rule') {
+                            await field.fill(sentence);
+                            // Add reads the field itself. The check clicks Add and does not press Enter.
+                            await page.getByRole('button', { name: 'Add', exact: true }).dispatchEvent('click');
+                            await page.getByRole('button', { name: 'Save rule', exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+                            await page.getByText(read, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+                            if (name === 'sentence-rule-unread') {
+                                await page.getByText('The reading could not be made.', { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+                            }
+                        }
+                    } else if (name === 'sentence-rule-reply') {
+                        const field = page.getByRole('textbox', { name: 'Write a rule', exact: true });
+                        await field.waitFor({ state: 'visible', timeout: 15000 });
+                        await field.fill(sentence);
+                        rulesSeen.length = 0;
+                        await page.getByRole('button', { name: 'Add', exact: true }).dispatchEvent('click');
+                        const replyRead = `Before the bot replies: "${sentence}" Holds the bot to it. (judged, not guaranteed)`;
+                        const save = page.getByRole('button', { name: 'Save rule', exact: true });
+                        await save.waitFor({ state: 'visible', timeout: 15000 });
+                        await page.getByText(replyRead, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+                        // Enter presses Save. A canvas click runs only when Enter does not send the save.
+                        // Only one of the two may run: a second save is no longer the first reply rule, and the
+                        // note would be cleared.
+                        try {
+                            await save.press('Enter', { timeout: 8000 });
+                        } catch {
+                            if (!rulesSeen.some(line => line.startsWith('POST ') && line.endsWith('/rules'))) {
+                                await clickOnCanvas(page, save);
+                            }
+                        }
+                        const whole = "Sample bot's replies will appear whole, not word by word, while this rule is on.";
+                        try {
+                            await page.getByText(whole, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+                        } catch (error) {
+                            const tree = await page.locator('#uno-semantics-root').innerText().catch(() => '');
+                            const interesting = /repl|sure|could not|server|saved|save rule|before the bot|refused|did not answer|percent|whole|rule/i;
+                            const lines = tree.split('\n').map(line => line.trim()).filter(line => interesting.test(line));
+                            const labels = await page.locator('[aria-label]').evaluateAll(nodes => nodes
+                                .map(node => (node.getAttribute('aria-label') || '').trim())
+                                .filter(label => /repl|sure|could not|server|saved|save rule|before the bot|refused|did not answer|percent|whole|rule/i.test(label)))
+                                .catch(() => []);
+                            const pending = [...unsettledRequests]
+                                .map(request => `${request.method()} ${new URL(request.url()).pathname}`)
+                                .filter(item => item.includes('/rules'));
+                            throw new Error([
+                                `${name}: ${error.message}`,
+                                `rules: ${rulesSeen.join(' | ') || 'none'}`,
+                                `pending: ${pending.join(' | ') || 'none'}`,
+                                `names: ${labels.join(' | ') || 'none'}`,
+                                ...lines.slice(0, 30),
+                                ...errors,
+                            ].join('\n'), { cause: error });
+                        }
+                    } else {
+                        await page.getByText(read, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+                        if (name !== 'sentence-rule-saved') {
+                            await page.getByRole('button', { name: 'Try the rules', exact: true }).dispatchEvent('click');
+                            const result = name === 'sentence-rule-passes'
+                                ? 'The rule does not apply (95%).'
+                                : name === 'sentence-rule-unsure'
+                                    ? 'The check was not sure (61%). A person would be asked.'
+                                    : 'The rule applies (92%).';
+                            await page.getByText(result, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+                        }
                     }
                 }
                 assert.equal(errors.length, 0, errors.join('\n'));
@@ -2190,7 +2376,7 @@ async function checkQuietRoutine(page, width, theme) {
     await page.screenshot({ path: path.join(pictures, `quiet-routine-options-${width}-${theme}.png`) });
     const box = await where.boundingBox();
     await page.mouse.click(box.x + 28, box.y + box.height / 2 + 70);
-    const hint = page.getByText('Say what to report in the prompt.', { exact: false });
+    const hint = page.getByText('Tell the bot what to report.', { exact: false });
     await hint.waitFor({ state: 'visible', timeout: 8000 });
     assert((await hint.boundingBox()).width <= width);
     await page.screenshot({ path: path.join(pictures, `quiet-routine-editor-${width}-${theme}.png`) });
@@ -2219,7 +2405,7 @@ async function checkDailyReview(page, width, theme) {
     await clickOnCanvas(page, add);
     const form = page.getByRole('group', { name: 'New daily review', exact: true });
     await form.waitFor({ state: 'attached' });
-    const description = form.getByText('Reviews your recent private conversation.', { exact: false });
+    const description = form.getByText('Checks your recent private chat for suggestions.', { exact: false });
     await showOnCanvas(page, description);
     assert.equal(await form.getByRole('combobox', { name: 'Where it answers', exact: true }).count(), 0);
     await page.screenshot({ path: path.join(pictures, `daily-review-editor-${width}-${theme}.png`) });

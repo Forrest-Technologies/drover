@@ -76,7 +76,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
         (this.api, this.session, this.navigator, this.toasts, this.logger) = (api, session, navigator, toasts, logger);
         ModelPart = new(this);
         ToolsPart = new(this, api, logger);
-        RulesPart = new(this, api, logger);
+        RulesPart = new(this, api, session, logger);
         RoutinesPart = new(this, api, session, logger);
         SandboxPart = new(this);
     }
@@ -114,6 +114,9 @@ public sealed partial class BotEditorViewModel : ObservableObject
     public IReadOnlyList<RuleStarter> ExtensionStarters { get; private set; } = [];
 
     public bool WrittenPatterns { get; private set; } = true;
+
+    /// <summary>Whether a rule can be written as one sentence: available, no decision model, or turned off.</summary>
+    public string SentenceRules { get; private set; } = SentenceRuleOffer.TurnedOff;
 
     public BotSandboxOptions SandboxOptions { get; private set; } = new(Available: true, OpenNetwork: true, MaxIdleMinutes: 0, Desktop: true);
 
@@ -505,7 +508,9 @@ public sealed partial class BotEditorViewModel : ObservableObject
             ToolConnections = await api.ListToolConnections(SpaceId);
             Tools = await api.ListBotTools(SpaceId, BotId);
             Schedules = await api.ListBotSchedules(SpaceId, BotId);
-            WrittenPatterns = (await api.GetBotRuleOptions(SpaceId, BotId)).WrittenPatterns;
+            var ruleOptions = await api.GetBotRuleOptions(SpaceId, BotId);
+            WrittenPatterns = ruleOptions.WrittenPatterns;
+            SentenceRules = ruleOptions.SentenceRules;
             SandboxOptions = await api.GetBotSandboxOptions(SpaceId, BotId);
             RunLimitOptions = await api.GetBotRunLimitOptions(SpaceId, BotId);
             if (!RunLimitOptions.CanRemoveUsageLimit && Draft!.UnlimitedTokens)
@@ -798,6 +803,11 @@ public sealed partial class BotEditorViewModel : ObservableObject
             open.Add(LimitsSection);
             openedSection = LimitsSection;
         }
+        else if (string.Equals(section, RulesSection, StringComparison.OrdinalIgnoreCase))
+        {
+            open.Add(RulesSection);
+            openedSection = RulesSection;
+        }
     }
 
     /// <summary>The sandbox's state for the Sandbox section. The editor works without it, so a failure only leaves it out.</summary>
@@ -990,7 +1000,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
         connectionId,
         model,
         new ModelSettingsBody(null, null, null, "off", false),
-        new MemorySettingsBody(false, "none", null, null),
+        new MemorySettingsBody(false, "summarization", null, null),
         "none",
         new SandboxSettingsBody("off", [], null),
         [],

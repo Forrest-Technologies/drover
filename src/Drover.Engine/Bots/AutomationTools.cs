@@ -13,6 +13,9 @@ public static class AutomationTools
     private const string RuleDescendantAddName = "rule.add_for_descendant";
     private const string RuleDescendantChangeName = "rule.change_for_descendant";
 
+    private const string RuleScopeGuidance =
+        "Scope a sentence about a tool with tool_is or tool_kind. To ask before writes without a decision model, use tool_kind with write and critical and omit the sentence.";
+
     private const string BotId =
         """
         "bot_id": { "type": "string", "description": "The id of a bot beneath you, as returned by the list tool." }
@@ -142,9 +145,9 @@ public static class AutomationTools
             },
             name switch
             {
-                RuleOwnName => "Adds, replaces, or removes rules you write for yourself. Rules also apply to your descendants. Rules can only restrict behavior.",
-                RuleDescendantAddName => "Adds a rule that restricts a bot beneath you and its descendants. Use rule_list to find the bot and its current rules.",
-                _ => "Replaces or removes bot-authored rules on a bot beneath you. Use rule_list to find a rule you may change.",
+                RuleOwnName => $"Adds, replaces, or removes rules you write for yourself and your descendants. {RuleScopeGuidance}",
+                RuleDescendantAddName => $"Adds a rule for a bot beneath you and its descendants. Use rule_list first. {RuleScopeGuidance}",
+                _ => $"Replaces or removes bot-authored rules on a bot beneath you. Use rule_list first. {RuleScopeGuidance}",
             },
             MutationSchema(descendant, operations, Rule),
             ToolSensitivity.Write,

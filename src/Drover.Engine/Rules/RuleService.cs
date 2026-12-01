@@ -31,6 +31,7 @@ public sealed class RuleService(
     BotRepository bots,
     BotRuleRepository rules,
     ToolRepository tools,
+    ToolConnectionRepository toolConnections,
     PolicyService policy,
     AuditLog audit,
     TenantScope scope,
@@ -97,9 +98,11 @@ public sealed class RuleService(
             return RuleChange.NotFound;
         }
 
-        if (Read(body) is not { Rule: { } read })
+        var (read, problem) = Read(body, requireToolScope: actor.BotId is not null);
+
+        if (read is null)
         {
-            return new RuleChange(null, Read(body).Problem);
+            return new RuleChange(null, problem);
         }
 
         var own = await rules.GetRules(botId, cancellationToken);
@@ -149,9 +152,11 @@ public sealed class RuleService(
             return RuleChange.NotFound;
         }
 
-        if (Read(body) is not { Rule: { } read })
+        var (read, problem) = Read(body, requireToolScope: actor.BotId is not null);
+
+        if (read is null)
         {
-            return new RuleChange(null, Read(body).Problem);
+            return new RuleChange(null, problem);
         }
 
         var before = Snapshot(rule);
@@ -238,6 +243,74 @@ public sealed class RuleService(
     }
 
     /// <summary>
+    /// Whether the editor can take a rule as one sentence. The answer is the server's and the space's, the same for
+    /// every bot: turned off, no decision model, or available. A model is looked up only when this server judges
+    /// sentences, and the lookup opens a scope of its own.
+    /// </summary>
+    public async Task<string> SentenceOffer(Guid spaceId, Guid userId, CancellationToken cancellationToken)
+    {
+        if (!AllowsJudgedRules)
+        {
+            return SentenceRuleOffer.TurnedOff;
+        }
+
+        var model = await findDecisionModel(spaceId, userId, cancellationToken);
+        return model is null ? SentenceRuleOffer.NoDecisionModel : SentenceRuleOffer.Available;
+    }
+
+    /// <summary>
+    /// Reads one sentence as a draft rule and stores nothing. The bot is confirmed in a short scope, then the space's
+    /// decision model is asked with no scope open. A sentence that is not one line is refused before that. When the
+    /// model cannot answer, the draft is the default and the note says so.
+    /// </summary>
+    public async Task<SentenceReadingOutcome> ReadSentence(Guid botId, string? sentence, CancellationToken cancellationToken)
+    {
+        if (SentenceReadings.FindProblem(sentence) is { } problem)
+        {
+            return SentenceReadingOutcome.Invalid(problem);
+        }
+
+        var trimmed = sentence!.Trim();
+
+        await using (var work = await scope.Begin(cancellationToken))
+        {
+            var found = await FindBot(botId, cancellationToken);
+            await work.Commit(cancellationToken);
+
+            if (found is null)
+            {
+                return SentenceReadingOutcome.Missing;
+            }
+        }
+
+        if (!AllowsJudgedRules)
+        {
+            return SentenceReadingOutcome.Invalid(JudgedRules.TurnedOff);
+        }
+
+        var model = tenant is { SpaceId: { } spaceId, UserId: { } userId }
+            ? await findDecisionModel(spaceId, userId, cancellationToken)
+            : null;
+
+        if (model is null)
+        {
+            return SentenceReadingOutcome.Unread(SentenceReadings.Default(trimmed));
+        }
+
+        var answer = await SentenceReadings.AskModel(
+            model.Client,
+            SentenceReadings.Request(trimmed),
+            policy.Deployment.MaxJudgedRuleSeconds,
+            time,
+            logger,
+            cancellationToken);
+        var read = answer is null ? null : SentenceReadings.Read(answer);
+        return read is { } choices
+            ? new SentenceReadingOutcome(SentenceReadings.Draft(trimmed, choices.When, choices.Then, choices.Applies), null, null)
+            : SentenceReadingOutcome.Unread(SentenceReadings.Default(trimmed));
+    }
+
+    /// <summary>
     /// What is wrong with a rule as it is written, or null. Whether this server takes a written pattern is not
     /// asked here: that is decided when the rule is added to a bot.
     /// </summary>
@@ -294,7 +367,8 @@ public sealed class RuleService(
             return (null, new RuleTrial(null, "Choose the moment to try: before_tool, after_tool, before_reply, or message_arrives."));
         }
 
-        var active = Active(await rules.ListRulesAlongPath(botId, cancellationToken), policy.Deployment).ToList();
+        var followed = await rules.ListRulesAlongPath(botId, cancellationToken);
+        var active = Active(followed, policy.Deployment).ToList();
         ActiveRule? drafted = null;
 
         if (request.Draft is { } draft)
@@ -309,7 +383,27 @@ public sealed class RuleService(
                 WrittenPatternsOff = !AllowsWrittenPatterns,
                 JudgedOff = !AllowsJudgedRules,
             };
-            active.Add(drafted);
+            if (request.DraftRuleId is { } id)
+            {
+                var earlier = followed.TakeWhile(found => found.Rule.Id != id || found.Distance != 0).ToList();
+
+                if (earlier.Count == followed.Count)
+                {
+                    return (null, new RuleTrial(null, "The rule you are editing no longer belongs to this bot."));
+                }
+
+                var index = earlier.Count(found => found.Rule.Enabled);
+                if (followed[earlier.Count].Rule.Enabled)
+                {
+                    active.RemoveAt(index);
+                }
+
+                active.Insert(index, drafted);
+            }
+            else
+            {
+                active.Add(drafted);
+            }
         }
 
         var atATool = checkpoint is RuleCheckpoint.BeforeTool or RuleCheckpoint.AfterTool;
@@ -321,11 +415,14 @@ public sealed class RuleService(
         }
 
         var tool = atATool && !string.IsNullOrWhiteSpace(request.Tool) ? await tools.FindToolByName(request.Tool.Trim(), cancellationToken) : null;
+        var connection = tool?.ToolConnectionId is { } connectionId
+            ? await toolConnections.FindConnection(connectionId, cancellationToken)
+            : null;
         var subject = new RuleSubject
         {
             Checkpoint = checkpoint,
             ToolName = atATool ? request.Tool?.Trim() : null,
-            ToolKind = tool?.Sensitivity,
+            ToolKind = tool?.SensitivityOn(connection),
             Json = json,
             Text = atATool ? null : request.Text ?? string.Empty,
             Now = time.GetUtcNow(),
@@ -366,6 +463,11 @@ public sealed class RuleService(
         if (rule.Conditions.Any(condition => condition.IsJudged))
         {
             notes.Add(JudgedNote(judgedRules, hasDecisionModel));
+
+            if (rule.Checkpoint is RuleCheckpoint.BeforeTool && !HasToolScope(rule.Conditions))
+            {
+                notes.Add("Applies to every tool. Limit it to writes or pick specific tools.");
+            }
         }
 
         foreach (var condition in rule.Conditions.Where(condition => condition.Kind is RuleConditionKind.TextMatches))
@@ -391,9 +493,9 @@ public sealed class RuleService(
     private static string JudgedNote(bool judgedRules, bool hasDecisionModel) =>
         (judgedRules, hasDecisionModel) switch
         {
-            (false, _) => $"{JudgedRules.TurnedOff} Until that changes, this rule is never checked: before a tool a person is asked, and before a reply the reply is held back.",
-            (_, false) => "No decision model is connected, so this rule cannot be checked: before a tool a person is asked, and before a reply the reply is held back.",
-            _ => "A decision model checks this rule. It is judged, not guaranteed: never let it be the only thing between a bot and a tool that cannot be undone.",
+            (false, _) => $"{JudgedRules.TurnedOff} Calls in scope need approval. Replies may be held.",
+            (_, false) => "No decision model is connected. Calls in scope need approval. Replies may be held.",
+            _ => "Model checks can miss. Require approval for irreversible actions.",
         };
 
     private static JsonObject About(BotRule rule) => new() { ["rule_id"] = rule.Id };
@@ -416,7 +518,7 @@ public sealed class RuleService(
         }
     }
 
-    private (ReadRule? Rule, string? Problem) Read(BotRuleBody body)
+    private (ReadRule? Rule, string? Problem) Read(BotRuleBody body, bool requireToolScope = false)
     {
         var (rule, problem) = ReadWords(body);
 
@@ -425,10 +527,19 @@ public sealed class RuleService(
             return (null, JudgedRules.TurnedOff);
         }
 
+        if (requireToolScope && body.Enabled && rule is { Checkpoint: RuleCheckpoint.BeforeTool }
+            && rule.Conditions.Any(condition => condition.IsJudged) && !HasToolScope(rule.Conditions))
+        {
+            return (null, "Choose which tools this sentence applies to. Use tool_is for named tools or tool_kind for reads, writes, and critical tools. To ask before writes without a decision model, use tool_kind with write and critical and omit the sentence.");
+        }
+
         return rule is not null && !AllowsWrittenPatterns && rule.Conditions.Any(condition => condition.Kind is RuleConditionKind.TextMatches)
             ? (null, WrittenPatternsOff)
             : (rule, problem);
     }
+
+    private static bool HasToolScope(IEnumerable<RuleCondition> conditions) =>
+        conditions.Any(condition => condition.Kind is RuleConditionKind.ToolIs or RuleConditionKind.ToolKind);
 
     private static (ReadRule? Rule, string? Problem) ReadWords(BotRuleBody body)
     {
