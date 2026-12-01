@@ -111,6 +111,80 @@ public sealed class GitSignInsTests
 
     #endregion
 
+    #region Personal Access Tokens
+
+    [Fact]
+    public async Task A_checked_token_offers_its_accounts_to_its_own_person_and_hands_the_token_to_no_one_else()
+    {
+        var signIns = SignIns();
+
+        var look = await signIns.CheckToken(spaceId, userId, host.Kind, "  a-token-value\n", Token);
+
+        look.Problem.Should().BeNull();
+        look.Accounts.Should().ContainSingle().Which.Id.Should().Be("token:barn-works");
+        host.TokensChecked.Should().Equal("a-token-value");
+        signIns.Choice(spaceId, userId, look.AttemptId, "token:barn-works").Should().NotBeNull();
+        signIns.ChosenToken(spaceId, userId, look.AttemptId).Should().Be("a-token-value");
+        signIns.ChosenToken(spaceId, Guid.CreateVersion7(), look.AttemptId).Should().BeNull("another person cannot use it");
+        signIns.ChosenToken(Guid.CreateVersion7(), userId, look.AttemptId).Should().BeNull("another space cannot use it");
+        (await signIns.Check(spaceId, userId, look.AttemptId, Token)).State.Should().Be(GitSignInState.Done);
+    }
+
+    [Fact]
+    public async Task A_token_is_forgotten_when_its_choice_runs_out_and_when_another_is_checked()
+    {
+        var signIns = SignIns();
+        var first = await signIns.CheckToken(spaceId, userId, host.Kind, "first-token", Token);
+
+        var second = await signIns.CheckToken(spaceId, userId, host.Kind, "second-token", Token);
+        signIns.ChosenToken(spaceId, userId, first.AttemptId).Should().BeNull("checking another replaces the first");
+        signIns.ChosenToken(spaceId, userId, second.AttemptId).Should().Be("second-token");
+        time.Advance(GitSignIns.ChoiceLifetime);
+
+        signIns.ChosenToken(spaceId, userId, second.AttemptId).Should().BeNull("the choice ran out");
+    }
+
+    [Fact]
+    public async Task A_device_sign_in_holds_no_token()
+    {
+        var signIns = SignIns();
+        var begun = await signIns.Begin(spaceId, userId, host.Kind, Token);
+        host.Next = new GitSignInPoll(GitSignInState.Done, [new GitHostAccount("7", "barn-works", GitAccountKind.Organization)]);
+        time.Advance(TimeSpan.FromSeconds(5));
+        await signIns.Check(spaceId, userId, begun.AttemptId, Token);
+
+        signIns.ChosenToken(spaceId, userId, begun.AttemptId).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("", "Paste a personal access token.")]
+    [InlineData("   ", "Paste a personal access token.")]
+    [InlineData("two words", "no spaces or line breaks")]
+    public async Task A_token_that_cannot_be_one_is_refused_before_the_host_is_asked(string token, string sentence)
+    {
+        var look = await SignIns().CheckToken(spaceId, userId, host.Kind, token, Token);
+
+        look.Problem.Should().Contain(sentence);
+        host.TokensChecked.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_host_that_refuses_the_token_or_takes_none_says_so_without_repeating_it()
+    {
+        var signIns = SignIns();
+        host.Refuse = true;
+
+        var refused = await signIns.CheckToken(spaceId, userId, host.Kind, "a-token-value", Token);
+        host.AcceptsTokens = false;
+        var none = await signIns.CheckToken(spaceId, userId, host.Kind, "a-token-value", Token);
+
+        refused.Problem.Should().Be("The host did not accept that token.").And.NotContain("a-token-value");
+        none.Problem.Should().Contain("does not take a personal access token");
+        (await signIns.CheckToken(spaceId, userId, "nowhere", "a-token-value", Token)).Problem.Should().Contain("does not take");
+    }
+
+    #endregion
+
     #region Private Methods
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -135,6 +209,12 @@ public sealed class GitSignInsTests
 
         public Uri? InstallAddress => null;
 
+        public bool AcceptsTokens { get; set; } = true;
+
+        public bool Refuse { get; set; }
+
+        public List<string> TokensChecked { get; } = [];
+
         public GitSignInPoll Next { get; set; } = GitSignInPoll.Waiting;
 
         public int Polls { get; private set; }
@@ -151,6 +231,17 @@ public sealed class GitSignInsTests
             Polls++;
             return Task.FromResult(Next);
         }
+
+        public Task<IReadOnlyList<GitHostAccount>> ListTokenAccounts(string token, CancellationToken cancellationToken)
+        {
+            TokensChecked.Add(token);
+            return Refuse
+                ? throw new GitHostException(GitHostFailure.Refused, "The host did not accept that token.")
+                : Task.FromResult<IReadOnlyList<GitHostAccount>>([new(GitRules.TokenAccountId("barn-works"), "barn-works", GitAccountKind.Organization)]);
+        }
+
+        public Task<IReadOnlyList<GitRepository>> ListTokenRepositories(string token, string login, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<GitRepository>>([]);
 
         public Task<IReadOnlyList<GitRepository>> ListRepositories(string accountId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<GitRepository>>([]);

@@ -1,10 +1,11 @@
 namespace Drover.Adapters.GitHub;
 
 /// <summary>
-/// GitHub as a git host, through the operator's GitHub App. A person signs in with the app's device flow; their user
+/// GitHub as a git host. Through the operator's GitHub App, a person signs in with the app's device flow; their user
 /// token is used once to list the app's installations they can reach, then revoked when the app's secret is set, and
 /// never kept. Each credential is an installation token the app asks for with its private key, narrowed to the
-/// repositories and permissions of one bot's access. GitHub ends it within an hour.
+/// repositories and permissions of one bot's access. GitHub ends it within an hour. Alternatively a person pastes a
+/// personal access token, which is checked here and then kept by the caller in the secret vault; it needs no app.
 /// </summary>
 public sealed class GitHubHost(IHttpClientFactory httpClients, IOptionsMonitor<GitHubOptions> options, TimeProvider time, ILogger<GitHubHost> logger)
     : IGitHost
@@ -47,6 +48,8 @@ public sealed class GitHubHost(IHttpClientFactory httpClients, IOptionsMonitor<G
     public Uri? InstallAddress => options.CurrentValue.AppSlug is { Length: > 0 } slug
         ? new Uri(options.CurrentValue.WebAddress, $"apps/{Uri.EscapeDataString(slug)}/installations/new")
         : null;
+
+    public bool AcceptsTokens => true;
 
     #endregion
 
@@ -108,6 +111,77 @@ public sealed class GitHubHost(IHttpClientFactory httpClients, IOptionsMonitor<G
             await Revoke(userToken);
         }
     }
+
+    public async Task<IReadOnlyList<GitHostAccount>> ListTokenAccounts(string token, CancellationToken cancellationToken)
+    {
+        using var self = Api(HttpMethod.Get, "user", token);
+        using var me = await Send(self, cancellationToken, byToken: true);
+
+        if (Text(me.RootElement, "login")?.ToLowerInvariant() is not { } own || !GitRules.IsLogin(own))
+        {
+            throw new GitHostException(GitHostFailure.Malformed, Unreadable);
+        }
+
+        Dictionary<string, GitAccountKind> owners = new(StringComparer.Ordinal) { [own] = GitAccountKind.User };
+
+        // Organizations the person belongs to. A token that may not list them (a fine-grained one) still reaches
+        // the owners of the repositories it was given, read next.
+        for (var page = 1; page <= MaxPages; page++)
+        {
+            JsonDocument document;
+
+            try
+            {
+                using var request = Api(HttpMethod.Get, $"user/orgs?per_page={PageSize}&page={page}", token);
+                document = await Send(request, cancellationToken, byToken: true);
+            }
+            catch (GitHostException failure) when (failure.Failure is GitHostFailure.Refused)
+            {
+                logger.LogInformation("A GitHub token may not list organizations: {Failure}", failure.Failure);
+                break;
+            }
+
+            using (document)
+            {
+                var list = document.RootElement;
+
+                if (list.ValueKind is not JsonValueKind.Array)
+                {
+                    throw new GitHostException(GitHostFailure.Malformed, Unreadable);
+                }
+
+                foreach (var item in list.EnumerateArray())
+                {
+                    Owner(owners, item, GitAccountKind.Organization);
+                }
+
+                if (list.GetArrayLength() < PageSize)
+                {
+                    break;
+                }
+            }
+        }
+
+        foreach (var repository in await TokenRepositoryItems(token, cancellationToken))
+        {
+            if (repository.TryGetProperty("owner", out var owner))
+            {
+                Owner(owners, owner, null);
+            }
+        }
+
+        return [.. owners
+            .OrderBy(pair => pair.Key == own ? 0 : 1)
+            .ThenBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => new GitHostAccount(GitRules.TokenAccountId(pair.Key), pair.Key, pair.Value))];
+    }
+
+    public async Task<IReadOnlyList<GitRepository>> ListTokenRepositories(string token, string login, CancellationToken cancellationToken) =>
+        [.. (await TokenRepositoryItems(token, cancellationToken))
+            .Where(item => item.TryGetProperty("owner", out var owner) && string.Equals(Text(owner, "login"), login, StringComparison.OrdinalIgnoreCase))
+            .Select(item => Text(item, "name") is { } name ? new GitRepository(name.ToLowerInvariant(), item.TryGetProperty("private", out var hidden) && hidden.ValueKind is JsonValueKind.True) : null)
+            .OfType<GitRepository>()
+            .OrderBy(repository => repository.Name, StringComparer.Ordinal)];
 
     public async Task<IReadOnlyList<GitRepository>> ListRepositories(string accountId, CancellationToken cancellationToken)
     {
@@ -229,6 +303,64 @@ public sealed class GitHubHost(IHttpClientFactory httpClients, IOptionsMonitor<G
 
     #endregion
 
+    #region Personal Access Tokens
+
+    /// <summary>
+    /// The repositories a token can read, with their owners, up to ten pages. The elements are cloned so they outlive
+    /// the answers they were read from.
+    /// </summary>
+    private async Task<List<JsonElement>> TokenRepositoryItems(string token, CancellationToken cancellationToken)
+    {
+        List<JsonElement> items = [];
+
+        for (var page = 1; page <= MaxPages; page++)
+        {
+            using var request = Api(
+                HttpMethod.Get,
+                $"user/repos?per_page={PageSize}&page={page}&sort=full_name&affiliation=owner,collaborator,organization_member",
+                token);
+            using var document = await Send(request, cancellationToken, byToken: true);
+            var list = document.RootElement;
+
+            if (list.ValueKind is not JsonValueKind.Array)
+            {
+                throw new GitHostException(GitHostFailure.Malformed, Unreadable);
+            }
+
+            items.AddRange(list.EnumerateArray().Select(item => item.Clone()));
+
+            if (list.GetArrayLength() < PageSize)
+            {
+                break;
+            }
+        }
+
+        return items;
+    }
+
+    /// <summary>Adds an owner an answer named, unless its login is not one this server stores or it is already listed.</summary>
+    private static void Owner(Dictionary<string, GitAccountKind> owners, JsonElement item, GitAccountKind? fallback)
+    {
+        if (Text(item, "login")?.ToLowerInvariant() is not { } login || !GitRules.IsLogin(login))
+        {
+            return;
+        }
+
+        var kind = Text(item, "type") switch
+        {
+            "Organization" => GitAccountKind.Organization,
+            "User" => GitAccountKind.User,
+            _ => fallback,
+        };
+
+        if (kind is { } known)
+        {
+            owners.TryAdd(login, known);
+        }
+    }
+
+    #endregion
+
     #region Installation Tokens
 
     private async Task<GitCredential> InstallationToken(string accountId, JsonObject? body, CancellationToken cancellationToken)
@@ -328,7 +460,7 @@ public sealed class GitHubHost(IHttpClientFactory httpClients, IOptionsMonitor<G
     private HttpClient Client() => httpClients.CreateClient(HttpClientName);
 
     /// <summary>Sends and reads a JSON answer of at most a megabyte. Failures never carry the answer's text.</summary>
-    private async Task<JsonDocument> Send(HttpRequestMessage request, CancellationToken cancellationToken)
+    private async Task<JsonDocument> Send(HttpRequestMessage request, CancellationToken cancellationToken, bool byToken = false)
     {
         HttpResponseMessage response;
 
@@ -344,7 +476,7 @@ public sealed class GitHubHost(IHttpClientFactory httpClients, IOptionsMonitor<G
 
         using (response)
         {
-            if (Failure(response.StatusCode) is { } failure)
+            if (Failure(response.StatusCode, byToken) is { } failure)
             {
                 throw failure;
             }
@@ -353,9 +485,12 @@ public sealed class GitHubHost(IHttpClientFactory httpClients, IOptionsMonitor<G
         }
     }
 
-    private static GitHostException? Failure(HttpStatusCode status) => (int)status switch
+    private static GitHostException? Failure(HttpStatusCode status, bool byToken) => (int)status switch
     {
         >= 200 and < 300 => null,
+        401 or 403 or 404 when byToken => new GitHostException(
+            GitHostFailure.Refused,
+            "GitHub did not accept that token. It may be wrong, expired or revoked, or may not reach what was asked for."),
         401 or 403 or 404 => new GitHostException(
             GitHostFailure.Refused,
             "GitHub refused. The app may have been removed from this account, or no longer reaches that repository."),

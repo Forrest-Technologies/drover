@@ -164,7 +164,141 @@ public sealed class JudgedRulesApiTests(PostgresServer postgres) : ServerTestBas
 
     #endregion
 
+    #region Reading A Sentence
+
+    [Fact]
+    public async Task Reading_a_sentence_returns_a_draft_and_stores_nothing()
+    {
+        judge.Answer = (_, _) => Task.FromResult(Choices(("when", "before_reply"), ("then", "stop"), ("applies", "every")));
+        var (client, bot) = await SignedInWithBot();
+
+        var read = await Send<SentenceReading>(client.Post($"{bot}/rules/read-sentence", new ReadSentenceRequest(AskFirst)), HttpStatusCode.OK);
+        var listed = await Send<List<BotRuleResponse>>(client.Get($"{bot}/rules"), HttpStatusCode.OK);
+
+        read.Note.Should().BeNull();
+        read.Draft.Checkpoint.Should().Be("before_reply");
+        read.Draft.Effect.Should().Be("stop");
+        read.Draft.Enabled.Should().BeTrue();
+        read.Draft.Conditions.Should().ContainSingle().Which.Should().Match<RuleConditionBody>(condition => condition.Kind == "judged" && condition.Statement == AskFirst);
+        listed.Should().BeEmpty();
+        judge.Requests.Should().ContainSingle();
+        judge.Requests[0].State["sentence"].Should().Be(AskFirst);
+        judge.Requests[0].Questions.Select(question => question.Name).Should().Equal("when", "then", "applies");
+        judge.ScopeOpen.Should().ContainSingle().Which.Should().BeFalse("the model is asked with no tenant scope open");
+    }
+
+    [Fact]
+    public async Task A_reply_that_would_ask_is_read_as_holding_the_bot_to_the_sentence()
+    {
+        judge.Answer = (_, _) => Task.FromResult(Choices(("when", "before_reply"), ("then", "ask"), ("applies", "changing")));
+        var (client, bot) = await SignedInWithBot();
+
+        var read = await Send<SentenceReading>(client.Post($"{bot}/rules/read-sentence", new ReadSentenceRequest(AskFirst)), HttpStatusCode.OK);
+
+        read.Draft.Checkpoint.Should().Be("before_reply");
+        read.Draft.Effect.Should().Be("block");
+        read.Draft.Conditions.Should().NotContain(condition => condition.Kind == "tool_kind");
+    }
+
+    [Fact]
+    public async Task A_failed_reading_returns_the_default_draft()
+    {
+        judge.Answer = (_, _) => Task.FromResult(new DecisionAnswer(new Dictionary<string, DecisionResult>(), 0));
+        var (client, bot) = await SignedInWithBot();
+
+        var read = await Send<SentenceReading>(client.Post($"{bot}/rules/read-sentence", new ReadSentenceRequest(AskFirst)), HttpStatusCode.OK);
+        var listed = await Send<List<BotRuleResponse>>(client.Get($"{bot}/rules"), HttpStatusCode.OK);
+
+        read.Note.Should().Be(SentenceRuleOffer.CouldNotRead);
+        read.Draft.Checkpoint.Should().Be("before_tool");
+        read.Draft.Effect.Should().Be("ask");
+        read.Draft.Name.Should().Be(AskFirst);
+        read.Draft.Conditions.Should().Contain(condition =>
+            condition.Kind == "tool_kind" && condition.ToolKinds!.Contains("write") && condition.ToolKinds!.Contains("critical"));
+        read.Draft.Conditions.Should().ContainSingle(condition => condition.Kind == "judged").Which.Statement.Should().Be(AskFirst);
+        listed.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("one\ntwo")]
+    [InlineData("one\rtwo")]
+    [InlineData("one\ttwo")]
+    public async Task A_sentence_that_is_not_one_line_is_refused(string sentence)
+    {
+        var (client, bot) = await SignedInWithBot();
+
+        var refused = await client.Post($"{bot}/rules/read-sentence", new ReadSentenceRequest(sentence));
+
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await Title(refused)).Should().Be("Write the rule as one line of up to 200 characters.");
+        judge.Requests.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_sentence_of_200_characters_is_read_and_its_name_is_capped()
+    {
+        var sentence = new string('a', 200);
+        var (client, bot) = await SignedInWithBot();
+
+        var read = await Send<SentenceReading>(client.Post($"{bot}/rules/read-sentence", new ReadSentenceRequest($"  {sentence}  ")), HttpStatusCode.OK);
+        var tooLong = await client.Post($"{bot}/rules/read-sentence", new ReadSentenceRequest($"{sentence}b"));
+
+        read.Draft.Name.Should().HaveLength(100);
+        read.Draft.Conditions.Should().ContainSingle(condition => condition.Kind == "judged").Which.Statement.Should().HaveLength(200);
+        tooLong.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task The_options_say_whether_a_sentence_can_be_read()
+    {
+        var (client, bot) = await SignedInWithBot();
+        var missing = $"{bot[..bot.LastIndexOf('/')]}/{Guid.CreateVersion7()}";
+
+        var offered = await Send<BotRuleOptions>(client.Get($"{bot}/rules/options"), HttpStatusCode.OK);
+        connected = false;
+        var none = await Send<BotRuleOptions>(client.Get($"{bot}/rules/options"), HttpStatusCode.OK);
+        var still = await client.Get($"{missing}/rules/options");
+
+        offered.SentenceRules.Should().Be(SentenceRuleOffer.Available);
+        none.SentenceRules.Should().Be(SentenceRuleOffer.NoDecisionModel);
+        still.StatusCode.Should().Be(HttpStatusCode.OK, "the answer is the server's, the same for every bot");
+    }
+
+    [Fact]
+    public async Task A_member_cannot_read_a_sentence()
+    {
+        var (_, bot) = await SignedInWithBot();
+        var spaceId = Guid.Parse(bot.Split('/')[3]);
+        var member = await SeedMember(spaceId, "member", MembershipRole.Member);
+        var outsider = await SeedPerson("outsider");
+        var asMember = await SignIn(member.Email, member.Password);
+        var asOutsider = await SignIn(outsider.Email, outsider.Password);
+        var elsewhere = bot.Replace(spaceId.ToString(), outsider.SpaceId.ToString(), StringComparison.Ordinal);
+        var request = new ReadSentenceRequest(AskFirst);
+
+        (await asMember.Post($"{bot}/rules/read-sentence", request)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await asOutsider.Post($"{bot}/rules/read-sentence", request)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await asOutsider.Post($"{elsewhere}/rules/read-sentence", request)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        judge.Requests.Should().BeEmpty();
+    }
+
+    #endregion
+
     #region Private Methods
+
+    private static DecisionAnswer Choices(params (string Name, string Choice)[] picked)
+    {
+        var answers = new Dictionary<string, DecisionResult>(StringComparer.Ordinal);
+
+        foreach (var (name, choice) in picked)
+        {
+            answers[name] = new DecisionResult { Choices = new Dictionary<string, double>(StringComparer.Ordinal) { [choice] = 0.9 } };
+        }
+
+        return new DecisionAnswer(answers, 10);
+    }
 
     private static BotRuleBody AskFirstRule() => new("Ask before mail", true, "before_tool", "ask", [Sentence()]);
 
@@ -181,6 +315,13 @@ public sealed class JudgedRulesApiTests(PostgresServer postgres) : ServerTestBas
         var response = await request;
         response.StatusCode.Should().Be(expected, await response.Content.ReadAsStringAsync(Token));
         return (await response.Content.ReadFromJsonAsync<T>(Token))!;
+    }
+
+    private async Task<ApiClient> SignIn(string email, string password)
+    {
+        var client = NewClient();
+        (await client.SignIn(email, password)).EnsureSuccessStatusCode();
+        return client;
     }
 
     /// <summary>A signed-in owner of a new space with one bot on a new connection, and the bot's address under the API.</summary>

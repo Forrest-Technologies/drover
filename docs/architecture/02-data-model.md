@@ -207,7 +207,7 @@ Notes:
 | `secrets` | Space-owned with an audience | `id`, `audience_user_id`, `kind`, `ciphertext bytea`, `created_by_user_id`, `created_at`, `last_used_at` |
 | `sandbox_secrets` | Space-owned | `id`, `name`, `description`, `mode`, `hosts text[]`, `allow_in_query`, `allow_in_body`, `scope`, `project_id null`, `secret_id`, `created_by_user_id`, `created_at`, `rotated_by_user_id null`, `rotated_at null`, `last_used_at null` |
 | `sandbox_secret_bots` | Space-owned | `sandbox_secret_id`, `bot_id`, `name` |
-| `git_accounts` | Space-owned | `id`, `host`, `external_id`, `login`, `kind`, `connected_by_user_id`, `connected_at`; unique (`space_id`, `host`, `external_id`) |
+| `git_accounts` | Space-owned | `id`, `host`, `external_id`, `login`, `kind`, `token_secret_id null`, `connected_by_user_id`, `connected_at`; unique (`space_id`, `host`, `external_id`) |
 | `git_access` | Space-owned | `git_account_id`, `bot_id`, `access`, `repositories text[]`, `granted_by_user_id`, `granted_at` |
 | `memories` | Space-owned with an audience | `id`, `audience_user_id`, `bot_id`, `text`, `written_by_bot_id null`, `written_by_user_id null`, `source_thread_id null`, `source_message_id null`, `tainted`, `created_at`, `updated_at` |
 | `memory_forget_requests` | Space-owned | `id`, `kind`, `person_id`, `bot_id null`, `thread_id null`, `created_at`, `attempted_at null` |
@@ -215,7 +215,7 @@ Notes:
 | `sys.audit` | Global, in schema `sys`, outside the model | One row per call of a cross-tenant function: `function_name`, `caller`, `called_at`, `row_count`. Created by the migration, written only by the `sys` functions. The application role has no privilege on it, and no entity maps it. |
 | `data_protection_keys` | Global, no app-role table access outside the key ring store | Key ring when stored in the database |
 
-`git_accounts` holds accounts a space connected at a git host, with no credential: the host issues a short-lived one per command. `git_access` gives one bot `read` or `write` on an account, to every repository (`repositories` empty) or the ones named; see [20-git-hosts.md](20-git-hosts.md).
+`git_accounts` holds accounts a space connected at a git host. An app account has no credential: the host issues a short-lived one per command. A token account names its personal access token in `secrets` (kind `git_token`) by `token_secret_id`. `git_access` gives one bot `read` or `write` on an account, to every repository (`repositories` empty) or the ones named; see [20-git-hosts.md](20-git-hosts.md).
 
 `sandbox_secrets` holds credentials a person gives bots for their sandboxes; the value is in `secrets` (kind `sandbox_environment`), named by the plain column `secret_id`. `mode` is `brokered` or `raw`, `scope` is `space`, `bots` or `project`; see [08-auth-and-secrets.md](08-auth-and-secrets.md#sandbox-secrets).
 

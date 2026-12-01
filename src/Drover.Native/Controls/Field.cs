@@ -34,7 +34,7 @@ public sealed class Field : StackPanel
         Spacing = Tokens.Number("DvSpace1");
         placeholder.IsHitTestVisible = false;
         placeholder.VerticalAlignment = VerticalAlignment.Center;
-        placeholder.TextWrapping = TextWrapping.NoWrap;
+        placeholder.TextWrapping = TextWrapping.Wrap;
         placeholder.Margin = new(Tokens.Number("DvSpace3"), 0, Tokens.Number("DvSpace3"), 0);
         AutomationProperties.SetAccessibilityView(placeholder, AccessibilityView.Raw);
         AutomationProperties.SetLiveSetting(error, AutomationLiveSetting.Assertive);

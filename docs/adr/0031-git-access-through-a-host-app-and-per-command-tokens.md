@@ -14,7 +14,7 @@ A git host is an `IGitHost` behind an adapter; GitHub is the first, through a Gi
 
 ## Alternatives considered
 
-- A person's OAuth or personal access token, copied into sandboxes. Lost: it carries everything the person can do, lives for months, and cannot be narrowed to one bot's repositories.
+- A person's OAuth or personal access token, copied into sandboxes. Lost (but offered as an option by [0032](0032-git-accounts-may-use-a-personal-access-token.md), with its limits stated): it carries everything the person can do, lives for months, and cannot be narrowed to one bot's repositories.
 - A GitHub App user-to-server token per person. Lost: it acts as the person and cannot be narrowed below the app's installations, so every bot would get every repository.
 - Waiting for the credential broker. Lost for now: it is several issues away, needs TLS interception, and does not cover SSH. A token that GitHub itself narrows and expires is the control available today, and moves behind the broker without a change to the screen when the broker lands.
 - Bot identities at the host. Lost to [0006](0006-credentials-belong-to-users-or-spaces.md): the connection belongs to the space, and access to a bot is a grant on it.

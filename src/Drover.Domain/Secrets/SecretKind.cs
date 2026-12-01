@@ -11,4 +11,5 @@ public enum SecretKind
     PushKey,
     SandboxEnvironment,
     DecisionKey,
+    GitToken,
 }

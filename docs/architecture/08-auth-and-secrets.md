@@ -128,6 +128,10 @@ The redactor is a seatbelt, not a guarantee: a tool that returns a secret in a t
 
 A space's decision model key ([15-model-providers.md](15-model-providers.md#a-spaces-decision-model)) is a secret of kind `decision_key`, stored by `DecisionConnectionService` and named by the plain column `decision_connections.key_secret_id`. It arrives in `SetDecisionModelRequest` or `ReplaceDecisionKeyRequest` (inbound forms of the contract test, which print nothing from `ToString`); replacing it stores a new secret and deletes the old one, and disconnecting deletes it. It is revealed only to build a client: for a test, and before each rule check of a run, in a short scope that is closed before the provider is asked. The adapter puts it in the request's header and nowhere else, so it is never in a run's text, an event, a usage record, or an audit entry; a test greps the responses and audit entries for it.
 
+### Git tokens
+
+A personal access token for a git account ([20-git-hosts.md](20-git-hosts.md#personal-access-tokens)) is a secret of kind `git_token` with the space as audience, named by the plain column `git_accounts.token_secret_id`. It arrives once in `CheckGitTokenRequest` (an inbound form of the contract test, which prints nothing from `ToString`), is held in memory by `GitSignIns` for ten minutes between being checked and being connected, and goes to the vault when the account is connected; disconnecting deletes it. It is revealed only to put it in one sandbox command's environment, in a short transaction closed before anything else, and to list a token account's repositories. A test greps responses, logs, audit rows and command output for it.
+
 ### Sandbox secrets
 
 A sandbox secret is a credential a person gives bots for their sandboxes, as an environment variable: `DEPLOY_TOKEN`, `PAYMENTS_API_KEY`. Owners and admins manage them under `/api/spaces/{spaceId}/sandbox-secrets` (`SandboxSecretService`, `SandboxSecretEndpoints`).

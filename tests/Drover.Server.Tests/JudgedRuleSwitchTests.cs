@@ -82,6 +82,20 @@ public sealed class JudgedRuleSwitchTests(PostgresServer postgres) : ServerTestB
         judge.Requests.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task Reading_a_sentence_is_refused_without_asking_the_model()
+    {
+        var (client, bot, _) = await SignedInWithBot();
+
+        var options = await Read<BotRuleOptions>(await client.Get($"{bot}/rules/options"));
+        var read = await client.Post($"{bot}/rules/read-sentence", new ReadSentenceRequest("Always ask me before sending an email."));
+
+        options.SentenceRules.Should().Be(SentenceRuleOffer.TurnedOff);
+        read.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await Title(read)).Should().Contain(nameof(DeploymentPolicy.AllowJudgedRules));
+        judge.Requests.Should().BeEmpty();
+    }
+
     #endregion
 
     #region Private Methods

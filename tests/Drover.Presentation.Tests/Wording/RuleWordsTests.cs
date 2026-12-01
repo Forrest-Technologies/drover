@@ -72,6 +72,66 @@ public sealed class RuleWordsTests
         RuleWords.Summary([on, on, on with { Enabled = false }]).Should().Be("3 rules, 1 off");
     }
 
+    public static TheoryData<string, string, RuleConditionBody[], string> SentenceRules => new()
+    {
+        {
+            RuleWords.BeforeTool, "ask",
+            [new("tool_kind") { ToolKinds = ["write", "critical"] }, new("judged") { Statement = "Always ask me before sending an email." }],
+            "Before a tool that changes something: \"Always ask me before sending an email.\" Asks you. (judged, not guaranteed)"
+        },
+        {
+            RuleWords.BeforeTool, "block",
+            [new("judged") { Statement = "Always ask me before sending an email." }],
+            "Before any tool: \"Always ask me before sending an email.\" Holds the bot to it. (judged, not guaranteed)"
+        },
+        {
+            RuleWords.BeforeTool, "stop",
+            [new("tool_is") { Tools = ["sample.send", "sample.post"] }, new("judged") { Statement = "Always ask me before sending an email." }],
+            "Before sample.send or sample.post: \"Always ask me before sending an email.\" Stops the run. (judged, not guaranteed)"
+        },
+        {
+            RuleWords.BeforeTool, "stop",
+            [new("tool_is"), new("judged") { Statement = "Always ask me before sending an email." }],
+            "Before the chosen tools: \"Always ask me before sending an email.\" Stops the run. (judged, not guaranteed)"
+        },
+        {
+            RuleWords.BeforeReply, "ask",
+            [new("judged") { Statement = "Always ask me before sending an email." }],
+            "Before the bot replies: \"Always ask me before sending an email.\" Asks you. (judged, not guaranteed)"
+        },
+        {
+            RuleWords.BeforeReply, "block",
+            [new("judged") { Statement = "Always ask me before sending an email." }],
+            "Before the bot replies: \"Always ask me before sending an email.\" Holds the bot to it. (judged, not guaranteed)"
+        },
+        {
+            RuleWords.BeforeReply, "stop",
+            [new("judged") { Statement = "Always ask me before sending an email." }],
+            "Before the bot replies: \"Always ask me before sending an email.\" Stops the run. (judged, not guaranteed)"
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(SentenceRules))]
+    public void A_sentence_rule_reads_back_with_what_it_does_and_that_it_is_not_guaranteed(string checkpoint, string effect, RuleConditionBody[] conditions, string expected) =>
+        RuleWords.Sentence(checkpoint, effect, conditions).Should().Be(expected);
+
+    [Fact]
+    public void A_trial_of_a_sentence_rule_says_which_of_the_three_it_was()
+    {
+        TryRulesResponse Trial(string? effect, string judgment, double? probability) =>
+            new(effect, Guid.CreateVersion7(), "Always ask me before sending an email.", "the sentence", null, null, ["Always ask me before sending an email."])
+            {
+                Judgment = judgment,
+                Probability = probability,
+            };
+
+        RuleWords.Trial(Trial("ask", "applies", 0.92)).Should().Be("The rule applies (92%).");
+        RuleWords.Trial(Trial(null, "passes", 0.05)).Should().Be("The rule does not apply (95%).");
+        RuleWords.Trial(Trial("ask", "unsure", 0.61)).Should().Be("The check was not sure (61%). A person would be asked.");
+        RuleWords.Trial(Trial("ask", "applies", null)).Should().Be("The rule applies.");
+    }
+
     [Fact]
     public void A_trial_is_worded_from_what_the_server_found()
     {
@@ -145,22 +205,6 @@ public sealed class RuleWordsTests
         var body = RuleDraft.Of(saved, "UTC").ToBody();
 
         body.Should().BeEquivalentTo(new BotRuleBody("Sample rule", false, RuleWords.BeforeTool, "block", saved.Conditions));
-    }
-
-    [Fact]
-    public void Adding_a_tool_scope_preserves_the_saved_sentence_and_confidence()
-    {
-        var sentence = new RuleConditionBody(RuleWords.Judged) { Statement = "The tool sends a message.", MinConfidence = 0.6 };
-        var saved = new BotRuleResponse(Guid.CreateVersion7(), Guid.CreateVersion7(), "Sample", false,
-            "Ask before sending", true, 0, RuleWords.BeforeTool, "ask", [sentence]);
-        var draft = RuleDraft.Of(saved, "UTC");
-        draft.HasUnscopedToolSentence.Should().BeTrue();
-        draft.AddWriteScope();
-
-        var body = draft.ToBody();
-        draft.HasUnscopedToolSentence.Should().BeFalse();
-        body.Conditions.Should().BeEquivalentTo([sentence, new RuleConditionBody("tool_kind") { ToolKinds = ["write", "critical"] }]);
-        RuleWords.Sentence(body.Checkpoint!, body.Effect!, body.Conditions!).Should().Contain(sentence.Statement);
     }
 
     [Fact]

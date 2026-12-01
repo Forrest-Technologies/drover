@@ -22,8 +22,6 @@ public sealed class RuleForm : NamedGroup
 
     private readonly Button addCondition;
 
-    private readonly Button scopeToChanges;
-
     private readonly Select then;
 
     private readonly Field name;
@@ -52,11 +50,6 @@ public sealed class RuleForm : NamedGroup
         (this.part, this.draft) = (part, draft);
         when = new Select { Label = RulesSectionViewModel.WhenLabel }.OnChanged(() => showing, part.MoveTo);
         addCondition = AddConditionButton();
-        scopeToChanges = BotParts.Action(RulesSectionViewModel.ScopeToChanges, () =>
-        {
-            part.Change(draft.AddWriteScope);
-            addCondition.TakeFocus();
-        });
         then = new Select { Label = RulesSectionViewModel.ThenLabel }.OnChanged(() => showing, value => part.Change(() => draft.Effect = value));
         name = new Field { Label = RulesSectionViewModel.NameLabel, Hint = RulesSectionViewModel.NameHint }.OnChanged(() => showing, value => part.Change(() => draft.Name = value));
         on = new Switch { Label = RulesSectionViewModel.SwitchLabel }.OnChanged(() => showing, value => part.Change(() => draft.Enabled = value));
@@ -66,7 +59,7 @@ public sealed class RuleForm : NamedGroup
         actions.Children.Add(cancel);
         actions.Children.Add(save);
 
-        foreach (var child in new UIElement[] { legend, when, conditions, scopeToChanges, addCondition, then, name, on, Preview(), problem, actions })
+        foreach (var child in new UIElement[] { legend, when, conditions, addCondition, then, name, on, Preview(), problem, actions })
         {
             Children.Add(child);
         }
@@ -83,7 +76,6 @@ public sealed class RuleForm : NamedGroup
         Describe(part.FormLegend);
         when.Show([.. RuleWords.Checkpoints.Select(choice => new ChoiceOption(choice.Value, choice.Label))], draft.Checkpoint);
         ShowConditions();
-        scopeToChanges.Shown(draft.HasUnscopedToolSentence);
         addConditionWords.Show(part.AddConditionLabel);
         AutomationProperties.SetName(addCondition, part.AddConditionLabel);
         then.Show([.. part.Effects.Select(choice => new ChoiceOption(choice.Value, choice.Label))], draft.Effect);

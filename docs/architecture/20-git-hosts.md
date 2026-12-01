@@ -1,6 +1,6 @@
 # 20. Git hosts
 
-Bots that work on code clone, push and open pull requests from their sandboxes. A space connects accounts at a git host once, and owners and admins choose which bots may use each, with which repositories and whether they may write. The decision is [ADR 0031](../adr/0031-git-access-through-a-host-app-and-per-command-tokens.md).
+Bots that work on code clone, push and open pull requests from their sandboxes. A space connects accounts at a git host once, and owners and admins choose which bots may use each, with which repositories and whether they may write. An account is reached through the operator's host app or, as an option that needs no operator setup, a personal access token. The decisions are [ADR 0031](../adr/0031-git-access-through-a-host-app-and-per-command-tokens.md) and [ADR 0032](../adr/0032-git-accounts-may-use-a-personal-access-token.md).
 
 ## The interface
 
@@ -11,6 +11,9 @@ Bots that work on code clone, push and open pull requests from their sandboxes. 
 | `Kind`, `DisplayName`, `GitHost` | The stored name (`github`), the name a person reads, and the host git talks to (`github.com`) |
 | `SetupProblem` | What the operator has not set up, in plain words, or null |
 | `InstallAddress` | Where a person adds this server's app to another account at the host |
+| `AcceptsTokens` | Whether a person may connect with a personal access token. A host that does not throws `NotSetUp` from the two token members |
+| `ListTokenAccounts` | Checks a token and lists the accounts it reaches, each with id `token:{login}`. The token is used for these calls and never kept |
+| `ListTokenRepositories` | The repositories a token reaches in one owner's account |
 | `BeginSignIn`, `PollSignIn` | A device sign-in. Once approved, the accounts the person may connect; the person's token is dropped |
 | `ListRepositories` | The repositories this server may reach in an account |
 | `IssueCredential` | A credential for exactly the repositories and access level asked, which expires on its own |
@@ -26,9 +29,19 @@ Failures are `GitHostException` with `NotSetUp`, `Unavailable`, `Refused` or `Ma
 - **A credential** is an installation token: the app signs a nine-minute RS256 token with its private key and asks `POST /app/installations/{id}/access_tokens` with the bot's repositories (left out for every repository) and permissions. Read is `contents: read`; write is `contents: write` and `pull_requests: write`; both have `metadata: read`. GitHub ends the token within an hour.
 - Answers are read up to a megabyte; lists up to ten pages of a hundred.
 
+## Personal access tokens
+
+A token is an option for an account whose owner has not installed the app, or on a server whose operator set no app up (the Git screen then offers only tokens). Everything after connecting is the same as for an app account except what a host cannot do.
+
+- **Checking.** `POST /git/token` sends the token to `GitSignIns.CheckToken`, outside any transaction. The GitHub adapter reads `GET /user`, `GET /user/orgs`, and up to ten pages of `GET /user/repos?affiliation=owner,collaborator,organization_member`, and returns the person, their organizations and the owner of every repository the token can read, so a fine-grained token that cannot list organizations still finds the ones it has repositories in. The accounts are held with the token in memory for the person who sent it, in that space only, for ten minutes, and the attempt id then connects one of them like after a sign-in.
+- **Storing.** `GitAccountService.Connect` stores the token as a `git_token` secret (space audience) and records its id in `git_accounts.token_secret_id`; `Disconnect` deletes it. The request is an inbound credential form: `ToString` prints nothing, and no response, log line or audit row carries a token (the audit row says only `Auth: token`).
+- **Using.** `GitHostAccess.ForCommand` reveals the token of each token account in the same short transaction that reads the bot's access, and puts it in the command's environment exactly like an app credential, with the same scrubbing and redactor. No host is asked and nothing is cached; the credential's username is the account's login.
+- **No narrowing.** A host cannot restrict a token per bot, so the API refuses `read` and chosen repositories for a token account (`GitAccountService.TokenAccessProblem`) and bots given one always have write to every repository, meaning: whatever the token allows. The person limits the token at the host (a fine-grained token, chosen repositories, an expiry). The screen says this where the token is pasted and where bots are chosen.
+- **Rotation.** Disconnect and connect again with a new token. A token the host has revoked fails at the host, in the bot's command.
+
 ## Data
 
-`git_accounts` and `git_access` are space-owned ([02-data-model.md](02-data-model.md)). A bot with no `git_access` row has no access. `repositories` holds lowercase names without the owner; empty means every repository the installation reaches. Names are checked against `GitRules` because they are written into the credential helper's shell text: logins `^[a-z0-9](?:[a-z0-9-]{0,38})$`, repositories `^[a-z0-9._-]{1,100}$`, at most 100 named repositories per bot and 200 bots per account. Bots are archived, not deleted, so their rows stay valid.
+`git_accounts` and `git_access` are space-owned ([02-data-model.md](02-data-model.md)). `git_accounts.token_secret_id` names the vault secret of a token account and is null for an app account. A bot with no `git_access` row has no access. `repositories` holds lowercase names without the owner; empty means every repository the installation reaches. Names are checked against `GitRules` because they are written into the credential helper's shell text: logins `^[a-z0-9](?:[a-z0-9-]{0,38})$`, repositories `^[a-z0-9._-]{1,100}$`, at most 100 named repositories per bot and 200 bots per account. Bots are archived, not deleted, so their rows stay valid.
 
 ## API
 
@@ -37,6 +50,7 @@ Under `/api/spaces/{spaceId}`. Owners and admins, except the last route, which m
 | Route | What it does |
 | --- | --- |
 | `GET /git` | The hosts this server offers, each with its `setupProblem` and install address, and the connected accounts with every bot's access |
+| `POST /git/token` | Checks a personal access token and returns an attempt id and the accounts it reaches. The token is never returned. Connect one with `POST /git/accounts` and that id |
 | `POST /git/sign-in` | Starts a device sign-in at a host. Returns the address and user code; the device code stays on the server |
 | `GET /git/sign-in/{attemptId}` | Where it stands. The server asks the host at most once per the host's interval. Once done, the accounts found, each marked if already connected |
 | `POST /git/accounts` | Connects an account a finished sign-in found |
@@ -68,4 +82,4 @@ The token is in the sandbox for the command's life. A bot steered by something i
 
 ## Interface
 
-The Git screen, for owners and admins: what the operator has not set up, with a link here; signing in with a code; the accounts found; and for each connected account, which bots may read or write which repositories. The bot editor's Sandbox section lists what that bot may use.
+The Git screen, for owners and admins: what the operator has not set up, with a link here (and, when the host takes tokens, the screen stays usable with a masked token field); signing in with a code; the accounts found; and for each connected account, which bots may read or write which repositories. The bot editor's Sandbox section lists what that bot may use.

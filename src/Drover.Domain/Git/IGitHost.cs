@@ -32,6 +32,22 @@ public interface IGitHost
     /// </summary>
     Task<GitSignInPoll> PollSignIn(string deviceCode, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Whether a person may connect accounts with a personal access token instead of this server's registration. It
+    /// needs nothing set up by the operator.
+    /// </summary>
+    bool AcceptsTokens { get; }
+
+    /// <summary>
+    /// Checks a personal access token with the host and lists the accounts it reaches: the person's own and every
+    /// organization or owner whose repositories it can read. Each <see cref="GitHostAccount.Id"/> is
+    /// <see cref="GitRules.TokenAccountId"/>. The token is used for these calls only and never kept here.
+    /// </summary>
+    Task<IReadOnlyList<GitHostAccount>> ListTokenAccounts(string token, CancellationToken cancellationToken);
+
+    /// <summary>The repositories a personal access token reaches in one owner's account, by name without the owner.</summary>
+    Task<IReadOnlyList<GitRepository>> ListTokenRepositories(string token, string login, CancellationToken cancellationToken);
+
     /// <summary>The repositories this server may reach in an account, by name without the owner.</summary>
     Task<IReadOnlyList<GitRepository>> ListRepositories(string accountId, CancellationToken cancellationToken);
 
