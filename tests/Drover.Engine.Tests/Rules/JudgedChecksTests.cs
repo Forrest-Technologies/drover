@@ -2,8 +2,8 @@ namespace Drover.Engine.Tests.Rules;
 
 /// <summary>
 /// Rules written as a sentence inside a real run, against a real database and the real agent runtime, with a
-/// scripted decision model. The engine asks once per checkpoint, decides in code, and fails toward a person: until a
-/// tool can pause for a judged rule, a call a person would be asked about is refused and says approval is needed.
+/// scripted decision model. The engine asks once per checkpoint, decides in code, and fails toward a person: a call
+/// a person would be asked about waits, and the tool does not run until they answer.
 /// </summary>
 public sealed class JudgedChecksTests(PostgresServer postgres)
 {
