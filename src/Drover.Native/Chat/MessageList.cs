@@ -45,6 +45,16 @@ public sealed class MessageList : Grid
 
     private readonly LiveStrip live = new();
 
+    private readonly TextBlock day = Styles.Text(null, "DvTextCaption");
+
+    private readonly Border dayPill = new()
+    {
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Top,
+        Visibility = Visibility.Collapsed,
+        IsHitTestVisible = false,
+    };
+
     // Where the live strip stands while the bot works: over the foot of the list, in the room the column leaves under
     // its newest message. It is not part of what scrolls, so the strip coming and going never moves what is read.
     private readonly Grid liveEdge = new() { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -139,9 +149,14 @@ public sealed class MessageList : Grid
                 replyKey = null;
             }
 
+            ShowDay();
             Extend();
         };
-        column.SizeChanged += (_, _) => KeepFoot();
+        column.SizeChanged += (_, _) =>
+        {
+            KeepFoot();
+            ShowDay();
+        };
 
         liveEdge.MaxWidth = column.MaxWidth;
         liveEdge.Padding = new(Tokens.Number("DvSpace4"), 0, Tokens.Number("DvSpace4"), 0);
@@ -156,6 +171,11 @@ public sealed class MessageList : Grid
 
         Children.Add(scroller);
         Children.Add(liveEdge);
+        dayPill.Child = day;
+        dayPill.Padding = Tokens.Space("DvSpace3", "DvSpace1");
+        dayPill.Margin = new(0, Tokens.Number("DvSpace2"), 0, 0);
+        dayPill.CornerRadius = new(Tokens.Number("DvSpace4"));
+        Children.Add(dayPill);
         Children.Add(spoken);
         this.WhenShownOrRethemed(Paint);
         Loaded += (_, _) =>
@@ -398,6 +418,7 @@ public sealed class MessageList : Grid
         spoken.Say(list.Spoken);
         Paint();
         held?.Invoke();
+        ShowDay();
         if (answering is { } callId)
         {
             pressedApproval = null;
@@ -495,6 +516,8 @@ public sealed class MessageList : Grid
 
     private void Paint()
     {
+        dayPill.Background = Tokens.Brush(this, "DvBg2");
+        day.Foreground = Tokens.Brush(this, "DvText2");
         startHint.Foreground = Tokens.Brush(this, "DvText2");
         var bubbles = thinkingStyle is ConversationStyle.Bubbles;
         thinkingPlate.Fill = bubbles ? Tokens.Brush(this, "DvBg2") : null;
@@ -642,6 +665,31 @@ public sealed class MessageList : Grid
                 }
             }
         };
+    }
+
+    private void ShowDay()
+    {
+        var offset = scroller.VerticalOffset;
+        var bottom = offset + scroller.ViewportHeight;
+        var first = atFoot ? null : column.Children.OfType<ChatEntry>().FirstOrDefault(entry =>
+        {
+            if (entry.ActualHeight <= 0 || entry.Timestamp is null)
+            {
+                return false;
+            }
+
+            var top = Top(entry);
+            return top < bottom && top + entry.ActualHeight > offset;
+        });
+
+        dayPill.Visibility = Shown(first?.Timestamp is not null);
+        if (first?.Timestamp is { } at)
+        {
+            var local = at.ToLocalTime();
+            day.Text = local.ToString(
+                local.Year == DateTime.Now.Year ? "ddd, MMM d" : "MMM d, yyyy",
+                System.Globalization.CultureInfo.CurrentCulture);
+        }
     }
 
     private double Top(FrameworkElement entry) => entry.TransformToVisual(floor).TransformPoint(new(0, 0)).Y;
