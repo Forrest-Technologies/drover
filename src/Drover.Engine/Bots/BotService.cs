@@ -1132,7 +1132,7 @@ public sealed class BotService(
                 .Select(wanted => wanted.ToolId)
                 .Distinct(),
         ];
-        HashSet<Guid> needingReview = extraConnectionToolIds.Count == 0
+        var needingReview = extraConnectionToolIds.Count == 0
             ? []
             : await toolConnections.ListToolsNeedingReview(extraConnectionToolIds, cancellationToken);
 

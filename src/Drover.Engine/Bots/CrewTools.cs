@@ -279,7 +279,7 @@ public static class CrewTools
             ? text
             : null;
 
-    private static IReadOnlyList<string>? OptionalTools(JsonElement arguments, bool lenient = false)
+    private static List<string>? OptionalTools(JsonElement arguments, bool lenient = false)
     {
         if (arguments.ValueKind is not JsonValueKind.Object
             || !arguments.TryGetProperty("tools", out var value)

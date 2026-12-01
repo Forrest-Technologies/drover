@@ -452,7 +452,7 @@ public sealed class CrewToolsTests(PostgresServer postgres)
         await using var world = await RunWorld.Create(
             postgres,
             new ScriptedModel(),
-            everyHost: services => AddWebTools(services, new EmptySearch()));
+            everyHost: AddWebTools);
         await SetGrant(world, world.BotId, WebTools.SearchName, GrantEffect.Allow);
         await SetGrant(world, world.BotId, WebTools.FetchName, GrantEffect.Allow);
         var host = world.StartHost();
@@ -558,7 +558,7 @@ public sealed class CrewToolsTests(PostgresServer postgres)
         var provider = new FakeSandboxProvider();
         await using var world = await RunWorld.Create(postgres, new ScriptedModel(), everyHost: services =>
         {
-            AddWebTools(services, new EmptySearch());
+            AddWebTools(services);
             services.AddSingleton<ISandboxProvider>(provider);
             services.AddSandboxTools();
         });
@@ -595,7 +595,7 @@ public sealed class CrewToolsTests(PostgresServer postgres)
         var script = new ScriptedModel();
         await using var world = await RunWorld.Create(postgres, script, everyHost: services =>
         {
-            AddWebTools(services, new EmptySearch());
+            AddWebTools(services);
             services.AddSingleton<ISandboxProvider>(provider);
             services.AddSandboxTools();
         });
@@ -645,7 +645,7 @@ public sealed class CrewToolsTests(PostgresServer postgres)
             new ScriptedModel(),
             everyHost: services =>
             {
-                AddWebTools(services, new EmptySearch());
+                AddWebTools(services);
                 services.AddSingleton<IModelSignIn>(signIn);
                 services.AddSingleton<IModelClientProvider>(new ScriptedModelProvider(new ScriptedModel(), FakeModelSignIn.PlanKind));
             });
@@ -843,9 +843,9 @@ public sealed class CrewToolsTests(PostgresServer postgres)
         }
     }
 
-    private static void AddWebTools(IServiceCollection services, IWebSearch search)
+    private static void AddWebTools(IServiceCollection services)
     {
-        services.AddSingleton(search);
+        services.AddSingleton<IWebSearch>(new EmptySearch());
         services.AddWebSearch();
         services.AddWebFetch(provider => PageClients.Through(OutboundHttp.CreateHandler(
             provider.GetRequiredService<IOptions<DeploymentPolicyOptions>>().Value.Rules,
