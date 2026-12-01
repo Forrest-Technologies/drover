@@ -780,7 +780,8 @@ internal sealed class ScreenChecks(Window window, CheckSettings settings)
             ?? throw new CheckFailedException("the connection form is not scrollable");
         var panel = VisualTreeHelper.GetParent(scroll) as FrameworkElement
             ?? throw new CheckFailedException("the connection form has no panel");
-        var editor = FocusManager.GetFocusedElement(root.XamlRoot) as FrameworkElement
+        var xamlRoot = root.XamlRoot ?? throw new CheckFailedException("the window has no XAML root");
+        var editor = FocusManager.GetFocusedElement(xamlRoot) as FrameworkElement
             ?? throw new CheckFailedException("the connection name has no focused editor");
         var pane = Windows.UI.ViewManagement.InputPane.GetForCurrentView();
         pane.TryShow();
@@ -788,7 +789,7 @@ internal sealed class ScreenChecks(Window window, CheckSettings settings)
 
         await Until("the sheet and its focused editor above the keyboard", () =>
         {
-            var keyboardTop = root.XamlRoot.Size.Height - pane.OccludedRect.Height;
+            var keyboardTop = xamlRoot.Size.Height - pane.OccludedRect.Height;
             var viewport = BoundsInWindow(scroll);
             var field = BoundsInWindow(editor);
             return Math.Abs(BoundsInWindow(panel).Bottom - keyboardTop) <= 1
