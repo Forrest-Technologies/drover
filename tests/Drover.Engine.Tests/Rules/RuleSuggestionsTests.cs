@@ -419,6 +419,83 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
     }
 
     [Fact]
+    public async Task A_private_key_is_never_sent_and_a_pick_of_it_stores_nothing()
+    {
+        const string BodyLine = "AAAAAAAABBBBBBBBCCCCCCCCDDDDDDDDEEEEEEEEFFFFFFFFGGGGGGGGHHHHHHHHIIIIIIIII";
+        var text = string.Join('\n', Sentence, "-----BEGIN PRIVATE KEY-----", BodyLine, "-----END PRIVATE KEY-----");
+        var judge = new ScriptedDecisionModel { Answer = AnswerPicking(request => KeyOf(request, Redactor.Mark)) };
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel([new TextOutput("Noted.")]), new TestTools());
+        var host = world.IdleHost(replaceServices: judge.InEverySpace());
+        var thread = await world.NewThread();
+
+        var stored = await ScreenIn(world, host, thread, text, null, null, null);
+
+        var request = judge.Requests.Should().ContainSingle().Subject;
+
+        foreach (var value in request.State.Values)
+        {
+            value.Should().NotContain("BEGIN PRIVATE KEY").And.NotContain("END PRIVATE KEY").And.NotContain(BodyLine);
+        }
+
+        foreach (var question in request.Questions)
+        {
+            foreach (var choice in question.Choices)
+            {
+                choice.Should().NotContain("PRIVATE KEY").And.NotContain(BodyLine);
+            }
+        }
+
+        request.State["sentences"].Should().Contain(Redactor.Mark);
+        stored.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_private_key_that_straddles_the_cut_is_never_sent()
+    {
+        const string BodyLine = "AAAABBBBCCCCDDDDEEEEFFFFGGGGHHHHIIIIJJJJKKKKLLLLMMMMNNNNOOOOPPPPQQQQRRRRSSSS";
+        var text = $"{Sentence} {new string('x', 3_900)} -----BEGIN PRIVATE KEY-----\n{BodyLine}\n{BodyLine}\n-----END PRIVATE KEY----- keep it safe.";
+        var judge = new ScriptedDecisionModel { Answer = Answer() };
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel([new TextOutput("Noted.")]), new TestTools());
+        var host = world.IdleHost(replaceServices: judge.InEverySpace());
+        var thread = await world.NewThread();
+
+        await ScreenIn(world, host, thread, text, null, null, null);
+
+        var request = judge.Requests.Should().ContainSingle().Subject;
+
+        foreach (var value in request.State.Values)
+        {
+            value.Should().NotContain("PRIVATE KEY").And.NotContain(BodyLine);
+        }
+
+        request.State["message"].Should().Contain(Redactor.Mark);
+        request.State["message"].Length.Should().BeLessThanOrEqualTo(RuleSuggestions.MaxMessageCharacters);
+    }
+
+    [Fact]
+    public async Task A_token_that_straddles_the_cut_is_never_sent()
+    {
+        // The token starts just before the 4,000-character cut and ends after it.
+        var text = $"{Sentence} {new string('x', 3_980 - Sentence.Length)}ghp_{new string('q', 36)} at the end.";
+        var judge = new ScriptedDecisionModel { Answer = Answer() };
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel([new TextOutput("Noted.")]), new TestTools());
+        var host = world.IdleHost(replaceServices: judge.InEverySpace());
+        var thread = await world.NewThread();
+
+        await ScreenIn(world, host, thread, text, null, null, null);
+
+        var request = judge.Requests.Should().ContainSingle().Subject;
+
+        foreach (var value in request.State.Values)
+        {
+            value.Should().NotContain("ghp_").And.NotContain("qqqq");
+        }
+
+        request.State["message"].Should().Contain(Redactor.Mark);
+        request.State["message"].Length.Should().BeLessThanOrEqualTo(RuleSuggestions.MaxMessageCharacters);
+    }
+
+    [Fact]
     public async Task A_card_answer_is_never_sent_to_the_model()
     {
         var judge = new ScriptedDecisionModel { Answer = Answer() };
@@ -742,6 +819,24 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
                     "scope" => new DecisionResult { Choices = Choices(question.Choices, "only tools that change something", 0.9) },
                     var name when name.EndsWith("_applies", StringComparison.Ordinal) => new DecisionResult { Yes = 0.95 },
                     var name when name.EndsWith("_met", StringComparison.Ordinal) => new DecisionResult { Yes = 0.05 },
+                    _ => new DecisionResult { Yes = 0.5 },
+                }),
+            130));
+
+    /// <summary>One scripted answer, with the pick on the sentence the caller names, at high confidence.</summary>
+    private static Func<DecisionRequest, CancellationToken, Task<DecisionAnswer>> AnswerPicking(Func<DecisionRequest, string?> pick) =>
+        (request, _) => Task.FromResult(new DecisionAnswer(
+            request.Questions.ToDictionary(
+                question => question.Name,
+                question => question.Name switch
+                {
+                    "standing" => new DecisionResult { Yes = 0.97 },
+                    "sentence" => new DecisionResult { Choices = Choices(question.Choices, pick(request) ?? string.Empty, 0.99) },
+                    "self_contained" => new DecisionResult { Yes = 0.95 },
+                    "covered" => new DecisionResult { Yes = 0.05 },
+                    "when" => new DecisionResult { Choices = Choices(question.Choices, "before a tool is used", 0.9) },
+                    "then" => new DecisionResult { Choices = Choices(question.Choices, "ask me first", 0.9) },
+                    "scope" => new DecisionResult { Choices = Choices(question.Choices, "only tools that change something", 0.9) },
                     _ => new DecisionResult { Yes = 0.5 },
                 }),
             130));

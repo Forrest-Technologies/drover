@@ -316,7 +316,9 @@ public sealed partial class RuleSuggestions(
                     return null;
                 }
 
-                var text = Text(message);
+                // Redact the whole message first: a multi-line secret is one match, and nothing is cut before it
+                // is scrubbed. The sentences and the message the model sees are the redacted text.
+                var text = new Redactor([]).Redact(Text(message));
 
                 if (text.Length > MaxMessageCharacters)
                 {
@@ -454,12 +456,12 @@ public sealed partial class RuleSuggestions(
 
     private async Task<Outcome?> Ask(SpaceDecisionModel model, Gate gate, CancellationToken cancellationToken)
     {
-        Func<string, string> redact = new Redactor([]).Redact;
+        var redact = new Redactor([]).Redact;
         Dictionary<string, string> state = new(StringComparer.Ordinal)
         {
-            ["message"] = redact(gate.Text),
+            ["message"] = gate.Text,
             ["rules"] = redact(gate.Rules),
-            ["sentences"] = Numbered(gate.Sentences, redact),
+            ["sentences"] = Numbered(gate.Sentences),
         };
         var request = new DecisionRequest(
             state,
@@ -500,7 +502,7 @@ public sealed partial class RuleSuggestions(
         }
 
         // The tokens the answer cost are recorded whether or not what it said passes the thresholds.
-        var parts = Read(answer, gate.Sentences, redact);
+        var parts = Read(answer, gate.Sentences);
 
         if (parts is null)
         {
@@ -514,8 +516,7 @@ public sealed partial class RuleSuggestions(
     // The thresholds, read in one place. Anything unreadable, missing, or under the line is no suggestion.
     private static (string Statement, RuleCheckpoint Checkpoint, RuleEffect Effect, RuleSuggestionScope? Scope)? Read(
         DecisionAnswer? answer,
-        IReadOnlyList<string> sentences,
-        Func<string, string> redact)
+        IReadOnlyList<string> sentences)
     {
         if (answer is null)
         {
@@ -527,11 +528,11 @@ public sealed partial class RuleSuggestions(
             return null;
         }
 
-        // The model names a key such as s1. A sentence whose text had to be redacted is not stored: the rule's
-        // sentence is the person's own words, and a secret never leaves as one.
+        // The model names a key such as s1. A sentence a secret was found in carries the redaction mark, so it is
+        // not the person's own words and is never stored.
         if (Pick(answer, SentenceQuestion) is not { } picked
             || SentenceAt(sentences, picked) is not { } statement
-            || !string.Equals(redact(statement), statement, StringComparison.Ordinal)
+            || statement.Contains(Redactor.Mark, StringComparison.Ordinal)
             || Probability(answer, SentenceQuestion, picked) is not { } pickedAt
             || pickedAt < SentenceThreshold)
         {
@@ -776,14 +777,14 @@ public sealed partial class RuleSuggestions(
         _ => "This suggestion can no longer be added.",
     };
 
-    /// <summary>The sentences as <c>s1</c>, <c>s2</c>, and so on, each already redacted. The choice keys name these lines.</summary>
-    private static string Numbered(IReadOnlyList<string> sentences, Func<string, string> redact)
+    /// <summary>The sentences as <c>s1</c>, <c>s2</c>, and so on. The sentences arrive already redacted, so the keys name redacted text.</summary>
+    private static string Numbered(IReadOnlyList<string> sentences)
     {
         var builder = new StringBuilder();
 
         for (var index = 0; index < sentences.Count; index++)
         {
-            builder.AppendLine($"s{index + 1}. {redact(sentences[index])}");
+            builder.AppendLine($"s{index + 1}. {sentences[index]}");
         }
 
         return builder.ToString().TrimEnd();
