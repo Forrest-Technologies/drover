@@ -365,33 +365,28 @@ public sealed class JudgedAskTests(PostgresServer postgres)
     [Fact]
     public async Task The_delay_a_cleared_call_costs_is_measured()
     {
-        const int measured = 7;
-        var plain = await TimeWrites(measured, judged: false);
-        var cleared = await TimeWrites(measured, judged: true);
+        const int MeasuredRuns = 7;
+        var plain = await TimeWrites(MeasuredRuns, judged: false);
+        var cleared = await TimeWrites(MeasuredRuns, judged: true);
         var plainMedian = Median(plain);
         var clearedMedian = Median(cleared);
         var delay = clearedMedian - plainMedian;
-        var line = string.Format(
-            CultureInfo.InvariantCulture,
-            "CLEARED_CALL_DELAY_MS median={0:0.0} samples={1} plain_ms={2:0.0} cleared_ms={3:0.0} plain_samples={4} cleared_samples={5}",
-            delay,
-            plain.Count,
-            plainMedian,
-            clearedMedian,
-            Join(plain),
-            Join(cleared));
-        Console.WriteLine(line);
-        Console.WriteLine($"::notice::{line}");
+        var timing = FormattableString.Invariant(
+            $"CLEARED_CALL_DELAY_MS median={delay:0.0} samples={plain.Count} plain_ms={plainMedian:0.0}");
+        var samples = FormattableString.Invariant(
+            $"cleared_ms={clearedMedian:0.0} plain_samples={Join(plain)} cleared_samples={Join(cleared)}");
+        var line = $"{timing} {samples}";
         var summary = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
 
         if (!string.IsNullOrEmpty(summary))
         {
-            await File.AppendAllTextAsync(summary, line + Environment.NewLine, RunWorld.Token);
+            await File.AppendAllTextAsync(summary, $"{line}{Environment.NewLine}", RunWorld.Token);
         }
 
         var directory = Path.Combine(AppContext.BaseDirectory, "TestResults");
         Directory.CreateDirectory(directory);
-        await File.WriteAllTextAsync(Path.Combine(directory, "cleared-call-delay.txt"), line + Environment.NewLine, RunWorld.Token);
+        var report = Path.Combine(directory, "cleared-call-delay.txt");
+        await File.WriteAllTextAsync(report, $"{line}{Environment.NewLine}", RunWorld.Token);
         plainMedian.Should().BeGreaterThan(0);
         clearedMedian.Should().BeGreaterThan(0);
     }
@@ -494,7 +489,7 @@ public sealed class JudgedAskTests(PostgresServer postgres)
         }
 
         var tools = new TestTools().Add("email.send", ToolSensitivity.Write);
-        var script = new ScriptedModel(turns.ToArray());
+        var script = new ScriptedModel([.. turns]);
         var judge = judged ? new ScriptedDecisionModel { Applies = 0.05 } : null;
         await using var world = await RunWorld.Create(postgres, script, tools);
         await world.Grant("email.send", GrantEffect.Allow);
