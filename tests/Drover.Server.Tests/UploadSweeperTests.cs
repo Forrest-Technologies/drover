@@ -35,7 +35,7 @@ public sealed class UploadSweeperTests(PostgresServer postgres) : ServerTestBase
             await using var work = await provider.GetRequiredService<TenantScope>().Begin(Token);
             var db = provider.GetRequiredService<DroverDbContext>();
             await db.Files.Where(row => row.Id == file.Id).ExecuteUpdateAsync(
-                set => set.SetProperty(row => row.CreatedAt, DateTimeOffset.UtcNow.AddDays(-2)), Token);
+                set => set.SetProperty(row => row.CreatedAt, DateTimeOffset.UtcNow.AddDays(-8)), Token);
             await work.Commit(Token);
         }
 
