@@ -4,8 +4,8 @@ internal sealed partial class ScreenChecks
 {
     #region Suggested Rule
 
-    private const string SuggestedSentence =
-        "Always ask me before sending an email or any other message that leaves this space.";
+    // The check model offers a rule only when the message contains this, period included.
+    private const string SuggestedSentence = "Always ask me before sending an email.";
 
     private async Task SuggestedRuleCard()
     {
@@ -72,8 +72,12 @@ internal sealed partial class ScreenChecks
 
     private async Task OfferSuggestion()
     {
+        var replies = CountReplies();
         await Type("ComposerField", SuggestedSentence);
         await Press("ComposerSend");
+
+        // The reply's text arrives before the run ends, so this wait cannot pass before that run has started.
+        await Until("the suggestion's reply", () => CountReplies() > replies ? Find("MessageList") : null);
         await Until("the reply's run to end", () => Find("ComposerStop") is null ? Find("ComposerSend") : null);
 
         if (Find("RuleSuggestionYes") is not null)
@@ -89,6 +93,11 @@ internal sealed partial class ScreenChecks
             Find("ComposerField") is TextBox { IsEnabled: true } field ? field : null);
         await Shown("RuleSuggestionYes");
     }
+
+    private int CountReplies() =>
+        Find("MessageList") is { } list
+            ? Words(list).Count(words => words.Contains(settings.Reply, StringComparison.Ordinal))
+            : 0;
 
     #endregion
 }

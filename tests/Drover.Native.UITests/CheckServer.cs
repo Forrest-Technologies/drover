@@ -17,13 +17,15 @@ internal sealed class CheckServer(
 
     public const string Reply = "Hello from the check bot.";
 
-    // The screen checks send one message and get its reply. The second turn holds its run in progress until the run is
-    // stopped, so the composer shows Stop for as long as a check needs to look at it. The rest are spare, in case
-    // the engine asks the model for anything else. The Android proof sends more messages and holds none.
+    // The screen checks send a message and get its reply, then one that is offered as a rule and get its reply.
+    // The next turn holds its run until the run is stopped, so the composer shows Stop for as long as that check
+    // needs to look at it. The rest are spare, in case the engine asks the model for anything else. The Android
+    // proof sends more messages and holds none.
     private readonly LogTail log = new();
 
     private readonly ScriptedModel script = new(
     [
+        [new TextOutput(Reply)],
         [new TextOutput(Reply)],
         sandbox is null ? [new PauseOutput()] : [new TextOutput(Reply)],
         .. Enumerable.Repeat<IReadOnlyList<ModelOutput>>([new TextOutput(Reply)], 8),
