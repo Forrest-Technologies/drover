@@ -1,6 +1,6 @@
 namespace Drover.Engine.Tests.Tools;
 
-public sealed class ConversationCardsTests
+public sealed class ConversationCardsTests(PostgresServer postgres)
 {
     #region Private Fields
 
@@ -9,6 +9,46 @@ public sealed class ConversationCardsTests
     #endregion
 
     #region Public Methods
+
+    [Fact]
+    public async Task Conversation_show_description_and_run_guidance_steer_to_inline_ui_cards_when_offered_and_omit_when_denied()
+    {
+        var description = ConversationCards.Show(defaults).Description;
+        description.Should().Contain("inline UI card");
+        description.Should().Contain(CardKinds.Board);
+        description.Should().Contain(CardKinds.Table);
+        description.Should().Contain(CardKinds.Checklist);
+        description.Should().Contain(CardKinds.Form);
+        description.Should().Contain(CardKinds.Choices);
+        description.Should().Contain(CardKinds.Replies);
+        description.Should().Contain("HTML");
+        description.Should().Contain("screenshot");
+
+        var script = new ScriptedModel([new TextOutput("Shown.")], [new TextOutput("Plain.")]);
+        await using var world = await RunWorld.Create(postgres, script);
+        world.StartHost();
+        var thread = await world.NewThread();
+
+        var first = await world.Post(thread, "Can you show MSFT as a UI?");
+        (await world.WaitForStatus(first, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
+
+        world.Model.ToolsOffered[0].Should().Contain(BuiltinTool.ModelName(ConversationCards.ShowName));
+        var offeredInstructions = world.Model.Requests[0].Options.Instructions ?? string.Empty;
+        offeredInstructions.Should().Contain(ConversationCards.RunGuidance);
+        offeredInstructions.Should().Contain(BuiltinTool.ModelName(ConversationCards.ShowName));
+        offeredInstructions.Should().Contain(CardKinds.Board);
+        offeredInstructions.Should().Contain("HTML");
+        offeredInstructions.Should().Contain("screenshot");
+
+        await world.Grant(ConversationCards.ShowName, GrantEffect.Deny);
+        var second = await world.Post(thread, "Show another UI.");
+        (await world.WaitForStatus(second, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
+
+        world.Model.ToolsOffered[1].Should().NotContain(BuiltinTool.ModelName(ConversationCards.ShowName));
+        var deniedInstructions = world.Model.Requests[1].Options.Instructions ?? string.Empty;
+        deniedInstructions.Should().NotContain(ConversationCards.RunGuidance);
+        deniedInstructions.Should().NotContain(BuiltinTool.ModelName(ConversationCards.ShowName));
+    }
 
     [Theory]
     [InlineData("""{"kind":"replies","replies":["Yes","No"]}""", "1. Yes")]
