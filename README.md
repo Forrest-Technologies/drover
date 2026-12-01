@@ -51,7 +51,7 @@ See the [roadmap](#roadmap) for planned work.
 
 Pick a bot in the crew list to open its main conversation. A bot can hand work to a bot below it and wait for an answer. You can open the handoff and read it. People can read handoff conversations. Posting, editing, regenerating, switching versions, and retrying are disabled there.
 
-If you grant the crew tools, a bot can list, create, edit, and remove bots below it. Creating a bot always needs a person's approval.
+If you grant the crew tools, a bot can list, create, edit, and remove bots below it, including picking any usable model and connection in the space and granting tools within its own effective grants. Creating a bot or granting gated tools always waits for a person's approval.
 
 Each run has a token cap. The hosted preset also limits a run to 50 model calls. Without a model-call limit, the run still stops after 200 calls that report no token use. Self-hosted operators can raise or remove that safeguard. Handoffs stop at five levels or when they reach their cost budget. The hosted preset caps a delegation tree at 50 runs. On your own server, you can raise these defaults. If a run or handoff hits a limit, the conversation card names the limit and shows the usage and cap. Editors can open that bot's Limits settings from the card.
 

@@ -358,6 +358,335 @@ public sealed class CrewToolsTests(PostgresServer postgres)
 
     #endregion
 
+    #region Models And Tools
+
+    [Fact]
+    public async Task CrewAdd_with_named_model_sets_matching_connection_and_model()
+    {
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel());
+        var host = world.StartHost();
+        var secondId = await AddModelConnection(
+            world,
+            "Research Hub",
+            ("atlas-pro-2", "Atlas Pro 2"),
+            ("atlas-lite-1", "Atlas Lite 1"));
+
+        var approval = await Tool(host, "crew.add").DescribeForApproval!(
+            Call(world, host, world.BotId, """{"name":"Prospector","description":"Researches leads.","instructions":"Investigate.","model":"atlas pro 2"}"""),
+            RunWorld.Token);
+        var made = await Run(
+            world,
+            host,
+            world.BotId,
+            "crew.add",
+            """{"name":"Prospector","description":"Researches leads.","instructions":"Investigate.","model":"atlas pro 2"}""");
+        var botId = made.GetProperty("id").GetGuid();
+        var stored = await ReadBot(world, botId);
+
+        approval.Should().Contain(detail => detail.Name == ToolApprovalRequested.ModelDetail
+            && detail.Text.Contains("Atlas Pro 2", StringComparison.Ordinal)
+            && detail.Text.Contains("Research Hub", StringComparison.Ordinal));
+        stored.ModelConnectionId.Should().Be(secondId);
+        stored.Model.Should().Be("atlas-pro-2");
+        made.GetProperty("connection_id").GetGuid().Should().Be(secondId);
+        made.GetProperty("connection").GetString().Should().Be("Research Hub");
+        made.GetProperty("model").GetString().Should().Be("atlas-pro-2");
+        made.GetProperty("model_name").GetString().Should().Be("Atlas Pro 2");
+    }
+
+    [Fact]
+    public async Task CrewAdd_with_unknown_model_returns_closest_matches_and_creates_nothing()
+    {
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel());
+        var host = world.StartHost();
+        await AddModelConnection(
+            world,
+            "Research Hub",
+            ("atlas-pro-2", "Atlas Pro 2"),
+            ("beacon-fast", "Beacon Fast"));
+
+        var call = async () => await Run(
+            world,
+            host,
+            world.BotId,
+            "crew.add",
+            """{"name":"Prospector","description":"Researches leads.","instructions":"Investigate.","model":"atlas-proo-2"}""");
+
+        var error = (await call.Should().ThrowAsync<BuiltinToolException>()).Which.Message;
+        error.Should().Contain("atlas-pro-2");
+        error.Should().Contain("Research Hub");
+        (await CountBots(world)).Should().Be(1, "an unknown model creates no bot row");
+    }
+
+    [Fact]
+    public async Task CrewChange_edits_bot_model_and_connection()
+    {
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel());
+        var host = world.StartHost();
+        var scoutId = await Add(world, host, world.BotId, """{"name":"Scout","description":"Finds sources.","instructions":"Search."}""");
+        var secondId = await AddModelConnection(
+            world,
+            "Research Hub",
+            ("atlas-pro-2", "Atlas Pro 2"),
+            ("beacon-fast", "Beacon Fast"));
+
+        var changed = await Run(
+            world,
+            host,
+            world.BotId,
+            "crew.change",
+            $$"""{"bot_id":"{{scoutId}}","model":"Beacon Fast","connection":"Research Hub"}""");
+        var stored = await ReadBot(world, scoutId);
+
+        stored.ModelConnectionId.Should().Be(secondId);
+        stored.Model.Should().Be("beacon-fast");
+        changed.GetProperty("connection_id").GetGuid().Should().Be(secondId);
+        changed.GetProperty("connection").GetString().Should().Be("Research Hub");
+        changed.GetProperty("model").GetString().Should().Be("beacon-fast");
+        changed.GetProperty("model_name").GetString().Should().Be("Beacon Fast");
+    }
+
+    [Fact]
+    public async Task CrewAdd_with_named_tools_grants_requested_tools()
+    {
+        await using var world = await RunWorld.Create(
+            postgres,
+            new ScriptedModel(),
+            everyHost: services => AddWebTools(services, new EmptySearch()));
+        await SetGrant(world, world.BotId, WebTools.SearchName, GrantEffect.Allow);
+        await SetGrant(world, world.BotId, WebTools.FetchName, GrantEffect.Allow);
+        var host = world.StartHost();
+
+        var made = await Run(
+            world,
+            host,
+            world.BotId,
+            "crew.add",
+            """{"name":"Prospector","description":"Researches companies on the web.","instructions":"Search and read pages.","tools":["web search","page fetch"]}""");
+        var botId = made.GetProperty("id").GetGuid();
+        var grants = await OwnGrants(world, botId);
+
+        grants.Should().ContainKey(WebTools.SearchName);
+        grants.Should().ContainKey(WebTools.FetchName);
+        grants[WebTools.SearchName].Should().Match<ToolGrant>(grant => grant.Effect == GrantEffect.Allow
+            && grant.GrantedByBotId == world.BotId && grant.GrantedByUserId == world.UserId && !grant.IsDirect);
+        grants[WebTools.FetchName].Should().Match<ToolGrant>(grant => grant.Effect == GrantEffect.Allow
+            && grant.GrantedByBotId == world.BotId && grant.GrantedByUserId == world.UserId && !grant.IsDirect);
+        made.GetProperty("tools").EnumerateArray().Select(item => item.GetString())
+            .Should().Contain([WebTools.SearchName, WebTools.FetchName]);
+    }
+
+    [Fact]
+    public async Task CrewAdd_with_gated_tools_asks_once_and_honors_decision()
+    {
+        var provider = new FakeSandboxProvider();
+        var declineScript = new ScriptedModel(
+            [new ToolCallOutput("c1", "crew_add", """{"name":"Operator","description":"Drives a browser.","instructions":"Open pages.","tools":["computer use","sandbox"]}""")],
+            [new TextOutput("Understood, I did not create Operator.")]);
+        await using (var declinedWorld = await RunWorld.Create(postgres, declineScript, everyHost: services =>
+        {
+            services.AddSingleton<ISandboxProvider>(provider);
+            services.AddSandboxTools();
+        }))
+        {
+            await GrantSandboxAndComputer(declinedWorld, declinedWorld.BotId);
+            await SetGrant(declinedWorld, declinedWorld.BotId, "crew.add", GrantEffect.Allow);
+            declinedWorld.StartHost();
+
+            var runId = await declinedWorld.Post(await declinedWorld.NewThread(), "Create Operator with computer use and sandbox.");
+            var waiting = await declinedWorld.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed);
+
+            waiting.Status.Should().Be(RunStatus.Waiting, waiting.Error?.Message);
+            List<ToolApprovalRequested> approvalEvents =
+            [
+                .. (await declinedWorld.ReadEvents(runId))
+                    .Where(stored => stored.Type == RunEventTypes.ToolApprovalRequested)
+                    .Select(RunWorld.Data<ToolApprovalRequested>),
+            ];
+            approvalEvents.Should().ContainSingle("all gated tools are covered by one approval request");
+            approvalEvents[0].Details.Should().Contain(detail => detail.Name == ToolApprovalRequested.ToolsDetail
+                && detail.Text.Contains("computer.screenshot", StringComparison.Ordinal)
+                && detail.Text.Contains("sandbox.run", StringComparison.Ordinal)
+                && detail.Text.Contains("desktop sandbox", StringComparison.Ordinal));
+
+            var callId = (await declinedWorld.ReadToolCalls(runId)).Single().Id;
+            (await declinedWorld.Decide(callId, approved: false)).Outcome.Should().Be(DecisionOutcome.Recorded);
+            var done = await declinedWorld.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
+
+            done.Status.Should().Be(RunStatus.Completed, done.Error?.Message);
+            (await CountBots(declinedWorld)).Should().Be(1, "declining cancels creation and grants no gated tools");
+        }
+
+        var approveScript = new ScriptedModel(
+            [new ToolCallOutput("c1", "crew_add", """{"name":"Operator","description":"Drives a browser.","instructions":"Open pages.","tools":["computer use","sandbox"]}""")],
+            [new TextOutput("Operator is ready.")]);
+        await using (var approvedWorld = await RunWorld.Create(postgres, approveScript, everyHost: services =>
+        {
+            services.AddSingleton<ISandboxProvider>(provider);
+            services.AddSandboxTools();
+        }))
+        {
+            await GrantSandboxAndComputer(approvedWorld, approvedWorld.BotId);
+            await SetGrant(approvedWorld, approvedWorld.BotId, "crew.add", GrantEffect.Allow);
+            approvedWorld.StartHost();
+
+            var runId = await approvedWorld.Post(await approvedWorld.NewThread(), "Create Operator with computer use and sandbox.");
+            var waiting = await approvedWorld.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed);
+
+            waiting.Status.Should().Be(RunStatus.Waiting, waiting.Error?.Message);
+            (await approvedWorld.ReadEvents(runId)).Count(stored => stored.Type == RunEventTypes.ToolApprovalRequested)
+                .Should().Be(1, "approving one card covers all requested gated tools");
+
+            var callId = (await approvedWorld.ReadToolCalls(runId)).Single().Id;
+            (await approvedWorld.Decide(callId, approved: true)).Outcome.Should().Be(DecisionOutcome.Recorded);
+            var done = await approvedWorld.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
+
+            done.Status.Should().Be(RunStatus.Completed, done.Error?.Message);
+            var created = await approvedWorld.Read(db => db.Bots.AsNoTracking().SingleAsync(bot => bot.Name == "Operator", RunWorld.Token));
+            created.SandboxPolicy.Should().Be(SandboxPolicy.Private);
+            created.SandboxSettings.Desktop.Should().BeTrue();
+            var grants = await OwnGrants(approvedWorld, created.Id);
+            grants.Keys.Should().Contain(SandboxTools.Names);
+            grants.Keys.Should().Contain(ComputerTools.Names);
+            grants[ComputerTools.HandoverName].Effect.Should().Be(GrantEffect.Ask);
+        }
+    }
+
+    [Fact]
+    public async Task CrewAdd_and_CrewChange_cannot_grant_tool_parent_lacks_right_to_grant()
+    {
+        var provider = new FakeSandboxProvider();
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel(), everyHost: services =>
+        {
+            AddWebTools(services, new EmptySearch());
+            services.AddSingleton<ISandboxProvider>(provider);
+            services.AddSandboxTools();
+        });
+        world.Server.Offer("send_sms", "Sends a text message.", readOnly: false, """{"sent":true}""");
+        await world.Connect("Phone");
+        var host = world.StartHost();
+        var scoutId = await Add(world, host, world.BotId, """{"name":"Scout","description":"Finds sources.","instructions":"Search."}""");
+
+        // Parent does not have web.search, sandbox.run, or the connected send_sms tool.
+        var addWeb = async () => await Run(world, host, world.BotId, "crew.add", """{"name":"Blocked","description":"Test.","instructions":"Test.","tools":["web.search"]}""");
+        var changeSandbox = async () => await Run(world, host, world.BotId, "crew.change", $$"""{"bot_id":"{{scoutId}}","tools":["sandbox.run"]}""");
+        var addMcp = async () => await Run(world, host, world.BotId, "crew.add", """{"name":"BlockedMcp","description":"Test.","instructions":"Test.","tools":["send_sms"]}""");
+        var changeMcp = async () => await Run(world, host, world.BotId, "crew.change", $$"""{"bot_id":"{{scoutId}}","tools":["send_sms"]}""");
+        var addCrew = async () => await Run(world, host, world.BotId, "crew.add", """{"name":"BlockedCrew","description":"Test.","instructions":"Test.","tools":["crew.add"]}""");
+        var changeCrew = async () => await Run(world, host, world.BotId, "crew.change", $$"""{"bot_id":"{{scoutId}}","tools":["crew.change"]}""");
+
+        (await addWeb.Should().ThrowAsync<BuiltinToolException>()).Which.Message.Should().Contain(WebTools.SearchName);
+        (await changeSandbox.Should().ThrowAsync<BuiltinToolException>()).Which.Message.Should().Contain("sandbox.run");
+        (await addMcp.Should().ThrowAsync<BuiltinToolException>()).Which.Message.Should().Contain("send_sms");
+        (await changeMcp.Should().ThrowAsync<BuiltinToolException>()).Which.Message.Should().Contain("send_sms");
+        (await addCrew.Should().ThrowAsync<BuiltinToolException>()).Which.Message.Should().Contain("crew.add");
+        (await changeCrew.Should().ThrowAsync<BuiltinToolException>()).Which.Message.Should().Contain("crew.change");
+
+        (await CountBots(world)).Should().Be(2, "disallowed tool requests create no bot");
+        var scoutGrants = await OwnGrants(world, scoutId);
+        scoutGrants.Keys.Should().NotContain(["sandbox.run", "send_sms", "crew.change"]);
+        (await ReadBot(world, scoutId)).SandboxPolicy.Should().Be(SandboxPolicy.None);
+    }
+
+    [Fact]
+    public async Task CrewChange_with_gated_tools_asks_once_even_when_allowed_and_clears_for_non_gated_changes()
+    {
+        var provider = new FakeSandboxProvider();
+        var script = new ScriptedModel();
+        await using var world = await RunWorld.Create(postgres, script, everyHost: services =>
+        {
+            AddWebTools(services, new EmptySearch());
+            services.AddSingleton<ISandboxProvider>(provider);
+            services.AddSandboxTools();
+        });
+        await SetGrant(world, world.BotId, "crew.change", GrantEffect.Allow);
+        await SetGrant(world, world.BotId, WebTools.SearchName, GrantEffect.Allow);
+        await GrantSandboxAndComputer(world, world.BotId);
+        var scoutId = await world.NewBotBeneath(world.BotId, "Scout", "Finds sources.");
+
+        script.Then(
+            [new ToolCallOutput("c1", "crew_change", $$"""{"bot_id":"{{scoutId}}","tools":["web.search"]}""")],
+            [new ToolCallOutput("c2", "crew_change", $$"""{"bot_id":"{{scoutId}}","tools":["computer use"]}""")],
+            [new TextOutput("Updated Scout.")]);
+        world.StartHost();
+
+        var runId = await world.Post(await world.NewThread(), "Give Scout web search and computer use.");
+        var waiting = await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed);
+
+        waiting.Status.Should().Be(RunStatus.Waiting, waiting.Error?.Message);
+        (await OwnGrants(world, scoutId)).Should().ContainKey(WebTools.SearchName, "non-gated web.search cleared without asking");
+        (await ReadBot(world, scoutId)).SandboxSettings.Desktop.Should().BeFalse("gated computer use waits for approval");
+        List<ToolApprovalRequested> approvalEvents =
+        [
+            .. (await world.ReadEvents(runId))
+                .Where(stored => stored.Type == RunEventTypes.ToolApprovalRequested)
+                .Select(RunWorld.Data<ToolApprovalRequested>),
+        ];
+        approvalEvents.Should().ContainSingle();
+        approvalEvents[0].Details.Should().Contain(detail => detail.Name == ToolApprovalRequested.BotDetail && detail.Text == "Scout");
+        approvalEvents[0].Details.Should().Contain(detail => detail.Name == ToolApprovalRequested.ToolsDetail
+            && detail.Text.Contains("computer.screenshot", StringComparison.Ordinal));
+
+        var pending = (await world.ReadToolCalls(runId)).Single(call => call.Status == ToolCallStatus.PendingApproval);
+        (await world.Decide(pending.Id, approved: true)).Outcome.Should().Be(DecisionOutcome.Recorded);
+        var done = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
+
+        done.Status.Should().Be(RunStatus.Completed, done.Error?.Message);
+        (await ReadBot(world, scoutId)).Should().Match<Bot>(bot => bot.SandboxPolicy == SandboxPolicy.Private && bot.SandboxSettings.Desktop);
+        (await OwnGrants(world, scoutId)).Keys.Should().Contain(ComputerTools.Names);
+    }
+
+    [Fact]
+    public async Task CrewAdd_cannot_select_disabled_or_unsigned_in_connection_and_reports_unknown_tool()
+    {
+        var signIn = new FakeModelSignIn(FakeModelSignIn.PlanKind);
+        await using var world = await RunWorld.Create(
+            postgres,
+            new ScriptedModel(),
+            everyHost: services =>
+            {
+                AddWebTools(services, new EmptySearch());
+                services.AddSingleton<IModelSignIn>(signIn);
+                services.AddSingleton<IModelClientProvider>(new ScriptedModelProvider(new ScriptedModel(), FakeModelSignIn.PlanKind));
+            });
+        await SetGrant(world, world.BotId, WebTools.SearchName, GrantEffect.Allow);
+        var host = world.StartHost();
+        var disabledId = await AddModelConnection(world, "Disabled Hub", ("off-model", "Off Model"));
+        await world.Read(async db =>
+        {
+            var connection = await db.ModelConnections.SingleAsync(found => found.Id == disabledId, RunWorld.Token);
+            connection.Status = ConnectionStatus.Disabled;
+            return true;
+        });
+        await AddSignInModelConnection(world, "Personal Plan", FakeModelSignIn.PlanKind, ("plan-model", "Plan Model"));
+
+        var disabledCall = async () => await Run(
+            world,
+            host,
+            world.BotId,
+            "crew.add",
+            """{"name":"One","description":"Test.","instructions":"Test.","connection":"Disabled Hub","model":"off-model"}""");
+        var unsignedCall = async () => await Run(
+            world,
+            host,
+            world.BotId,
+            "crew.add",
+            """{"name":"Two","description":"Test.","instructions":"Test.","connection":"Personal Plan","model":"plan-model"}""");
+        var unknownToolCall = async () => await Run(
+            world,
+            host,
+            world.BotId,
+            "crew.add",
+            """{"name":"Three","description":"Test.","instructions":"Test.","tools":["web.serch"]}""");
+
+        (await disabledCall.Should().ThrowAsync<BuiltinToolException>()).Which.Message.Should().Contain("disabled");
+        (await unsignedCall.Should().ThrowAsync<BuiltinToolException>()).Which.Message.Should().Contain("Sign in");
+        (await unknownToolCall.Should().ThrowAsync<BuiltinToolException>()).Which.Message.Should().Contain(WebTools.SearchName);
+        (await CountBots(world)).Should().Be(1);
+    }
+
+    #endregion
+
     #region Private Methods
 
     private static void UsePolicy(IServiceCollection services, DeploymentPolicy policy) =>
@@ -448,6 +777,101 @@ public sealed class CrewToolsTests(PostgresServer postgres)
         return await world.TransactAs(otherSpace, otherPerson, async services =>
             (await services.GetRequiredService<BotService>()
                 .Create(new NewBot("Elsewhere", string.Empty, string.Empty, connectionId, null, null), AuditActor.Person(otherPerson), RunWorld.Token)).Bot!.Id);
+    }
+
+    private static Task<Guid> AddModelConnection(
+        RunWorld world,
+        string name,
+        params (string Model, string DisplayName)[] catalogModels) =>
+        world.Transact(async services =>
+        {
+            var defaultModel = catalogModels.Length > 0 ? catalogModels[0].Model : null;
+            var change = await services.GetRequiredService<ModelConnectionService>()
+                .Create(ScriptedModelProvider.ConnectionKind, name, null, RunWorld.NewModelKey(), defaultModel, RunWorld.Token);
+            change.Problem.Should().BeNull();
+            var db = services.GetRequiredService<DroverDbContext>();
+
+            foreach (var (model, displayName) in catalogModels)
+            {
+                db.ModelCatalog.Add(new ModelCatalogEntry
+                {
+                    ModelConnectionId = change.Connection!.Id,
+                    Model = model,
+                    DisplayName = displayName,
+                });
+            }
+
+            return change.Connection!.Id;
+        });
+
+    private static Task<Guid> AddSignInModelConnection(
+        RunWorld world,
+        string name,
+        string kind,
+        params (string Model, string DisplayName)[] catalogModels) =>
+        world.Read(db =>
+        {
+            var connection = new ModelConnection
+            {
+                Name = name,
+                Kind = kind,
+                AuthKind = ModelAuthKind.SignIn,
+                CredentialScope = CredentialScope.User,
+                DefaultModel = catalogModels.Length > 0 ? catalogModels[0].Model : null,
+                Status = ConnectionStatus.Connected,
+            };
+            db.ModelConnections.Add(connection);
+
+            foreach (var (model, displayName) in catalogModels)
+            {
+                db.ModelCatalog.Add(new ModelCatalogEntry
+                {
+                    ModelConnectionId = connection.Id,
+                    Model = model,
+                    DisplayName = displayName,
+                });
+            }
+
+            return Task.FromResult(connection.Id);
+        });
+
+    private static async Task GrantSandboxAndComputer(RunWorld world, Guid botId)
+    {
+        foreach (var tool in SandboxTools.Names.Concat(ComputerTools.Names))
+        {
+            await SetGrant(world, botId, tool, GrantEffect.Allow);
+        }
+    }
+
+    private static void AddWebTools(IServiceCollection services, IWebSearch search)
+    {
+        services.AddSingleton(search);
+        services.AddWebSearch();
+        services.AddWebFetch(provider => PageClients.Through(OutboundHttp.CreateHandler(
+            provider.GetRequiredService<IOptions<DeploymentPolicyOptions>>().Value.Rules,
+            (_, _) => Task.FromResult<IPAddress[]>([IPAddress.Loopback]),
+            _ => false,
+            followRedirects: false)));
+    }
+
+    #endregion
+
+    #region Nested Types
+
+    private sealed class EmptySearch : IWebSearch
+    {
+        #region Properties
+
+        public string Kind => "empty";
+
+        #endregion
+
+        #region Interface Implementations
+
+        public Task<IReadOnlyList<WebSearchResult>> Search(WebSearchRequest request, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<WebSearchResult>>([]);
+
+        #endregion
     }
 
     #endregion

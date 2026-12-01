@@ -109,6 +109,89 @@ public sealed class GrantService(
         return new GrantsChange(changed, null);
     }
 
+    /// <summary>
+    /// Sets several tools for a descendant bot on behalf of a calling bot. Every tool (built-in and connected) is
+    /// checked against both the parent's and the calling bot's effective grants before any write, crew tools are
+    /// refused, and bot-issued grants are never direct.
+    /// </summary>
+    public async Task<GrantsChange> SetBotGrants(Guid botId, IReadOnlyList<WantedGrant> wanted, AuditActor actor, CancellationToken cancellationToken)
+    {
+        if (await bots.GetBotForUpdate(botId, cancellationToken) is not { } bot)
+        {
+            return GrantsChange.NotFound;
+        }
+
+        var all = (await ListAllTools(cancellationToken)).ToDictionary(tool => tool.Id);
+
+        if (wanted.Any(change => !all.ContainsKey(change.ToolId)))
+        {
+            return GrantsChange.NotFound;
+        }
+
+        var parent = await FindParent(bot, cancellationToken);
+
+        if (parent is null)
+        {
+            return new GrantsChange(null, "A bot can only grant tools to bots beneath it.");
+        }
+
+        var parentCeilings = await tools.ListEffectiveGrants(parent.Id, cancellationToken);
+        var caller = actor.BotId is { } callerId && callerId != parent.Id
+            ? await bots.FindBot(callerId, cancellationToken)
+            : parent;
+
+        if (caller is null)
+        {
+            return new GrantsChange(null, "The calling bot no longer exists.");
+        }
+
+        var callerCeilings = caller.Id == parent.Id
+            ? parentCeilings
+            : await tools.ListEffectiveGrants(caller.Id, cancellationToken);
+
+        foreach (var change in wanted)
+        {
+            if (change.Effect is not { } wantedEffect)
+            {
+                continue;
+            }
+
+            var tool = all[change.ToolId];
+
+            if (CrewTools.IsCrewTool(tool.Name))
+            {
+                return new GrantsChange(null, $"Bots cannot grant the crew tool {tool.Name}. A person can grant it in the bot editor.");
+            }
+
+            if (FindCeilingProblem(wantedEffect, callerCeilings.TryGetValue(tool.Id, out var callerCeiling) ? callerCeiling : null, caller, tool.Name) is { } callerProblem)
+            {
+                return new GrantsChange(null, callerProblem);
+            }
+
+            if (caller.Id != parent.Id
+                && FindCeilingProblem(wantedEffect, parentCeilings.TryGetValue(tool.Id, out var parentCeiling) ? parentCeiling : null, parent, tool.Name) is { } parentProblem)
+            {
+                return new GrantsChange(null, parentProblem);
+            }
+        }
+
+        var own = (await tools.ListOwnGrants(botId, cancellationToken)).ToDictionary(grant => grant.ToolId);
+        var byId = (await connections.ListConnections(cancellationToken)).ToDictionary(connection => connection.Id);
+        List<BotToolView> changed = [];
+
+        foreach (var change in wanted)
+        {
+            var tool = all[change.ToolId];
+            var effect = change.Effect is { } wantedEffect && catalog.AlwaysAsks(tool) && wantedEffect is GrantEffect.Allow
+                ? GrantEffect.Ask
+                : change.Effect;
+            var stored = await Write(bot, tool, own.GetValueOrDefault(tool.Id), effect, actor, allowDirect: false, cancellationToken);
+            changed.Add(View(tool, byId, stored, parent, parentCeilings) with { AlwaysAsks = catalog.AlwaysAsks(tool) });
+        }
+
+        return new GrantsChange(changed, null);
+    }
+
     /// <summary>A grant as the API and the audit log spell it. No grant, and an explicit deny, are both off.</summary>
     public static string Word(GrantEffect? effect) => effect switch
     {
@@ -142,10 +225,20 @@ public sealed class GrantService(
             : ReviewState.Current;
 
     // Writes one grant as it is wanted and records the change. Returns the grant as it now stands, null for off.
-    private async Task<ToolGrant?> Write(Bot bot, Tool tool, ToolGrant? stored, GrantEffect? effect, Guid actorUserId, CancellationToken cancellationToken)
+    private Task<ToolGrant?> Write(Bot bot, Tool tool, ToolGrant? stored, GrantEffect? effect, Guid actorUserId, CancellationToken cancellationToken) =>
+        Write(bot, tool, stored, effect, AuditActor.Person(actorUserId), allowDirect: true, cancellationToken);
+
+    private async Task<ToolGrant?> Write(
+        Bot bot,
+        Tool tool,
+        ToolGrant? stored,
+        GrantEffect? effect,
+        AuditActor actor,
+        bool allowDirect,
+        CancellationToken cancellationToken)
     {
         var before = Snapshot(stored);
-        var isDirect = bot.ParentBotId is not null && tool.ToolConnectionId is not null;
+        var isDirect = allowDirect && bot.ParentBotId is not null && tool.ToolConnectionId is not null;
 
         if (effect is null && stored is not null)
         {
@@ -161,22 +254,29 @@ public sealed class GrantService(
                 Effect = set,
                 IsDirect = isDirect,
                 ReviewState = await ReviewStateForNewGrant(tool, cancellationToken),
-                GrantedByUserId = actorUserId,
+                GrantedByUserId = actor.UserId,
+                GrantedByBotId = actor.BotId,
             };
             tools.Add(stored);
         }
-        else if (effect is { } changed && stored is not null && (stored.Effect != changed || stored.IsDirect != isDirect))
+        else if (effect is { } changed && stored is not null && (stored.Effect != changed || (allowDirect && stored.IsDirect != isDirect)))
         {
             // The review state is never touched here: choosing an effect is not reading a changed definition.
+            // A bot never turns a non-direct grant into a direct one, and never downgrades an admin's direct grant into broken state.
             stored.Effect = changed;
-            stored.IsDirect = isDirect;
-            stored.GrantedByUserId = actorUserId;
-            stored.GrantedByBotId = null;
+
+            if (allowDirect)
+            {
+                stored.IsDirect = isDirect;
+            }
+
+            stored.GrantedByUserId = actor.UserId;
+            stored.GrantedByBotId = actor.BotId;
         }
 
         var about = new JsonObject { ["tool_id"] = tool.Id, ["tool"] = tool.Name };
 
-        if (audit.Record(actorUserId, "grant.changed", AuditTargets.Bot, bot.Id, before, Snapshot(stored), about))
+        if (audit.Record(actor, "grant.changed", AuditTargets.Bot, bot.Id, before, Snapshot(stored), about))
         {
             logger.LogInformation("Bot {BotId} has tool {ToolId} set to {Grant}", bot.Id, tool.Id, Word(effect));
         }
@@ -191,15 +291,17 @@ public sealed class GrantService(
             .Select(change => FindCeilingProblem(change.Effect!.Value, ceilings.TryGetValue(change.ToolId, out var ceiling) ? ceiling : null, parent))
             .FirstOrDefault(problem => problem is not null);
 
-    private static string? FindCeilingProblem(GrantEffect wanted, GrantEffect? ceiling, Bot parent)
+    private static string? FindCeilingProblem(GrantEffect wanted, GrantEffect? ceiling, Bot parent, string? toolName = null)
     {
+        var subject = toolName is null ? "this tool" : $"the tool {toolName}";
+
         if (ceiling is null or GrantEffect.Deny)
         {
-            return $"{parent.Name} does not have this tool. Give it to {parent.Name} first.";
+            return $"{parent.Name} does not have {subject}. Give it to {parent.Name} first.";
         }
 
         return wanted > ceiling
-            ? $"{parent.Name} has this tool set to ask. Raise it on {parent.Name} first."
+            ? $"{parent.Name} has {subject} set to ask. Raise it on {parent.Name} first."
             : null;
     }
 

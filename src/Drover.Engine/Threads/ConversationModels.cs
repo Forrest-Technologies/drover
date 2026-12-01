@@ -6,6 +6,15 @@ public sealed record ConversationModelSelection(Guid ConnectionId, string Model)
 /// <summary>An allowed model and the connection name shown to the person choosing it.</summary>
 public sealed record ConversationModelCandidate(ModelCatalogEntry Entry, string Provider);
 
+/// <summary>An offered chat model on a connection usable by the run's person, with its connection details.</summary>
+public sealed record UsableModelCandidate(ModelConnection Connection, string Model, string DisplayName, ModelCatalogEntry? Entry = null);
+
+/// <summary>The space's connections, those usable by the run's person, and their offered chat models.</summary>
+public sealed record UsableModelsSnapshot(
+    IReadOnlyList<ModelConnection> AllConnections,
+    IReadOnlyList<ModelConnection> UsableConnections,
+    IReadOnlyList<UsableModelCandidate> Models);
+
 /// <summary>
 /// The models a conversation with a bot may answer with in place of the bot's own. An older caller stays on the bot's
 /// connection. A caller that opts in may choose an offered model on any connection in the space. Limits only narrow.
@@ -26,6 +35,65 @@ public sealed class ConversationModels(
         var catalog = await connections.ListCatalog(bot.ModelConnectionId, cancellationToken);
         var budget = await Budget(bot, cancellationToken);
         return [.. catalog.Where(entry => entry.State is AvailabilityState.Available && Fits(entry.EffectivePricing, budget))];
+    }
+
+    /// <summary>Every offered chat model on a connection the run's person may use in this space.</summary>
+    public async Task<UsableModelsSnapshot> ListUsableModels(CancellationToken cancellationToken)
+    {
+        var allConnections = await connections.ListConnections(cancellationToken);
+        var usableSignIns = await UsableSignIns(allConnections, cancellationToken);
+        List<ModelConnection> usableConnections = [.. allConnections.Where(connection => IsUsable(connection, usableSignIns))];
+        var usableById = usableConnections.ToDictionary(connection => connection.Id);
+        var catalog = await connections.ListAvailableCatalog(cancellationToken);
+        List<UsableModelCandidate> models =
+        [
+            .. catalog
+                .Where(entry => usableById.ContainsKey(entry.ModelConnectionId) && IsChatModel(entry))
+                .Select(entry => new UsableModelCandidate(
+                    usableById[entry.ModelConnectionId],
+                    entry.Model,
+                    string.IsNullOrWhiteSpace(entry.DisplayName) ? entry.Model : entry.DisplayName,
+                    entry)),
+        ];
+        HashSet<Guid> connectionsWithCatalog = [.. models.Select(candidate => candidate.Connection.Id)];
+
+        foreach (var connection in usableConnections)
+        {
+            if (connectionsWithCatalog.Contains(connection.Id) || string.IsNullOrWhiteSpace(connection.DefaultModel))
+            {
+                continue;
+            }
+
+            var defaultModel = connection.DefaultModel.Trim();
+
+            if (await connections.FindCatalogEntry(connection.Id, defaultModel, cancellationToken) is null)
+            {
+                models.Add(new(connection, defaultModel, defaultModel));
+            }
+        }
+
+        return new(allConnections, usableConnections, models);
+    }
+
+    /// <summary>Why a connection is not currently usable by the run's person, or null when it is.</summary>
+    public async Task<string?> FindConnectionProblem(ModelConnection connection, CancellationToken cancellationToken)
+    {
+        if (ProviderProblem(connection) is { } refusal)
+        {
+            return refusal;
+        }
+
+        if (connection.Status is ConnectionStatus.Disabled)
+        {
+            return $"The model connection {connection.Name} is disabled.";
+        }
+
+        if (credentials.FindSignIn(connection.Kind) is not null && !await HasActiveSignIn(connection.Id, cancellationToken))
+        {
+            return $"Sign in to {connection.Name} before using its models.";
+        }
+
+        return null;
     }
 
     /// <summary>Every offered model the conversation may choose, with its connection's name.</summary>
