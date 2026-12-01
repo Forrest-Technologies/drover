@@ -151,15 +151,18 @@ internal sealed class AndroidApp : IAppUnderCheck
 
     private static async Task CapturePaintedSheet(string serial, Stream image)
     {
+        const int HeaderBytes = 16;
         var watch = Stopwatch.StartNew();
         using var raw = new MemoryStream();
         while (watch.Elapsed < TimeSpan.FromSeconds(15))
         {
             raw.SetLength(0);
             await Capture(serial, raw, png: false);
-            if (SheetIsPainted(raw.GetBuffer().AsSpan(0, (int)raw.Length)))
+            var frame = raw.GetBuffer();
+            if (PaintedSheetSize(frame.AsSpan(0, (int)raw.Length), HeaderBytes) is { } size)
             {
-                await Capture(serial, image, png: true);
+                // Encode the frame that passed the paint check. A second capture may see a different frame.
+                await image.WriteAsync(ProofImages.FromRgba(size.Width, size.Height, frame, HeaderBytes));
                 return;
             }
 
@@ -169,22 +172,21 @@ internal sealed class AndroidApp : IAppUnderCheck
         throw new InvalidOperationException("Android did not paint the model connection sheet above the keyboard.");
     }
 
-    private static bool SheetIsPainted(ReadOnlySpan<byte> frame)
+    private static (int Width, int Height)? PaintedSheetSize(ReadOnlySpan<byte> frame, int headerBytes)
     {
-        const int HeaderBytes = 16;
         const int Rgba8888 = 1;
-        if (frame.Length < HeaderBytes)
+        if (frame.Length < headerBytes)
         {
-            return false;
+            return null;
         }
 
         var width = BinaryPrimitives.ReadInt32LittleEndian(frame);
         var height = BinaryPrimitives.ReadInt32LittleEndian(frame[4..]);
         var format = BinaryPrimitives.ReadInt32LittleEndian(frame[8..]);
         if (width <= 0 || height <= 0 || format is not Rgba8888
-            || frame.Length != HeaderBytes + (long)width * height * 4)
+            || frame.Length != headerBytes + (long)width * height * 4)
         {
-            return false;
+            return null;
         }
 
         // Sample the app above the keyboard and below the status bar. A cleared window is a single color.
@@ -193,12 +195,12 @@ internal sealed class AndroidApp : IAppUnderCheck
         {
             for (var column = width / 16; column < width * 15 / 16; column += 8)
             {
-                var offset = HeaderBytes + (row * width + column) * 4;
+                var offset = headerBytes + (row * width + column) * 4;
                 colors.Add(BinaryPrimitives.ReadInt32LittleEndian(frame[offset..]));
             }
         }
 
-        return colors.Count >= 4;
+        return colors.Count >= 4 ? (width, height) : null;
     }
 
     private static async Task<IReadOnlyList<string>> ReadReport(string serial, string runId)
