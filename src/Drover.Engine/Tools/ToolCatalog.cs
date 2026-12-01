@@ -35,6 +35,7 @@ public sealed class ToolCatalog(ToolRepository tools, ToolConnectionRepository c
         var existing = (await tools.ListBuiltinTools(cancellationToken)).ToDictionary(tool => tool.Name, StringComparer.Ordinal);
         var now = time.GetUtcNow();
         List<Tool> rows = [];
+        var added = false;
 
         foreach (var builtin in builtins)
         {
@@ -42,6 +43,7 @@ public sealed class ToolCatalog(ToolRepository tools, ToolConnectionRepository c
             {
                 row = new Tool { SourceKind = ToolSourceKind.Builtin, Name = builtin.Name, DefinitionHash = builtin.DefinitionHash, FirstSeenAt = now };
                 tools.Add(row);
+                added = true;
                 if (builtin.Name == ConversationCards.ShowName)
                 {
                     await tools.AddGrantToBotsWithout(row.Id, GrantEffect.Allow, cancellationToken);
@@ -56,6 +58,11 @@ public sealed class ToolCatalog(ToolRepository tools, ToolConnectionRepository c
             row.State = AvailabilityState.Available;
             row.LastSeenAt = now;
             rows.Add(row);
+        }
+
+        if (added)
+        {
+            await tools.Flush(cancellationToken);
         }
 
         return rows;

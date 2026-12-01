@@ -1014,15 +1014,17 @@ public sealed class BotService(
     /// <summary>Places the bot in the tree and gives it the tools every new bot starts with, as far as its parent holds them.</summary>
     private async Task<List<(string Tool, ToolGrant Grant)>> AddToTree(Bot bot, Bot? parent, AuditActor maker, CancellationToken cancellationToken)
     {
+        var builtins = await catalog.EnsureBuiltins(cancellationToken);
+
         if (parent is null)
         {
             bots.AddRootBot(bot);
-            return await GrantDefaultTools(bot, maker, null, cancellationToken);
+            return GrantDefaultTools(bot, builtins, maker, null);
         }
 
         await bots.AddChildBot(bot, cancellationToken);
         var ceilings = await tools.ListEffectiveGrants(parent.Id, cancellationToken);
-        return await GrantDefaultTools(bot, maker, ceilings, cancellationToken);
+        return GrantDefaultTools(bot, builtins, maker, ceilings);
     }
 
     /// <summary>
@@ -1030,15 +1032,15 @@ public sealed class BotService(
     /// tool the parent lacks is left out and one it holds lower is lowered to match: a child never starts above its
     /// parent. A bot at the top also gets the crew tools as ask, where this server allows bots to build bots.
     /// </summary>
-    private async Task<List<(string Tool, ToolGrant Grant)>> GrantDefaultTools(
+    private List<(string Tool, ToolGrant Grant)> GrantDefaultTools(
         Bot bot,
+        IReadOnlyList<Tool> builtins,
         AuditActor maker,
-        Dictionary<Guid, GrantEffect>? ceilings,
-        CancellationToken cancellationToken)
+        Dictionary<Guid, GrantEffect>? ceilings)
     {
         List<(string Tool, ToolGrant Grant)> granted = [];
 
-        foreach (var tool in await catalog.EnsureBuiltins(cancellationToken))
+        foreach (var tool in builtins)
         {
             if (StartingEffect(tool.Name, atTheTop: ceilings is null) is not { } standard)
             {
@@ -1058,8 +1060,8 @@ public sealed class BotService(
                 GrantedByUserId = maker.UserId,
                 GrantedByBotId = maker.BotId,
             };
-            tools.Add(grant);
-            granted.Add((tool.Name, grant));
+            var stored = tools.Add(grant);
+            granted.Add((tool.Name, stored));
         }
 
         return granted;

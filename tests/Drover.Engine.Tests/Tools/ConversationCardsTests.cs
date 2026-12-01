@@ -169,6 +169,7 @@ public sealed class ConversationCardsTests
         const string Choices = """{"kind":"choices","title":"Pick one","choices":["One","Two"],"multiple":null}""";
         const string Form = """
             {"kind":"form","title":"Fill in","fields":[
+                {"name":"note","label":"Note","type":"text","required":null,"options":[]},
                 {"name":"date","label":"Date","type":"date","required":null},
                 {"name":"count","label":"Count","type":"number","required":null,"options":[]}]}
             """;
@@ -177,9 +178,10 @@ public sealed class ConversationCardsTests
         choices.GetProperty("multiple").GetBoolean().Should().BeFalse();
 
         var form = await Show(Form, defaults);
-        form.GetProperty("fields").GetArrayLength().Should().Be(2);
+        form.GetProperty("fields").GetArrayLength().Should().Be(3);
         form.GetProperty("fields")[0].GetProperty("required").GetBoolean().Should().BeFalse();
         form.GetProperty("fields")[1].GetProperty("required").GetBoolean().Should().BeFalse();
+        form.GetProperty("fields")[2].GetProperty("required").GetBoolean().Should().BeFalse();
     }
 
     [Theory]

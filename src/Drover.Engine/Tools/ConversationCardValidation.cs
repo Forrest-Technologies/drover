@@ -114,7 +114,11 @@ internal static partial class ConversationCardValidation
 
         return card with
         {
-            Fields = [.. card.Fields.Select(field => field with { Required = field.Required ?? false })],
+            Fields = [.. card.Fields.Select(field => field with
+            {
+                Required = field.Required ?? false,
+                Options = field.Type is "choice" ? field.Options : null,
+            })],
         };
     }
 
@@ -185,9 +189,11 @@ internal static partial class ConversationCardValidation
 
     private static BoardSpec Board(BoardSpec card, CardCeilings limits)
     {
+        var states = card.States ?? [];
+        var rows = card.Rows ?? [];
         if (!Within(card.Figures, CardLimits.MinBoardFigures, limits.MaxCardBoardFigures)
-            || !Within(card.States, CardLimits.MinBoardStates, limits.MaxCardBoardStates)
-            || !Within(card.Rows, CardLimits.MinBoardRows, limits.MaxCardBoardRows))
+            || !Within(states, CardLimits.MinBoardStates, limits.MaxCardBoardStates)
+            || !Within(rows, CardLimits.MinBoardRows, limits.MaxCardBoardRows))
         {
             var figures = Range(CardLimits.MinBoardFigures, limits.MaxCardBoardFigures);
             var mostStates = UpperLimit(limits.MaxCardBoardStates, "states");
@@ -205,14 +211,14 @@ internal static partial class ConversationCardValidation
             }
         }
 
-        foreach (var state in card.States ?? [])
+        foreach (var state in states)
         {
             Label(state?.Label, "A state label", CardLimits.MinStateLabelCharacters, CardLimits.MaxStateLabelCharacters);
             BoardState(state?.State);
         }
 
         List<CardRow> normalizedRows = [];
-        foreach (var row in card.Rows ?? [])
+        foreach (var row in rows)
         {
             if (row is null)
             {
@@ -228,7 +234,7 @@ internal static partial class ConversationCardValidation
             normalizedRows.Add(row with { Link = row.Link is { } link ? NormalizeBoardLink(link) : null });
         }
 
-        return card with { States = card.States ?? [], Rows = normalizedRows };
+        return card with { States = states, Rows = normalizedRows };
     }
 
     private static string NormalizeBoardLink(string link)

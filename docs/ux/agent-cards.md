@@ -453,7 +453,7 @@ No new run event type. A card travels in the standard tool events and the stored
 - `kind` gains `replies` and `board`, with the limits of 1.3.
 - The result is the `CardSpec` as JSON, with `fallback` written by the server and `something_else` no longer needed (a `ChoicesSpec` always offers it).
 - The input schema names the fields each kind requires: `replies` for `replies`, `choices` for `choices`, `fields` for `form`, `items` for `checklist`, `columns` and `rows` for `table`, and `figures` for `board`. A property's description says which kind it belongs to and whether it is optional, and `board` describes `states` and `rows` as optional.
-- A bot made while the catalog is being seeded gets the grant too: seeding `conversation.show` grants it to the bots already stored and to the bot being added in the same transaction. A child bot never starts without the card tool because its parent's grant is not committed yet.
+- Bot creation seeds missing built-ins and flushes them in the open transaction before reading a parent's effective grants, so seeding `conversation.show` during the same creation call grants it to existing bots and lets the new child bot inherit it once under its parent's ceiling.
 - Refusal sentences added to #880's table:
 
 | Rule | Sentence the bot reads |
