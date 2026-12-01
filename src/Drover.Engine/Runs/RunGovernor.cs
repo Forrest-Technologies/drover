@@ -222,7 +222,7 @@ public sealed class RunGovernor(
     {
         if (session.FindToolByModelName(toolName) is not { } tool
             || session.EffectNow(tool, tool.Effect) is not GrantEffect.Allow
-            || !(session.RuleAsks(tool) || session.JudgedRuleReaches(tool)))
+            || !(session.RuleAsks(tool) || session.JudgedRuleReaches(tool) || tool.Builtin is { RequiresApprovalForCall: not null }))
         {
             return false;
         }
@@ -234,6 +234,12 @@ public sealed class RunGovernor(
             cancellationToken);
 
         if (status is not BotStatus.Active || effect is not { } granted || session.EffectNow(tool, granted) is not GrantEffect.Allow)
+        {
+            return false;
+        }
+
+        if (tool.Builtin is { RequiresApprovalForCall: { } requiresApproval }
+            && await RequiresCallApproval(callId, toolName, arguments, requiresApproval, cancellationToken))
         {
             return false;
         }
@@ -318,8 +324,38 @@ public sealed class RunGovernor(
             _ => ToolGateDecision.Refuse($"This bot has no grant for the tool {toolCall.ToolName}."),
         };
 
+        if (granting.Verdict is ToolGateVerdict.Run
+            && tool.Builtin is { RequiresApprovalForCall: { } requiresApproval }
+            && await RequiresCallApproval(toolCall.CallId, toolCall.ToolName, toolCall.Arguments, requiresApproval, cancellationToken))
+        {
+            granting = ToolGateDecision.Ask;
+        }
+
         // Rules come after the grant and only narrow: what the grant refuses, no rule is asked about.
         return granting.Verdict is ToolGateVerdict.Refuse ? granting : await RuleOnCall(toolCall, tool, granting, cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs a built-in tool's per-call approval check. Fails closed (returns true) if the check throws, so an error
+    /// never silently skips approval.
+    /// </summary>
+    private async Task<bool> RequiresCallApproval(
+        string callId,
+        string modelName,
+        JsonElement arguments,
+        Func<BuiltinToolCall, CancellationToken, Task<bool>> check,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var call = new ToolCallRequest { RunId = session.RunId, CallId = callId, ToolName = modelName, Arguments = arguments };
+            return await check(BuiltinCall(call, []), cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning(exception, "The approval check of tool {ToolName} in run {RunId} failed; waiting for approval", modelName, session.RunId);
+            return true;
+        }
     }
 
     /// <summary>True when the call's row kept a definition hash and the catalog's hash for the tool now differs.</summary>

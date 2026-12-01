@@ -24,12 +24,6 @@ public sealed class SandboxSweep(RunScopes scopes, ISandboxProvider provider, Ti
 {
     #region Properties
 
-    /// <summary>
-    /// How long a retired sandbox is kept, paused, so a person can still recover its files. The design makes this a
-    /// space setting; until a space can change it, every space keeps seven days.
-    /// </summary>
-    public static TimeSpan Retention { get; } = TimeSpan.FromDays(7);
-
     /// <summary>How long a row may stay creating before it counts as interrupted. A creation takes seconds.</summary>
     public static TimeSpan StuckAfter { get; } = TimeSpan.FromMinutes(10);
 

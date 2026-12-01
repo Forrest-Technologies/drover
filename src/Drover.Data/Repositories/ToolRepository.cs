@@ -3,6 +3,9 @@ namespace Drover.Data.Repositories;
 /// <summary>One tool a bot may use, with the effective grant: the minimum along the bot's path to the nearest direct grant or the root.</summary>
 public sealed record GrantedTool(Tool Tool, GrantEffect Effect);
 
+/// <summary>The stored state of one built-in tool row, read without tracking to decide whether a space's built-ins need syncing.</summary>
+public sealed record BuiltinToolState(string Name, string? Title, string DefinitionHash, ToolSensitivity Sensitivity, AvailabilityState State);
+
 /// <summary>
 /// The tool catalog and grants. Access is always decided through <see cref="ListGrantedTools"/> or
 /// <see cref="FindEffectiveGrant"/>, which ask the database's <c>effective_grants</c> function; a grant row alone
@@ -103,6 +106,16 @@ public sealed class ToolRepository(DroverDbContext db)
             .ToListAsync(cancellationToken);
         return rows.ToDictionary(row => row.ToolId, row => Enum.Parse<GrantEffect>(row.Effect, ignoreCase: true));
     }
+
+    /// <summary>The space's built-in tool states, read without tracking and without taking a catalog lock.</summary>
+    public Task<List<BuiltinToolState>> ListBuiltinStates(CancellationToken cancellationToken) =>
+        db.Tools.AsNoTracking()
+            .Where(tool => tool.SourceKind == ToolSourceKind.Builtin)
+            .Select(tool => new BuiltinToolState(tool.Name, tool.Title, tool.DefinitionHash, tool.Sensitivity, tool.State))
+            .ToListAsync(cancellationToken);
+
+    /// <summary>Writes pending catalog changes inside the caller's open tenant transaction so SQL grant queries see them.</summary>
+    public Task SaveChanges(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
 
     #endregion
 

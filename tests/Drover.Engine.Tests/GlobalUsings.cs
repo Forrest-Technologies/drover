@@ -92,6 +92,7 @@ global using Drover.Engine.Tests.Files;
 global using Drover.Engine.Tests.Push;
 global using Drover.Engine.Tests.Runs;
 global using Drover.Engine.Tests.Sandboxes;
+global using Drover.Engine.Tests.Web;
 global using Drover.Engine.Threads;
 global using Drover.Engine.Tools;
 global using Drover.Engine.Voice;

@@ -1021,7 +1021,7 @@ public sealed class BotSandboxViewModelTests : IAsyncDisposable
         navigator.Current.Should().Be(Addresses.BotTerminal(botId));
         navigator.GoBack();
         navigator.Current.Should().Be(Addresses.Home, "the tab replaced the address");
-        Page.TerminalHint.Should().Be("Run a shell command for up to five minutes. Use the interactive terminal for prompts.");
+        Page.TerminalHint.Should().Be("Run a shell command for up to five minutes by default. Use the interactive terminal for prompts.");
         await Eventually(() => screen.Should().BeNull("the picture is not read while the terminal shows"));
     }
 
@@ -1050,7 +1050,7 @@ public sealed class BotSandboxViewModelTests : IAsyncDisposable
         Answer(Status("running") with { Desktop = false });
         server.Answer("POST", $"{sandbox}/commands", new SandboxCommandResponse(0, "hello\n", string.Empty, false, false, false));
         await Open();
-        Page.TerminalHint.Should().Be("Run a shell command for up to five minutes.");
+        Page.TerminalHint.Should().Be("Run a shell command for up to five minutes by default.");
         Page.CanRun.Should().BeFalse();
 
         Page.Command = "echo hello";
