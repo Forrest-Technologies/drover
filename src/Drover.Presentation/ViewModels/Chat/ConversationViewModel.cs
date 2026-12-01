@@ -39,6 +39,9 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     // before the next starts, so a late remote read cannot overwrite a message or version chosen meanwhile.
     private readonly SemaphoreSlim timelineGate = new(1, 1);
 
+    // One card per suggestion, kept across redraws so a press updates it in place.
+    private readonly Dictionary<Guid, RuleSuggestionCardViewModel> suggestionCards = [];
+
     private ConversationParameters parameters;
 
     private IReadOnlyList<MessageResponse> stored = [];
@@ -1378,11 +1381,19 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     private async Task WatchUntilDone(Guid threadId, Guid runId, CancellationToken cancellationToken)
     {
         var view = RunView.Start(runId);
+        var offered = 0;
         try
         {
             await foreach (var batch in api.WatchRun(SpaceId, runId, dropped: ConnectionDropped, connected: ConnectionRestored, cancellationToken: cancellationToken).Batched(catchUpWindow, cancellationToken))
             {
                 view = batch.Aggregate(view, RunReducer.Apply);
+
+                if (view.OfferedRules.Count != offered)
+                {
+                    offered = view.OfferedRules.Count;
+                    await RefreshSuggestions(threadId, cancellationToken);
+                }
+
                 (run, reconnecting, notice) = (view, null, view.Notice());
                 await ReportBusy();
                 await ReportHandoffs();
@@ -1531,21 +1542,97 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         }
     }
 
-    private IReadOnlyList<ChatMessage> Build() => ChatTimeline.Merge(stored, run)
-        .ToChatMessages(
-            history.With(run),
-            run,
-            fileId => api.FileAddress(SpaceId, fileId),
-            new Handover(
-                Bot.Name,
-                parameters.Crew.ToDictionary(bot => bot.Id, bot => bot.Name),
-                parameters.WorkAddress,
-                BotId: Bot.Id,
-                LimitsAddress: CanEditBot ? Addresses.BotLimits : null),
-            Reader,
-            session.Current is { } person ? new CardReader(person.UserId, ReadOnly, thread?.IsShared is true) : null)
-        .OfferingVersions(idle: !ReadOnly && !loading && !LoadFailed && !sending && !changing && !Working && thread is not null)
-        .InTurns();
+    private IReadOnlyList<ChatMessage> Build()
+    {
+        var timeline = ChatTimeline.Merge(stored, run);
+        var messages = timeline
+            .ToChatMessages(
+                history.With(run),
+                run,
+                fileId => api.FileAddress(SpaceId, fileId),
+                new Handover(
+                    Bot.Name,
+                    parameters.Crew.ToDictionary(bot => bot.Id, bot => bot.Name),
+                    parameters.WorkAddress,
+                    BotId: Bot.Id,
+                    LimitsAddress: CanEditBot ? Addresses.BotLimits : null),
+                Reader,
+                session.Current is { } person ? new CardReader(person.UserId, ReadOnly, thread?.IsShared is true) : null)
+            .OfferingVersions(idle: !ReadOnly && !loading && !LoadFailed && !sending && !changing && !Working && thread is not null)
+            .InTurns();
+        return AttachSuggestions(timeline, messages);
+    }
+
+    // The server already sends a suggestion only to the person who wrote the message. The card is still kept to that
+    // person's own message here.
+    private IReadOnlyList<ChatMessage> AttachSuggestions(
+        IReadOnlyList<MessageView> timeline,
+        IReadOnlyList<ChatMessage> messages)
+    {
+        Dictionary<string, RuleSuggestionResponse> offered = [];
+
+        foreach (var message in timeline)
+        {
+            if (message.Suggestion is { } suggestion)
+            {
+                offered[message.Id.ToString()] = suggestion;
+            }
+        }
+
+        if (offered.Count == 0)
+        {
+            return messages;
+        }
+
+        return
+        [
+            .. messages.Select(message =>
+                message.FromPerson && message.Owned && offered.TryGetValue(message.Key, out var suggestion)
+                    ? message with { Suggestion = CardFor(suggestion) }
+                    : message),
+        ];
+    }
+
+    private RuleSuggestionCardViewModel CardFor(RuleSuggestionResponse suggestion)
+    {
+        if (suggestionCards.TryGetValue(suggestion.Id, out var card))
+        {
+            card.ApplyStored(suggestion);
+            return card;
+        }
+
+        var made = new RuleSuggestionCardViewModel(api, SpaceId, suggestion, Bot.Name, logger);
+        suggestionCards[suggestion.Id] = made;
+        return made;
+    }
+
+    private async Task RefreshSuggestions(Guid threadId, CancellationToken cancellationToken)
+    {
+        await timelineGate.WaitAsync(cancellationToken);
+        try
+        {
+            var listed = await api.ListMessages(SpaceId, threadId, cancellationToken);
+            stored = WithSuggestions(stored, listed);
+        }
+        finally
+        {
+            timelineGate.Release();
+        }
+    }
+
+    private static IReadOnlyList<MessageResponse> WithSuggestions(
+        IReadOnlyList<MessageResponse> current,
+        IReadOnlyList<MessageResponse> listed)
+    {
+        var byId = listed.ToDictionary(message => message.Id);
+        return
+        [
+            .. current.Select(message =>
+                byId.TryGetValue(message.Id, out var found) && found.Suggestion != message.Suggestion
+                    ? message with { Suggestion = found.Suggestion }
+                    : message),
+        ];
+    }
 
     // What a handler changed is shown when it first waits and again when it is done, as a screen does.
     private async Task Rendered(Task work)

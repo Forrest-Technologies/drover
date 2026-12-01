@@ -527,6 +527,12 @@ The limits are the numbers of `CardLimits` (1.3), read by the server, never sent
 - A block inside a card (a table, the arguments of an approval) follows the `blocks` group of #783.
 - Screenshots for the pull request of each layer: every state of section 5 for the kinds it builds, dark and light, at 360 and 1280 px, in Front Office and Night Yard.
 
+## The suggestion card
+
+This card is not one a bot sends. DroverHand draws it under the person's own message when the server offers to keep a sentence from that message as a rule for the bot. It stands outside any bot bubble and has no avatar. The words are the server's: the person's sentence, drawn as plain text, and one line that says what the rule would do.
+
+While it waits, Yes is the one primary button and No is quiet. The keyboard reaches No and then Yes. Enter or Space presses the button that has focus. After a press the card becomes one line where it stands, "Rule added" or "Rule not added", and that line can be opened. Opening an added rule links to the bot's rules. Opening a rule that was not added offers "Add it after all" and "Stop suggesting rules for {bot}". A suggestion that can no longer be answered opens to the sentence and one line that says why. Nothing on the card moves. A press keeps the reader's place in the conversation and moves the focus to the line.
+
 ## Settings and defaults
 
 This spec adds none. Cards are not an extra (`conversation-display.md`), so no setting hides them, and `A bot's work in the conversation` never hides a card.

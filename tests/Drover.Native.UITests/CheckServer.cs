@@ -153,15 +153,27 @@ internal sealed class CheckServer(
 /// <summary>Answers the three questions that read a sentence, so the editor can offer that field during the checks.</summary>
 internal sealed class CheckDecisionModel : Drover.Domain.Decisions.IDecisionModel
 {
+    #region Private Fields
+
+    // Only a chat message that contains this is offered back as a rule. The editor reads a sentence, not a message.
+    private const string Marker = "Always ask me before sending an email.";
+
+    #endregion
+
+    #region Public Methods
+
     public Task<Drover.Domain.Decisions.DecisionAnswer> Decide(Drover.Domain.Decisions.DecisionRequest request, CancellationToken cancellationToken)
     {
+        var offer = request.State.TryGetValue("message", out var message)
+            && message.Contains(Marker, StringComparison.Ordinal);
         var answers = new Dictionary<string, Drover.Domain.Decisions.DecisionResult>(StringComparer.Ordinal);
 
         foreach (var question in request.Questions)
         {
             if (question.Choices.Count == 0)
             {
-                answers[question.Name] = new() { Yes = 0.9 };
+                var yes = !offer ? 0.9 : question.Name == "covered" ? 0.1 : 0.95;
+                answers[question.Name] = new() { Yes = yes };
                 continue;
             }
 
@@ -177,4 +189,6 @@ internal sealed class CheckDecisionModel : Drover.Domain.Decisions.IDecisionMode
 
         return Task.FromResult(new Drover.Domain.Decisions.DecisionAnswer(answers, 1));
     }
+
+    #endregion
 }

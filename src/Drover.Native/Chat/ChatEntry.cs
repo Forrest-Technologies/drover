@@ -115,6 +115,10 @@ public sealed class ChatEntry : ContentControl
 
     private readonly Facet bubble = new();
 
+    private readonly RuleSuggestionCard suggestion = new();
+
+    private RuleSuggestionCardViewModel? suggestionModel;
+
     // A bot's words, where the theme sets both sides of a conversation in bubbles.
     private readonly Facet reply = new();
 
@@ -363,7 +367,7 @@ public sealed class ChatEntry : ContentControl
 
     private bool HasAnyShown()
     {
-        UIElement[] parts = [words, unusableReply, sources, tools, files];
+        UIElement[] parts = [words, unusableReply, sources, tools, files, suggestion];
         return hasFooter || parts.Any(part => part.Visibility is Visibility.Visible);
     }
 
@@ -403,7 +407,7 @@ public sealed class ChatEntry : ContentControl
     private FrameworkElement Lay(ChatEntryShape wanted, bool bubbles)
     {
         Detach(words, unusableReply, reasoning, ledger, ledgerAfter, sources, tools, files, footer, versions, editor);
-        Detach(bubble, reply, sentBy, pending, plate, head, name, run, timestamp, messageLine, said);
+        Detach(bubble, suggestion, reply, sentBy, pending, plate, head, name, run, timestamp, messageLine, said);
         fromRow = null;
         words.HorizontalAlignment = HorizontalAlignment.Stretch;
 
@@ -425,7 +429,9 @@ public sealed class ChatEntry : ContentControl
     {
         versions.HoldMore(more);
         bubble.Children.Add(WithTime(said));
-        return Column(HorizontalAlignment.Right, bubble, editor, sentBy, files, pending, versions);
+        var column = Column(HorizontalAlignment.Right, bubble, suggestion, editor, sentBy, files, pending, versions);
+        suggestion.HorizontalAlignment = HorizontalAlignment.Stretch;
+        return column;
     }
 
     // Words further on in a turn hang under its head, in line with its words: the work done since the words before,
@@ -675,10 +681,22 @@ public sealed class ChatEntry : ContentControl
         ShowVersions(message, parameters);
         ShowFooter(message, parameters);
 
+        ShowSuggestion(message.FromPerson && message.Owned ? message.Suggestion : null);
         reveals = ChatRows.RevealsActions(message, newest, hasFooter, leads);
         pinned = pinned && reveals;
         IsTabStop = moment || reveals || menuActions.Count > 0;
         ShowActions();
+    }
+
+    private void ShowSuggestion(RuleSuggestionCardViewModel? card)
+    {
+        if (ReferenceEquals(suggestionModel, card))
+        {
+            return;
+        }
+
+        suggestionModel = card;
+        suggestion.Show(card);
     }
 
     // What the message can be asked to do: its menu. The button stands in the line under the message where it shows

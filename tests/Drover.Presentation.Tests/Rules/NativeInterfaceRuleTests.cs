@@ -369,6 +369,26 @@ public sealed partial class NativeInterfaceRuleTests
     }
 
     [Fact]
+    public void The_suggestion_card_has_at_most_one_primary_button()
+    {
+        var source = Repository.NativeFiles(".cs").Single(file => file.Path == "Chat/RuleSuggestionCard.cs").Text;
+
+        PrimaryButton().Matches(source).Count.Should().Be(1);
+    }
+
+    [Fact]
+    public void The_suggestion_card_draws_its_sentence_as_plain_text()
+    {
+        var source = Repository.NativeFiles(".cs").Single(file => file.Path == "Chat/RuleSuggestionCard.cs").Text;
+
+        source.Should().Contain("TextBlock");
+        source.Should().NotContain("MarkdownView");
+        source.Should().NotContain("DvIon");
+        source.Should().NotContain("DvViolet");
+        source.Should().NotContain("new Icon");
+    }
+
+    [Fact]
     public void Only_forms_and_editors_draw_a_primary_button()
     {
         var found = from file in Repository.NativeFiles(".cs", ".xaml")

@@ -1,0 +1,94 @@
+namespace Drover.Native.Checks;
+
+internal sealed partial class ScreenChecks
+{
+    #region Suggested Rule
+
+    private const string SuggestedSentence =
+        "Always ask me before sending an email or any other message that leaves this space.";
+
+    private async Task SuggestedRuleCard()
+    {
+        await The_card_fits_at_360_and_works_by_keyboard();
+        await A_press_keeps_the_scroll_position_and_moves_focus_to_the_line();
+
+        if (requiredWidths is not [0])
+        {
+            await AtWidth(PhoneWidth);
+        }
+    }
+
+    private async Task The_card_fits_at_360_and_works_by_keyboard()
+    {
+        await OfferSuggestion();
+        await Fits(360, "RuleSuggestionCard", "the suggested rule card scrolls sideways");
+
+        if (requiredWidths.Contains(360))
+        {
+            await AtWidth(360);
+        }
+
+        var root = window.Content as FrameworkElement ?? throw new CheckFailedException("the window has no content");
+        var card = await Shown("RuleSuggestionCard");
+        var yes = await Shown("RuleSuggestionYes");
+        var no = await Shown("RuleSuggestionNo");
+        var yesAt = yes.TransformToVisual(root).TransformPoint(new(0, 0));
+        var noAt = no.TransformToVisual(root).TransformPoint(new(0, 0));
+        var cardAt = card.TransformToVisual(root).TransformPoint(new(0, 0));
+        Require(Math.Abs(yesAt.Y - noAt.Y) <= 2, "Yes and No are not on one row");
+        Require(
+            noAt.X >= cardAt.X - 1 && yesAt.X + yes.ActualWidth <= cardAt.X + card.ActualWidth + 1,
+            "a button sits outside the card");
+        Require(AutomationProperties.GetName(yes) == "Yes, add this rule", "Yes has the wrong accessible name");
+        Require(AutomationProperties.GetName(no) == "No, do not add this rule", "No has the wrong accessible name");
+        Require(
+            await Shown("RuleSuggestionSentence") is TextBlock { TextWrapping: TextWrapping.Wrap },
+            "the sentence is not plain wrapping text");
+
+        no.Focus(FocusState.Keyboard);
+        await Until("No to take focus", () => IsFocused(no) ? no : null);
+        FocusManager.TryMoveFocus(FocusNavigationDirection.Next, new FindNextElementOptions { SearchRoot = root });
+        Require(IsFocused(yes), "Tab from No does not land on Yes");
+    }
+
+    private async Task A_press_keeps_the_scroll_position_and_moves_focus_to_the_line()
+    {
+        var scroller = await Shown("MessageList") as ScrollViewer
+            ?? throw new CheckFailedException("MessageList is not the message list");
+
+        if (scroller.ScrollableHeight > 1)
+        {
+            scroller.ChangeView(null, 0, null, disableAnimation: true);
+            await Until("the list at the top", () => scroller.VerticalOffset <= 1 ? scroller : null);
+        }
+
+        var before = scroller.VerticalOffset;
+        await Press("RuleSuggestionNo");
+        var line = await Shown("RuleSuggestionLine");
+        await Until("focus on the collapsed line", () => IsFocused(line) ? line : null);
+        var after = (Find("MessageList") as ScrollViewer)?.VerticalOffset ?? -1;
+        Require(Math.Abs(after - before) <= 1, $"the list moved from {before:0.#} to {after:0.#}");
+    }
+
+    private async Task OfferSuggestion()
+    {
+        await Type("ComposerField", SuggestedSentence);
+        await Press("ComposerSend");
+        await Until("the reply's run to end", () => Find("ComposerStop") is null ? Find("ComposerSend") : null);
+
+        if (Find("RuleSuggestionYes") is not null)
+        {
+            return;
+        }
+
+        await Press("TalkBack");
+        await Until("the crew without the conversation", () =>
+            Find("CrewRow") is { } row && Find("ComposerField") is null ? row : null);
+        await Press("CrewRow");
+        await Until("ComposerField to be enabled", () =>
+            Find("ComposerField") is TextBox { IsEnabled: true } field ? field : null);
+        await Shown("RuleSuggestionYes");
+    }
+
+    #endregion
+}
