@@ -1335,7 +1335,6 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
             stored = await api.ListMessages(SpaceId, threadId, cancellationToken);
             history = await LoadToolHistory(threadId, null, cancellationToken);
-            run = null;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -1593,6 +1592,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         List.Thinking = Thinking;
         List.Working = Working;
         List.Waiting = Waiting;
+        List.Run = run;
+        List.LastRunTiming = thread?.ActiveRunId is null ? thread?.LastRunTiming : null;
         List.ModelIsChosen = Composer.ChosenModel != ComposerViewModel.BotsOwnModel;
         List.Model = Composer.ActiveModelName ?? (List.ModelIsChosen ? Composer.ChosenModel : Bot.Model);
         List.Status.Enabled = display?.ShowStatusBar ?? true;

@@ -20,6 +20,12 @@ public sealed record RunView
 
     public int Attempt { get; init; }
 
+    public DateTimeOffset? QueuedAt { get; init; }
+
+    public DateTimeOffset? StartedAt { get; init; }
+
+    public DateTimeOffset? FinishedAt { get; init; }
+
     /// <summary>The last event applied. Pass it to <c>WatchRun</c> to go on from here.</summary>
     public long LastSeq { get; init; }
 
@@ -64,6 +70,8 @@ public sealed record RunView
 /// </summary>
 public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> Parts, bool IsStreaming, int? Step)
 {
+    public DateTimeOffset? At { get; init; }
+
     public bool IsPending { get; init; }
 
     public bool Steers { get; init; }
@@ -101,6 +109,7 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
             IsStreaming: false,
             Step: null)
         {
+            At = stored.CreatedAt,
             IsPending = stored.Position is null,
             Steers = stored.Steers,
             ScheduleId = stored.ScheduleId,
@@ -153,6 +162,8 @@ public sealed record ToolCallView(
     string? RequestId = null,
     IReadOnlyList<ToolApprovalDetail>? Details = null)
 {
+    public DateTimeOffset? RequestedAt { get; init; }
+
     public ImmutableList<ToolOutputPiece> Pieces { get; init; } = [];
 
     /// <summary>The work this call handed to a bot beneath, once the server has begun it; see <see cref="DelegationStarted"/>.</summary>

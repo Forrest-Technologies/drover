@@ -68,6 +68,8 @@ public sealed class MessageList : Grid
 
     private readonly SpokenWords spoken = new();
 
+    private Window? window;
+
     private MessageListViewModel? model;
 
     private ChatEntryParameters? parameters;
@@ -151,6 +153,16 @@ public sealed class MessageList : Grid
         Children.Add(liveEdge);
         Children.Add(spoken);
         this.WhenShownOrRethemed(Paint);
+        Loaded += (_, _) =>
+        {
+            window = ((App)Application.Current).MainWindow;
+            window?.Activated += WindowActivated;
+        };
+        Unloaded += (_, _) =>
+        {
+            window?.Activated -= WindowActivated;
+            window = null;
+        };
     }
 
     #endregion
@@ -397,6 +409,19 @@ public sealed class MessageList : Grid
         QueueExtend();
     }
 
+    private void WindowActivated(object sender, WindowActivatedEventArgs args)
+    {
+        if (args.WindowActivationState is WindowActivationState.Deactivated)
+        {
+            return;
+        }
+
+        foreach (var entry in column.Children.OfType<ChatEntry>())
+        {
+            entry.RefreshTimestamp();
+        }
+    }
+
     private ChatEntry NewEntry()
     {
         var entry = new ChatEntry();
@@ -436,9 +461,7 @@ public sealed class MessageList : Grid
         return parameters = now == parameters ? parameters : now;
     }
 
-    // A new failure gets a line of its own, so what a person opened on the last one does not carry over.
-    // The strip shows itself while the run works and goes when it ends. It floats over the list rather than being part of
-    // it, so a reader near the foot is not moved when it comes or goes.
+    // The strip floats over the list and keeps the final duration at the foot after the run ends.
     private void ShowLive(MessageListViewModel list) => live.Work = list.Live;
 
     private void ShowFailure(MessageListViewModel list)

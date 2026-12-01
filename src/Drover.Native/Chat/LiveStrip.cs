@@ -6,7 +6,7 @@ namespace Drover.Native.Chat;
 /// lays a tick for each step of the run, the ticker types what the bot is doing once each time that changes, and the
 /// live edge mark breathes while the bot thinks, names the tool while one runs, and stands lit while it writes. The
 /// strip is one element to assistive technology, named with the state in words and the steps so far, whichever pieces
-/// are drawn. At rest it is not there.
+/// are drawn. A finished run shows its final elapsed time.
 /// </summary>
 public sealed class LiveStrip : StackPanel
 {
@@ -28,6 +28,12 @@ public sealed class LiveStrip : StackPanel
 
     private readonly TextBlock chipWords = Styles.Text(null, "DvTextMono");
 
+    private readonly TextBlock elapsed = Styles.Text(null, "DvTextMono");
+
+    private bool ticking;
+
+    private int clockVersion;
+
     private LiveWork work = LiveWork.Rest;
 
     private LiveEdge shownEdge = LiveEdge.None;
@@ -45,9 +51,9 @@ public sealed class LiveStrip : StackPanel
         CornerRadius = new(Tokens.Number("DvRadiusControl"));
         AutomationProperties.SetAutomationId(this, "LiveStrip");
 
-        earlier.FontSize = ticker.FontSize = chipWords.FontSize = Tokens.Number("DvText12");
-        earlier.VerticalAlignment = ticker.VerticalAlignment = VerticalAlignment.Center;
-        foreach (var words in (TextBlock[])[earlier, ticker, chipWords])
+        earlier.FontSize = ticker.FontSize = chipWords.FontSize = elapsed.FontSize = Tokens.Number("DvText12");
+        earlier.VerticalAlignment = ticker.VerticalAlignment = elapsed.VerticalAlignment = VerticalAlignment.Center;
+        foreach (var words in (TextBlock[])[earlier, ticker, chipWords, elapsed])
         {
             AutomationProperties.SetAccessibilityView(words, AccessibilityView.Raw);
         }
@@ -61,13 +67,19 @@ public sealed class LiveStrip : StackPanel
         edge.Children.Add(light);
         edge.Children.Add(chip);
 
+        Children.Add(elapsed);
+        Children.Add(ticker);
         Children.Add(trail);
         Children.Add(earlier);
-        Children.Add(ticker);
         Children.Add(edge);
 
         Loaded += (_, _) => theme.PropertyChanged += ThemeChanged;
-        Unloaded += (_, _) => theme.PropertyChanged -= ThemeChanged;
+        Loaded += (_, _) => UpdateClock();
+        Unloaded += (_, _) =>
+        {
+            theme.PropertyChanged -= ThemeChanged;
+            StopClock();
+        };
         ActualThemeChanged += (_, _) => Paint();
         Paint();
     }
@@ -76,7 +88,7 @@ public sealed class LiveStrip : StackPanel
 
     #region Properties
 
-    /// <summary>The run's work as the list knows it now. At rest, the strip is not shown.</summary>
+    /// <summary>The current or most recent finished run as the list knows it.</summary>
     public LiveWork Work
     {
         get => work;
@@ -85,6 +97,7 @@ public sealed class LiveStrip : StackPanel
             var stateChanged = value.State != work.State;
             work = value;
             Show(stateChanged);
+            UpdateClock();
         }
     }
 
@@ -104,10 +117,6 @@ public sealed class LiveStrip : StackPanel
     {
         var style = theme.Liveness;
         Visibility = work.Shown ? Visibility.Visible : Visibility.Collapsed;
-        if (AutomationProperties.GetName(this) != work.AccessibleName)
-        {
-            AutomationProperties.SetName(this, work.AccessibleName);
-        }
         if (!work.Shown)
         {
             trail.Marks = [];
@@ -116,18 +125,24 @@ public sealed class LiveStrip : StackPanel
             return;
         }
 
-        trail.Visibility = Shown(style.Trail);
+        trail.Visibility = Shown(style.Trail && work.Edge is not LiveEdge.None);
         trail.Marks = style.Trail ? work.Trail : [];
         earlier.Visibility = Shown(style.Trail && work.Earlier > 0);
         earlier.Text = $"+{work.Earlier}";
 
-        ticker.Visibility = Shown(style.Ticker);
-        if (style.Ticker && (stateChanged || ticker.Text.Length is 0))
+        ticker.Visibility = Shown(style.Ticker && work.EndedAt is null);
+        if (work.EndedAt is not null)
+        {
+            Motion.StopTyping(ticker);
+            Motion.Rest(ticker);
+            ticker.Text = string.Empty;
+        }
+        else if (style.Ticker && (stateChanged || ticker.Text.Length is 0))
         {
             Motion.Type(ticker, work.State?.ToLowerInvariant() ?? string.Empty);
         }
 
-        edge.Visibility = Shown(style.Edge);
+        edge.Visibility = Shown(style.Edge && work.Edge is not LiveEdge.None);
         ShowEdge(style.Edge ? work.Edge : LiveEdge.None);
         if (stateChanged)
         {
@@ -161,9 +176,64 @@ public sealed class LiveStrip : StackPanel
         chipWords.Foreground = Tokens.Brush(this, key);
         ticker.Foreground = Tokens.Brush(this, work.Edge is LiveEdge.Tool ? "DvEmber" : waiting ? "DvText2" : "DvIon");
         earlier.Foreground = Tokens.Brush(this, "DvText3");
+        elapsed.Foreground = Tokens.Brush(this, "DvText2");
 
         // It floats over the foot of the list, so it stands on the conversation's surface to stay readable over words.
         Background = Tokens.Brush(this, "DvBg0");
+    }
+
+    private void UpdateClock()
+    {
+        ShowElapsed();
+        if (!IsLoaded || !work.Shown || work.BeganAt is null || work.EndedAt is not null)
+        {
+            StopClock();
+            return;
+        }
+
+        if (!ticking)
+        {
+            ticking = true;
+            _ = Tick(clockVersion);
+        }
+    }
+
+    private async Task Tick(int version)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (version == clockVersion)
+            {
+                ShowElapsed();
+                _ = Tick(version);
+            }
+        });
+    }
+
+    private void StopClock()
+    {
+        ticking = false;
+        clockVersion++;
+    }
+
+    private void ShowElapsed()
+    {
+        var duration = work.Elapsed(DateTimeOffset.UtcNow);
+        elapsed.Visibility = Shown(duration is not null);
+        elapsed.Text = duration switch
+        {
+            { } time when work.EndedAt is null => Words.Clock(time),
+            { } time => $"{work.State} · {Words.Clock(time)}",
+            _ => string.Empty,
+        };
+        var name = duration is { } took
+            ? $"{work.AccessibleName}, {(work.EndedAt is null ? "elapsed" : "took")} {Words.Duration(took)}"
+            : work.AccessibleName;
+        if (AutomationProperties.GetName(this) != name)
+        {
+            AutomationProperties.SetName(this, name);
+        }
     }
 
     private static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;

@@ -14,6 +14,25 @@ public sealed class LiveWorkTests
 
     #region Public Methods
 
+    [Theory]
+    [InlineData("completed")]
+    [InlineData("failed")]
+    [InlineData("cancelled")]
+    public void A_run_clock_counts_up_then_freezes_at_its_recorded_end(string status)
+    {
+        var start = DateTimeOffset.UnixEpoch;
+        var run = RunView.Start(Guid.Empty) with { StartedAt = start, Status = "running" };
+        var live = LiveWork.Of(new([asked], Working: true), run);
+
+        live.Elapsed(start.AddSeconds(9)).Should().Be(TimeSpan.FromSeconds(9));
+
+        var finished = LiveWork.Of(new([asked]), run with { Status = status, FinishedAt = start.AddSeconds(10) });
+        finished.Shown.Should().BeTrue();
+        finished.State.Should().Be(status);
+        finished.Elapsed(start.AddHours(1)).Should().Be(TimeSpan.FromSeconds(10));
+        finished.Edge.Should().Be(LiveEdge.None);
+    }
+
     [Fact]
     public void At_rest_nothing_shows()
     {

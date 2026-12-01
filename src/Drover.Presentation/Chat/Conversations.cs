@@ -199,6 +199,7 @@ public static class Conversations
 
         var shown = new ChatMessage(message.Id.ToString(), fromPerson, words, message.IsStreaming, message.IsPending)
         {
+            At = message.At,
             SentBy = SentBy(message),
             Reasoning = fromPerson ? null : Reasoning(message),
             Model = fromPerson ? null : message.Model,
@@ -353,6 +354,7 @@ public static class Conversations
         var at = conversation.FindLastIndex(message => !message.Pending) + 1;
         var turn = new ChatMessage($"tools-{run.RunId}", false, string.Empty)
         {
+            At = unplaced.Select(tool => tool.RequestedAt).Min(),
             Tools = [.. unplaced.Select(tool => tool.ToCard().Handed(tool, null, handover))],
         };
         conversation.Insert(at, turn);

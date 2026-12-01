@@ -17,6 +17,8 @@ public sealed record ChatMessage(string Key, bool FromPerson, string Text, bool 
 {
     #region Properties
 
+    public DateTimeOffset? At { get; init; }
+
     public IReadOnlyList<ToolCard> Tools { get; init; } = [];
 
     public string? SentBy { get; init; }

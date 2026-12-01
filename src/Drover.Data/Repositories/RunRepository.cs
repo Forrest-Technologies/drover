@@ -50,6 +50,13 @@ public sealed class RunRepository(DroverDbContext db)
             .OrderBy(run => run.Id)
             .FirstOrDefaultAsync(cancellationToken);
 
+    public Task<Run?> FindLastFinishedRun(Guid threadId, Guid botId, CancellationToken cancellationToken) =>
+        db.Runs.AsNoTracking()
+            .Where(run => run.BotId == botId && run.ThreadId == threadId && run.ParentRunId == null && run.FinishedAt != null)
+            .OrderByDescending(run => run.FinishedAt)
+            .ThenByDescending(run => run.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
     /// <summary>Whether a run of the bot is working right now: running, not queued and not waiting on a person.</summary>
     public Task<bool> IsBotWorking(Guid botId, CancellationToken cancellationToken) =>
         db.Runs.AnyAsync(run => run.BotId == botId && run.Status == RunStatus.Running, cancellationToken);

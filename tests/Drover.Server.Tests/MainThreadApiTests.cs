@@ -192,13 +192,21 @@ public sealed class MainThreadApiTests(PostgresServer postgres) : ServerTestBase
         var main = await OpenMain(client, alice.SpaceId, bot.Id);
         var side = await PostFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads", new CreateThreadRequest(null), HttpStatusCode.Created);
 
-        await Ask(client, alice.SpaceId, main.Id, "Plan my week");
-        await Ask(client, alice.SpaceId, side.Id, "Plan my weekend");
+        var mainRunId = await Ask(client, alice.SpaceId, main.Id, "Plan my week");
+        var sideRunId = await Ask(client, alice.SpaceId, side.Id, "Plan my weekend");
         var mainAfter = await GetFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/threads/{main.Id}");
         var sideAfter = await GetFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/threads/{side.Id}");
 
         mainAfter.Title.Should().BeNull();
         sideAfter.Title.Should().Be("Plan my weekend");
+
+        var mainRun = await GetFor<RunSummary>(client, $"{Space(alice.SpaceId)}/runs/{mainRunId}");
+        var sideRun = await GetFor<RunSummary>(client, $"{Space(alice.SpaceId)}/runs/{sideRunId}");
+        var mainTiming = new ThreadRunTiming("completed", mainRun.StartedAt, mainRun.FinishedAt!.Value);
+        var sideTiming = new ThreadRunTiming("completed", sideRun.StartedAt, sideRun.FinishedAt!.Value);
+        mainAfter.LastRunTiming.Should().Be(mainTiming);
+        sideAfter.LastRunTiming.Should().Be(sideTiming);
+        (await OpenMain(client, alice.SpaceId, bot.Id)).LastRunTiming.Should().Be(mainTiming);
     }
 
     #endregion
