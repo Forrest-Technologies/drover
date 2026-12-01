@@ -58,6 +58,8 @@ public sealed class PhoneNumberRulesTests
 
     [Theory]
     [InlineData("+19005551234")]
+    [InlineData("+61190012345")] // the Australian 1900 range
+    [InlineData("+353155012345")]
     [InlineData("+19765551234")]
     [InlineData("+449001234567")]
     [InlineData("+449221234567")] // a UK 0922 number stays premium
@@ -92,6 +94,10 @@ public sealed class PhoneNumberRulesTests
     [InlineData("+34612345678")]
     [InlineData("+819012345678")] // a Japanese mobile
     [InlineData("+821012345678")] // a Korean mobile
+    [InlineData("+19015550123")] // a North American 901 area code is not the Australian 1900 range
+    [InlineData("+19025550123")]
+    [InlineData("+19075550123")]
+    [InlineData("+15505550123")] // a North American 550 area code is not the Irish 1550 range
     [InlineData("+201112345678")] // an Egyptian mobile is not "112"
     [InlineData("+61115551234")] // Sydney, not the 1900 range
     public void Ordinary_numbers_are_not_refused(string number)

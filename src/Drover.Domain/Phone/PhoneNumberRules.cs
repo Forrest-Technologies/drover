@@ -77,15 +77,19 @@ public static class PhoneNumberRules
     /// <summary>
     /// True when <paramref name="number"/> must not be dialed: an emergency number with or without a country code,
     /// or a number in a known premium-rate range. A number that is not well formed enough to tell is false here and
-    /// is rejected by <see cref="IsValidE164"/> instead.
+    /// is rejected by <see cref="IsValidE164"/> instead. The national forms (a leading trunk 0, bare premium ranges)
+    /// are recognized only on a number written without a country code; the <c>+</c> form is judged against the
+    /// country-code table instead, because a national prefix can start with the digits of a foreign country code.
     /// </summary>
     public static bool IsEmergencyOrPremiumRate(string? number)
     {
-        var digits = Digits(number);
-        if (digits is null)
+        var parsed = Digits(number);
+        if (parsed is null)
         {
             return false;
         }
+
+        var (digits, international) = parsed.Value;
 
         if (emergencyNumbers.Contains(digits, StringComparer.Ordinal))
         {
@@ -107,6 +111,11 @@ public static class PhoneNumberRules
             {
                 return true;
             }
+        }
+
+        if (international)
+        {
+            return false;
         }
 
         var national = digits.StartsWith('0') && digits.Length > 1 ? digits[1..] : digits;
@@ -149,10 +158,11 @@ public static class PhoneNumberRules
 
     /// <summary>
     /// The digits of a number with formatting removed: spaces, dashes, parentheses and dots are ignored. A leading
-    /// + is dropped, and so is a 00 right after it. Null when anything else is left, which means the number is not
-    /// readable as digits.
+    /// + is dropped, and so is a 00 right after it. The result says whether the number carried that leading +,
+    /// which decides whether the national-form rules apply. Null when anything else is left, which means the number
+    /// is not readable as digits.
     /// </summary>
-    private static string? Digits(string? number)
+    private static (string Digits, bool International)? Digits(string? number)
     {
         if (string.IsNullOrWhiteSpace(number))
         {
@@ -171,7 +181,8 @@ public static class PhoneNumberRules
         }
 
         var digits = builder.ToString();
-        if (digits.StartsWith('+', StringComparison.Ordinal))
+        var international = digits.StartsWith('+', StringComparison.Ordinal);
+        if (international)
         {
             digits = digits[1..];
             if (digits.StartsWith("00", StringComparison.Ordinal))
@@ -188,7 +199,7 @@ public static class PhoneNumberRules
             }
         }
 
-        return digits.Length == 0 ? null : digits;
+        return digits.Length == 0 ? null : (digits, international);
     }
 
     #endregion
