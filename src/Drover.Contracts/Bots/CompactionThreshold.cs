@@ -12,7 +12,7 @@ public static class CompactionThreshold
 
     /// <summary>
     /// The token count at which shortening starts, or null when it cannot be known: no count was given and the model's
-    /// context is not known. Never below one.
+    /// context is not known, or is no larger than the room kept for the answer. Never below one.
     /// </summary>
     public static int? Tokens(int? atTokens, int? atPercent, int? contextTokens, int? maxOutputTokens)
     {
@@ -26,7 +26,13 @@ public static class CompactionThreshold
             return null;
         }
 
-        var usable = Math.Max(1L, contextTokens.Value - (long)(maxOutputTokens is > 0 ? maxOutputTokens.Value : DefaultReserveTokens));
+        var usable = contextTokens.Value - (long)(maxOutputTokens is > 0 ? maxOutputTokens.Value : DefaultReserveTokens);
+
+        if (usable <= 0)
+        {
+            return null;
+        }
+
         var percent = atPercent is > 0 and <= MaxPercent ? atPercent.Value : DefaultPercent;
         return (int)Math.Max(1L, usable * percent / 100);
     }

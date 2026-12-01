@@ -102,10 +102,12 @@ public sealed class CompactionTests
         CompactionThreshold.Tokens(null, 50, context, 1_000).Should().BeNull();
 
     [Fact]
-    public void A_context_smaller_than_the_room_for_the_answer_still_gives_a_usable_start()
+    public void A_context_no_larger_than_the_room_for_the_answer_gives_no_start_instead_of_one_that_shortens_everything()
     {
-        CompactionThreshold.Tokens(null, 50, 1_000, 8_000).Should().Be(1);
+        CompactionThreshold.Tokens(null, 50, 1_000, 8_000).Should().BeNull();
+        CompactionThreshold.Tokens(null, 50, 4_096, null).Should().BeNull();
         CompactionThreshold.Tokens(null, 100, int.MaxValue, null).Should().BeGreaterThan(0);
+        CompactionThreshold.Tokens(500, 50, 1_000, 8_000).Should().Be(500, "a count a person gave is still theirs");
     }
 
     #endregion
