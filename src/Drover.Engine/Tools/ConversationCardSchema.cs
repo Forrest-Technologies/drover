@@ -7,7 +7,7 @@ internal static class ConversationCardSchema
 
     public static JsonElement Build(CardCeilings limits)
     {
-        const string kinds = """
+        const string Kinds = """
             Required. replies needs replies; choices needs choices; form needs fields; checklist needs items;
             table needs columns and rows; board needs figures.
             """;
@@ -16,7 +16,7 @@ internal static class ConversationCardSchema
         var properties = new JsonObject
         {
             ["kind"] = Described(
-                Words(CardKinds.Replies, CardKinds.Choices, CardKinds.Form, CardKinds.Checklist, CardKinds.Table, CardKinds.Board), kinds),
+                Words(CardKinds.Replies, CardKinds.Choices, CardKinds.Form, CardKinds.Checklist, CardKinds.Table, CardKinds.Board), Kinds),
             ["title"] = Described(Text(CardLimits.MinTitleCharacters, CardLimits.MaxTitleCharacters), "Required for every kind."),
             ["text"] = Described(Text(CardLimits.MinTextCharacters, CardLimits.MaxTextCharacters), "Optional for every kind."),
             ["replies"] = Described(

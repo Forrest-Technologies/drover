@@ -185,11 +185,9 @@ internal static partial class ConversationCardValidation
 
     private static BoardSpec Board(BoardSpec card, CardCeilings limits)
     {
-        IReadOnlyList<CardItem> states = card.States ?? [];
-        IReadOnlyList<CardRow> rows = card.Rows ?? [];
         if (!Within(card.Figures, CardLimits.MinBoardFigures, limits.MaxCardBoardFigures)
-            || !Within(states, CardLimits.MinBoardStates, limits.MaxCardBoardStates)
-            || !Within(rows, CardLimits.MinBoardRows, limits.MaxCardBoardRows))
+            || !Within(card.States, CardLimits.MinBoardStates, limits.MaxCardBoardStates)
+            || !Within(card.Rows, CardLimits.MinBoardRows, limits.MaxCardBoardRows))
         {
             var figures = Range(CardLimits.MinBoardFigures, limits.MaxCardBoardFigures);
             var mostStates = UpperLimit(limits.MaxCardBoardStates, "states");
@@ -207,14 +205,14 @@ internal static partial class ConversationCardValidation
             }
         }
 
-        foreach (var state in states)
+        foreach (var state in card.States ?? [])
         {
             Label(state?.Label, "A state label", CardLimits.MinStateLabelCharacters, CardLimits.MaxStateLabelCharacters);
             BoardState(state?.State);
         }
 
         List<CardRow> normalizedRows = [];
-        foreach (var row in rows)
+        foreach (var row in card.Rows ?? [])
         {
             if (row is null)
             {
@@ -230,7 +228,7 @@ internal static partial class ConversationCardValidation
             normalizedRows.Add(row with { Link = row.Link is { } link ? NormalizeBoardLink(link) : null });
         }
 
-        return card with { States = states, Rows = normalizedRows };
+        return card with { States = card.States ?? [], Rows = normalizedRows };
     }
 
     private static string NormalizeBoardLink(string link)
