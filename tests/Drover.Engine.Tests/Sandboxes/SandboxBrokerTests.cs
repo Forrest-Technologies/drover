@@ -479,13 +479,6 @@ public sealed class SandboxBrokerTests(PostgresServer postgres)
                 await gate.DisposeAsync();
             }
         }
-        finally
-        {
-            foreach (var gate in held)
-            {
-                await gate.DisposeAsync();
-            }
-        }
     }
 
     [Fact]
