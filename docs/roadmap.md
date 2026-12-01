@@ -122,7 +122,6 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 - #456 fix: closing another space's idle tool session runs inside someone else's tool call
 - #460 fix: signed-out requests to health and setup scan all runs and write an audit row each
-- #461 fix: signing in, registering or resetting with another account's cookie present answers 500
 - #462 fix: reading an uploaded document has no time limit, no concurrency cap, and loads whole Office parts
 - #463 fix: one person can use up the server-wide HTML preview grants
 - #465 fix: model provider clients follow redirects and share one cookie jar across spaces
