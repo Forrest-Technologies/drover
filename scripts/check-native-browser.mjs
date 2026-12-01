@@ -2862,6 +2862,9 @@ async function checkRuleChecks(page, width, theme, finishTest) {
     await waitForShown(page, '2 rules will stop being checked.');
     await capture('disconnect');
     await button('Keep connection').press('Enter');
+    // The connected line stays on the page under the dialog. Wait until the dialog's words are gone before
+    // pressing Disconnect again, or that press confirms the dialog that is still open.
+    await shown(page, '2 rules will stop being checked.').waitFor({ state: 'detached', timeout: 10000 });
     await waitForShown(page, 'TypeSafe · jev-latest · key stored · Connected');
     await button('Disconnect').press('Enter');
     await waitForShown(page, '2 rules will stop being checked.');

@@ -27,6 +27,7 @@ global using Drover.Adapters.E2B;
 global using Drover.Adapters.Honcho;
 global using Drover.Adapters.SystemOne;
 global using Drover.Agents;
+global using Drover.Agents.Governance;
 global using Drover.Agents.History;
 global using Drover.Agents.Runtime;
 global using Drover.Contracts;

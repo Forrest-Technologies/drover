@@ -267,6 +267,28 @@ public abstract class AgentRuntimeConformance
         Summaries(await ReadMessages(run)).Should().Contain("tool: result c1 \"interrupted, outcome unknown\"");
     }
 
+    [Fact]
+    public async Task A_wrapped_call_cleared_without_a_person_runs_exactly_once()
+    {
+        var run = await NewRun("Send the note", new ToolSpec("send_note", ToolSensitivity.Write, RequiresApproval: true));
+        var tools = new ScriptedTools().Add("send_note", """{"ok":true}""");
+        var model = new ScriptedModel([new ToolCallOutput("c1", "send_note", """{"to":"sam"}""")], [new TextOutput("Sent.")]);
+        var governor = new ScriptedGovernor(tools) { ClearsHeldCalls = true };
+
+        var events = await Execute(model, run, governor);
+
+        tools.Count("send_note").Should().Be(1);
+        events.OfType<ApprovalRequested>().Should().BeEmpty("a cleared call writes no approval event");
+        events.OfType<ToolCallFinished>().Should().ContainSingle(finished => !finished.IsError);
+        events[^1].Should().Be(new RunFinished(RunOutcome.Completed));
+        governor.Decided.Should().ContainSingle(decided => decided.ToolName == "send_note" && decided.Approved == false);
+        model.Requests.Should().HaveCount(2, "the tool's turn is followed by one more model call, and none is repeated");
+        var row = (await ReadToolCalls(run)).Should().ContainSingle().Subject;
+        row.Status.Should().Be(ToolCallStatus.Completed);
+        row.ClearedAt.Should().NotBeNull();
+        row.DecidedByUserId.Should().BeNull();
+    }
+
     #endregion
 
     #region Kill And Recover
