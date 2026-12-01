@@ -103,7 +103,9 @@ public sealed class ModelPickerRows
     private void Rebuild()
     {
         // The window opens at the end of its input, so the list is fed reversed and read back in order.
-        window.Show([.. Build().Reverse()]);
+        var reversed = Build();
+        reversed.Reverse();
+        window.Show(reversed);
         Shown = [.. window.Shown.Reverse()];
     }
 
