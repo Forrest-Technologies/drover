@@ -20,14 +20,17 @@ public sealed class ToolRepository(DroverDbContext db)
 
     public void Add(Tool tool) => db.Tools.Add(tool);
 
+    public void Add(ToolGrant grant) => db.ToolGrants.Add(grant);
+
     /// <summary>
-    /// Tracks a grant for the bot and tool. If this context already tracks a grant for the same bot and tool, updates
+    /// Tracks a default grant for a new bot. If this context already tracks a grant for the same bot and tool, updates
     /// that tracked row instead of attaching a second copy with the same key.
     /// </summary>
-    public ToolGrant Add(ToolGrant grant)
+    public ToolGrant AddOrUpdateDefaultGrant(ToolGrant grant)
     {
         var entry = db.ChangeTracker.Entries<ToolGrant>()
-            .FirstOrDefault(candidate => candidate.Entity.BotId == grant.BotId && candidate.Entity.ToolId == grant.ToolId);
+            .FirstOrDefault(candidate =>
+                candidate.Entity.BotId == grant.BotId && candidate.Entity.ToolId == grant.ToolId);
 
         if (entry is not null)
         {

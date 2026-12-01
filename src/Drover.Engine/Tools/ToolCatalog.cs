@@ -28,7 +28,11 @@ public sealed class ToolCatalog(ToolRepository tools, ToolConnectionRepository c
 
     #region Public Methods
 
-    /// <summary>Adds the rows that are missing, refreshes the ones whose definition changed, and returns all of them.</summary>
+    /// <summary>
+    /// Adds the rows that are missing, refreshes the ones whose definition changed, and returns all of them. When any
+    /// built-in is added, flushes pending changes in the open transaction (including anything else the caller has
+    /// tracked) so queries that follow see the new rows.
+    /// </summary>
     public async Task<IReadOnlyList<Tool>> EnsureBuiltins(CancellationToken cancellationToken)
     {
         await tools.LockCatalog(cancellationToken);

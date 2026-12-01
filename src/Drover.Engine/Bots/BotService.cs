@@ -1105,7 +1105,7 @@ public sealed class BotService(
                 GrantedByUserId = maker.UserId,
                 GrantedByBotId = maker.BotId,
             };
-            var stored = tools.Add(grant);
+            var stored = tools.AddOrUpdateDefaultGrant(grant);
             granted.Add((tool.Name, stored));
             byToolId[tool.Id] = stored;
         }
@@ -1180,7 +1180,7 @@ public sealed class BotService(
                 GrantedByUserId = maker.UserId,
                 GrantedByBotId = maker.BotId,
             };
-            var stored = tools.Add(grant);
+            var stored = tools.AddOrUpdateDefaultGrant(grant);
             granted.Add((tool.Name, stored));
             byToolId[tool.Id] = stored;
         }

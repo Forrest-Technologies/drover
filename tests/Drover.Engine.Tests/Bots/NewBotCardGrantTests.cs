@@ -155,5 +155,25 @@ public sealed class NewBotCardGrantTests(PostgresServer postgres)
         grant.Should().Be(GrantEffect.Allow);
     }
 
+    [Fact]
+    public async Task Adding_the_same_tool_grant_twice_in_one_context_still_throws()
+    {
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel());
+        var cardToolId = await world.Read(db => db.Tools
+            .Where(tool => tool.Name == ConversationCards.ShowName)
+            .Select(tool => tool.Id)
+            .SingleAsync(RunWorld.Token));
+
+        var duplicate = () => world.Transact(services =>
+        {
+            var tools = services.GetRequiredService<ToolRepository>();
+            tools.Add(new ToolGrant { BotId = world.BotId, ToolId = cardToolId, Effect = GrantEffect.Allow });
+            tools.Add(new ToolGrant { BotId = world.BotId, ToolId = cardToolId, Effect = GrantEffect.Ask });
+            return Task.FromResult(true);
+        });
+
+        await duplicate.Should().ThrowAsync<InvalidOperationException>();
+    }
+
     #endregion
 }

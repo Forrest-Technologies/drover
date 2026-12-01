@@ -76,7 +76,7 @@ The server refuses a card past these limits with a sentence the bot reads (secti
 | The whole card as stored | 16 KiB of JSON |
 | Text a person enters in an answer | Uses the normal message length limit after the server writes the answer |
 
-Every string is plain text. A control character is refused, except a tab, and except a line break in the text under the title. A format character is refused too, except the zero width non-joiner, the zero width joiner and the tag characters an emoji is made of: those are parts of a character, so a family emoji, a keycap and a flag are drawn as written.
+Every string is plain text. A control character is refused, except a tab, and except a line break in the text under the title. A format character is refused too, except the zero width non-joiner, the zero width joiner, and tag characters inside an emoji flag sequence (`U+1F3F4`, subdivision tags, `U+E007F`): those are parts of a character, so a family emoji, a keycap and a flag are drawn as written while stray tag characters cannot hide text.
 
 **The fallback.** After validating, the server writes `fallback`: the card as plain text, from the card's own fields, never from text the bot sent for it. A client that does not know a kind draws the frame with that text and no buttons, and the person answers by writing a message.
 

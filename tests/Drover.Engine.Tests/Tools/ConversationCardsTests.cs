@@ -199,6 +199,22 @@ public sealed class ConversationCardsTests
         result.GetProperty("choices")[0].GetString().Should().Be(text);
     }
 
+    [Theory]
+    [InlineData("Hello\U000E0061\U000E0062\U000E007F")]
+    [InlineData("\U000E0068\U000E0069\U000E007F")]
+    [InlineData("\U000E007F")]
+    [InlineData("\U0001F3F4\U000E0067\U000E0062")]
+    [InlineData("\U0001F3F4\U000E007F")]
+    [InlineData("\U0001F3F4\U000E0061\U000E0062\U000E0063\U000E0064\U000E0065\U000E0066\U000E0067\U000E007F")]
+    public async Task Tag_characters_outside_a_flag_sequence_are_refused(string text)
+    {
+        var choices = JsonSerializer.Serialize(new[] { text, "Something" });
+        var input = $$"""{"kind":"choices","title":"When","choices":{{choices}}}""";
+        var show = () => Show(input, defaults);
+
+        await show.Should().ThrowAsync<BuiltinToolException>().WithMessage("*no control or format characters*");
+    }
+
     [Fact]
     public void Schema_names_the_fields_each_kind_requires()
     {

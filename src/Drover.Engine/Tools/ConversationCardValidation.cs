@@ -4,6 +4,12 @@ internal static partial class ConversationCardValidation
 {
     #region Private Fields
 
+    private const int BlackFlag = 0x1F3F4;
+
+    private const int CancelTag = 0xE007F;
+
+    private const int MaxFlagTagCharacters = 6;
+
     private static readonly JsonSerializerOptions cardJson = new() { AllowOutOfOrderMetadataProperties = true };
 
     private static readonly string[] credentialWords = ["password", "token", "secret", "key"];
@@ -312,17 +318,32 @@ internal static partial class ConversationCardValidation
     }
 
     /// <summary>
-    /// A control character spoofs or breaks a line, and a direction changing format character reorders what a person
-    /// reads. Joiners that emoji and scripts are made of are plain text, and so is a tab and, in the text under the
-    /// title, a line break.
+    /// A control character spoofs or breaks a line, and a direction changing or tag format character hides or reorders
+    /// what a person reads. Joiners that emoji and scripts are made of (ZWJ, ZWNJ), tag sequences inside an emoji flag
+    /// (U+1F3F4, subdivision tags, U+E007F), a tab, and in the text under the title a line break are plain text.
     /// </summary>
     private static bool HasUnsafeCharacter(string text, bool multiline)
     {
-        foreach (var rune in text.EnumerateRunes())
+        var span = text.AsSpan();
+        var index = 0;
+
+        while (index < span.Length)
         {
+            if (Rune.DecodeFromUtf16(span[index..], out var rune, out var consumed) is not OperationStatus.Done)
+            {
+                return true;
+            }
+
+            index += consumed;
+
+            if (rune.Value == BlackFlag && TryConsumeFlagTags(span, ref index))
+            {
+                continue;
+            }
+
             if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Format)
             {
-                if (!IsPlainFormatCharacter(rune))
+                if (rune.Value is not (0x200C or 0x200D))
                 {
                     return true;
                 }
@@ -339,10 +360,39 @@ internal static partial class ConversationCardValidation
         return false;
     }
 
-    // Zero width non-joiner, zero width joiner, and the tag characters that make an emoji flag. They are parts of a
-    // character, not a way to hide or reorder text.
-    private static bool IsPlainFormatCharacter(Rune rune) =>
-        rune.Value is 0x200C or 0x200D or (>= 0xE0020 and <= 0xE007F);
+    // Subdivision flag emoji: U+1F3F4, then 1 to 6 lowercase/digit tag characters (ISO 3166-2 codes such as gbsct),
+    // closed by U+E007F. Tag characters anywhere else stay refused so invisible ASCII cannot be smuggled into a card.
+    private static bool TryConsumeFlagTags(ReadOnlySpan<char> span, ref int index)
+    {
+        var cursor = index;
+        var tags = 0;
+
+        while (cursor < span.Length
+            && Rune.DecodeFromUtf16(span[cursor..], out var next, out var consumed) is OperationStatus.Done)
+        {
+            if (next.Value is (>= 0xE0030 and <= 0xE0039) or (>= 0xE0061 and <= 0xE007A))
+            {
+                tags++;
+                if (tags > MaxFlagTagCharacters)
+                {
+                    return false;
+                }
+
+                cursor += consumed;
+                continue;
+            }
+
+            if (next.Value == CancelTag && tags > 0)
+            {
+                index = cursor + consumed;
+                return true;
+            }
+
+            return false;
+        }
+
+        return false;
+    }
 
     private static bool Within<T>(IReadOnlyList<T>? items, int min, int max) =>
         items is not null && items.Count >= min && items.Count <= max;
