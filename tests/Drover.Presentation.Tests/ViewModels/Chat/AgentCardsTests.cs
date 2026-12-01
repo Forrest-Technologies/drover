@@ -130,6 +130,23 @@ public sealed class AgentCardsTests
     }
 
     [Fact]
+    public void A_card_longer_than_500_characters_draws_from_its_stored_result()
+    {
+        const string Tool = "conversation.show";
+        var choices = Enumerable.Range(1, 8).Select(index => $"{index} {new string('x', 90)}").ToArray();
+        var card = new ChoicesSpec(choices, Multiple: false) { Title = "Long card", Fallback = "Choose one." };
+        var stored = JsonSerializer.Serialize<CardSpec>(card, json);
+        var callId = Guid.Parse("0196f1a0-0000-7000-8000-000000000199");
+        stored.Length.Should().BeGreaterThan(500);
+
+        var part = new PartView("tool_call", ToolCallId: callId, ToolName: Tool, Arguments: "{}");
+        var result = new PartView("tool_result", ToolCallId: callId, Result: stored);
+        var drawn = ToolCards.FromParts(part, result).ToCard(result);
+
+        drawn.Card.Should().BeOfType<ChoicesSpec>().Which.Choices.Should().Equal(choices);
+    }
+
+    [Fact]
     public async Task A_form_marks_missing_values_and_checks_number_bounds_and_dates()
     {
         var form = FormModel(
