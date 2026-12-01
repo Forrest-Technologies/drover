@@ -9,12 +9,14 @@ public sealed record NetworkPolicy(NetworkAccess Access, IReadOnlyList<string> A
     public NetworkPolicy Normalized() =>
         this with
         {
-            AllowedHosts = AllowedHosts
-                .Select(host => host.Trim().ToLowerInvariant())
-                .Where(host => host.Length > 0)
-                .Distinct(StringComparer.Ordinal)
-                .Order(StringComparer.Ordinal)
-                .ToArray(),
+            AllowedHosts =
+            [
+                .. AllowedHosts
+                    .Select(host => host.Trim().ToLowerInvariant())
+                    .Where(host => host.Length > 0)
+                    .Distinct(StringComparer.Ordinal)
+                    .Order(StringComparer.Ordinal),
+            ],
         };
 
     #endregion
