@@ -6,7 +6,7 @@ Facts in this section were read from each provider's own documentation and live 
 
 A **model connection** is data: a kind, an address, a way to authenticate, and what was learned about its models. `IModelClientProvider` turns a `ModelEndpoint` into a DroverHand-owned `IModelChatClient` and lists/tests the connection. `ModelConnection` remains the space-owned persistence entity, with no credentials in either shape. Embeddings remain future work. One adapter project per vendor package: a vendor package is referenced by exactly one `Drover.Adapters.*` project (AGENTS.md section 4), so every kind built on the OpenAI package (`openai_compatible`, `openai`, and the sign-in kinds that reuse its clients) lives in `Drover.Adapters.OpenAICompatible`, and a kind with its own package gets its own project.
 
-The providers are wired into the server by `AddDroverModels` (`Drover.Server`), one `AddModelProvider<TProvider>` call each, the compatible transport before Venice, then OpenAI, then Anthropic, and returned clients are bridged with `ModelChatClientBridge`. Every provider call uses a named HTTP client from `IHttpClientFactory`, and `AddModelProvider` puts `SpaceOutboundHandler` on each client name it is given, so the checked outbound handler of the deployment policy applies to model connections and an adapter cannot be registered without it. An adapter builds its own requests and knows nothing of policy, so the caller wraps the adapter call in `OutboundAttempt.Begin(effectivePolicy)` and `SpaceOutboundHandler` puts the space's `AllowPrivateAddresses` value on each request made inside it; a request made outside any attempt says nothing and is treated as forbidden. When the handler refuses an address, the adapter maps the refusal to a rejected failure that carries its own message, so the connection test says why instead of "could not be reached"; a refusal is one attempt, never retried and never counted toward the circuit breaker. No tenant transaction is held across these provider calls.
+The providers are wired into the server by `AddDroverModels` (`Drover.Server`), one `AddModelProvider<TProvider>` call each, in this order: Venice, OpenAI, Anthropic, Gemini, the ChatGPT plan, the Claude plan, OpenRouter, Poe, the xAI plan, GitHub Copilot, then the compatible kind. Returned clients are bridged with `ModelChatClientBridge`. Every provider call uses a named HTTP client from `IHttpClientFactory`, and `AddModelProvider` puts `SpaceOutboundHandler` on each client name it is given, so the checked outbound handler of the deployment policy applies to model connections and an adapter cannot be registered without it. An adapter builds its own requests and knows nothing of policy, so the caller wraps the adapter call in `OutboundAttempt.Begin(effectivePolicy)` and `SpaceOutboundHandler` puts the space's `AllowPrivateAddresses` value on each request made inside it; a request made outside any attempt says nothing and is treated as forbidden. When the handler refuses an address, the adapter maps the refusal to a rejected failure that carries its own message, so the connection test says why instead of "could not be reached"; a refusal is one attempt, never retried and never counted toward the circuit breaker. No tenant transaction is held across these provider calls.
 
 ## Provider kinds
 
@@ -16,17 +16,21 @@ A provider is a `Drover.Adapters.*` project compiled into the server and added b
 
 | Kind | Name | Key | Address | Reports capabilities |
 | --- | --- | --- | --- | --- |
-| `openai_compatible` | Compatible endpoint | Optional | Required | No |
 | `venice` | Venice | Required | Fixed | Yes |
 | `openai` | OpenAI | Required | Fixed | No |
 | `anthropic` | Anthropic | Required | Fixed | No (its list says what each model can do, but carries no prices) |
 | `gemini` | Google Gemini | Required | Fixed | Yes |
 | `openai_signin` | ChatGPT plan (each person signs in) | Required (the person's token) | Fixed | No |
+| `anthropic_signin` | Claude plan (each person signs in) | Required (the person's token) | Fixed | No |
+| `openrouter_signin` | OpenRouter (each person signs in) | Required (the person's key) | Fixed | No |
+| `poe_signin` | Poe (each person signs in) | Required (the person's key) | Fixed | No |
+| `xai_signin` | Grok plan (each person signs in) | Required (the person's token) | Fixed | No |
 | `copilot_signin` | GitHub Copilot (each person signs in) | Required (the person's GitHub token) | Fixed | Yes |
+| `openai_compatible` | Compatible endpoint | Optional | Required | No |
 
 **The catalog.** `ModelProviderCatalog` (`Drover.Engine`, a singleton) holds the registered providers in registration order and answers which are offered. It is built when the server starts (`ModelProviderStartupCheck`): two providers with one kind, or a provider whose descriptor names another kind, stop the server with a sentence that names the kind. Every place that picks a provider for a connection asks it, so the deployment policy applies to a test, a refresh, a run, a screen reader, a summary, an image, and speech alike.
 
-**The route.** `GET /api/model-provider-kinds` answers a signed-in person with the kinds this server offers, in registration order (Venice, OpenAI, Anthropic, Gemini, the ChatGPT plan, the Claude plan, OpenRouter, GitHub Copilot, then the compatible kind, so a form starts on a provider that needs only a key and ends on "Another compatible server"; `AddDroverModels` is where the order is set and `ModelProviderKindTests` pins it), as `ModelProviderKindResponse` (`Kind`, `DisplayName`, `KeyRule` and `AddressRule` as the words in `ModelKeyRules` and `ModelAddressRules`, the two hints, `ReportsCapabilities`, and for a sign-in kind `SignIn`, its `SignInName` for the button and the provider's public `UsagePage`). It is the same for everyone and is not in a space. A signed-out caller gets 401. `DroverApi.ListModelProviderKinds` is the client's call.
+**The route.** `GET /api/model-provider-kinds` answers a signed-in person with the kinds this server offers, in registration order (Venice, OpenAI, Anthropic, Gemini, the ChatGPT plan, the Claude plan, OpenRouter, Poe, the xAI plan, GitHub Copilot, then the compatible kind, so a form starts on a provider that needs only a key and ends on "Another compatible server"; `AddDroverModels` is where the order is set and `ModelProviderKindTests` pins it), as `ModelProviderKindResponse` (`Kind`, `DisplayName`, `KeyRule` and `AddressRule` as the words in `ModelKeyRules` and `ModelAddressRules`, the two hints, `ReportsCapabilities`, and for a sign-in kind `SignIn`, its `SignInName` for the button and the provider's public `UsagePage`). It is the same for everyone and is not in a space. A signed-out caller gets 401. `DroverApi.ListModelProviderKinds` is the client's call.
 
 **Which kinds are offered.** The deployment policy rules `ModelProviders` and `AllowedModelProviderKinds` ([16-deployment-policies.md](16-deployment-policies.md)): under `All` every registered kind is offered; under `OperatorList` (the hosted preset, or an operator's choice) only the kinds in the list. A kind that is not registered or not offered cannot be given to a new connection (`POST /api/spaces/{spaceId}/model-connections` answers 400 with "The kind {kind} is not available on this server." or "The operator of this server switched {kind} off."). A connection that already exists keeps being listed, and its next call fails with "The operator of this server switched {kind} off." without reaching the provider. The rule only narrows: no space setting turns a kind back on.
 
@@ -67,6 +71,8 @@ The boundary preserves text, images, reasoning (including opaque protected reaso
 | `openai_signin` | The person's own ChatGPT plan, signed in by browser ([ChatGPT plan](#chatgpt-plan)) | `Drover.Adapters.OpenAICompatible` | 1 |
 | `anthropic_signin` | The user's own Claude plan, self-hosted only, on the Messages API ([Claude plan](#claude-plan-for-self-hosted-servers)) | `Drover.Adapters.Anthropic` | 1 |
 | `openrouter_signin` | The user's own OpenRouter account, authorization code with PKCE; the exchange makes a key that belongs to the person ([OpenRouter sign-in](#openrouter-sign-in)) | `Drover.Adapters.OpenAICompatible` | 1 |
+| `poe_signin` | The user's own Poe account, for an app the operator registers; the exchange makes a key that belongs to the person ([Poe sign-in](#poe-sign-in)) | `Drover.Adapters.OpenAICompatible` | 1 |
+| `xai_signin` | The user's own xAI plan, by device code, self-hosted only ([xAI plan](#xai-plan-for-self-hosted-servers)) | `Drover.Adapters.OpenAICompatible` | 1 |
 | `copilot_signin` | The user's own GitHub Copilot plan, through a GitHub OAuth app the operator registers ([GitHub Copilot](#github-copilot-for-self-hosted-servers)) | `Drover.Adapters.OpenAICompatible` | 1 |
 | `huggingface_signin` | OAuth to the user's own account | One adapter | 2 |
 
@@ -445,7 +451,7 @@ A run on a sign-in connection whose person has not signed in stops before any mo
 
 | Route | Request | Response |
 | --- | --- | --- |
-| `POST /sign-in` | `{ kind, redirectUri }` | `{ attemptId, address, wait }`: `wait` is `return` (the device receives the browser's return) or `paste` (the provider's page shows a code the person pastes). An unknown kind or a return address the kind does not take is 400, and so is none (a device with no listener) for a kind with no `paste` flow, unless the kind can return to the server (OpenRouter) and the server has an `https` public address. A refused kind is 403 with the rule's sentence. |
+| `POST /sign-in` | `{ kind, redirectUri }` | `{ attemptId, address, wait }`: `wait` is `return` (the device receives the browser's return), `paste` (the provider's page shows a code the person pastes) or `poll` (the device shows a code and the server asks the provider until the person approves). An unknown kind or a return address the kind does not take is 400, and so is none (a device with no listener) for a kind with no `paste` or `poll` flow, unless the kind can return to the server (OpenRouter, Poe) and the server has an `https` public address. A refused kind is 403 with the rule's sentence. |
 | `POST /sign-in/{attemptId}/finish` | `{ query }`: the query string the device received, or what the person pasted, at most 8 KB | The connection's summary. A refusal, a return that is not the attempt's, or an attempt that ran out is 400 with a sentence, and the attempt is over. |
 | `GET /sign-in/{attemptId}` | none | `{ status, connection }`: `waiting`, `done`, `refused` or `expired`, and the connection once it is done |
 | `DELETE /{connectionId}/sign-in` | none | 204, with no confirmation. Tells the provider where it can be told, then drops every token. What the provider registered for the person (`Details`, such as an issued client id) stays, with no token and no account label, in a row marked `needs_sign_in` that the caller's summary calls `signed_out`; a row that already holds no token, or kept nothing, is deleted with its secret. 404 when the caller has no sign-in to it. |
@@ -504,6 +510,34 @@ The return is a loopback address on the machine with the browser, so the browser
 | Who | Each person signs in with their own plan; the hosted preset refuses the kind (`SubscriptionSignIn`), and `Drover:Models:SignInOff` switches it off on any server. |
 
 Not confirmed by any working source, and left to the owner's `Live` test (`AnthropicPlanLiveTests`): whether the provider accepts a `state` that is not the verifier, whether its model list answers a plan token, and whether it serves tool names of DroverHand's own spelling.
+
+### Poe sign-in
+
+`PoeSignIn` and `PoeProvider` (`Drover.Adapters.OpenAICompatible`), kind `poe_signin`, on the flow the provider documents for any app that registers (https://creator.poe.com/docs/external-applications/sign-in-with-poe, read 2026-12-01). No client id is shipped. The operator registers an app at https://poe.com/api/clients and sets `ClientId`. It is not a personal plan (`IsPersonalPlan` is false), so the hosted preset keeps it on. A pasted key for the same service stays available beside this kind.
+
+| Aspect | Design |
+| --- | --- |
+| Sign-in flow | Authorization code with PKCE (`S256`) and DroverHand's `state`, at `https://poe.com/oauth/authorize`. The query carries `client_id`, `redirect_uri`, `response_type=code`, `scope=apikey:create`, `code_challenge` and `code_challenge_method`. |
+| Return | A device that listens uses its loopback address, sent as `localhost` (a localhost callback works on any port without being registered). A device that cannot listen can use the server's own `https` return (`CanReturnToServer` is true). An error query, a state that is not the attempt's, or a missing code is a refusal and nothing is exchanged. An `https` callback must match a registered redirect exactly. |
+| Exchange | `POST https://api.poe.com/token`, form encoded: `grant_type=authorization_code`, `client_id`, `code`, `redirect_uri`, `code_verifier`. The answer is `api_key`. `api_key_expires_in`, when a positive number of seconds, sets an end, at most 3650 days. Null, absent, or not positive means no end. There is no refresh grant. `Refresh` hands the same set back until an end has passed, then the sign-in is over. A 4xx other than 408 and 429 is a refusal. No revoke call is known: signing out deletes the token set. |
+| Runs | The chat completions protocol at `https://api.poe.com/v1/` with the person's key as the bearer. The address is the kind's setting, never the connection's. Usage and catalog prices are recorded the same way as any other key on that protocol. |
+| Settings | `Drover:Models:SignIn:poe_signin`, read on every request: `AuthorizeAddress`, `TokenAddress`, `RedirectUri` (`http://localhost:53694/auth/callback`, only the port varies), `ApiAddress`, `ClientId` (empty until the operator sets it) and `Scope`. An empty client id refuses the sign-in and names the setting. |
+
+Unconfirmed, and left to the owner's `Live` test (`PoeSignInLiveTests`, which reads `DROVER_TEST_POE_CLIENT_ID`): that a registered app's key lists models and completes a chat. That test was not run for this change.
+
+### xAI plan, for self-hosted servers
+
+`XaiPlanSignIn` and `XaiPlanProvider` (`Drover.Adapters.OpenAICompatible`), kind `xai_signin`, connection name "Grok plan". The flow is a device code. The client id and the scopes are the provider's own tool's, and both are settings. No published statement was found that forbids this use (https://x.ai/news, 21 May 2026). The operator accepts that risk by leaving the kind on. A plan token is a personal plan, so the hosted preset refuses the kind. A pasted key for the same service stays available beside this kind.
+
+| Aspect | Design |
+| --- | --- |
+| Sign-in flow | `POST https://auth.x.ai/oauth2/device/code`, form `client_id`, `scope`, and `referrer` (omitted when empty). The desktop listener's address is accepted so the sign-in can start, and it is not sent. Every attempt polls. `AcceptsRedirect` is true for no address and for loopback `http`. `CanReturnToServer` is false. |
+| Page | `verification_uri_complete` when it is `https`, otherwise `verification_uri` when it is `https`. Any other text is refused with "The provider returned a verification address that is not a web address." The code lasts at most 15 minutes. A missing interval is left unset, and Drover waits five seconds. |
+| Tokens | `POST https://auth.x.ai/oauth2/token`. The poll uses the device-code grant. `authorization_pending` means the person has not approved. `slow_down` waits. `access_denied`, `authorization_denied` and `expired_token` refuse the attempt. Refresh uses `grant_type=refresh_token` and rotates. A refresh answer with no refresh token keeps the stored one. A missing `expires_in` lasts one hour. A 400, 401 or 403 ends the sign-in only when the body names `invalid_grant` or a `refresh_token_` code. No revoke call is known. |
+| Runs | The Responses API at `https://api.x.ai/v1/` with the access token as the bearer and no extra header. The model list says nothing about a model, so each starts with the same chat capabilities as an OpenAI key connection. Speech and image generation are not offered. |
+| Settings | `Drover:Models:SignIn:xai_signin`, read on every request: `ClientId` (a public default the operator can replace), `Scopes`, `StartAddress`, `TokenAddress`, `ApiAddress` and `Referrer` (`drover`). An empty client id refuses the sign-in and names the setting. |
+
+Unconfirmed, and left to the owner's `Live` test (`XaiPlanLiveTests`): whether a plan token is accepted at `https://api.x.ai/v1/`, and whether the provider checks `referrer`. That test was not run for this change. The public inference pages describe an API key, not a plan token.
 
 ### GitHub Copilot, for self-hosted servers
 
