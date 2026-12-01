@@ -142,6 +142,57 @@ public sealed class ScheduleFiringTests(PostgresServer postgres)
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_routine_runs_an_allowed_read_outside_approval_rules(bool hasDecisionModel)
+    {
+        var clock = new MovableClock(Now());
+        var judge = new ScriptedDecisionModel { Applies = 0.99 };
+        var tools = new TestTools().Add("test.lookup", ToolSensitivity.Read);
+        var model = new ScriptedModel(
+            [new ToolCallOutput("c1", "test_lookup", """{"query":"status"}""")],
+            [new TextOutput("NO_RESPONSE")]);
+        await using var world = await RunWorld.Create(postgres, model, tools);
+        await world.Grant("test.lookup", GrantEffect.Allow);
+        var host = world.IdleHost(services =>
+        {
+            services.AddSingleton<TimeProvider>(clock);
+            if (hasDecisionModel)
+            {
+                judge.InEverySpace()(services);
+            }
+        });
+
+        var rules = new[]
+        {
+            new BotRuleBody("Ask before sending", true, "before_tool", "ask",
+                [new("tool_kind") { ToolKinds = ["write", "critical"] }, new("judged") { Statement = "The tool sends a message." }]),
+            new BotRuleBody("Ask before exporting", true, "before_tool", "ask",
+                [new("tool_is") { Tools = ["test.lookup"] }, new("text_contains") { Entries = ["export"] }]),
+        };
+
+        foreach (var rule in rules)
+        {
+            var change = await AsPerson(world, host, world.UserId, services => services.GetRequiredService<RuleService>()
+                .Create(world.BotId, rule, world.UserId, RunWorld.Token));
+            change.Problem.Should().BeNull();
+        }
+
+        await AddSchedule(world, host, world.UserId, "0 9 * * *", ScheduleThreadMode.OnlyWhenNeeded);
+        await MakeDue(world, clock, TimeSpan.FromMinutes(1));
+        await SendDue(host);
+        var queued = (await ListSchedules(world, host)).Single().ToResponse();
+        host.Start();
+
+        var finished = await world.WaitForStatus(queued.LastRunId!.Value, RunStatus.Completed, RunStatus.Waiting, RunStatus.Failed);
+        finished.Status.Should().Be(RunStatus.Completed);
+        (await ListSchedules(world, host)).Single().ToResponse().LastOutcome.Should().Be("silent");
+        tools.Count("test.lookup").Should().Be(1);
+        (await world.ReadEvents(finished.Id)).Should().NotContain(stored => stored.Type == RunEventTypes.ToolApprovalRequested);
+        judge.Requests.Should().BeEmpty();
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, true)]

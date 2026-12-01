@@ -1331,7 +1331,7 @@ public sealed class BotEditorViewModelTests : ViewModelTest
 
         part.Add();
         part.SavedOffShown.Should().BeTrue();
-        RoutinesSectionViewModel.SavedOff.Should().Be("It is saved turned off. Run it once to try it, then turn it on.");
+        RoutinesSectionViewModel.SavedOff.Should().Be("Starts off. Try it with Run once.");
         part.Prompt = "Sample prompt";
         await part.Save();
 
@@ -1909,7 +1909,7 @@ public sealed class BotEditorViewModelTests : ViewModelTest
         editor.Toggle(Rules, true);
 
         RuleWords.Intro.Should().Be(
-            "The server checks a rule every time, whatever the bot's instructions say. Conditions about the tool, the time, counts, and named inputs are exact. Conditions that look for something in text catch common forms and are not a guarantee.");
+            "Rules apply to chats and routines. Text matches catch common forms.");
         editor.RulesPart.Loading.Should().BeFalse();
         string[] labels = [RuleWords.Intro, editor.RulesPart.TryHint, RulesSectionViewModel.StartersLegend];
         labels.Should().NotContain(text =>
