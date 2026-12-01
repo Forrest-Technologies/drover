@@ -45,6 +45,9 @@ public sealed class MessageList : Grid
 
     private readonly LiveStrip live = new();
 
+    private readonly ConversationDisplaySettings display =
+        ((App)Application.Current).Services.GetRequiredService<ConversationDisplaySettings>();
+
     private readonly TextBlock day = Styles.Text(null, "DvTextCaption");
 
     private readonly Border dayPill = new()
@@ -55,8 +58,7 @@ public sealed class MessageList : Grid
         IsHitTestVisible = false,
     };
 
-    // Where the live strip stands while the bot works: over the foot of the list, in the room the column leaves under
-    // its newest message. It is not part of what scrolls, so the strip coming and going never moves what is read.
+    // The run strip has its own row below the scrollable messages.
     private readonly Grid liveEdge = new() { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Stretch };
 
     private readonly StackPanel thinkingFrom = new()
@@ -105,6 +107,8 @@ public sealed class MessageList : Grid
 
     private bool drawQueued;
 
+    private int timestampRefreshVersion;
+
     private readonly System.Diagnostics.Stopwatch drawn = System.Diagnostics.Stopwatch.StartNew();
 
     #endregion
@@ -119,8 +123,7 @@ public sealed class MessageList : Grid
         failure.Retry += async (_, _) => await (model?.Retry() ?? Task.CompletedTask);
 
         column.MaxWidth = Tokens.Number("DvMeasure");
-        // The foot is deeper than the head: the live strip stands there while a bot works.
-        column.Padding = new(Tokens.Number("DvSpace4"), Tokens.Number("DvSpace5"), Tokens.Number("DvSpace4"), Tokens.Number("DvSpace7"));
+        column.Padding = new(Tokens.Number("DvSpace4"), Tokens.Number("DvSpace5"), Tokens.Number("DvSpace4"), Tokens.Number("DvSpace4"));
         AutomationProperties.SetAutomationId(earlier, "MessageListEarlier");
         AutomationProperties.SetAutomationId(newest, "MessageListNewest");
         earlier.Click += (_, _) => ShowEarlier();
@@ -163,12 +166,13 @@ public sealed class MessageList : Grid
         live.HorizontalAlignment = HorizontalAlignment.Left;
         live.VerticalAlignment = VerticalAlignment.Bottom;
         liveEdge.Children.Add(live);
-        live.SizeChanged += (_, change) =>
-        {
-            var bottom = Math.Max(Tokens.Number("DvSpace7"), change.NewSize.Height + Tokens.Number("DvSpace3"));
-            column.Padding = new(column.Padding.Left, column.Padding.Top, column.Padding.Right, bottom);
-        };
+        liveEdge.Visibility = Visibility.Collapsed;
 
+        RowDefinitions.Add(new() { Height = GridLength.Auto });
+        RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
+        RowDefinitions.Add(new() { Height = GridLength.Auto });
+        SetRow(scroller, 1);
+        SetRow(liveEdge, 2);
         Children.Add(scroller);
         Children.Add(liveEdge);
         dayPill.Child = day;
@@ -182,10 +186,14 @@ public sealed class MessageList : Grid
         {
             window = ((App)Application.Current).MainWindow;
             window?.Activated += WindowActivated;
+            display.PropertyChanged += DisplayChanged;
+            ScheduleTimestampRefresh();
         };
         Unloaded += (_, _) =>
         {
             window?.Activated -= WindowActivated;
+            display.PropertyChanged -= DisplayChanged;
+            timestampRefreshVersion++;
             window = null;
         };
     }
@@ -435,6 +443,42 @@ public sealed class MessageList : Grid
         QueueExtend();
     }
 
+    private void DisplayChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(ConversationDisplaySettings.MessageTimes))
+        {
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                QueueDraw();
+                ScheduleTimestampRefresh();
+            });
+        }
+    }
+
+    private void ScheduleTimestampRefresh()
+    {
+        var version = ++timestampRefreshVersion;
+        if (IsLoaded && display.MessageTimes is MessageTimeFormat.Relative)
+        {
+            _ = RefreshRelativeTimestamps(version);
+        }
+    }
+
+    private async Task RefreshRelativeTimestamps(int version)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(30));
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (version != timestampRefreshVersion)
+            {
+                return;
+            }
+
+            RefreshTimestamps();
+            _ = RefreshRelativeTimestamps(version);
+        });
+    }
+
     private void WindowActivated(object sender, WindowActivatedEventArgs args)
     {
         if (args.WindowActivationState is WindowActivationState.Deactivated)
@@ -442,9 +486,14 @@ public sealed class MessageList : Grid
             return;
         }
 
+        RefreshTimestamps();
+    }
+
+    private void RefreshTimestamps()
+    {
         foreach (var entry in column.Children.OfType<ChatEntry>())
         {
-            entry.RefreshTimestamp();
+            entry.RefreshTimestamps();
         }
     }
 
@@ -467,6 +516,7 @@ public sealed class MessageList : Grid
         var now = new ChatEntryParameters(list.BotName, list.BotHue)
         {
             Asker = list.Asker,
+            TimeFormat = display.MessageTimes,
             RunAddress = list.RunAddress,
             Decide = list.Decide is null ? null : Decide,
             SendCard = list.SendCard,
@@ -487,8 +537,11 @@ public sealed class MessageList : Grid
         return parameters = now == parameters ? parameters : now;
     }
 
-    // The strip floats over the list and keeps the final duration at the foot after the run ends.
-    private void ShowLive(MessageListViewModel list) => live.Work = list.Live;
+    private void ShowLive(MessageListViewModel list)
+    {
+        live.Work = list.Live;
+        liveEdge.Visibility = Shown(list.Live.Shown);
+    }
 
     private void ShowFailure(MessageListViewModel list)
     {

@@ -20,6 +20,19 @@ public sealed class ConversationStatusTests
     #region Nothing Said Yet
 
     [Fact]
+    public void The_message_timestamp_format_defaults_to_twelve_hour_and_persists()
+    {
+        var device = new MemorySettings();
+        var settings = new ConversationDisplaySettings(device, NullLogger<ConversationDisplaySettings>.Instance);
+
+        settings.MessageTimes.Should().Be(MessageTimeFormat.TwelveHour);
+        settings.MessageTimes = MessageTimeFormat.Relative;
+
+        var saved = new ConversationDisplaySettings(device, NullLogger<ConversationDisplaySettings>.Instance);
+        saved.MessageTimes.Should().Be(MessageTimeFormat.Relative);
+    }
+
+    [Fact]
     public void A_new_conversation_shows_its_model_as_plain_text_and_asks_the_server_nothing()
     {
         var status = Shown(new([], Model: Model));

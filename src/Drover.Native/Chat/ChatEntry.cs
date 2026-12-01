@@ -10,6 +10,8 @@ public sealed record ChatEntryParameters(string BotName, int BotHue)
     /// <summary>The bot that wrote what a person would have written here, on a bot's side of work handed to it.</summary>
     public string? Asker { get; init; }
 
+    public MessageTimeFormat TimeFormat { get; init; }
+
     /// <summary>True inside work handed to another bot: no head beside each message, the card has it.</summary>
     public bool Compact { get; init; }
 
@@ -315,7 +317,22 @@ public sealed class ChatEntry : ContentControl
 
     internal DateTimeOffset? Timestamp => shown?.At;
 
-    internal void RefreshTimestamp()
+    internal void RefreshTimestamps()
+    {
+        RefreshTimestamp();
+        foreach (var card in tools.Children.OfType<DelegationCard>())
+        {
+            if (card.ChildContent is StackPanel child)
+            {
+                foreach (var entry in child.Children.OfType<ChatEntry>())
+                {
+                    entry.RefreshTimestamps();
+                }
+            }
+        }
+    }
+
+    private void RefreshTimestamp()
     {
         var at = shown?.At;
         timestamp.Visibility = Shown(at is not null);
@@ -325,8 +342,9 @@ public sealed class ChatEntry : ContentControl
         }
 
         var zone = TimeZoneInfo.Local;
-        var label = MessageTimes.Label(sent, DateTimeOffset.UtcNow, zone);
-        var full = MessageTimes.Full(sent, zone);
+        var format = with?.TimeFormat ?? MessageTimeFormat.TwelveHour;
+        var label = MessageTimes.Label(sent, DateTimeOffset.UtcNow, zone, format);
+        var full = MessageTimes.Full(sent, zone, format);
         if (timestamp.Content is string shownLabel && shownLabel == label && timestamp.Tag is string exact
             && exact == full)
         {
@@ -959,6 +977,7 @@ public sealed class ChatEntry : ContentControl
         var beneath = new ChatEntryParameters(work.ChildName, BotIdentity.Hue(work.ChildId))
         {
             Compact = true,
+            TimeFormat = parameters.TimeFormat,
             Decide = parameters.Decide,
             ReadWhole = parameters.ReadWhole,
             Takeovers = ChatRows.ForBotBeneath(parameters.Takeovers, work),

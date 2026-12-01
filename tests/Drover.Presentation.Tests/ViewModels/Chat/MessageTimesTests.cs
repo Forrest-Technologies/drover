@@ -25,8 +25,25 @@ public sealed class MessageTimesTests
         var zone = TimeZoneInfo.CreateCustomTimeZone("Test", TimeSpan.FromHours(2), "Test", "Test");
 
         MessageTimes.Label(at, now, TimeZoneInfo.Utc).Should().Be("1 day ago");
-        MessageTimes.Label(at, now, zone).Should().Be(at.ToOffset(TimeSpan.FromHours(2)).ToString("t"));
+        MessageTimes.Label(at, now, zone).Should().Be("1:30 AM");
         MessageTimes.Full(at, zone).Should().EndWith("(UTC+02:00)");
+    }
+
+    [Theory]
+    [InlineData(MessageTimeFormat.TwelveHour, "9:40 PM")]
+    [InlineData(MessageTimeFormat.TwentyFourHour, "21:40")]
+    [InlineData(MessageTimeFormat.Relative, "2m ago")]
+    public void Today_uses_the_chosen_format(MessageTimeFormat format, string expected)
+    {
+        var at = new DateTimeOffset(2026, 1, 31, 21, 40, 0, TimeSpan.Zero);
+        MessageTimes.Label(at, at.AddMinutes(2), TimeZoneInfo.Utc, format).Should().Be(expected);
+    }
+
+    [Fact]
+    public void Relative_time_stays_in_minutes_across_midnight()
+    {
+        var at = new DateTimeOffset(2026, 1, 31, 23, 59, 0, TimeSpan.Zero);
+        MessageTimes.Label(at, at.AddMinutes(2), TimeZoneInfo.Utc, MessageTimeFormat.Relative).Should().Be("2m ago");
     }
 
     #endregion
