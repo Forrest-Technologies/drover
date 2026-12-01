@@ -278,7 +278,7 @@ public sealed class GitViewModelTests : ViewModelTest
         await Eventually(() => model.Reaching is { Repositories: not null });
 
         var list = model.Reaching!;
-        list.Title.Should().Be("What Client work (acme) reaches");
+        list.Title.Should().Be("What “Client work” (acme) reaches");
         list.CountWords.Should().Be("3 repositories.");
         list.Window.Shown.Select(repository => repository.Name).Should().Equal("api", "docs", "website");
 

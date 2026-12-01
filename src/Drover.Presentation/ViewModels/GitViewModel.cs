@@ -118,8 +118,6 @@ public sealed partial class GitViewModel(DroverApi api, SessionState session, Ti
 
     public const string SeeReachWords = "See what this token reaches";
 
-    public const string CloseReachWords = "Close";
-
     public const string PasteFirstWords = "Paste a personal access token.";
 
     /// <summary>The shortest pause between two reads of a sign-in, whatever the server asks for.</summary>

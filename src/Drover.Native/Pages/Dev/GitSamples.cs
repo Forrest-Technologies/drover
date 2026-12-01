@@ -4,7 +4,7 @@ namespace Drover.Native.Pages;
 /// <summary>
 /// The git screen against the gallery's sample server, for pictures with no server and no git host: a development
 /// build started with <c>DROVER_DEV_GALLERY=git</c> shows it in the state <c>DROVER_DEV_STATE</c> names
-/// (<c>not-set-up</c>, <c>token</c>, <c>waiting</c>, <c>accounts</c>, <c>choose</c>), as wide as <c>DROVER_DEV_WIDTH</c> says and light
+/// (<c>not-set-up</c>, <c>token</c>, <c>waiting</c>, <c>accounts</c>, <c>choose</c>, <c>reach</c>), as wide as <c>DROVER_DEV_WIDTH</c> says and light
 /// when <c>DROVER_DEV_MODE</c> says so, in a window that tall when <c>DROVER_DEV_HEIGHT</c> says so. Every account, bot, repository and code is a sample, and the screen says so.
 /// </summary>
 internal static class GitSamples
@@ -109,7 +109,8 @@ internal static class GitSamples
         {
             "token" => server.Answer("GET", git, new GitOverview(
                 [host with { SetupProblem = "This server has no GitHub app yet." }],
-                [])),
+                [],
+                true)),
             "not-set-up" => server.Answer("GET", git, new GitOverview(
                 [host with
                 {
@@ -136,6 +137,10 @@ internal static class GitSamples
         else if (state is "choose")
         {
             model.ChooseBots(model.Accounts[0]);
+        }
+        else if (state is "reach")
+        {
+            model.SeeReach(model.Accounts[^1]);
         }
     }
 

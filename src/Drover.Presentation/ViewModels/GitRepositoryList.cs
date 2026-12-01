@@ -25,9 +25,9 @@ public sealed class GitRepositoryList(GitAccountResponse account)
 
     public ListWindow<GitRepositoryResponse> Window { get; private set; } = NewWindow();
 
-    public string Title => $"What {Label} reaches";
-
-    public string Label => account.Label is { Length: > 0 } label ? $"{label} ({account.Login})" : $"the token for {account.Login}";
+    public string Title => account.Label is { Length: > 0 } label
+        ? $"What “{label}” ({account.Login}) reaches"
+        : $"What the token for {account.Login} reaches";
 
     public string FindName => $"Find a repository in {account.Login}";
 

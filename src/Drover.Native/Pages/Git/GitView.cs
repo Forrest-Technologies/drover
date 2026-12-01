@@ -91,7 +91,6 @@ internal sealed class GitView : StackPanel
         reachEarlier = BotParts.Action("Show earlier repositories", model.ShowEarlierInReach);
         reachLater = BotParts.Action("Show more repositories", model.ShowLaterInReach);
         reachSheet.Body = PageParts.SheetBody(reachProblem, reachLoading, reachCount, reachFind, reachEarlier, reachList, reachLater, reachNoMatch);
-        reachSheet.Actions = PageParts.Row(BotParts.Action(GitViewModel.CloseReachWords, model.StopSeeingReach, ButtonKind.Primary));
         reachSheet.RegisterPropertyChangedCallback(Dialog.OpenProperty, (_, _) =>
         {
             if (!reachSheet.Open && !updating && model.Reaching is not null)
