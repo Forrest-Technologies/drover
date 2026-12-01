@@ -16,7 +16,9 @@ public sealed class DesktopModelSignInListenerTests
         var answer = await Visit(listening.RedirectUri, "/auth/callback?code=sample&state=sample");
 
         listening.RedirectUri.ToString().Should().MatchRegex(@"^http://127\.0\.0\.1:\d+/auth/callback$", "the provider takes only this form, on any port");
-        answer.Should().StartWith("HTTP/1.1 200 OK\r\n").And.Contain("You can close this tab.").And.NotContain("Signed in", "the server has not finished yet");
+        answer.Should().StartWith("HTTP/1.1 200 OK\r\n")
+            .And.Contain("DroverHand is finishing the sign-in. You can close this tab and return to the app.")
+            .And.NotContain("Signed in", "the server has not finished yet");
         answer.Should().NotContain("sample", "the page repeats nothing from the address");
         (await listening.Returned.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)).Should().Be("code=sample&state=sample");
     }

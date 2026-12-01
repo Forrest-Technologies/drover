@@ -239,7 +239,7 @@ public static class RuleWords
         {
             "applies" => $"The rule applies{percent}.",
             "passes" => $"The rule does not apply{percent}.",
-            _ => $"The check was not sure{percent}. A person would be asked.",
+            _ => $"The check was uncertain{percent}, so it would ask a person.",
         };
     }
 

@@ -953,7 +953,7 @@ try {
                         cardAnsweredElsewhere = true;
                         await route.fulfill({
                             status: 409,
-                            json: { title: 'This card was already answered or the conversation went on.', status: 409 },
+                            json: { title: 'This card has already been answered, or the conversation has moved on.', status: 409 },
                         });
                         return;
                     }
@@ -1505,7 +1505,7 @@ try {
                             const result = name === 'sentence-rule-passes'
                                 ? 'The rule does not apply (95%).'
                                 : name === 'sentence-rule-unsure'
-                                    ? 'The check was not sure (61%). A person would be asked.'
+                                    ? 'The check was uncertain (61%), so it would ask a person.'
                                     : 'The rule applies (92%).';
                             await page.getByText(result, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
                         }

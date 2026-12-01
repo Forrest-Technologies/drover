@@ -106,7 +106,7 @@ public sealed class GitSignInsTests
         host.SetupProblem = "Set the app up first.";
 
         (await signIns.Begin(spaceId, userId, host.Kind, Token)).Problem.Should().Be("Set the app up first.");
-        (await signIns.Begin(spaceId, userId, "nowhere", Token)).Problem.Should().Be("That git host is not offered on this server.");
+        (await signIns.Begin(spaceId, userId, "nowhere", Token)).Problem.Should().Be("This server does not offer that Git host.");
     }
 
     #endregion
@@ -179,8 +179,8 @@ public sealed class GitSignInsTests
         var none = await signIns.CheckToken(spaceId, userId, host.Kind, "a-token-value", Token);
 
         refused.Problem.Should().Be("The host did not accept that token.").And.NotContain("a-token-value");
-        none.Problem.Should().Contain("does not take a personal access token");
-        (await signIns.CheckToken(spaceId, userId, "nowhere", "a-token-value", Token)).Problem.Should().Contain("does not take");
+        none.Problem.Should().Contain("does not accept personal access tokens");
+        (await signIns.CheckToken(spaceId, userId, "nowhere", "a-token-value", Token)).Problem.Should().Contain("does not accept");
     }
 
     #endregion

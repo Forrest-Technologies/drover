@@ -20,7 +20,7 @@ public abstract class PendingScreen(string name, ScreenLayout layout) : Screen
         var services = ((App)Application.Current).Services;
         var heading = Styles.Text(name, layout is ScreenLayout.Entry ? "DvTextH2" : "DvTextH1");
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
-        var note = new StatusNote { Text = "This screen is not in this app yet. It works in the web app." };
+        var note = new StatusNote { Text = "This screen is available only in the web app for now." };
 
         UIElement[] body = PlatformShell.WebAddress(services, route.Address) is { } address
             ? [heading, note, new Link { Text = $"Open {name} in the web app", Address = address }]

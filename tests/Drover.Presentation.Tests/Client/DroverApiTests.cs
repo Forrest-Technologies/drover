@@ -40,7 +40,7 @@ public sealed class DroverApiTests : IDisposable
 
     [Theory]
     [InlineData(HttpStatusCode.TooManyRequests, "Too many attempts. Wait a minute and try again.")]
-    [InlineData(HttpStatusCode.InternalServerError, "The server failed to answer. Try again, and check the server log if it keeps happening.")]
+    [InlineData(HttpStatusCode.InternalServerError, "The server could not answer. Try again. If it keeps happening, check the server log.")]
     [InlineData(HttpStatusCode.Forbidden, "Your account is not allowed to do that.")]
     public async Task A_refusal_with_no_sentence_is_shown_with_one_for_its_status(HttpStatusCode status, string sentence)
     {

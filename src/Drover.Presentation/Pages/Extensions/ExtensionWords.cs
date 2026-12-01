@@ -25,7 +25,7 @@ public static class ExtensionWords
             held.Add(Count(parts.Rules.Count, "rule"));
         }
 
-        return held.Count > 0 ? string.Join(" · ", held) : "Holds nothing now. You can remove it.";
+        return held.Count > 0 ? string.Join(" · ", held) : "This extension is empty. You can remove it.";
     }
 
     public static string Holds(ExtensionSummary extension) => Holds(extension.Connection, extension.Parts);
@@ -33,10 +33,10 @@ public static class ExtensionWords
     /// <summary>How Drover signs in to a tool server, in words a person reads before connecting.</summary>
     public static string Auth(string auth, string? headerName, bool asksForValue) => auth switch
     {
-        "header" when asksForValue => $"A header named {headerName}. You type its value when you connect, and it is kept secret.",
-        "header" => $"A header named {headerName}, made from a secret setting you fill in when you connect. It is kept secret.",
-        "oauth" => "A sign-in at the server. Each person signs in as themselves on the Tools screen.",
-        _ => "No credential. The server asks for none.",
+        "header" when asksForValue => $"A header named {headerName}. Enter its value when you connect. DroverHand stores it as a secret.",
+        "header" => $"A header named {headerName}, using a secret setting you enter when you connect. DroverHand stores it as a secret.",
+        "oauth" => "Each person signs in to the server from the Tools screen.",
+        _ => "No credentials.",
     };
 
     public static string ConnectionStatus(ExtensionConnectionSummary connection) => connection.Status switch
@@ -51,14 +51,14 @@ public static class ExtensionWords
     /// <summary>What a setting's field says under it: the file's own help, and for a secret that it is not kept in sight.</summary>
     public static string SettingHint(ExtensionSetting setting) =>
         setting.Type is ExtensionSetting.Secret
-            ? $"{setting.Help} Stored encrypted. It is not shown again.".TrimStart()
+            ? $"{setting.Help} Stored encrypted. DroverHand will not show it again.".TrimStart()
             : setting.Help;
 
     public static string Imported(ExtensionSummary extension) =>
-        extension.Connection is { Available: true } ? $"{extension.Name} is imported. Connect its tool server below."
-        : $"{extension.Name} is imported.";
+        extension.Connection is { Available: true } ? $"Imported {extension.Name}. Connect its tool server below."
+        : $"Imported {extension.Name}.";
 
-    public static string Removed(ExtensionSummary extension) => $"{extension.Name} is removed.";
+    public static string Removed(ExtensionSummary extension) => $"Removed {extension.Name}.";
 
     public static string RemoveQuestion(ExtensionSummary extension) => $"Remove {extension.Name}?";
 
@@ -69,20 +69,20 @@ public static class ExtensionWords
 
         if (extension.Connection?.ConnectionId is not null)
         {
-            gone.Add($"The connection to {extension.Connection.Name} is removed, with its credentials and every bot's grants on its tools.");
+            gone.Add($"This also removes the connection to {extension.Connection.Name}, its credentials, and every bot's grants for its tools.");
         }
 
         if (extension.Parts.Themes.Count > 0)
         {
-            gone.Add("Its themes are no longer offered. A person using one goes back to the default look.");
+            gone.Add("Its themes will disappear. Anyone using one will return to the default look.");
         }
 
         if (extension.Parts.Rules.Count > 0)
         {
-            gone.Add("Its rules are no longer suggested. A rule already added to a bot stays.");
+            gone.Add("Its rules will no longer be suggested. Rules already added to bots will stay.");
         }
 
-        return gone.Count > 0 ? string.Join(' ', gone) : "It holds nothing, so nothing else changes.";
+        return gone.Count > 0 ? string.Join(' ', gone) : "This extension is empty, so removing it changes nothing else.";
     }
 
     public static string Count(int count, string thing) => count == 1 ? $"1 {thing}" : $"{count} {thing}s";

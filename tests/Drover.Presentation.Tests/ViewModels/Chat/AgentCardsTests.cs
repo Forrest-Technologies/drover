@@ -202,7 +202,7 @@ public sealed class AgentCardsTests
         model.Choose(0);
         var sending = model.Send();
         model.Show(stored);
-        result.SetResult("This card was already answered or the conversation went on.");
+        result.SetResult("This card has already been answered, or the conversation has moved on.");
         await sending;
 
         model.State.Should().Be(CardState.AnsweredElsewhere);

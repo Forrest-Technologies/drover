@@ -15,7 +15,7 @@ public sealed class CardAnswers(
 
     private static readonly JsonSerializerOptions cardJson = new() { AllowOutOfOrderMetadataProperties = true };
 
-    private const string Closed = "This card was already answered or the conversation went on.";
+    private const string Closed = "This card has already been answered, or the conversation has moved on.";
 
     #endregion
 
@@ -28,12 +28,12 @@ public sealed class CardAnswers(
 
         if (call is null || call.ThreadId != threadId || !IsCardTool(call.ToolName))
         {
-            return Invalid("This is not a card in this conversation.");
+            return Invalid("This card does not belong to this conversation.");
         }
 
         if (await runs.FindRun(call.RunId, cancellationToken) is not { } run)
         {
-            return Invalid("This is not a card in this conversation.");
+            return Invalid("This card does not belong to this conversation.");
         }
 
         if (run.PrincipalUserId != userId)
@@ -87,7 +87,7 @@ public sealed class CardAnswers(
     {
         if (answer.Values is not null || answer.OtherFields is not null || (!other && answer.Text is not null))
         {
-            return "An answer can only include the fields this card shows.";
+            return "Only answer the fields shown on this card.";
         }
 
         if (answer.Text is { } text && (!Plain(text, multiline: true) || string.IsNullOrWhiteSpace(text)))
@@ -100,7 +100,7 @@ public sealed class CardAnswers(
         if (count == 0 || (!multiple && count != 1) || choices.Any(index => index < 0 || index >= options.Count)
             || choices.Distinct().Count() != choices.Count)
         {
-            return multiple ? "Choose one or more different options this card shows." : "Choose one option this card shows.";
+            return multiple ? "Choose one or more distinct options shown on this card." : "Choose one option shown on this card.";
         }
 
         return null;
@@ -110,7 +110,7 @@ public sealed class CardAnswers(
     {
         if (answer.Choices is not null || answer.Text is not null)
         {
-            return "An answer can only include the fields this card shows.";
+            return "Only answer the fields shown on this card.";
         }
 
         var values = answer.Values ?? ImmutableDictionary<string, string>.Empty;
@@ -120,7 +120,7 @@ public sealed class CardAnswers(
             || other.Distinct(StringComparer.Ordinal).Count() != other.Count
             || other.Any(key => key is null || !values.ContainsKey(key) || fields.GetValueOrDefault(key)?.Type != "choice"))
         {
-            return "An answer can only include the fields this card shows.";
+            return "Only answer the fields shown on this card.";
         }
 
         foreach (var field in form.Fields)

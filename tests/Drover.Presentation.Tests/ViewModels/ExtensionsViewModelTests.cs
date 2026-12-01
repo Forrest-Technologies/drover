@@ -149,7 +149,7 @@ public sealed class ExtensionsViewModelTests : IDisposable
         ExtensionWords.Holds(Installed).Should().Be("Tool server Helpdesk · 1 theme · 1 rule");
         ExtensionWords.Holds(Installed with { Connection = null, Parts = new() { Themes = [.. Offered.Themes, .. Offered.Themes] } }).Should().Be("2 themes");
         ExtensionWords.Holds(Installed with { Connection = null, Parts = new() }).Should().Be(
-            "Holds nothing now. You can remove it.",
+            "This extension is empty. You can remove it.",
             "a file kept from when an extension could hold a bot may hold nothing else");
     }
 
@@ -196,7 +196,7 @@ public sealed class ExtensionsViewModelTests : IDisposable
         server.Sent("POST", root).Should().ContainSingle().Which.Should().Be(server.Sent("POST", $"{root}/preview").Single(), "the text that was read is the text that is imported");
         screen.Importing.Should().BeFalse();
         screen.Extensions.Should().ContainSingle().Which.Id.Should().Be(extensionId);
-        screen.Notice.Should().Be("Sample helpdesk is imported. Connect its tool server below.");
+        screen.Notice.Should().Be("Imported Sample helpdesk. Connect its tool server below.");
         screen.ImportLabel.Should().Be("Import");
     }
 
@@ -281,14 +281,14 @@ public sealed class ExtensionsViewModelTests : IDisposable
         sentBefore.Should().Be(0, "nothing is removed until the person says so");
         ExtensionWords.RemoveQuestion(connected).Should().Be("Remove Sample helpdesk?");
         ExtensionWords.RemoveConsequence(connected).Should()
-            .Contain("The connection to Helpdesk is removed, with its credentials and every bot's grants on its tools.")
-            .And.Contain("A person using one goes back to the default look.")
-            .And.Contain("A rule already added to a bot stays.");
-        ExtensionWords.RemoveConsequence(Installed with { Connection = null, Parts = new() }).Should().Be("It holds nothing, so nothing else changes.");
-        ExtensionWords.RemoveConsequence(Installed).Should().NotContain("The connection", "a tool server that was never connected has no connection to remove");
+            .Contain("This also removes the connection to Helpdesk, its credentials, and every bot's grants for its tools.")
+            .And.Contain("Anyone using one will return to the default look.")
+            .And.Contain("Rules already added to bots will stay.");
+        ExtensionWords.RemoveConsequence(Installed with { Connection = null, Parts = new() }).Should().Be("This extension is empty, so removing it changes nothing else.");
+        ExtensionWords.RemoveConsequence(Installed).Should().NotContain("the connection to Helpdesk", "a tool server that was never connected has no connection to remove");
         screen.Extensions.Should().BeEmpty();
         screen.Removing.Should().BeNull();
-        screen.Notice.Should().Be("Sample helpdesk is removed.");
+        screen.Notice.Should().Be("Removed Sample helpdesk.");
         screen.Shows.Should().Be(ExtensionsContent.Empty);
     }
 
@@ -375,7 +375,7 @@ public sealed class ExtensionsViewModelTests : IDisposable
         row.AsksForHeaderValue.Should().BeFalse("the header is made from the secret setting");
         asksAboutLocal.Should().BeTrue("only the server knows, once the settings are filled in, whether the address is local");
         localLabel.Should().Be("Yes, connect even if the address is on this server's own network, or is not https.");
-        ExtensionWords.SettingHint(token).Should().Be("Under Account, then API. Stored encrypted. It is not shown again.");
+        ExtensionWords.SettingHint(token).Should().Be("Under Account, then API. Stored encrypted. DroverHand will not show it again.");
         ExtensionWords.SettingHint(region).Should().BeEmpty();
         server.Sent("POST", $"{root}/{extensionId}/connection").Should().ContainSingle()
             .Which.Should().Contain("\"region\":\"us\"").And.Contain("\"beta\":\"false\"").And.Contain("\"token\":\"sample-value\"").And.Contain("\"headerValue\":null");
@@ -395,7 +395,7 @@ public sealed class ExtensionsViewModelTests : IDisposable
 
         row.AsksAboutLocal.Should().BeTrue();
         row.LocalLabel.Should().Be("Yes, connect to nas. It is on this server's own network, or is not https.");
-        row.ConnectLead.Should().Be("No credential. The server asks for none.");
+        row.ConnectLead.Should().Be("No credentials.");
         server.Sent("POST", $"{root}/{extensionId}/connection").Should().ContainSingle().Which.Should().Contain("\"acceptLocalAddress\":true");
         row.Problem.Should().Contain("Sample refusal.");
         row.Shows.Should().Be(ServerStep.Connect);
@@ -408,14 +408,14 @@ public sealed class ExtensionsViewModelTests : IDisposable
         var row = await Row(Installed with { Connection = ServerState with { Available = false } });
 
         row.Shows.Should().Be(ServerStep.TurnedOff);
-        ExtensionWords.Imported(Installed with { Connection = ServerState with { Available = false } }).Should().Be("Sample helpdesk is imported.");
+        ExtensionWords.Imported(Installed with { Connection = ServerState with { Available = false } }).Should().Be("Imported Sample helpdesk.");
     }
 
     [Theory]
-    [InlineData("header", true, "A header named X-Api-Key. You type its value when you connect, and it is kept secret.")]
-    [InlineData("header", false, "A header named X-Api-Key, made from a secret setting you fill in when you connect. It is kept secret.")]
-    [InlineData("oauth", false, "A sign-in at the server. Each person signs in as themselves on the Tools screen.")]
-    [InlineData("none", false, "No credential. The server asks for none.")]
+    [InlineData("header", true, "A header named X-Api-Key. Enter its value when you connect. DroverHand stores it as a secret.")]
+    [InlineData("header", false, "A header named X-Api-Key, using a secret setting you enter when you connect. DroverHand stores it as a secret.")]
+    [InlineData("oauth", false, "Each person signs in to the server from the Tools screen.")]
+    [InlineData("none", false, "No credentials.")]
     public void How_drover_signs_in_is_said_in_words(string auth, bool asks, string words) =>
         ExtensionWords.Auth(auth, "X-Api-Key", asks).Should().Be(words);
 

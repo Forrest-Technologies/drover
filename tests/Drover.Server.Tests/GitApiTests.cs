@@ -237,8 +237,8 @@ public sealed class GitApiTests(PostgresServer postgres) : ServerTestBase(postgr
         (await Title(wrong)).Should().Be("The test host did not accept that token.");
         (await Title(blank)).Should().Be("Paste a personal access token.");
         (await Title(spaced)).Should().Contain("no spaces");
-        (await Title(unknown)).Should().Contain("does not take a personal access token");
-        (await Title(refusing)).Should().Contain("does not take a personal access token");
+        (await Title(unknown)).Should().Contain("does not accept personal access tokens");
+        (await Title(refusing)).Should().Contain("does not accept personal access tokens");
         new[] { wrong, blank, spaced, unknown, refusing }.Should().OnlyContain(response => response.StatusCode == HttpStatusCode.BadRequest);
         (await Read<GitOverview>(await client.Get(Git(spaceId)))).Accounts.Should().BeEmpty();
     }
@@ -334,13 +334,13 @@ public sealed class GitApiTests(PostgresServer postgres) : ServerTestBase(postgr
         var over = await client.Post($"{Git(spaceId)}/accounts", new ConnectGitAccountRequest(started.AttemptId, "202"));
 
         (await Title(twice)).Should().Be("barn-works is already connected.");
-        (await Title(over)).Should().Contain("at most 1 git accounts");
+        (await Title(over)).Should().Contain("This space can connect up to 1 Git accounts. Disconnect one first.");
     }
 
     public static TheoryData<string, string?, IReadOnlyList<string>?, string> RefusedAccess() => new()
     {
-        { "unknown access", "admin", null, "read or write" },
-        { "no access word", null, null, "read or write" },
+        { "unknown access", "admin", null, "Choose read or write access." },
+        { "no access word", null, null, "Choose read or write access." },
         { "a path for a name", "read", ["other/website"], "not a repository name" },
         { "a shell word for a name", "read", ["$(id)"], "not a repository name" },
         { "too many repositories", "read", [.. Enumerable.Range(0, GitRules.MaxRepositories + 1).Select(index => $"repo-{index}")], "at most" },

@@ -46,7 +46,7 @@ public static class Failures
         DroverApiException refusal => refusal.StatusCode switch
         {
             HttpStatusCode.TooManyRequests => "Too many attempts. Wait a minute and try again.",
-            >= HttpStatusCode.InternalServerError => "The server failed to answer. Try again, and check the server log if it keeps happening.",
+            >= HttpStatusCode.InternalServerError => "The server could not answer. Try again. If it keeps happening, check the server log.",
             HttpStatusCode.Forbidden when IsGeneric(refusal) => "Your account is not allowed to do that.",
             HttpStatusCode.Unauthorized when IsGeneric(refusal) => "You are signed out. Sign in and try again.",
             _ => refusal.Message,
