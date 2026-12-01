@@ -261,6 +261,11 @@ public sealed partial class RunExecutor(
         var policy = await policies.GetEffective(run.SpaceId, cancellationToken);
         var limits = (await policies.GetRuns(run.SpaceId, cancellationToken)).NarrowedBy(bot?.RunLimits ?? new RunLimits());
         var reviewsConversation = run.Trigger is RunTrigger.Schedule && thread?.Origin is ThreadOrigin.DailyReview;
+        if (bot is not null && !reviewsConversation)
+        {
+            await services.GetRequiredService<ToolCatalog>().SyncBuiltinsIfChanged(cancellationToken);
+        }
+
         var granted = bot is null || reviewsConversation
             ? []
             : await services.GetRequiredService<ToolRepository>().ListGrantedTools(bot.Id, cancellationToken);
@@ -930,8 +935,16 @@ public sealed partial class RunExecutor(
         RunSession session,
         LoadedRun loaded,
         IModelChatClient model,
-        RecalledServiceMemory? serviceMemory) =>
-        new()
+        RecalledServiceMemory? serviceMemory)
+    {
+        List<ToolDefinition> tools =
+        [
+            .. loaded.Granted
+                .Select(granted => session.FindTool(granted.Tool.Id))
+                .OfType<RunTool>()
+                .Select(tool => ToDefinition(session, loaded, tool)),
+        ];
+        return new()
         {
             RunId = loaded.Run.Id,
             SpaceId = loaded.Run.SpaceId,
@@ -941,11 +954,7 @@ public sealed partial class RunExecutor(
             {
                 BotId = loaded.Bot!.Id,
                 Name = loaded.Bot.Name,
-                Instructions = loaded.ReviewContext is { } context
-                    ? DailyReview.Instructions(context, session.Thread.ArchivedAt is not null)
-                    : session.IsQuietRoutine
-                        ? $"{loaded.Bot.Instructions}\n\n{QuietRoutine.Instructions}"
-                        : loaded.Bot.Instructions,
+                Instructions = BuildInstructions(session, loaded, tools),
                 ModelConnectionId = loaded.Bot.ModelConnectionId,
                 Model = loaded.Bot.Model,
                 Compaction = loaded.Bot.MemorySettings.Compaction,
@@ -956,7 +965,7 @@ public sealed partial class RunExecutor(
                     loaded.Bot.ModelSettings.MaxOutputTokens ?? loaded.Capabilities?.MaxOutputTokens),
                 KeepRecentMessages = loaded.Bot.MemorySettings.KeepRecentMessages,
             },
-            Tools = [.. loaded.Granted.Select(granted => session.FindTool(granted.Tool.Id)).OfType<RunTool>().Select(tool => ToDefinition(session, loaded, tool))],
+            Tools = tools,
             Model = model,
             Memory = OfferedMemoryTools(session, loaded) is { Count: > 0 } offered && loaded.Memory is { } memory
                 ? memory with { CanList = offered.Contains("memory.list") }
@@ -966,6 +975,27 @@ public sealed partial class RunExecutor(
                 ? null
                 : new ProjectBrief(loaded.Project.Id, loaded.Project.Name, loaded.Project.Instructions),
         };
+    }
+
+    private static string BuildInstructions(RunSession session, LoadedRun loaded, IReadOnlyList<ToolDefinition> tools)
+    {
+        if (loaded.ReviewContext is { } context)
+        {
+            return DailyReview.Instructions(context, session.Thread.ArchivedAt is not null);
+        }
+
+        var instructions = session.IsQuietRoutine
+            ? JoinInstructions(loaded.Bot!.Instructions, QuietRoutine.Instructions)
+            : loaded.Bot!.Instructions;
+        var cardToolName = BuiltinTool.ModelName(ConversationCards.ShowName);
+
+        return tools.Any(tool => !tool.DefinedByServer && tool.Name == cardToolName)
+            ? JoinInstructions(instructions, ConversationCards.RunGuidance)
+            : instructions;
+    }
+
+    private static string JoinInstructions(string existing, string addition) =>
+        string.IsNullOrWhiteSpace(existing) ? addition : $"{existing}\n\n{addition}";
 
     /// <summary>The memory tools the run is offered. A bot that cannot keep notes is given no notes.</summary>
     private static List<string> OfferedMemoryTools(RunSession session, LoadedRun loaded) =>
@@ -985,11 +1015,11 @@ public sealed partial class RunExecutor(
         {
             DelegateTool.MessageBotName => DelegateTool.DescribeMessages(loaded.Recipients),
             DelegateTool.Name => DelegateTool.DescribeFor(loaded.Children),
-            _ => tool.Tool.Description,
+            _ => tool.Builtin?.Description ?? tool.Tool.Description,
         },
         IsDelegation = tool.IsDelegation,
         IsIdempotent = tool.Builtin is { IsIdempotent: true },
-        InputSchema = tool.Tool.InputSchema,
+        InputSchema = tool.Builtin?.InputSchema ?? tool.Tool.InputSchema,
         DefinitionHash = tool.Tool.DefinitionHash,
         Sensitivity = tool.Sensitivity,
         RequiresApproval = session.EffectNow(tool, tool.Effect) is GrantEffect.Ask || session.RuleAsks(tool) || session.JudgedRuleReaches(tool),
