@@ -152,11 +152,12 @@ public static class BotParts
     public static Button Action(string label, Action act, ButtonKind kind = ButtonKind.Quiet)
     {
         var button = new Button { Content = label, Kind = kind, HorizontalAlignment = HorizontalAlignment.Left };
+        AutomationProperties.SetName(button, label);
         button.Click += (_, _) => act();
         return button;
     }
 
-    /// <summary>A button whose words start with an icon, as "Write a rule" and "Add a routine" do.</summary>
+    /// <summary>A button whose words start with an icon, as "Write conditions" and "Add a routine" do.</summary>
     public static Button IconAction(IconName icon, string label, Action act)
     {
         var mark = new Icon { NameOfIcon = icon, VerticalAlignment = VerticalAlignment.Center };

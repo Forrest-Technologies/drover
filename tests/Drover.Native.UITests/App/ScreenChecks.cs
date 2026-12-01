@@ -73,6 +73,7 @@ internal sealed class ScreenChecks(Window window, CheckSettings settings)
                 await Step("connect", Connect);
                 await Step("sign in", SignIn);
                 await Step("open a conversation", OpenConversation);
+                await Step("sentence rule", SentenceRule);
                 await Step("composer bounds", ComposerBounds);
                 await Step("send a message", SendMessage);
                 await Step("stop while working", StopWhileWorking);
@@ -283,6 +284,91 @@ internal sealed class ScreenChecks(Window window, CheckSettings settings)
         // The composer is visible while its conversation loads, but a person cannot type until it is enabled.
         await Until("ComposerField to be enabled", () =>
             Find("ComposerField") is TextBox { IsEnabled: true } field ? field : null);
+    }
+
+    /// <summary>
+    /// A sentence rule is written from the keyboard: Enter adds it, every control has a name, and 360 px does not
+    /// scroll sideways. The conversation is put back so the later steps still have it.
+    /// </summary>
+    private async Task SentenceRule()
+    {
+        var navigator = ((App)Application.Current).Services.GetRequiredService<Navigator>();
+        if (navigator.Current.Split('/', StringSplitOptions.RemoveEmptyEntries) is not ["talk", var id] || !Guid.TryParse(id, out var botId))
+        {
+            throw new CheckFailedException($"the conversation is not a talk address: {navigator.Current}");
+        }
+
+        var talk = navigator.Current;
+        navigator.NavigateTo(Addresses.BotRules(botId));
+        await Shown("SentenceRuleField");
+        Require(Named(RulesSectionViewModel.SentenceLabel), "the sentence field has no accessible name");
+        Require(Named(RulesSectionViewModel.AddSentenceLabel), "Add has no accessible name");
+        await Fits(360, "SentenceRuleField", "the sentence field scrolls sideways");
+
+        await Type("SentenceRuleField", "Always ask me before sending an email.");
+        await PressEnter("SentenceRuleField");
+        await Shown("SentenceRulePreview");
+        string[] names =
+        [
+            RulesSectionViewModel.WhenLabel,
+            RulesSectionViewModel.ThenLabel,
+            RulesSectionViewModel.AppliesLabel,
+            RulesSectionViewModel.MoreLabel,
+            RulesSectionViewModel.SaveSentence,
+            RulesSectionViewModel.Cancel,
+        ];
+        foreach (var name in names)
+        {
+            Require(Named(name), $"{name} has no accessible name");
+        }
+
+        await Fits(360, "SentenceRulePreview", "the sentence preview scrolls sideways");
+
+        if (requiredWidths is not [0])
+        {
+            await AtWidth(PhoneWidth);
+        }
+
+        navigator.NavigateTo(talk);
+        await Until("the composer", () => Find("ComposerField") is TextBox { IsEnabled: true } field ? field : null);
+    }
+
+    private async Task Fits(int width, string id, string problem)
+    {
+        foreach (var asked in requiredWidths)
+        {
+            await AtWidth(asked);
+
+            if (asked == width || requiredWidths is [0])
+            {
+                Require(!ScrollsSideways(await Shown(id)), problem);
+            }
+        }
+    }
+
+    private bool Named(string name) => Roots()
+        .SelectMany(root => Descendants(root).Prepend(root))
+        .Any(element => AutomationProperties.GetName(element) == name);
+
+    private static bool ScrollsSideways(DependencyObject element)
+    {
+        for (var at = VisualTreeHelper.GetParent(element); at is not null; at = VisualTreeHelper.GetParent(at))
+        {
+            if (at is ScrollViewer viewer && viewer.ScrollableWidth > 1)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void Require(bool holds, string problem)
+    {
+        if (!holds)
+        {
+            throw new CheckFailedException(problem);
+        }
     }
 
     /// <summary>
