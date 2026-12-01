@@ -140,6 +140,23 @@ public sealed class XaiPlanSignInWireTests
     #region Refreshing
 
     [Fact]
+    public async Task A_refresh_with_no_refresh_token_ends_the_sign_in_and_asks_nothing()
+    {
+        var server = new XaiPlanAuthServer();
+        var signIn = server.SignIn();
+        var tokens = new ModelTokens
+        {
+            AccessToken = $"xai-{Guid.NewGuid():N}",
+            ExpiresAt = TimeProvider.System.GetUtcNow() - TimeSpan.FromMinutes(1),
+        };
+
+        var refreshing = () => signIn.Refresh(tokens, Token);
+
+        await refreshing.Should().ThrowAsync<SignInEndedException>();
+        server.Sent.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_refresh_without_a_new_refresh_token_keeps_the_old_one()
     {
         var server = new XaiPlanAuthServer();

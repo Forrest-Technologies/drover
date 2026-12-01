@@ -116,7 +116,7 @@ public sealed class XaiPlanSignIn(
     {
         if (current.RefreshToken is not { Length: > 0 } refreshToken)
         {
-            return current;
+            throw new SignInEndedException();
         }
 
         EnsureClientId();

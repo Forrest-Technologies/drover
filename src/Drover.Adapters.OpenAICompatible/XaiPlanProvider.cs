@@ -66,7 +66,7 @@ public sealed class XaiPlanProvider(IHttpClientFactory httpClients, IOptionsMoni
     }
 
     public async Task<IReadOnlyList<ModelInfo>> ListModels(ModelEndpoint connection, string? apiKey, CancellationToken cancellation) =>
-        [.. (await ReadIds(connection, apiKey, cancellation)).Select(id => new ModelInfo(id, id, KnownVoices.Mark(permissive, id), []))];
+        [.. (await ReadIds(connection, apiKey, cancellation)).Select(id => new ModelInfo(id, id, permissive, []))];
 
     public async Task<ConnectionTestResult> TestConnection(ModelEndpoint connection, string? apiKey, CancellationToken cancellation)
     {

@@ -27,8 +27,11 @@ public sealed class PoeSignIn(IHttpClientFactory httpClients, IOptionsMonitor<Po
 
     public bool IsPersonalPlan => false;
 
-    /// <summary>An <c>https</c> address of this server is a callback the provider accepts, so a head that cannot listen can use it.</summary>
-    public bool CanReturnToServer => true;
+    /// <summary>
+    /// False. The provider accepts localhost, or a redirect the operator registered exactly. This server's return
+    /// address holds a new attempt id every time, so it cannot be registered. Web and phone sign-in is not offered.
+    /// </summary>
+    public bool CanReturnToServer => false;
 
     #endregion
 
@@ -78,7 +81,17 @@ public sealed class PoeSignIn(IHttpClientFactory httpClients, IOptionsMonitor<Po
 
     public async Task<ModelTokens?> Finish(ModelSignInAttempt attempt, ModelSignInReturn arrived, CancellationToken cancellation)
     {
-        var answer = ReadQuery(arrived.Text);
+        Dictionary<string, string> answer;
+
+        try
+        {
+            answer = ReadQuery(arrived.Text);
+        }
+        catch (UriFormatException)
+        {
+            throw new ModelSignInRefusedException();
+        }
+
         var stateMatches = answer.TryGetValue("state", out var state)
             && state.Length == attempt.State.Length
             && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(state), Encoding.UTF8.GetBytes(attempt.State));
@@ -202,18 +215,32 @@ public sealed class PoeSignIn(IHttpClientFactory httpClients, IOptionsMonitor<Po
 
     private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
+    /// <summary>The query string the device received, with or without its leading <c>?</c>. A name given twice is not trusted.</summary>
     private static Dictionary<string, string> ReadQuery(string text)
     {
-        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        Dictionary<string, string> fields = [with(StringComparer.Ordinal)];
+        HashSet<string> repeated = [with(StringComparer.Ordinal)];
 
         foreach (var pair in text.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
         {
             var parts = pair.Split('=', 2);
-            values[Uri.UnescapeDataString(parts[0].Replace('+', ' '))] = parts.Length > 1 ? Uri.UnescapeDataString(parts[1].Replace('+', ' ')) : string.Empty;
+            var name = Unescape(parts[0]);
+
+            if (!fields.TryAdd(name, parts.Length > 1 ? Unescape(parts[1]) : string.Empty))
+            {
+                repeated.Add(name);
+            }
         }
 
-        return values;
+        foreach (var name in repeated)
+        {
+            fields.Remove(name);
+        }
+
+        return fields;
     }
+
+    private static string Unescape(string value) => Uri.UnescapeDataString(value.Replace('+', ' '));
 
     #endregion
 }

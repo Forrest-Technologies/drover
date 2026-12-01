@@ -131,6 +131,30 @@ public sealed class PoeSignInWireTests
     }
 
     [Fact]
+    public async Task A_repeated_state_or_code_or_a_broken_encoding_is_refused_and_nothing_is_exchanged()
+    {
+        var rig = new PoeSignInRig();
+        var attempt = Attempt(desktopReturn);
+        await rig.SignIn.Begin(attempt, Token);
+        var approved = rig.Provider.Approve(attempt.State);
+        string[] queries =
+        [
+            $"{approved}&state=other",
+            $"{approved}&code=other",
+            "code=abc&state=%ZZ",
+        ];
+
+        foreach (var query in queries)
+        {
+            var finishing = () => rig.SignIn.Finish(attempt, new ModelSignInReturn(query), Token);
+
+            await finishing.Should().ThrowAsync<ModelSignInRefusedException>();
+        }
+
+        rig.Provider.Requests.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_code_the_provider_will_not_exchange_ends_the_attempt()
     {
         var rig = new PoeSignInRig();
@@ -171,7 +195,7 @@ public sealed class PoeSignInWireTests
         rig.SignIn.AcceptsRedirect(new Uri("http://localhost:1455/auth/callback?x=1")).Should().BeFalse();
         rig.SignIn.AcceptsRedirect(new Uri("http://evil.example.test:1455/auth/callback")).Should().BeFalse();
         rig.SignIn.AcceptsRedirect(new Uri("http://localhost:1455/other")).Should().BeFalse();
-        rig.SignIn.CanReturnToServer.Should().BeTrue();
+        rig.SignIn.CanReturnToServer.Should().BeFalse("web and phone sign-in is not offered");
     }
 
     #endregion

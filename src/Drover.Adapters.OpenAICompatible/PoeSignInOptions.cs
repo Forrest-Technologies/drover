@@ -10,7 +10,9 @@ namespace Drover.Adapters.OpenAICompatible;
 /// encoded, with <c>grant_type=authorization_code</c>, <c>client_id</c>, <c>code</c>, <c>redirect_uri</c> and
 /// <c>code_verifier</c>, and it answers <c>api_key</c> plus <c>api_key_expires_in</c> (a number of seconds, or null
 /// when the person chose no end). Localhost callbacks work on any port without being registered. Any other callback
-/// must match a registered redirect exactly. Chat uses <c>https://api.poe.com/v1</c> with the key as a bearer.
+/// must match a registered redirect exactly. Web and phone sign-in is not offered, because this server's return
+/// address changes with every attempt and so cannot be registered. Chat uses <c>https://api.poe.com/v1</c> with the
+/// key as a bearer.
 /// No client id is shipped: the operator sets <see cref="ClientId"/> after registering their own app.
 /// </summary>
 public sealed class PoeSignInOptions

@@ -147,6 +147,41 @@ public sealed class UsageTests(PostgresServer postgres)
 
     #endregion
 
+    #region Poe Prices
+
+    [Fact]
+    public async Task A_run_on_a_poe_sign_in_records_the_catalog_cost()
+    {
+        var script = new ScriptedModel([new TextOutput("Hello.")]);
+        var poe = new ScriptedModelProvider(script, "poe_signin");
+        await using var world = await RunWorld.Create(
+            postgres,
+            script,
+            everyHost: services => services.AddSingleton<IModelClientProvider>(poe));
+        await world.Read(async db =>
+        {
+            var connection = await db.ModelConnections.SingleAsync(found => found.Id == world.ConnectionId, RunWorld.Token);
+            connection.Kind = "poe_signin";
+            var entry = await db.ModelCatalog.SingleAsync(
+                found => found.ModelConnectionId == world.ConnectionId && found.Model == "scripted",
+                RunWorld.Token);
+            // What Poe's list records for prompt 0.000002 and completion 0.000006 per token.
+            entry.Pricing = new ModelPricing { InputPerMillion = 2m, OutputPerMillion = 6m };
+            return true;
+        });
+        world.StartHost();
+
+        var runId = await world.Post(await world.NewThread(), "Hi.");
+        (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
+
+        var record = (await world.ReadUsage(runId)).Should().ContainSingle().Subject;
+        record.InputTokens.Should().Be(10);
+        record.OutputTokens.Should().Be(5);
+        record.Cost.Should().Be(0.00005m);
+    }
+
+    #endregion
+
     #region Unknown Prices
 
     [Fact]

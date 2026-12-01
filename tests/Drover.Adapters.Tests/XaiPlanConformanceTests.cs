@@ -52,6 +52,27 @@ public sealed class XaiPlanConformanceTests : ModelProviderConformance
     }
 
     [Fact]
+    public async Task A_voice_named_model_is_listed_for_chat_and_not_for_speech()
+    {
+        const string body = """
+            {"object":"list","data":[{"id":"grok-voice-1","object":"model"},{"id":"whisper-1","object":"model"}]}
+            """;
+        var handler = new ScriptedHandler((_, _, _) => Task.FromResult(ScriptedHandler.Json(HttpStatusCode.OK, body)));
+        var provider = new XaiPlanProvider(new FixtureHttpClientFactory(handler), new ChangingOptions<XaiPlanOptions>(new XaiPlanOptions()));
+
+        var models = await provider.ListModels(
+            new ModelEndpoint(XaiPlanProvider.ConnectionKind, new Uri("https://api.x.ai/v1/")),
+            TestKeys.Generate(),
+            TestContext.Current.CancellationToken);
+
+        models.Select(model => model.Id).Should().Equal("grok-voice-1", "whisper-1");
+        models.Should().OnlyContain(model => model.Capabilities.ToolCalling
+            && !model.Capabilities.SpeechToText
+            && !model.Capabilities.TextToSpeech
+            && !model.Capabilities.RealtimeVoice);
+    }
+
+    [Fact]
     public async Task A_call_with_no_key_is_refused_before_anything_is_sent()
     {
         var rig = XaiPlanRig.Start("plain_reply");
