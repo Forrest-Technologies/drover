@@ -47,11 +47,14 @@ public sealed class XaiPlanLiveTests
             {
                 tokens = await signIn.Finish(begun, new ModelSignInReturn(string.Empty), cancellation);
             }
+            // A slower poll is the provider's instruction. The loop waits that long and asks again.
+#pragma warning disable DRV0005
             catch (ModelSignInSlowDownException slow)
             {
                 await Task.Delay(slow.Interval ?? TimeSpan.FromSeconds(5), cancellation);
                 continue;
             }
+#pragma warning restore DRV0005
 
             if (tokens is not null)
             {
