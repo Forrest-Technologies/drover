@@ -153,6 +153,8 @@ internal sealed class AndroidApp : IAppUnderCheck
     {
         var watch = Stopwatch.StartNew();
         var captured = new HashSet<string>(StringComparer.Ordinal);
+        var directory = Environment.GetEnvironmentVariable("DROVER_ANDROID_SCREENSHOTS")
+            ?? Path.Combine("artifacts", "android-layout");
         string[] screenshots = ["model-connection-keyboard-dark", "model-connection-keyboard-light"];
 
         while (true)
@@ -170,7 +172,6 @@ internal sealed class AndroidApp : IAppUnderCheck
             {
                 if (lines.Contains($"ui-check capture: {screenshot}") && captured.Add(screenshot))
                 {
-                    var directory = Path.Combine("artifacts", "android-layout");
                     Directory.CreateDirectory(directory);
                     await using var image = File.Create(Path.Combine(directory, $"{screenshot}.png"));
                     await Capture(serial, image, png: true);
