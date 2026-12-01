@@ -28,6 +28,9 @@ public sealed class CompatibleRealtimeVoiceTests : IAsyncLifetime
     // The stand-in goes on listening once its answer is done, and refuses the cut the way the provider refuses one.
     private bool lingers;
 
+    // The stand-in asks the client to run a tool and waits for its function_call_output + response.create.
+    private bool invokesTool;
+
     #endregion
 
     #region Lifetime
@@ -226,6 +229,81 @@ public sealed class CompatibleRealtimeVoiceTests : IAsyncLifetime
         provider.ListVoices("gpt-realtime-2.1")[0].Id.Should().Be("marin");
     }
 
+    [Fact]
+    public async Task Configures_tools_handles_function_call_and_sends_tool_result()
+    {
+        invokesTool = true;
+        var schema = JsonElement.Parse("""{"type":"object","properties":{"title":{"type":"string"}}}""");
+        await using var session = await Open(
+            null,
+            new RealtimeVoiceOptions("gpt-realtime-2.1", "marin", "Short.")
+            {
+                Tools = [new RealtimeVoiceTool("conversation_show", "Show a card.", schema)],
+            });
+
+        await using var reader = session.Read(TestContext.Current.CancellationToken).GetAsyncEnumerator(TestContext.Current.CancellationToken);
+        (await reader.MoveNextAsync()).Should().BeTrue();
+        var requested = reader.Current.Should().BeOfType<RealtimeToolRequested>().Subject;
+        requested.CallId.Should().Be("call_1");
+        requested.Name.Should().Be("conversation_show");
+        requested.Arguments.Should().Be("""{"kind":"board","title":"MSFT"}""");
+
+        await session.SendToolResult("call_1", """{"kind":"board","title":"MSFT"}""", TestContext.Current.CancellationToken);
+
+        while (await reader.MoveNextAsync())
+        {
+        }
+
+        await scriptDone.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        var sent = received.ToArray();
+        var configured = sent[0].GetProperty("session");
+        configured.GetProperty("tool_choice").GetString().Should().Be("auto");
+        var tool = configured.GetProperty("tools")[0];
+        tool.GetProperty("type").GetString().Should().Be("function");
+        tool.GetProperty("name").GetString().Should().Be("conversation_show");
+        tool.GetProperty("description").GetString().Should().Be("Show a card.");
+        tool.GetProperty("parameters").GetProperty("type").GetString().Should().Be("object");
+
+        var output = sent.Single(message => message.GetProperty("type").GetString() == "conversation.item.create");
+        output.GetProperty("item").GetProperty("type").GetString().Should().Be("function_call_output");
+        output.GetProperty("item").GetProperty("call_id").GetString().Should().Be("call_1");
+        output.GetProperty("item").GetProperty("output").GetString().Should().Be("""{"kind":"board","title":"MSFT"}""");
+        sent.Should().ContainSingle(message => message.GetProperty("type").GetString() == "response.create");
+    }
+
+    [Fact]
+    public void Unknown_realtime_error_codes_are_named_safely_and_unsafe_values_are_dropped()
+    {
+        var unknown = VoiceSocket.DescribeError(JsonElement.Parse(
+            """{"type":"error","error":{"code":"session_limit_reached","message":"PROVIDER-SECRET"}}"""));
+        unknown.Failure.Should().Be(ModelFailure.Rejected);
+        unknown.Code.Should().Be("session_limit_reached");
+        unknown.Message.Should().Be("The provider refused part of the call (session_limit_reached).");
+        unknown.Message.Should().NotContain("PROVIDER-SECRET");
+
+        var expired = VoiceSocket.DescribeError(JsonElement.Parse(
+            """{"type":"error","error":{"code":"session_expired","message":"PROVIDER-SECRET"}}"""));
+        expired.Code.Should().Be("session_expired");
+        expired.Message.Should().Contain("time limit");
+        expired.Message.Should().NotContain("PROVIDER-SECRET");
+
+        var filtered = VoiceSocket.DescribeError(JsonElement.Parse(
+            """{"type":"error","error":{"code":"content_filter","message":"PROVIDER-SECRET"}}"""));
+        filtered.Code.Should().Be("content_filter");
+        filtered.Message.Should().Contain("content policy");
+
+        string[] unsafeCodes = ["sk-live-secret-token", "bad code with spaces", "1234567890123456", "token_123456789"];
+
+        foreach (var raw in unsafeCodes)
+        {
+            var payload = JsonSerializer.Serialize(new { type = "error", error = new { code = raw, message = "PROVIDER-SECRET" } });
+            var described = VoiceSocket.DescribeError(JsonElement.Parse(payload));
+            described.Code.Should().BeNull();
+            described.Message.Should().Be("The provider refused part of the call.");
+            described.Message.Should().NotContain(raw).And.NotContain("PROVIDER-SECRET");
+        }
+    }
+
     #endregion
 
     #region Stand-in Server
@@ -267,6 +345,18 @@ public sealed class CompatibleRealtimeVoiceTests : IAsyncLifetime
 
             if (type == "session.update")
             {
+                if (invokesTool)
+                {
+                    await Say(
+                        socket,
+                        """{"type":"response.function_call_arguments.done","call_id":"call_1","name":"conversation_show","arguments":"{\"kind\":\"board\",\"title\":\"MSFT\"}"}""",
+                        context.RequestAborted);
+                    await WaitForToolResult(socket, buffer, context.RequestAborted);
+                    scriptDone.TrySetResult();
+                    await socket.CloseAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, null, context.RequestAborted);
+                    return;
+                }
+
                 // The answer starts at once in the interrupt test, which sends audio only after it has heard some.
                 await Say(socket, """{"type":"input_audio_buffer.speech_started","audio_start_ms":10,"item_id":"in_1"}""", context.RequestAborted);
                 await Say(socket, """{"type":"conversation.item.input_audio_transcription.completed","item_id":"in_1","transcript":" What is waiting for me? "}""", context.RequestAborted);
@@ -318,6 +408,34 @@ public sealed class CompatibleRealtimeVoiceTests : IAsyncLifetime
                 var answered = message.GetProperty("event_id").GetString();
                 await Say(socket, $$"""{"type":"error","error":{"type":"invalid_request_error","code":"invalid_value","message":"PROVIDER-TEXT","event_id":"{{answered}}"} }""", cancellationToken);
                 await Say(socket, """{"type":"error","error":{"type":"invalid_request_error","code":"response_cancel_not_active","message":"PROVIDER-TEXT"}}""", cancellationToken);
+                return;
+            }
+        }
+    }
+
+    private async Task WaitForToolResult(System.Net.WebSockets.WebSocket socket, byte[] buffer, CancellationToken cancellationToken)
+    {
+        var sawOutput = false;
+
+        while (true)
+        {
+            var result = await socket.ReceiveAsync(buffer, cancellationToken);
+
+            if (result.MessageType == System.Net.WebSockets.WebSocketMessageType.Close)
+            {
+                return;
+            }
+
+            var message = JsonElement.Parse(Encoding.UTF8.GetString(buffer, 0, result.Count));
+            received.Enqueue(message);
+            var type = message.GetProperty("type").GetString();
+
+            if (type == "conversation.item.create")
+            {
+                sawOutput = true;
+            }
+            else if (sawOutput && type == "response.create")
+            {
                 return;
             }
         }

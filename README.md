@@ -252,7 +252,7 @@ More detail: [solution layout](docs/architecture/01-solution-layout.md), [run li
 
 The plan is in [docs/roadmap.md](docs/roadmap.md). Each piece of work is an issue under the [roadmap label](https://github.com/Forrest-Technologies/droverhand/issues?q=label%3Aroadmap), and the issue holds its status. [ROADMAP.md](ROADMAP.md) has the larger phases.
 
-`conversation.show` checks each reply against policy limits, syncs to existing spaces on upgrade when the built-in catalog changes without overriding denials or removals, and guides bots offered the tool to render inline UI cards instead of standalone HTML files or screenshots. People answer using the words shown on the card, and the app displays the stored card in the conversation ([design](docs/ux/agent-cards.md), [#880](https://github.com/Forrest-Technologies/droverhand/issues/880)). Board links must use an absolute `https` address with an ASCII authority and are normalized before storage.
+`conversation.show` checks each reply against policy limits, syncs to existing spaces on upgrade when the built-in catalog changes without overriding denials or removals, is offered during both ordinary runs and live voice calls when granted, and guides bots to render board snapshots for live or refreshing asks instead of sandbox HTML or screenshots unless a file or web page is explicitly requested. People answer using the words shown on the card, and the app displays the stored card in the conversation ([design](docs/ux/agent-cards.md), [#880](https://github.com/Forrest-Technologies/droverhand/issues/880)). Board links must use an absolute `https` address with an ASCII authority and are normalized before storage.
 
 Planned features include:
 

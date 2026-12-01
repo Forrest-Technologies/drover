@@ -278,6 +278,100 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
         Speech.Calls.Should().ContainSingle("the refused call never reached the provider");
     }
 
+    [Fact]
+    public async Task A_direct_call_offers_conversation_show_when_granted_and_posts_the_card_in_the_conversation()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var seeded = await SeedBotWithSpeech(client, alice.SpaceId, alice.UserId);
+
+        using var socket = await Call(client, alice.SpaceId, seeded.Thread.Id);
+        await NextFrame(socket);
+        var call = Speech.Calls.Single();
+        var cardToolName = BuiltinTool.ModelName(ConversationCards.ShowName);
+
+        call.Options.Tools.Should().ContainSingle(tool => tool.Name == cardToolName);
+        call.Options.Instructions.Should().Contain(ConversationCards.RunGuidance)
+            .And.Contain(ConversationCards.VoiceCallGuidance)
+            .And.EndWith(VoiceService.SpokenReplyInstruction);
+
+        call.Does(
+            new RealtimePersonSaid("Show MSFT stock."),
+            new RealtimeToolRequested(
+                "call_board_1",
+                cardToolName,
+                """{"kind":"board","title":"MSFT snapshot","figures":[{"label":"Price","value":"$420.50"}],"states":[],"rows":[]}"""));
+        var personSaid = await NextFrame(socket);
+        var result = await call.ToolResults.ReadAsync(Token).AsTask().WaitAsync(Patience, Token);
+        call.Does(new RealtimeBotSaid("Microsoft is at 420.50. I posted a snapshot card in the conversation."));
+        var botSaid = await NextFrame(socket);
+        await Send(socket, new VoiceCallFrame(VoiceCallMessages.Hangup));
+        await FramesUntilEnded(socket);
+        var messages = await Read<List<MessageResponse>>(await client.Get($"{Space(alice.SpaceId)}/threads/{seeded.Thread.Id}/messages"));
+
+        personSaid.Text.Should().Be("Show MSFT stock.");
+        result.CallId.Should().Be("call_board_1");
+        JsonElement.Parse(result.Output).GetProperty("kind").GetString().Should().Be("board");
+        JsonElement.Parse(result.Output).GetProperty("fallback").GetString().Should().Contain("MSFT snapshot");
+        botSaid.Text.Should().Contain("420.50");
+        messages.Should().Contain(message => message.Role == "assistant"
+            && message.Parts.Any(part => part.Kind == "tool_call" && part.ToolName == cardToolName));
+        messages.Should().Contain(message => message.Role == "tool"
+            && message.Parts.Any(part => part.Kind == "tool_result"
+                && !part.IsError
+                && (part.Result ?? string.Empty).Contains("MSFT snapshot", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task A_direct_call_omits_conversation_show_when_denied()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var seeded = await SeedBotWithSpeech(client, alice.SpaceId, alice.UserId);
+        await InSpace(alice.SpaceId, alice.UserId, async services =>
+        {
+            var db = services.GetRequiredService<DroverDbContext>();
+            var cardTool = await db.Tools.SingleAsync(tool => tool.Name == ConversationCards.ShowName, Token);
+            await db.ToolGrants
+                .Where(grant => grant.BotId == seeded.Bot.Id && grant.ToolId == cardTool.Id)
+                .ExecuteUpdateAsync(grant => grant.SetProperty(row => row.Effect, GrantEffect.Deny), Token);
+        });
+
+        using var socket = await Call(client, alice.SpaceId, seeded.Thread.Id);
+        await NextFrame(socket);
+        var call = Speech.Calls.Single();
+        await Send(socket, new VoiceCallFrame(VoiceCallMessages.Hangup));
+        await FramesUntilEnded(socket);
+
+        call.Options.Tools.Should().BeEmpty();
+        call.Options.Instructions.Should().NotContain(ConversationCards.RunGuidance)
+            .And.NotContain(ConversationCards.VoiceCallGuidance);
+    }
+
+    [Fact]
+    public async Task A_provider_error_during_a_call_logs_the_error_code_without_secrets()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var seeded = await SeedBotWithSpeech(client, alice.SpaceId, alice.UserId);
+
+        using var socket = await Call(client, alice.SpaceId, seeded.Thread.Id);
+        await NextFrame(socket);
+        var call = Speech.Calls.Single();
+        call.Does(new RealtimeFailed(
+            ModelFailure.Rejected,
+            "The provider refused part of the call (session_limit_reached).",
+            "session_limit_reached"));
+        var failed = await NextFrame(socket);
+        await Send(socket, new VoiceCallFrame(VoiceCallMessages.Hangup));
+        await FramesUntilEnded(socket);
+
+        failed.Type.Should().Be(VoiceCallMessages.Failed);
+        failed.Message.Should().Be("The provider refused part of the call (session_limit_reached).");
+        Logs.AllText().Should().Contain("session_limit_reached")
+            .And.NotContain("sk-test-speech-key");
+    }
+
     #endregion
 
     #region Refusals
