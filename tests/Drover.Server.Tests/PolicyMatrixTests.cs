@@ -618,10 +618,19 @@ public sealed class HostedPolicyMatrixTests(PostgresServer postgres)
 /// <summary>A self-hosted server whose operator turned written patterns on: the one permission the self-hosted preset may loosen.</summary>
 public sealed class SelfHostedWrittenPatternsTests(PostgresServer postgres) : ServerTestBase(postgres)
 {
-    #region Properties
+    #region Private Fields
+
+    private ScriptedModelProvider? model;
+
+    #endregion
+
+    #region Overrides
 
     protected override IReadOnlyDictionary<string, string?> Settings =>
         new Dictionary<string, string?>(base.Settings) { ["Drover:Policy:Rules:AllowWrittenRulePatterns"] = "true" };
+
+    protected override void ConfigureServices(IServiceCollection services) =>
+        services.AddSingleton<IModelClientProvider>(_ => model ??= new ScriptedModelProvider(new ScriptedModel()));
 
     #endregion
 
