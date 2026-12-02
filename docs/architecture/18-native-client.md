@@ -128,7 +128,11 @@ so each shows the same controls.
   iOS run prints the app's log. A step waits up to 60 s for its screen and returns as soon as it is there, because a hosted runner shared with the simulator has taken 17 s to sign in. The app trusts
   that one certificate by its hash and nothing else that a product build would refuse. On Android the server's
   port is reversed onto the device and the settings travel in the start intent's extras; the report comes back
-  through the device log under the tag `DroverUiCheck`.
+  through the device log under the tag `DroverUiCheck`. An emulator that goes away mid-run is waited for: when adb
+  reports the device itself as not found or offline, the harness gives `adb wait-for-device` and `sys.boot_completed`
+  up to two minutes and then runs that one command again. A device that does not come back fails with "The Android
+  emulator dropped mid-run", so the run reads as infrastructure and not a broken check. A command that fails on a
+  device that is still there is never retried.
 - **Shipping build guard.** After building the shipping Android, iOS, and desktop targets without `-p:DroverUiChecks=true`,
   `.github/workflows/native.yml` scans the compiled `Drover.Native.dll` for UTF-8 metadata names that only exist in
   the checks build (`ScreenChecks`, `CheckSettings`, `TryGetIsolatedText`) and fails if any match.
