@@ -27,15 +27,17 @@ public sealed class ToolGate(RunContext run, ILogger logger)
         CancellationToken cancellationToken)
     {
         var callId = context.CallContent.CallId;
+        var toolName = context.Function.Name;
 
         try
         {
+            run.EnsureRequestedCall(toolName, callId);
             await WaitForEarlierCalls(context);
             return await Decide(context, next, cancellationToken);
         }
         finally
         {
-            run.MarkFinished(callId);
+            run.MarkFinished(toolName, callId);
         }
     }
 
@@ -68,7 +70,17 @@ public sealed class ToolGate(RunContext run, ILogger logger)
             context.Arguments = left;
             request = request with { Arguments = ruled };
         }
+
         var verdict = decision.Verdict is ToolGateVerdict.Ask && request.Approved ? ToolGateVerdict.Run : decision.Verdict;
+
+        // A held call that no person approved runs only when the governor's decision now is to run it, and only for
+        // the arguments its row was held with. The row then says a rule check cleared it.
+        if (verdict is ToolGateVerdict.Run && wrapped && !request.Approved
+            && !await ledger.Clear(request.CallId, request.Arguments, cancellationToken))
+        {
+            logger.LogInformation("Held tool call {CallId} in run {RunId} does not match what was held; refused", request.CallId, request.RunId);
+            return await Finish(request, definition, ToolCallStatus.Failed, ToolCallLedger.Error(NotApproved), cancellationToken);
+        }
 
         if (verdict is not ToolGateVerdict.Run)
         {
@@ -116,18 +128,35 @@ public sealed class ToolGate(RunContext run, ILogger logger)
         FunctionInvocationContext context,
         ToolDefinition? definition,
         bool wrapped,
-        CancellationToken cancellationToken) => new()
+        CancellationToken cancellationToken)
+    {
+        var current = MessageParts.ToJson(context.Arguments);
+        var approved = wrapped
+            ? await ledger.ArgumentsApprovedByAPerson(context.CallContent.CallId, cancellationToken)
+            : null;
+
+        if (approved is { ValueKind: JsonValueKind.Object } stored)
+        {
+            AIFunctionArguments bound = [];
+
+            foreach (var argument in stored.EnumerateObject())
+            {
+                bound[argument.Name] = argument.Value;
+            }
+
+            context.Arguments = bound;
+        }
+
+        return new()
         {
             RunId = run.Execution.RunId,
             CallId = context.CallContent.CallId,
             ToolName = context.Function.Name,
             ToolId = definition?.ToolId,
-            Arguments = MessageParts.ToJson(context.Arguments),
-
-            // The framework invokes an approval-required function only after it was handed an approval. That is not
-            // taken on trust: the call's row must say a person approved it, so the row is the authority at call time.
-            Approved = wrapped && await ledger.WasApprovedByAPerson(context.CallContent.CallId, cancellationToken),
+            Arguments = approved ?? current,
+            Approved = approved is not null,
         };
+    }
 
     private async Task<JsonElement> Finish(
         ToolCallRequest request,
@@ -163,8 +192,9 @@ public sealed class ToolGate(RunContext run, ILogger logger)
             return;
         }
 
-        var earlier = run.CallsRequestedBefore(context.CallContent.CallId).Where(call => !run.IsReadOnly(call.Name));
-        await Task.WhenAll(earlier.Select(call => run.Finished(call.CallId)));
+        var earlier = run.CallsRequestedBefore(context.Function.Name, context.CallContent.CallId)
+            .Where(call => !run.IsReadOnly(call.Name));
+        await Task.WhenAll(earlier.Select(call => run.Finished(call.Name, call.CallId)));
     }
 
     #endregion

@@ -21,8 +21,8 @@ public sealed class AttentionWordsTests
         AttentionWords.Word(Attention.None).Should().BeNull();
         AttentionWords.Announce("Sample bot", Attention.WaitingForYou).Should().Be("Sample bot, waiting for you");
         AttentionWords.Announce("Sample bot", Attention.None).Should().Be("Sample bot");
-        AttentionWords.TabTitle("Drover", 0).Should().Be("Drover");
-        AttentionWords.TabTitle("Drover", 2).Should().Be("(2) Drover");
+        AttentionWords.TabTitle("DroverHand", 0).Should().Be("DroverHand");
+        AttentionWords.TabTitle("DroverHand", 2).Should().Be("(2) DroverHand");
     }
 
     [Fact]

@@ -1,4 +1,4 @@
-# 0008. Drover's own UI components on plain CSS tokens
+# 0008. DroverHand's own UI components on plain CSS tokens
 
 - Status: Accepted
 - Date: 2026-11-11

@@ -73,7 +73,7 @@ internal static class AndroidNotifications
             wake.BotId, wake.ThreadId, wake.IsMain, saved.UserId, saved.Token, wake.SpaceId);
         lock (gate)
         {
-            var bot = wake.BotName ?? "Drover";
+            var bot = wake.BotName ?? "DroverHand";
             var title = wake.ConversationTitle ?? bot;
             var before = ReadContent(FindActive(target.Key));
             var content = (before ?? new AndroidNotificationContent(bot, title, [])) with
@@ -108,7 +108,7 @@ internal static class AndroidNotifications
                 }
 
                 Manager.Cancel(legacyTag, NoticeId);
-                content = new AndroidNotificationContent("Drover", "Drover", [], CanReply: true);
+                content = new AndroidNotificationContent("DroverHand", "DroverHand", [], CanReply: true);
             }
 
             if (sent is null)
@@ -126,9 +126,9 @@ internal static class AndroidNotifications
         }
     }
 
-    public static void ShowChange() => PostGeneric("Something changed. Open Drover to see it.");
+    public static void ShowChange() => PostGeneric("Something changed. Open DroverHand to see it.");
 
-    public static void ShowTest() => PostGeneric("Drover can send notifications to this device.");
+    public static void ShowTest() => PostGeneric("DroverHand can send notifications to this device.");
 
     public static void Clear()
     {
@@ -259,7 +259,7 @@ internal static class AndroidNotifications
 
         if (grouped)
         {
-            using var summary = Build().SetContentTitle("Drover")!.SetContentText("Conversation updates")!
+            using var summary = Build().SetContentTitle("DroverHand")!.SetContentText("Conversation updates")!
                 .SetVisibility(NotificationVisibility.Private)!.SetGroup(group)!.SetGroupSummary(true)!
                 .SetOnlyAlertOnce(true)!;
             if (OperatingSystem.IsAndroidVersionAtLeast(26))
@@ -324,7 +324,7 @@ internal static class AndroidNotifications
     private static void Fill(Notification.Builder builder, AndroidNotificationContent content)
     {
         var failure = content.Draft is { } draft
-            ? $"Could not confirm your reply. Open Drover to check the conversation.\n{draft}"
+            ? $"Could not confirm your reply. Open DroverHand to check the conversation.\n{draft}"
             : null;
         var body = failure ?? content.Status ?? content.Messages.LastOrDefault()?.Text ?? "New reply";
         builder.SetContentTitle(content.Title)!.SetContentText(body);
@@ -351,12 +351,12 @@ internal static class AndroidNotifications
 
         if (content.Status is { } status)
         {
-            AddMessage(style, status, Now(), "Drover");
+            AddMessage(style, status, Now(), "DroverHand");
         }
 
         if (failure is not null)
         {
-            AddMessage(style, failure, Now(), "Drover");
+            AddMessage(style, failure, Now(), "DroverHand");
         }
 
         builder.SetStyle(style);
@@ -416,7 +416,7 @@ internal static class AndroidNotifications
 
         using var intent = new Intent(Context, typeof(MainActivity)).SetAction(OpenAction);
         using var open = PendingIntent.GetActivity(Context, 0, intent, PendingIntentFlags.Immutable);
-        using var builder = Build().SetContentTitle("Drover")!.SetContentText(body)!
+        using var builder = Build().SetContentTitle("DroverHand")!.SetContentText(body)!
             .SetVisibility(NotificationVisibility.Private)!.SetContentIntent(open)!.SetAutoCancel(true)!;
         using var notification = builder.Build();
         Manager.Notify("drover-device", NoticeId, notification);

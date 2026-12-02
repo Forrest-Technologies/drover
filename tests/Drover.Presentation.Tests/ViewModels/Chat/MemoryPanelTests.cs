@@ -149,7 +149,7 @@ public sealed class MemoryPanelTests
         panel.Problem = "The server failed to answer.";
         panel.Retry += () => retried = true;
 
-        MemoryPanelViewModel.FailedTitle.Should().Be("Drover could not load the notes");
+        MemoryPanelViewModel.FailedTitle.Should().Be("DroverHand could not load the notes");
         panel.FailedCause.Should().Be("The server failed to answer.");
         panel.TryAgainNow();
 

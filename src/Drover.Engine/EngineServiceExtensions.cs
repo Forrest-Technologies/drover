@@ -31,6 +31,15 @@ public static class EngineServiceExtensions
         services.AddScoped<SpaceService>();
         services.AddScoped<StatusService>();
         services.AddSingleton<ModelProviderCatalog>();
+        services.AddOptions<DeploymentPolicyOptions>();
+        services.AddOptions<MemoryOptions>();
+        services.TryAddSingleton<IValidateOptions<MemoryOptions>, MemoryOptionsValidator>();
+        services.TryAddSingleton<RunScopes>();
+        services.TryAddSingleton<MemoryFeed>();
+        services.TryAddSingleton<MemoryForgetRetry>();
+        services.AddOptions<SandboxControlOptions>();
+        services.AddOptions<FilesOptions>();
+        services.TryAddScoped<PolicyService>();
         return services;
     }
 
@@ -43,10 +52,13 @@ public static class EngineServiceExtensions
     {
         services.AddOptions<RunOptions>().Configure(options => configure?.Invoke(options));
         services.AddBuiltinTools();
+        services.AddPhoneTools();
         services.AddImageTools();
         services.AddSingleton<SandboxAvailability>();
         services.AddSingleton<SandboxControlService>();
-        services.AddSingleton<RunScopes>();
+        services.TryAddSingleton<RunScopes>();
+        services.TryAddSingleton<MemoryFeed>();
+        services.TryAddSingleton<MemoryForgetRetry>();
         services.AddSingleton<RunSignal>();
         services.AddSingleton<RunEventHub>();
         services.AddSingleton<UserSignalHub>();
@@ -59,6 +71,8 @@ public static class EngineServiceExtensions
         services.AddSingleton<SpaceDecisionModels>();
         services.AddSingleton<FindDecisionModel>(provider => provider.GetRequiredService<SpaceDecisionModels>().Find);
         services.AddScoped<DecisionConnectionService>();
+        services.AddScoped<PhoneConnectionService>();
+        services.AddScoped<PhoneCallService>();
         services.AddSingleton<RunDispatcher>();
         services.AddScoped<ToolCatalog>();
         services.AddScoped<ToolConnectionService>();
@@ -71,6 +85,11 @@ public static class EngineServiceExtensions
         services.AddScoped<AuditLog>();
         services.AddScoped<AllowAllService>();
         services.AddScoped<BotService>();
+        services.AddScoped<BotAvatarService>();
+        services.AddScoped<ImageModelLookup>();
+        services.AddScoped<BotLookGenerationService>();
+        services.AddSingleton<AnimatedLookPreviews>();
+        services.AddScoped<AnimatedLookService>();
         services.AddScoped<ModelFallbackService>();
         services.AddScoped<BotFileService>();
         services.AddScoped<ExtensionService>();
@@ -80,7 +99,11 @@ public static class EngineServiceExtensions
         services.AddScoped<ScheduleFiring>();
         services.AddSingleton<ScheduleRunner>();
         services.AddScoped<RuleService>();
+        services.AddSingleton<RuleSuggestions>();
         services.AddScoped<SandboxSecretService>();
+        services.AddScoped<GitAccountService>();
+        services.AddSingleton<GitSignIns>();
+        services.AddSingleton<GitHostAccess>();
         services.AddScoped<ThreadService>();
         services.AddScoped<ProjectService>();
         services.AddScoped<ConversationModels>();
@@ -89,9 +112,13 @@ public static class EngineServiceExtensions
         services.AddScoped<PushService>();
         services.AddScoped<AppearanceService>();
         services.AddScoped<ThreadLine>();
+        services.AddScoped<HandoffNotes>();
         services.AddScoped<RunService>();
+        services.AddScoped<CardAnswers>();
         services.AddScoped<UsageService>();
+        services.AddScoped<InitiativeService>();
         services.AddScoped<ApprovalService>();
+        services.AddScoped<SecretInputService>();
         services.AddScoped<FileAbilityReader>();
         services.AddSingleton<UploadCleanup>();
         services.AddSingleton<NativePictureCache>();

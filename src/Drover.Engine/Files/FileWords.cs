@@ -32,7 +32,7 @@ public static class FileWords
     public static string UploadExpired(TimeSpan lifetime) =>
         $"This upload took longer than {(int)Math.Round(lifetime.TotalMinutes)} minutes and expired before it finished.";
 
-    public static string TooMany(int maxFiles) => $"A message carries at most {maxFiles} files on this server.";
+    public static string TooMany(int maxFiles) => $"This server's file limit per message is {maxFiles}.";
 
     public static string CannotOpen(string refusal, string botName) => refusal switch
     {

@@ -43,8 +43,17 @@ public sealed record BuiltinToolCall(
     /// <summary>The conversation the run works in. Null outside a run.</summary>
     public Guid? ThreadId { get; init; }
 
+    /// <summary>The audience of the conversation, used by records that carry a thread foreign key.</summary>
+    public Guid AudienceUserId { get; init; }
+
     /// <summary>The run is a delegated child run: its conversation is its own, not the person's.</summary>
     public bool IsDelegated { get; init; }
+
+    /// <summary>Whether the person approved this exact tool call.</summary>
+    public bool Approved { get; init; }
+
+    /// <summary>How many earlier requests for the same tool came before this call in the run.</summary>
+    public int EarlierCallsOfSameTool { get; init; }
 
     /// <summary>
     /// Takes out of a text anything the run knows to be secret, as the run's events and stored results are. A tool
@@ -52,8 +61,19 @@ public sealed record BuiltinToolCall(
     /// </summary>
     public Func<string, string> Redact { get; init; } = text => text;
 
+    public Func<JsonElement, JsonElement> RedactJson { get; init; } = value => value;
+
+    /// <summary>
+    /// Tells the run about a secret a tool handed to a command, such as a git credential, so the run scrubs it from
+    /// every later result and event.
+    /// </summary>
+    public Action<string> RememberSecret { get; init; } = _ => { };
+
     /// <summary>Whether the run has read text from an untrusted source, as it stands when the tool asks.</summary>
     public Func<bool> IsTainted { get; init; } = () => false;
+
+    /// <summary>The first tool whose untrusted text tainted this run, when one is known.</summary>
+    public Func<string?> TaintSource { get; init; } = () => null;
 
     /// <summary>
     /// Tells the run's watchers that a message the tool changed is now as given, with <c>message.completed</c>: a

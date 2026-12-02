@@ -2,14 +2,14 @@ namespace Drover.Adapters.OpenAICompatible;
 
 /// <summary>
 /// OpenAI with an API key, on its Responses API. The address is fixed and nothing is stored at the provider. The model
-/// list names models and says nothing else about them, so every model starts able to do everything this kind carries:
-/// a setting a model does not take comes back as the provider's own sentence on the run, and an admin can say more.
+/// list names models and says nothing else about them. Speech models are recognized by name. Other models start
+/// with the full chat capabilities: a setting a model does not take comes back as the provider's own sentence on the run, and an admin can say more.
 /// It lives in this project because this is the one project that references the vendor package (AGENTS.md section 4).
 /// Sources (read 2026-11-26): https://developers.openai.com/api/reference/resources/models/methods/list (GET /v1/models
 /// returns id, object, created and owned_by) and https://developers.openai.com/api/reference/overview (the base
 /// address https://api.openai.com/v1 and the key as <c>Authorization: Bearer</c>).
 /// </summary>
-public sealed class OpenAIProvider(IHttpClientFactory httpClients) : IModelClientProvider
+public sealed class OpenAIProvider(IHttpClientFactory httpClients) : IModelClientProvider, IModelImageGenerator, ISpeechToText, ITextToSpeech, IRealtimeVoice
 {
     #region Private Fields
 
@@ -74,7 +74,15 @@ public sealed class OpenAIProvider(IHttpClientFactory httpClients) : IModelClien
         ModelEndpoint connection,
         string? apiKey,
         CancellationToken cancellation) =>
-        [.. (await ReadModelIds(connection, apiKey, cancellation)).Select(id => new ModelInfo(id, id, permissive, []))];
+        [.. (await ReadModelIds(connection, apiKey, cancellation)).Select(id => new ModelInfo(id, id, KnownImages.Mark(KnownVoices.Mark(permissive, id), id), []))];
+
+    public Task<ModelImageResult> Generate(
+        ModelEndpoint connection,
+        string? apiKey,
+        ModelImageRequest request,
+        CancellationToken cancellationToken) =>
+        new ProtocolImageGenerator(httpClients.CreateClient(HttpClientName))
+            .Generate(connection with { BaseAddress = BaseAddress }, apiKey, request, cancellationToken);
 
     public async Task<ConnectionTestResult> TestConnection(
         ModelEndpoint connection,
@@ -97,6 +105,49 @@ public sealed class OpenAIProvider(IHttpClientFactory httpClients) : IModelClien
             return ConnectionTestResult.Failed(failure.Failure, failure.Message);
         }
     }
+
+    #endregion
+
+    #region Speech
+
+    public Task<Transcript> Transcribe(
+        ModelEndpoint connection,
+        string? apiKey,
+        TranscriptionRequest request,
+        CancellationToken cancellationToken) =>
+        new ProtocolSpeech(httpClients.CreateClient(HttpClientName))
+            .Transcribe(connection with { BaseAddress = BaseAddress }, apiKey, request, cancellationToken);
+
+    public IAsyncEnumerable<ReadOnlyMemory<byte>> Speak(
+        ModelEndpoint connection,
+        string? apiKey,
+        SpeechRequest request,
+        CancellationToken cancellationToken) =>
+        new ProtocolSpeech(httpClients.CreateClient(HttpClientName))
+            .Speak(connection with { BaseAddress = BaseAddress }, apiKey, request, cancellationToken);
+
+    public Task<IReadOnlyList<VoiceOption>> ListVoices(
+        ModelEndpoint connection,
+        string? apiKey,
+        string model,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(ListVoices(model));
+
+    public IReadOnlyList<VoiceOption> ListVoices(string model) => KnownVoices.For(BaseAddress, model);
+
+    public bool HandsWorkOver(string model) => KnownVoices.IsLive(model);
+
+    public Task<IRealtimeVoiceSession> Open(
+        ModelEndpoint connection,
+        string? apiKey,
+        RealtimeVoiceOptions options,
+        CancellationToken cancellationToken) =>
+        OpenAICompatibleProvider.OpenVoice(
+            httpClients.CreateClient(OpenAICompatibleProvider.RealtimeHttpClientName),
+            connection with { BaseAddress = BaseAddress },
+            apiKey,
+            options,
+            cancellationToken);
 
     #endregion
 

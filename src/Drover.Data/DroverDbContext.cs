@@ -32,11 +32,21 @@ public sealed class DroverDbContext : IdentityUserContext<User, Guid, UserClaim,
 
     public DbSet<BotSchedule> BotSchedules => Set<BotSchedule>();
 
+    public DbSet<BotInitiative> BotInitiative => Set<BotInitiative>();
+
+    public DbSet<BotPlan> BotPlans => Set<BotPlan>();
+
     public DbSet<BotRule> BotRules => Set<BotRule>();
+
+    public DbSet<RuleSuggestion> RuleSuggestions => Set<RuleSuggestion>();
 
     public DbSet<SandboxSecret> SandboxSecrets => Set<SandboxSecret>();
 
     public DbSet<SandboxSecretBot> SandboxSecretBots => Set<SandboxSecretBot>();
+
+    public DbSet<GitAccount> GitAccounts => Set<GitAccount>();
+
+    public DbSet<GitAccess> GitAccess => Set<GitAccess>();
 
     public DbSet<AllowAllWindow> AllowAllWindows => Set<AllowAllWindow>();
 
@@ -49,6 +59,10 @@ public sealed class DroverDbContext : IdentityUserContext<User, Guid, UserClaim,
     public DbSet<ModelConnection> ModelConnections => Set<ModelConnection>();
 
     public DbSet<DecisionConnection> DecisionConnections => Set<DecisionConnection>();
+
+    public DbSet<PhoneConnection> PhoneConnections => Set<PhoneConnection>();
+
+    public DbSet<PhoneCall> PhoneCalls => Set<PhoneCall>();
 
     public DbSet<ModelConnectionCredential> ModelConnectionCredentials => Set<ModelConnectionCredential>();
 
@@ -97,6 +111,8 @@ public sealed class DroverDbContext : IdentityUserContext<User, Guid, UserClaim,
     public DbSet<Secret> Secrets => Set<Secret>();
 
     public DbSet<MemoryNote> Memories => Set<MemoryNote>();
+
+    public DbSet<MemoryForgetRequest> MemoryForgetRequests => Set<MemoryForgetRequest>();
 
     public DbSet<AuditLogEntry> AuditLog => Set<AuditLogEntry>();
 

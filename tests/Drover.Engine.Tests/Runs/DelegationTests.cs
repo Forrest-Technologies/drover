@@ -4,7 +4,7 @@ namespace Drover.Engine.Tests.Runs;
 /// A bot hands work to a bot beneath it through the built-in <c>delegate</c> tool, end to end: the real dispatcher,
 /// executor, governor, and agent runtime over PostgreSQL, against the scripted model. The parent, the child, and any
 /// grandchild answer from one script, in the order their model calls happen. One test per acceptance criterion of
-/// issue 147, and a chain of three.
+/// issue 147, a chain of three, and the handoff note the child's end writes to the target bot's main conversation.
 /// </summary>
 public sealed class DelegationTests(PostgresServer postgres)
 {
@@ -638,11 +638,283 @@ public sealed class DelegationTests(PostgresServer postgres)
         var task = (await world.ReadMessages(child.ThreadId))[0];
         RunWorld.Summaries([task]).Single().Should().StartWith("user: Sign in with ").And.NotContain(world.ModelKey);
         (await world.ReadThread(child.ThreadId)).Title.Should().NotContain(world.ModelKey);
+        var main = (await world.Transact(services =>
+            services.GetRequiredService<ThreadRepository>().FindMainThread(childId, world.UserId, RunWorld.Token)))!;
+        var note = (await world.ReadMessages(main.Id)).Single().Parts.OfType<HandoffPart>().Single();
+        note.Task.Should().StartWith("Sign in with ").And.NotContain(world.ModelKey);
     }
 
     #endregion
 
     #region Usage and Visibility
+
+    [Fact]
+    public async Task A_finished_handoff_writes_one_note_to_the_target_bots_main_chat()
+    {
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel());
+        var childId = await world.NewBotBeneath(world.BotId, "Finder");
+        await world.Grant(DelegateTool.Name, GrantEffect.Allow);
+        world.Script.Then(
+            [Delegate("d1", childId, "Find the answer.")],
+            [new TextOutput("The answer is 42.")],
+            [new TextOutput("Finder says 42.")]);
+        world.StartHost();
+
+        var rootId = await world.Post(await world.NewThread(), "Ask Finder.");
+        await world.WaitForStatus(rootId, RunStatus.Completed);
+
+        var child = (await world.ReadTree(rootId)).Single(run => run.ParentRunId == rootId);
+        var targetMain = await world.Transact(
+            services => services.GetRequiredService<ThreadRepository>()
+                .FindMainThread(childId, world.UserId, RunWorld.Token));
+        targetMain.Should().NotBeNull("the handoff returns to the target bot's main conversation");
+        var note = (await world.ReadMessages(targetMain!.Id)).Should().ContainSingle(
+            "one completed handoff adds one note to the target bot's main conversation");
+        note.Subject.Should().Match<Message>(message =>
+            message.Role == MessageRole.Assistant
+            && message.AuthorBotId == world.BotId
+            && message.AuthorUserId == null
+            && message.RunId == null
+            && message.AudienceUserId == world.UserId);
+        note.Subject.Parts.Should().ContainSingle()
+            .Which.Should().Be(new HandoffPart(
+                child.Id,
+                world.BotId,
+                "Helper",
+                childId,
+                child.ThreadId,
+                "Find the answer.",
+                HandoffOutcome.Done,
+                "The answer is 42."));
+        var facts = await world.Transact(services =>
+            services.GetRequiredService<ThreadRepository>().ListFacts([targetMain.Id], world.UserId, RunWorld.Token));
+        facts[targetMain.Id].HasNew.Should().BeTrue("the handoff note is new in the target bot's main conversation");
+        (await world.ReadRuns(targetMain.Id)).Should().BeEmpty(
+            "a handoff note does not start a run in the target chat");
+        RunWorld.Data<DelegationCompleted>(
+                (await world.ReadEvents(rootId)).Single(stored =>
+                    stored.Type == RunEventTypes.DelegationCompleted))
+            .HandoffMessageId.Should().Be(note.Subject.Id);
+    }
+
+    [Fact]
+    public async Task A_retried_parent_call_does_not_write_a_second_handoff_note()
+    {
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel());
+        var childId = await world.NewBotBeneath(world.BotId, "Worker");
+        await world.Grant(DelegateTool.Name, GrantEffect.Allow);
+        world.Script.Then(
+            [Delegate("d1", childId, "Work slowly.")],
+            [new TextOutput("Half"), new PauseOutput()],
+            [new TextOutput("All done.")],
+            [new TextOutput("Worker finished.")]);
+        var first = world.StartHost();
+        var rootId = await world.Post(await world.NewThread(), "Delegate slow work.");
+        await world.Script.Paused.WaitAsync(TimeSpan.FromSeconds(30), RunWorld.Token);
+        var deadWorker = first.WorkerId;
+
+        await first.Kill();
+        world.StartHost();
+        await world.ExpireLeaseOf(deadWorker, rootId);
+        (await world.WaitForStatus(rootId, RunStatus.Completed, RunStatus.Failed)).Status
+            .Should().Be(RunStatus.Completed);
+        var targetMain = await world.Transact(
+            services => services.GetRequiredService<ThreadRepository>()
+                .FindMainThread(childId, world.UserId, RunWorld.Token));
+        targetMain.Should().NotBeNull();
+        (await world.ReadMessages(targetMain!.Id)).Should().ContainSingle(
+            "asking the parent again reads the finished child and does not append another note");
+    }
+
+    [Fact]
+    public async Task Appending_a_handoff_note_twice_for_one_child_run_keeps_one_note()
+    {
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel());
+        var childId = await world.NewBotBeneath(world.BotId, "Finder");
+        await world.Grant(DelegateTool.Name, GrantEffect.Allow);
+        world.Script.Then(
+            [Delegate("d1", childId, "Find the answer.")],
+            [new TextOutput("The answer is 42.")],
+            [new TextOutput("Finder says 42.")]);
+        world.StartHost();
+
+        var rootId = await world.Post(await world.NewThread(), "Ask Finder.");
+        (await world.WaitForStatus(rootId, RunStatus.Completed, RunStatus.Failed)).Status
+            .Should().Be(RunStatus.Completed);
+        var child = (await world.ReadTree(rootId)).Single(run => run.ParentRunId == rootId);
+        var main = (await world.Transact(
+            services => services.GetRequiredService<ThreadRepository>()
+                .FindMainThread(childId, world.UserId, RunWorld.Token)))!;
+        var noteId = (await world.ReadMessages(main.Id)).Single().Id;
+
+        // A note that is gone is written again; two appends in one transaction still leave one row.
+        await world.Read(async db =>
+        {
+            db.Messages.Remove(await db.Messages.SingleAsync(message => message.Id == noteId, RunWorld.Token));
+            return true;
+        });
+        var written = await world.Transact(async services =>
+        {
+            var notes = services.GetRequiredService<HandoffNotes>();
+            var run = await services.GetRequiredService<RunRepository>().FindRun(child.Id, RunWorld.Token);
+            var first = await notes.Append(run!, RunWorld.Token);
+            var second = await notes.Append(run!, RunWorld.Token);
+            return (First: first?.Id, Second: second?.Id);
+        });
+
+        written.First.Should().NotBeNull();
+        written.Second.Should().Be(written.First, "the second append reads the note added in the same transaction");
+        (await world.ReadMessages(main.Id)).Should().ContainSingle("one child run keeps one handoff note");
+    }
+
+    [Fact]
+    public async Task A_waiting_handoff_writes_its_note_only_when_it_ends()
+    {
+        var tools = new TestTools().Add("test.write", ToolSensitivity.Write);
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel(), tools);
+        var childId = await world.NewBotBeneath(world.BotId, "Writer");
+        await world.Grant(DelegateTool.Name, GrantEffect.Allow);
+        await world.Grant("test.write", GrantEffect.Allow);
+        await world.GrantTo(childId, "test.write", GrantEffect.Ask);
+        world.Script.Then(
+            [Delegate("d1", childId, "Write the file.")],
+            [new ToolCallOutput("w1", "test_write")],
+            [new TextOutput("Written.")],
+            [new TextOutput("Writer wrote it.")]);
+        world.StartHost();
+
+        var rootId = await world.Post(await world.NewThread(), "Have it written.");
+        (await world.WaitForStatus(rootId, RunStatus.Waiting, RunStatus.Failed, RunStatus.Completed)).Status
+            .Should().Be(RunStatus.Waiting);
+        var before = await world.Transact(
+            services => services.GetRequiredService<ThreadRepository>()
+                .FindMainThread(childId, world.UserId, RunWorld.Token));
+        before.Should().BeNull("waiting for a person is not the end of the handoff");
+
+        var child = (await world.ReadTree(rootId)).Single(run => run.ParentRunId == rootId);
+        var approval = (await world.ReadToolCalls(child.Id)).Single();
+        (await world.Decide(approval.Id, approved: true)).Outcome.Should().Be(DecisionOutcome.Recorded);
+        (await world.WaitForStatus(rootId, RunStatus.Completed, RunStatus.Failed)).Status
+            .Should().Be(RunStatus.Completed);
+
+        var after = await world.Transact(
+            services => services.GetRequiredService<ThreadRepository>()
+                .FindMainThread(childId, world.UserId, RunWorld.Token));
+        after.Should().NotBeNull();
+        (await world.ReadMessages(after!.Id)).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task The_handoff_note_reaches_only_the_root_threads_audience()
+    {
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel());
+        var childId = await world.NewBotBeneath(world.BotId, "Helper");
+        await world.Grant(DelegateTool.Name, GrantEffect.Allow);
+        var other = await world.AddMember(MembershipRole.Member);
+        world.Script.Then(
+            [Delegate("d1", childId, "Keep this private.")],
+            [new TextOutput("Done privately.")],
+            [new TextOutput("Helper is done.")]);
+        world.StartHost();
+
+        var rootId = await world.Post(await world.NewThread(), "Ask Helper.");
+        (await world.WaitForStatus(rootId, RunStatus.Completed, RunStatus.Failed)).Status
+            .Should().Be(RunStatus.Completed);
+        var child = (await world.ReadTree(rootId)).Single(run => run.ParentRunId == rootId);
+        var targetMain = (await world.Transact(
+            services => services.GetRequiredService<ThreadRepository>()
+                .FindMainThread(childId, world.UserId, RunWorld.Token)))!;
+        var note = (await world.ReadMessages(targetMain.Id)).Single();
+        var anotherMemberSees = await world.TransactAs(world.SpaceId, other, services =>
+            services.GetRequiredService<DroverDbContext>().Messages
+                .AnyAsync(message => message.Id == note.Id, RunWorld.Token));
+        var anotherSpaceSees = await world.TransactAs(Guid.CreateVersion7(), Guid.CreateVersion7(), services =>
+            services.GetRequiredService<DroverDbContext>().Messages
+                .AnyAsync(message => message.Id == note.Id, RunWorld.Token));
+
+        anotherMemberSees.Should().BeFalse(
+            "the main conversation and its handoff note stay private to the run's person");
+        anotherSpaceSees.Should().BeFalse("another space never sees the note");
+        var memorySources = await world.Transact(services =>
+            services.GetRequiredService<ThreadRepository>()
+                .ListPrivateMemorySources(childId, world.UserId, 20, RunWorld.Token));
+        memorySources.Should().Contain(targetMain.Id).And.NotContain(child.ThreadId);
+    }
+
+    [Fact]
+    public async Task A_failed_and_a_stopped_handoff_write_notes_with_the_terminal_outcome()
+    {
+        await using var failedWorld = await RunWorld.Create(postgres, new ScriptedModel());
+        var failedChildId = await failedWorld.NewBotBeneath(failedWorld.BotId, "Fragile");
+        await failedWorld.Grant(DelegateTool.Name, GrantEffect.Allow);
+        failedWorld.Script.Then(
+            [Delegate("f1", failedChildId, "Try this.")],
+            [new TextOutput("Fragile failed, so I answer myself.")]);
+        failedWorld.Model.BeforeCall = call =>
+        {
+            if (call == 1)
+            {
+                failedWorld.Model.FailNext = ModelProviderException.FromStatus(503);
+            }
+
+            return Task.CompletedTask;
+        };
+        failedWorld.StartHost();
+        var failedRoot = await failedWorld.Post(await failedWorld.NewThread(), "Delegate it.");
+        (await failedWorld.WaitForStatus(failedRoot, RunStatus.Completed, RunStatus.Failed)).Status
+            .Should().Be(RunStatus.Completed);
+        var failedMain = (await failedWorld.Transact(services =>
+            services.GetRequiredService<ThreadRepository>()
+                .FindMainThread(failedChildId, failedWorld.UserId, RunWorld.Token)))!;
+        (await failedWorld.ReadMessages(failedMain.Id)).Single().Parts.OfType<HandoffPart>().Single().Outcome
+            .Should().Be(HandoffOutcome.Failed);
+
+        await using var stoppedWorld = await RunWorld.Create(postgres, new ScriptedModel());
+        var stoppedChildId = await stoppedWorld.NewBotBeneath(stoppedWorld.BotId, "Slow");
+        await stoppedWorld.Grant(DelegateTool.Name, GrantEffect.Allow);
+        stoppedWorld.Script.Then(
+            [Delegate("s1", stoppedChildId, "Take forever.")],
+            [new PauseOutput()],
+            [new TextOutput("Slow was stopped, so I answer myself.")]);
+        var host = stoppedWorld.StartHost();
+        var stoppedRoot = await stoppedWorld.Post(await stoppedWorld.NewThread(), "Delegate.");
+        await stoppedWorld.Script.Paused.WaitAsync(TimeSpan.FromSeconds(30), RunWorld.Token);
+        var stoppedChild = (await stoppedWorld.ReadTree(stoppedRoot)).Single(run => run.ParentRunId == stoppedRoot);
+        (await stoppedWorld.Cancel(stoppedChild.Id, host)).Outcome.Should().Be(CancelOutcome.Requested);
+        (await stoppedWorld.WaitForStatus(stoppedRoot, RunStatus.Completed, RunStatus.Failed)).Status
+            .Should().Be(RunStatus.Completed);
+        var stoppedMain = (await stoppedWorld.Transact(services =>
+            services.GetRequiredService<ThreadRepository>()
+                .FindMainThread(stoppedChildId, stoppedWorld.UserId, RunWorld.Token)))!;
+        (await stoppedWorld.ReadMessages(stoppedMain.Id)).Single().Parts.OfType<HandoffPart>().Single().Outcome
+            .Should().Be(HandoffOutcome.Stopped);
+    }
+
+    [Fact]
+    public async Task A_handoff_note_caps_the_task_and_marks_a_cut_answer()
+    {
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel());
+        var childId = await world.NewBotBeneath(world.BotId, "Finder");
+        await world.Grant(DelegateTool.Name, GrantEffect.Allow);
+        var over = RunService.MaxMessageLength + 1;
+        world.Script.Then(
+            [Delegate("d1", childId, new string('t', over))],
+            [new TextOutput(new string('a', over))],
+            [new TextOutput("Done.")]);
+        world.StartHost();
+
+        var rootId = await world.Post(await world.NewThread(), "Ask Finder.");
+        (await world.WaitForStatus(rootId, RunStatus.Completed, RunStatus.Failed)).Status
+            .Should().Be(RunStatus.Completed);
+        var main = (await world.Transact(
+            services => services.GetRequiredService<ThreadRepository>()
+                .FindMainThread(childId, world.UserId, RunWorld.Token)))!;
+        var handoff = (await world.ReadMessages(main.Id)).Single().Parts.OfType<HandoffPart>().Single();
+
+        handoff.Task.Length.Should().Be(RunService.MaxMessageLength);
+        handoff.Answer!.Length.Should().Be(RunService.MaxMessageLength);
+        handoff.AnswerCut.Should().BeTrue();
+    }
 
     [Fact]
     public async Task Subtree_usage_on_every_ancestor_is_its_own_usage_and_the_sum_of_its_descendants()

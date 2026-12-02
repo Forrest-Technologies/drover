@@ -6,8 +6,10 @@ namespace Drover.Engine.Bots;
 /// </summary>
 public sealed class BotService(
     BotRepository bots,
+    FileRepository files,
     ModelConnectionRepository connections,
     ToolRepository tools,
+    ToolConnectionRepository toolConnections,
     BotRuleRepository rules,
     ToolCatalog catalog,
     AccountRepository accounts,
@@ -40,8 +42,6 @@ public sealed class BotService(
     private const int MaxEffortLength = 32;
 
     private const int MaxAnswerTokens = 1_000_000;
-
-    private const int MaxCompactAtTokens = 10_000_000;
 
     private const int MaxKeptMessages = 10_000;
 
@@ -120,6 +120,22 @@ public sealed class BotService(
             return new BotChange(null, "Choose a model for the bot.");
         }
 
+        var sandboxPolicy = request.SandboxPolicy ?? SandboxPolicy.None;
+        var sandboxSettings = request.SandboxSettings ?? new();
+
+        if (request.SandboxPolicy is not null || request.SandboxSettings is not null)
+        {
+            if (await FindSandboxSettingsProblem(botId ?? Guid.Empty, sandboxPolicy, sandboxSettings, [], cancellationToken) is { } sandboxProblem)
+            {
+                return new BotChange(null, sandboxProblem);
+            }
+
+            if (await FindScreenReaderProblem(sandboxSettings.ScreenReader, cancellationToken) is { } readerProblem)
+            {
+                return new BotChange(null, readerProblem);
+            }
+        }
+
         if (await FindCountProblem(cancellationToken) is { } full)
         {
             return new BotChange(null, full);
@@ -151,18 +167,27 @@ public sealed class BotService(
             Instructions = instructions,
             ModelConnectionId = connection.Id,
             Model = chosen,
+            SandboxPolicy = sandboxPolicy,
+            SandboxSettings = sandboxSettings with
+            {
+                AllowedHosts = [.. sandboxSettings.AllowedHosts.Select(host => host.Trim().ToLowerInvariant())],
+                ScreenReader = sandboxSettings.ScreenReader is { } reader ? reader with { Model = reader.Model.Trim() } : null,
+            },
             ParentBotId = parent?.Id,
             Depth = parent is null ? 0 : parent.Depth + 1,
             Status = request.Paused ? BotStatus.Paused : BotStatus.Active,
             CreatedByUserId = maker.UserId,
             CreatedByBotId = maker.BotId,
         };
-        var granted = await AddToTree(bot, parent, maker, cancellationToken);
+        var granted = await AddToTree(bot, parent, maker, request.AdditionalGrants, cancellationToken);
         var about = parent is null ? null : new JsonObject { ["parent_bot_id"] = parent.Id };
         audit.Record(maker, "bot.created", AuditTargets.Bot, bot.Id, null, Snapshot(bot, [], granted), about);
 
         logger.LogInformation("Bot {BotId} created", bot.Id);
-        return new BotChange(bot, null);
+        return new BotChange(bot, null)
+        {
+            GrantedTools = [.. granted.Select(entry => entry.Tool).Distinct(StringComparer.Ordinal).OrderBy(tool => tool, StringComparer.Ordinal)],
+        };
     }
 
     // A request with a retry identity makes a bot whose id is worked out from the space, the maker and that identity, so
@@ -236,9 +261,32 @@ public sealed class BotService(
             null => bot.HandleChosen || edit.Handle != bot.Handle,
         };
         bot.Handle = edit.Handle;
+        var formerAvatarFileId = bot.Avatar.FileId;
+        var formerSheetFileId = bot.Avatar.SheetFileId;
         bot.Avatar = edit.Avatar;
+        if (formerAvatarFileId is { } replaced
+            && replaced != bot.Avatar.FileId
+            && !await bots.AvatarUsedByAnotherBot(bot.Id, replaced, cancellationToken)
+            && !await bots.AvatarSheetUsesFile(replaced, cancellationToken)
+            && await files.FindFile(replaced, cancellationToken) is { BotId: not null } old)
+        {
+            files.Remove(old);
+            await files.ReleaseBytes(old.SpaceId, old.Size, cancellationToken);
+        }
+
+        if (formerSheetFileId is { } replacedSheet
+            && replacedSheet != bot.Avatar.SheetFileId
+            && !await bots.AvatarSheetUsedByAnotherBot(bot.Id, replacedSheet, cancellationToken)
+            && !await bots.AvatarUsesFile(replacedSheet, cancellationToken)
+            && await files.FindFile(replacedSheet, cancellationToken) is { BotId: not null } oldSheet)
+        {
+            files.Remove(oldSheet);
+            await files.ReleaseBytes(oldSheet.SpaceId, oldSheet.Size, cancellationToken);
+        }
         bot.DescriptionForBots = edit.DescriptionForBots;
         bot.AcceptsBotRequests = edit.AcceptsBotRequests ?? bot.AcceptsBotRequests;
+        bot.SuggestRules = edit.SuggestRules ?? bot.SuggestRules;
+        bot.InitiativeAllowed = edit.InitiativeAllowed ?? bot.InitiativeAllowed;
         bot.Instructions = edit.Instructions;
         bot.ModelConnectionId = edit.ModelConnectionId;
         bot.Model = edit.Model.Trim();
@@ -298,6 +346,8 @@ public sealed class BotService(
             BuildLimits = source.BuildLimits,
             RunLimits = source.RunLimits with { UncappedUsageAcknowledged = false },
             AcceptsBotRequests = source.AcceptsBotRequests,
+            SuggestRules = source.SuggestRules,
+            InitiativeAllowed = source.InitiativeAllowed,
             CreatedByUserId = actorUserId,
         };
         var sharedWith = await bots.ListSandboxShares(id, cancellationToken);
@@ -368,6 +418,68 @@ public sealed class BotService(
     public static string HasBotsBeneath(Bot bot, int children) =>
         $"{bot.Name} has {Count(children, "bot")} directly beneath it. Choose whether they are removed with it or kept and moved up.";
 
+    /// <summary>
+    /// Moves a bot, with everything beneath it, to beneath another bot of the space, or to the top when
+    /// <paramref name="newParentId"/> is null. A bot cannot go beneath itself or a bot beneath it, and the new place
+    /// must keep every cap the tree has: the space's depth and children caps and each new ancestor's own limits,
+    /// counting the whole branch. The moved bot's own grants are lowered to what its former parent could do, so it
+    /// never does more after the move than before, and it keeps a copy of every switched-on rule of a former ancestor
+    /// that no longer applies to it. Each change is audited; a refusal changes nothing.
+    /// </summary>
+    public async Task<BotChange> Move(Guid id, Guid? newParentId, AuditActor actor, CancellationToken cancellationToken)
+    {
+        await bots.LockTree(cancellationToken);
+
+        if (await bots.GetBotForUpdate(id, cancellationToken) is not { } bot)
+        {
+            return BotChange.NotFound;
+        }
+
+        if (bot.ParentBotId == newParentId)
+        {
+            return new BotChange(bot, null) { SandboxSharedWith = await bots.ListSandboxShares(id, cancellationToken) };
+        }
+
+        Bot? parent = null;
+
+        if (newParentId is { } parentId)
+        {
+            if (parentId == id || await bots.IsBeneath(parentId, id, cancellationToken))
+            {
+                return new BotChange(null, $"{bot.Name} cannot go beneath itself or a bot beneath it.");
+            }
+
+            parent = await bots.LockBot(parentId, cancellationToken);
+
+            if (parent is null)
+            {
+                return new BotChange(null, "Choose a parent bot of this space.");
+            }
+
+            var branch = await bots.ListDescendants(id, cancellationToken);
+            var levels = branch.Count == 0 ? 0 : branch.Max(below => below.Depth) - bot.Depth;
+
+            if (await FindTreeProblem(parent, levels, cancellationToken) is { } problem)
+            {
+                return new BotChange(null, problem);
+            }
+        }
+
+        await LowerToFormerParent(bot, actor, cancellationToken);
+        await CopyFormerRules(bot, parent, actor, cancellationToken);
+        var former = bot.ParentBotId;
+        await bots.MoveBranch(bot, parent, cancellationToken);
+        audit.Record(
+            actor,
+            "bot.moved",
+            AuditTargets.Bot,
+            bot.Id,
+            new JsonObject { ["parent_bot_id"] = former },
+            new JsonObject { ["parent_bot_id"] = parent?.Id });
+        logger.LogInformation("Bot {BotId} moved from beneath {FormerBotId} to beneath {BotParentId}", bot.Id, former, parent?.Id);
+        return new BotChange(bot, null) { SandboxSharedWith = await bots.ListSandboxShares(id, cancellationToken) };
+    }
+
     #endregion
 
     #region Private Methods
@@ -404,6 +516,8 @@ public sealed class BotService(
             bot.BuildLimits,
             bot.RunLimits,
             bot.AcceptsBotRequests,
+            bot.SuggestRules,
+            bot.InitiativeAllowed,
             bot.Status,
         });
 
@@ -419,7 +533,7 @@ public sealed class BotService(
         audit.Record(actor, "bot.removed", AuditTargets.Bot, bot.Id, before, new JsonObject { ["status"] = Words.Of(BotStatus.Removed) }, about);
         await bots.RemoveSandboxSharesOf(bot.Id, cancellationToken);
 
-        if (await sandboxes.RetireLiveForOwner(bot.Id, time.GetUtcNow() + SandboxSweep.Retention, cancellationToken))
+        if (await sandboxes.RetireLiveForOwner(bot.Id, time.GetUtcNow() + policies.SandboxRetention(), cancellationToken))
         {
             logger.LogInformation("Bot {BotId} was removed; its sandbox is retired", bot.Id);
         }
@@ -488,7 +602,7 @@ public sealed class BotService(
         var own = await tools.ListOwnGrants(moved.Id, cancellationToken);
         var names = await tools.ListToolNames([.. own.Select(grant => grant.ToolId)], cancellationToken);
 
-        foreach (var grant in own)
+        foreach (var grant in own.Where(grant => !grant.IsDirect))
         {
             var lowered = ceilings.TryGetValue(grant.ToolId, out var ceiling) ? GrantRules.Min(grant.Effect, ceiling) : (GrantEffect?)null;
 
@@ -518,17 +632,29 @@ public sealed class BotService(
     /// that moves up follows every rule it followed before. Rules switched off bound nothing and are not copied; a
     /// rule of a bot above still applies through the closure rows. Only direct children get copies.
     /// </summary>
-    private async Task CopyRules(
+    private Task CopyRules(
         Bot removed,
         Bot moved,
         IReadOnlyList<BotRule> removedRules,
+        AuditActor actor,
+        CancellationToken cancellationToken) =>
+        CopyRules(moved, [.. removedRules.Where(rule => rule.Enabled).Select(rule => (removed, rule))], "removed_bot_id", actor, cancellationToken);
+
+    /// <summary>
+    /// Gives the moved bot a copy of each source rule as its own, ahead of the rules it already had and in the order
+    /// given. <paramref name="fromKey"/> names, in each audit entry, the bot a copy came from.
+    /// </summary>
+    private async Task CopyRules(
+        Bot moved,
+        IReadOnlyList<(Bot Origin, BotRule Rule)> sources,
+        string fromKey,
         AuditActor actor,
         CancellationToken cancellationToken)
     {
         var own = await rules.GetRules(moved.Id, cancellationToken);
         var position = 0;
 
-        foreach (var source in removedRules.Where(rule => rule.Enabled))
+        foreach (var (origin, source) in sources)
         {
             var copy = new BotRule
             {
@@ -539,6 +665,7 @@ public sealed class BotService(
                 Effect = source.Effect,
                 Conditions = [.. source.Conditions],
                 CreatedByUserId = source.CreatedByUserId,
+                ManagingBotId = source.ManagingBotId,
             };
             rules.Add(copy);
             RuleService.Place(own, copy, position++);
@@ -546,9 +673,47 @@ public sealed class BotService(
             {
                 ["rule_id"] = copy.Id,
                 ["copied_from_rule_id"] = source.Id,
-                ["removed_bot_id"] = removed.Id,
+                [fromKey] = origin.Id,
             };
             audit.Record(actor, "rule.added", AuditTargets.Bot, moved.Id, null, RuleService.Snapshot(copy), about);
+        }
+    }
+
+    /// <summary>A moved bot's own grants, lowered to what its former parent could do, so it gains nothing by the move.</summary>
+    private async Task LowerToFormerParent(Bot bot, AuditActor actor, CancellationToken cancellationToken)
+    {
+        if (bot.ParentBotId is { } formerId)
+        {
+            await LowerGrants(bot, await tools.ListEffectiveGrants(formerId, cancellationToken), actor, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// A moved bot keeps following the switched-on rules of every former ancestor that will no longer be above it, as
+    /// its own copies, highest ancestor first. A rule of a bot that stays above it still applies through the closure rows.
+    /// </summary>
+    private async Task CopyFormerRules(Bot bot, Bot? newParent, AuditActor actor, CancellationToken cancellationToken)
+    {
+        var kept = new HashSet<Guid>();
+
+        if (newParent is not null)
+        {
+            foreach (var above in await bots.ListSelfAndAncestors(newParent.Id, cancellationToken))
+            {
+                kept.Add(above.Id);
+            }
+        }
+
+        List<(Bot Origin, BotRule Rule)> lost = [];
+
+        foreach (var above in (await bots.ListSelfAndAncestors(bot.Id, cancellationToken)).Where(above => above.Id != bot.Id && !kept.Contains(above.Id)))
+        {
+            lost.AddRange((await rules.GetRules(above.Id, cancellationToken)).Where(rule => rule.Enabled).Select(rule => (above, rule)));
+        }
+
+        if (lost.Count > 0)
+        {
+            await CopyRules(bot, lost, "former_ancestor_bot_id", actor, cancellationToken);
         }
     }
 
@@ -640,16 +805,66 @@ public sealed class BotService(
             : null;
     }
 
-    private async Task<string?> FindAvatarProblem(BotAvatar avatar, CancellationToken cancellationToken)
+    private async Task<string?> FindAvatarProblem(
+        BotAvatar avatar,
+        CancellationToken cancellationToken)
     {
         if (avatar.Emoji is { Length: > MaxSymbolLength })
         {
             return $"Keep the avatar symbol to {MaxSymbolLength} characters.";
         }
 
-        return avatar.FileId is { } fileId && !await bots.FileExists(fileId, cancellationToken)
-            ? "The avatar picture is not a file of this space."
-            : null;
+        if (avatar.FileId is { } fileId)
+        {
+            if (!await bots.FileExists(fileId, cancellationToken))
+            {
+                return "The avatar picture is not a file of this space.";
+            }
+
+            if (!await bots.AvatarFileExists(fileId, cancellationToken))
+            {
+                return "The avatar picture must be a square PNG, JPEG, or WebP file.";
+            }
+        }
+
+        if (avatar.SheetFileId is not { } sheetFileId)
+        {
+            return avatar.Sheet is null ? null : "Choose a sheet for the animation.";
+        }
+
+        if (avatar.Sheet is not { } sheet)
+        {
+            return "The animation needs a description of its frames.";
+        }
+
+        if (tenant.SpaceId is not { } spaceId)
+        {
+            return "The animation needs a space.";
+        }
+
+        var file = await bots.FindBotFile(sheetFileId, cancellationToken);
+        if (file is null
+            || file.BotId is null
+            || file.ContentType != "image/png")
+        {
+            return "The animation sheet must be a PNG picture of this space.";
+        }
+
+        if (file.Width is not { } width
+            || width <= 0
+            || file.Height is not { } height
+            || height <= 0)
+        {
+            return "The animation sheet must be a PNG picture of this space.";
+        }
+
+        var check = SpriteSheetRules.Validate(
+            sheet,
+            width,
+            height,
+            await policies.GetMaxLookFramesPerState(spaceId, cancellationToken),
+            await policies.GetMaxLookFrameEdgePixels(spaceId, cancellationToken));
+        return check.Refusal;
     }
 
     private async Task<string?> FindModelProblem(BotEdit edit, CancellationToken cancellationToken)
@@ -687,37 +902,11 @@ public sealed class BotService(
 
         // A model the catalog does not know is taken on trust; one it knows is held to what it can do.
         var known = await connections.FindCatalogEntry(edit.ModelConnectionId, edit.Model.Trim(), cancellationToken);
-        var capabilityProblem = known is null ? null : FindCapabilityProblem(settings, known);
+        var capabilityProblem = known is null ? null : ModelSettingsRules.FindProblem(settings, known);
         return capabilityProblem ?? await fallbacks.FindProblem(
             settings.Fallbacks,
             new ModelFallback(edit.ModelConnectionId, edit.Model.Trim()),
             cancellationToken);
-    }
-
-    private static string? FindCapabilityProblem(ModelSettings settings, ModelCatalogEntry known)
-    {
-        var can = known.EffectiveCapabilities;
-
-        if (settings.MaxOutputTokens > can.MaxOutputTokens)
-        {
-            return $"{known.DisplayName} writes at most {can.MaxOutputTokens} tokens in one answer.";
-        }
-
-        if (settings.ReasoningEffort is { } effort && !can.ReasoningEfforts.Contains(effort, StringComparer.OrdinalIgnoreCase))
-        {
-            return can.ReasoningEfforts.Count == 0
-                ? $"{known.DisplayName} has no reasoning effort to set."
-                : $"{known.DisplayName} takes these reasoning efforts: {string.Join(", ", can.ReasoningEfforts)}.";
-        }
-
-        if (settings.WebSearch is not WebSearchMode.Off && !can.WebSearch)
-        {
-            return $"{known.DisplayName} has no built-in web search.";
-        }
-
-        return settings.StructuredOutput && !can.StructuredOutput
-            ? $"{known.DisplayName} does not support structured output."
-            : null;
     }
 
     /// <summary>
@@ -742,12 +931,17 @@ public sealed class BotService(
     {
         if (memory is null)
         {
-            return "Choose how long threads are kept short: none, sliding_window, summarization, tool_results, or truncation.";
+            return "Choose how long threads are kept short: summarization or sliding_window.";
         }
 
-        if (memory.CompactAtTokens is <= 0 or > MaxCompactAtTokens)
+        if (memory.CompactAtTokens is <= 0 or > CompactionThreshold.MaxTokens)
         {
-            return $"The size at which a thread is shortened is above zero and at most {MaxCompactAtTokens} tokens.";
+            return $"The size at which a thread is shortened is above zero and at most {CompactionThreshold.MaxTokens} tokens.";
+        }
+
+        if (memory.CompactAtPercent is <= 0 or > CompactionThreshold.MaxPercent)
+        {
+            return $"The share of the model's context at which a thread is shortened is from 1 to {CompactionThreshold.MaxPercent} percent.";
         }
 
         return memory.KeepRecentMessages is < 0 or > MaxKeptMessages
@@ -755,18 +949,28 @@ public sealed class BotService(
             : null;
     }
 
-    private async Task<string?> FindSandboxProblem(Bot bot, BotEdit edit, CancellationToken cancellationToken)
+    private Task<string?> FindSandboxProblem(Bot bot, BotEdit edit, CancellationToken cancellationToken)
     {
         if (edit.SandboxPolicy is not { } policy)
         {
-            return "A sandbox is none, private, subtree, or named.";
+            return Task.FromResult<string?>("A sandbox is none, private, subtree, or named.");
         }
 
         if (edit.SandboxSettings is not { } settings)
         {
-            return "Sandbox network access is off, allowlist, or open.";
+            return Task.FromResult<string?>("Sandbox network access is off, allowlist, or open.");
         }
 
+        return FindSandboxSettingsProblem(bot.Id, policy, settings, edit.SandboxSharedWith, cancellationToken);
+    }
+
+    private async Task<string?> FindSandboxSettingsProblem(
+        Guid botId,
+        SandboxPolicy policy,
+        SandboxSettings settings,
+        IReadOnlyList<Guid> sandboxSharedWith,
+        CancellationToken cancellationToken)
+    {
         // The deployment caps both: a running sandbox costs the operator money, and open egress is the operator's
         // liability on a shared server. Limits only narrow, so a setting past them is refused, not quietly lowered.
         var mostIdleMinutes = policies.Deployment.MaxSandboxIdleMinutes;
@@ -808,9 +1012,9 @@ public sealed class BotService(
             return null;
         }
 
-        var others = edit.SandboxSharedWith.Distinct().ToList();
+        var others = sandboxSharedWith.Distinct().ToList();
 
-        if (others.Contains(bot.Id))
+        if (others.Contains(botId))
         {
             return "A bot always has its own sandbox. Choose other bots to share it with.";
         }
@@ -822,7 +1026,7 @@ public sealed class BotService(
 
     /// <summary>
     /// A model that reads the screen for the bot must be one of this space's, and one the catalog says reads images:
-    /// a model that cannot would describe nothing, and one Drover knows nothing about is not trusted to.
+    /// a model that cannot would describe nothing, and one DroverHand knows nothing about is not trusted to.
     /// </summary>
     private async Task<string?> FindScreenReaderProblem(ScreenReader? reader, CancellationToken cancellationToken)
     {
@@ -844,7 +1048,7 @@ public sealed class BotService(
         var model = reader.Model.Trim();
         return await connections.FindCatalogEntry(reader.ModelConnectionId, model, cancellationToken) switch
         {
-            null => $"Drover does not know whether {model} can read images, so it cannot read the screen. Choose a model its connection lists as reading images.",
+            null => $"DroverHand does not know whether {model} can read images, so it cannot read the screen. Choose a model its connection lists as reading images.",
             { EffectiveCapabilities.Vision: false } known => $"{known.DisplayName} cannot read images, so it cannot read the screen. Choose a model that can.",
             _ => null,
         };
@@ -883,10 +1087,13 @@ public sealed class BotService(
     /// beneath one bot, the parent's own limit on its children, and each bot above's limit on how deep beneath it
     /// the tree may go. A cap left empty does not limit.
     /// </summary>
-    private async Task<string?> FindTreeProblem(Bot parent, CancellationToken cancellationToken)
+    private Task<string?> FindTreeProblem(Bot parent, CancellationToken cancellationToken) => FindTreeProblem(parent, 0, cancellationToken);
+
+    // Beneath the bot added there may be a branch of <paramref name="levels"/> more levels: moving one counts its deepest bot.
+    private async Task<string?> FindTreeProblem(Bot parent, int levels, CancellationToken cancellationToken)
     {
         var caps = await GetSpaceCaps(cancellationToken);
-        var depth = parent.Depth + 1;
+        var depth = parent.Depth + 1 + levels;
 
         if (caps.MaxBotDepth is { } maxDepth && depth > maxDepth)
         {
@@ -915,41 +1122,52 @@ public sealed class BotService(
 
     private static string Count(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
 
-    /// <summary>Places the bot in the tree and gives it the tools every new bot starts with, as far as its parent holds them.</summary>
-    private async Task<List<(string Tool, ToolGrant Grant)>> AddToTree(Bot bot, Bot? parent, AuditActor maker, CancellationToken cancellationToken)
+    /// <summary>Places the bot in the tree and gives it its starting tools, as far as its parent holds them.</summary>
+    private async Task<List<(string Tool, ToolGrant Grant)>> AddToTree(
+        Bot bot,
+        Bot? parent,
+        AuditActor maker,
+        IReadOnlyList<WantedGrant> additionalGrants,
+        CancellationToken cancellationToken)
     {
+        var builtins = await catalog.EnsureBuiltins(cancellationToken);
+
         if (parent is null)
         {
             bots.AddRootBot(bot);
-            return await GrantDefaultTools(bot, maker, null, cancellationToken);
+            return await GrantDefaultTools(bot, builtins, maker, null, additionalGrants, cancellationToken);
         }
 
         await bots.AddChildBot(bot, cancellationToken);
         var ceilings = await tools.ListEffectiveGrants(parent.Id, cancellationToken);
-        return await GrantDefaultTools(bot, maker, ceilings, cancellationToken);
+        return await GrantDefaultTools(bot, builtins, maker, ceilings, additionalGrants, cancellationToken);
     }
 
     /// <summary>
-    /// Grants the tools every new bot starts with. With <paramref name="ceilings"/>, the parent's effective grants, a
-    /// tool the parent lacks is left out and one it holds lower is lowered to match: a child never starts above its
-    /// parent. A bot at the top also gets the crew tools as ask, where this server allows bots to build bots.
+    /// Grants the tools every new bot starts with, plus any additional tools requested at creation. With
+    /// <paramref name="ceilings"/>, the parent's effective grants, a tool the parent lacks is left out and one it
+    /// holds lower is lowered to match: a child never starts above its parent. A bot at the top also gets the crew
+    /// tools as ask, where this server allows bots to build bots.
     /// </summary>
     private async Task<List<(string Tool, ToolGrant Grant)>> GrantDefaultTools(
         Bot bot,
+        IReadOnlyList<Tool> builtins,
         AuditActor maker,
         Dictionary<Guid, GrantEffect>? ceilings,
+        IReadOnlyList<WantedGrant> additionalGrants,
         CancellationToken cancellationToken)
     {
         List<(string Tool, ToolGrant Grant)> granted = [];
+        Dictionary<Guid, ToolGrant> byToolId = [];
 
-        foreach (var tool in await catalog.EnsureBuiltins(cancellationToken))
+        foreach (var tool in builtins)
         {
             if (StartingEffect(tool.Name, atTheTop: ceilings is null) is not { } standard)
             {
                 continue;
             }
 
-            if (ceilings is not null && !ceilings.ContainsKey(tool.Id))
+            if (ceilings is not null && (!ceilings.TryGetValue(tool.Id, out var ceiling) || ceiling is GrantEffect.Deny))
             {
                 continue;
             }
@@ -962,8 +1180,84 @@ public sealed class BotService(
                 GrantedByUserId = maker.UserId,
                 GrantedByBotId = maker.BotId,
             };
-            tools.Add(grant);
-            granted.Add((tool.Name, grant));
+            var stored = tools.AddOrUpdateDefaultGrant(grant);
+            granted.Add((tool.Name, stored));
+            byToolId[tool.Id] = stored;
+        }
+
+        if (additionalGrants.Count == 0)
+        {
+            return granted;
+        }
+
+        Dictionary<Guid, Tool> allTools = [];
+
+        foreach (var tool in builtins)
+        {
+            allTools[tool.Id] = tool;
+        }
+
+        foreach (var tool in await tools.ListConnectionTools(cancellationToken))
+        {
+            allTools[tool.Id] = tool;
+        }
+
+        List<Guid> extraConnectionToolIds =
+        [
+            .. additionalGrants
+                .Where(wanted => wanted.Effect is not null && allTools.TryGetValue(wanted.ToolId, out var found) && found.ToolConnectionId is not null)
+                .Select(wanted => wanted.ToolId)
+                .Distinct(),
+        ];
+        var needingReview = extraConnectionToolIds.Count == 0
+            ? []
+            : await toolConnections.ListToolsNeedingReview(extraConnectionToolIds, cancellationToken);
+
+        foreach (var wanted in additionalGrants)
+        {
+            if (wanted.Effect is not { } wantedEffect || !allTools.TryGetValue(wanted.ToolId, out var tool))
+            {
+                continue;
+            }
+
+            if (ceilings is not null && (!ceilings.TryGetValue(tool.Id, out var ceiling) || ceiling is GrantEffect.Deny))
+            {
+                continue;
+            }
+
+            var effect = ceilings is null ? wantedEffect : GrantRules.Min(wantedEffect, ceilings[tool.Id]);
+
+            if (catalog.AlwaysAsks(tool) && effect is GrantEffect.Allow)
+            {
+                effect = GrantEffect.Ask;
+            }
+
+            if (byToolId.TryGetValue(tool.Id, out var existing))
+            {
+                if (effect > existing.Effect)
+                {
+                    existing.Effect = effect;
+                }
+
+                continue;
+            }
+
+            var reviewState = tool.ReviewedDefinition is not null || needingReview.Contains(tool.Id)
+                ? ReviewState.NeedsReview
+                : ReviewState.Current;
+            var grant = new ToolGrant
+            {
+                BotId = bot.Id,
+                ToolId = tool.Id,
+                Effect = effect,
+                IsDirect = false,
+                ReviewState = reviewState,
+                GrantedByUserId = maker.UserId,
+                GrantedByBotId = maker.BotId,
+            };
+            var stored = tools.AddOrUpdateDefaultGrant(grant);
+            granted.Add((tool.Name, stored));
+            byToolId[tool.Id] = stored;
         }
 
         return granted;
@@ -975,6 +1269,11 @@ public sealed class BotService(
         if (BuiltinTools.GrantedToNewBots.Contains(toolName, StringComparer.Ordinal))
         {
             return GrantEffect.Allow;
+        }
+
+        if (AutomationTools.AskedByDefault.Contains(toolName, StringComparer.Ordinal))
+        {
+            return GrantEffect.Ask;
         }
 
         return atTheTop
@@ -998,7 +1297,7 @@ public sealed class BotService(
 
         foreach (var held in own)
         {
-            if (ceilings is not null && !ceilings.ContainsKey(held.ToolId))
+            if (!held.IsDirect && ceilings is not null && !ceilings.ContainsKey(held.ToolId))
             {
                 continue;
             }
@@ -1007,7 +1306,7 @@ public sealed class BotService(
             {
                 BotId = copy.Id,
                 ToolId = held.ToolId,
-                Effect = ceilings is null ? held.Effect : GrantRules.Min(held.Effect, ceilings[held.ToolId]),
+                Effect = held.IsDirect || ceilings is null ? held.Effect : GrantRules.Min(held.Effect, ceilings[held.ToolId]),
                 ReviewState = held.ReviewState,
                 GrantedByUserId = actorUserId,
             };

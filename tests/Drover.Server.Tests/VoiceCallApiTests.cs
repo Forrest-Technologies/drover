@@ -18,6 +18,35 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
     #region A Call
 
     [Fact]
+    public async Task A_live_sample_uses_the_selected_voice_without_opening_a_conversation()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var connection = await CreateConnection(client, alice.SpaceId);
+        await SeedModels(alice.SpaceId, alice.UserId, connection.Id, ("preview", new ModelCapabilities { RealtimeVoice = true }));
+        var path = $"{Space(alice.SpaceId)}/voice";
+        var settings = new VoiceSettingsRequest(null, null, new VoiceChoiceBody(connection.Id, "preview", "sage"));
+        (await client.Put($"{path}/settings", settings)).EnsureSuccessStatusCode();
+
+        var pending = client.Post($"{path}/live-sample");
+        await WaitFor(() => !Speech.Calls.IsEmpty);
+        var call = Speech.Calls.Single();
+        call.Does(new RealtimeAudioOut(new byte[] { 1, 2, 3, 4 }), new RealtimeBotSaid("Voice sample."));
+
+        using var response = await pending.WaitAsync(Patience, Token);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("audio/pcm");
+        response.Headers.CacheControl!.NoStore.Should().BeTrue();
+        (await response.Content.ReadAsByteArrayAsync(Token)).Should().Equal(1, 2, 3, 4);
+        call.Options.Model.Should().Be("preview");
+        call.Options.Voice.Should().Be("sage");
+        call.Options.SampleText.Should().Be("This is a sample of this voice.");
+        call.Options.History.Should().BeEmpty();
+        call.HungUp.Should().BeTrue();
+        Speech.Spoken.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_call_carries_audio_both_ways_and_leaves_its_words_in_the_conversation()
     {
         var alice = await SeedPerson("alice");
@@ -184,6 +213,27 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
     }
 
     [Fact]
+    public async Task A_side_chat_deleted_from_another_screen_ends_its_call()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var seeded = await SeedBotWithSpeech(client, alice.SpaceId, alice.UserId);
+        var side = await Read<ThreadSummary>(await client.Post(
+            $"{Space(alice.SpaceId)}/bots/{seeded.Bot.Id}/threads",
+            new CreateThreadRequest(null)));
+
+        using var socket = await Call(client, alice.SpaceId, side.Id);
+        await NextFrame(socket);
+        (await client.Delete($"{Space(alice.SpaceId)}/threads/{side.Id}")).EnsureSuccessStatusCode();
+        Speech.Calls.Single().Does(new RealtimePersonSaid("Hello?"), new RealtimeBotSaid("Hi."));
+        var frames = await FramesUntilEnded(socket);
+
+        frames.Should().Contain(frame =>
+            frame.Type == VoiceCallMessages.Failed && frame.Message == VoiceCallSession.ConversationGone);
+        frames[^1].Reason.Should().Be(VoiceCallEndReasons.Server);
+    }
+
+    [Fact]
     public async Task The_typed_client_holds_a_call_and_reports_a_refusal_with_the_servers_sentence()
     {
         var alice = await SeedPerson("alice");
@@ -228,6 +278,223 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
         Speech.Calls.Should().ContainSingle("the refused call never reached the provider");
     }
 
+    [Fact]
+    public async Task A_direct_call_offers_conversation_show_when_granted_and_posts_the_card_in_the_conversation()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var seeded = await SeedBotWithSpeech(client, alice.SpaceId, alice.UserId);
+
+        using var socket = await Call(client, alice.SpaceId, seeded.Thread.Id);
+        await NextFrame(socket);
+        var call = Speech.Calls.Single();
+        var cardToolName = BuiltinTool.ModelName(ConversationCards.ShowName);
+
+        call.Options.Tools.Should().ContainSingle(tool => tool.Name == cardToolName);
+        call.Options.Instructions.Should().Contain(ConversationCards.RunGuidance)
+            .And.Contain(ConversationCards.VoiceCallGuidance)
+            .And.EndWith(VoiceService.SpokenReplyInstruction);
+
+        call.Does(
+            new RealtimePersonSaid("Show MSFT stock."),
+            new RealtimeToolRequested(
+                "call_board_1",
+                cardToolName,
+                """{"kind":"board","title":"MSFT snapshot","figures":[{"label":"Price","value":"$420.50"}],"states":[],"rows":[]}"""));
+        var personSaid = await NextFrame(socket);
+        var result = await call.ToolResults.ReadAsync(Token).AsTask().WaitAsync(Patience, Token);
+        call.Does(new RealtimeBotSaid("Microsoft is at 420.50. I posted a snapshot card in the conversation."));
+        var botSaid = await NextFrame(socket);
+        await Send(socket, new VoiceCallFrame(VoiceCallMessages.Hangup));
+        await FramesUntilEnded(socket);
+        var messages = await Read<List<MessageResponse>>(await client.Get($"{Space(alice.SpaceId)}/threads/{seeded.Thread.Id}/messages"));
+
+        personSaid.Text.Should().Be("Show MSFT stock.");
+        result.CallId.Should().Be("call_board_1");
+        JsonElement.Parse(result.Output).GetProperty("kind").GetString().Should().Be("board");
+        JsonElement.Parse(result.Output).GetProperty("fallback").GetString().Should().Contain("MSFT snapshot");
+        botSaid.Text.Should().Contain("420.50");
+        messages.Should().Contain(message => message.Role == "assistant"
+            && message.Parts.Any(part => part.Kind == "tool_call" && part.ToolName == cardToolName));
+        messages.Should().Contain(message => message.Role == "tool"
+            && message.Parts.Any(part => part.Kind == "tool_result"
+                && !part.IsError
+                && (part.Result ?? string.Empty).Contains("MSFT snapshot", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task A_direct_call_omits_conversation_show_when_denied()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var seeded = await SeedBotWithSpeech(client, alice.SpaceId, alice.UserId);
+        await InSpace(alice.SpaceId, alice.UserId, async services =>
+        {
+            var db = services.GetRequiredService<DroverDbContext>();
+            var cardTool = await db.Tools.SingleAsync(tool => tool.Name == ConversationCards.ShowName, Token);
+            await db.ToolGrants
+                .Where(grant => grant.BotId == seeded.Bot.Id && grant.ToolId == cardTool.Id)
+                .ExecuteUpdateAsync(grant => grant.SetProperty(row => row.Effect, GrantEffect.Deny), Token);
+        });
+
+        using var socket = await Call(client, alice.SpaceId, seeded.Thread.Id);
+        await NextFrame(socket);
+        var call = Speech.Calls.Single();
+        await Send(socket, new VoiceCallFrame(VoiceCallMessages.Hangup));
+        await FramesUntilEnded(socket);
+
+        call.Options.Tools.Should().BeEmpty();
+        call.Options.Instructions.Should().NotContain(ConversationCards.RunGuidance)
+            .And.NotContain(ConversationCards.VoiceCallGuidance);
+    }
+
+    [Fact]
+    public async Task A_provider_error_during_a_call_logs_the_error_code_without_secrets()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var seeded = await SeedBotWithSpeech(client, alice.SpaceId, alice.UserId);
+
+        using var socket = await Call(client, alice.SpaceId, seeded.Thread.Id);
+        await NextFrame(socket);
+        var call = Speech.Calls.Single();
+        call.Does(new RealtimeFailed(
+            ModelFailure.Rejected,
+            "The provider refused part of the call (session_limit_reached).",
+            "session_limit_reached"));
+        var failed = await NextFrame(socket);
+        await Send(socket, new VoiceCallFrame(VoiceCallMessages.Hangup));
+        await FramesUntilEnded(socket);
+
+        failed.Type.Should().Be(VoiceCallMessages.Failed);
+        failed.Message.Should().Be("The provider refused part of the call (session_limit_reached).");
+        Logs.AllText().Should().Contain("session_limit_reached")
+            .And.NotContain("sk-test-speech-key");
+    }
+
+    [Fact]
+    public async Task PrepareCall_history_stays_within_the_budget_for_a_long_conversation()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var seeded = await SeedBotWithSpeech(client, alice.SpaceId, alice.UserId);
+        var padding = new string('x', 3_993);
+        var messages = Enumerable.Range(1, 20).Select(index => new Message
+        {
+            Role = index % 2 == 1 ? MessageRole.User : MessageRole.Assistant,
+            AuthorUserId = index % 2 == 1 ? alice.UserId : null,
+            AuthorBotId = index % 2 == 0 ? seeded.Bot.Id : null,
+            Parts = [new TextPart($"msg-{index:D2} {padding}")],
+            CreatedAt = Time.GetUtcNow(),
+        });
+        await SeedMessages(alice.SpaceId, alice.UserId, seeded.Thread.Id, [.. messages]);
+
+        var prepared = await Services.GetRequiredService<VoiceService>()
+            .PrepareCall(alice.SpaceId, alice.UserId, seeded.Thread.Id, Token);
+
+        prepared.Problem.Should().BeNull();
+        var history = prepared.Value!.Options.History;
+        history.Sum(turn => turn.Text.Length).Should().BeLessThanOrEqualTo(8_000);
+        history.Should().HaveCount(2);
+        history[0].FromBot.Should().BeFalse();
+        history[0].Text.Should().StartWith("msg-19 ");
+        history[1].FromBot.Should().BeTrue();
+        history[1].Text.Should().StartWith("msg-20 ");
+    }
+
+    [Fact]
+    public async Task PrepareCall_keeps_the_newest_person_message_when_it_alone_fills_the_budget()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var seeded = await SeedBotWithSpeech(client, alice.SpaceId, alice.UserId);
+        var longPrompt = $"latest-ask {new string('a', 9_000)}";
+        await SeedMessages(
+            alice.SpaceId,
+            alice.UserId,
+            seeded.Thread.Id,
+            new Message
+            {
+                Role = MessageRole.User,
+                AuthorUserId = alice.UserId,
+                Parts = [new TextPart("Earlier question.")],
+                CreatedAt = Time.GetUtcNow(),
+            },
+            new Message
+            {
+                Role = MessageRole.Assistant,
+                AuthorBotId = seeded.Bot.Id,
+                Parts = [new TextPart("Earlier answer.")],
+                CreatedAt = Time.GetUtcNow(),
+            },
+            new Message
+            {
+                Role = MessageRole.User,
+                AuthorUserId = alice.UserId,
+                Parts = [new TextPart(longPrompt)],
+                CreatedAt = Time.GetUtcNow(),
+            });
+
+        var prepared = await Services.GetRequiredService<VoiceService>()
+            .PrepareCall(alice.SpaceId, alice.UserId, seeded.Thread.Id, Token);
+
+        prepared.Problem.Should().BeNull();
+        var history = prepared.Value!.Options.History;
+        history.Should().ContainSingle();
+        history[0].FromBot.Should().BeFalse();
+        history[0].Text.Should().HaveLength(8_000).And.StartWith("latest-ask ");
+    }
+
+    [Fact]
+    public async Task PrepareCall_short_conversation_is_sent_whole()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var seeded = await SeedBotWithSpeech(client, alice.SpaceId, alice.UserId);
+        await SeedMessages(
+            alice.SpaceId,
+            alice.UserId,
+            seeded.Thread.Id,
+            new Message
+            {
+                Role = MessageRole.User,
+                AuthorUserId = alice.UserId,
+                Parts = [new TextPart("First question.")],
+                CreatedAt = Time.GetUtcNow(),
+            },
+            new Message
+            {
+                Role = MessageRole.Assistant,
+                AuthorBotId = seeded.Bot.Id,
+                Parts = [new TextPart("First answer.")],
+                CreatedAt = Time.GetUtcNow(),
+            },
+            new Message
+            {
+                Role = MessageRole.User,
+                AuthorUserId = alice.UserId,
+                Parts = [new TextPart("Follow-up question.")],
+                CreatedAt = Time.GetUtcNow(),
+            },
+            new Message
+            {
+                Role = MessageRole.Assistant,
+                AuthorBotId = seeded.Bot.Id,
+                Parts = [new TextPart("Follow-up answer.")],
+                CreatedAt = Time.GetUtcNow(),
+            });
+
+        var prepared = await Services.GetRequiredService<VoiceService>()
+            .PrepareCall(alice.SpaceId, alice.UserId, seeded.Thread.Id, Token);
+
+        prepared.Problem.Should().BeNull();
+        prepared.Value!.Options.History.Should().Equal(
+            new RealtimeTurn(false, "First question."),
+            new RealtimeTurn(true, "First answer."),
+            new RealtimeTurn(false, "Follow-up question."),
+            new RealtimeTurn(true, "Follow-up answer."));
+    }
+
     #endregion
 
     #region Refusals
@@ -269,7 +536,7 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
         signedOut.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         notASocket.StatusCode.Should().Be(HttpStatusCode.UpgradeRequired, "the call would have been let in, and nothing was opened for a plain request");
         badOrigin.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await Sentence(badOrigin)).Should().Be("A live call can only be opened from Drover itself.");
+        (await Sentence(badOrigin)).Should().Be("A live call can only be opened from DroverHand itself.");
         (await badOriginSocket.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("403");
         working.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await Sentence(working)).Should().Be(VoiceService.BotIsWorking);

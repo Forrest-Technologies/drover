@@ -74,9 +74,25 @@ public sealed class JudgedRuleSwitchTests(PostgresServer postgres) : ServerTestB
         var listed = await Read<List<BotRuleResponse>>(await client.Get($"{bot}/rules"));
         var trial = await Read<TryRulesResponse>(await client.Post($"{bot}/rules/try", new TryRulesRequest("before_tool", "invoice.pay", "{}", null)));
 
-        listed.Single().Notes.Should().ContainSingle().Which.Should().Contain(nameof(DeploymentPolicy.AllowJudgedRules)).And.Contain("never checked");
+        listed.Single().Notes.Should().HaveCount(2);
+        listed.Single().Notes[0].Should().Contain(nameof(DeploymentPolicy.AllowJudgedRules)).And.Contain("need approval");
+        listed.Single().Notes[1].Should().Contain("Applies to every tool");
         trial.Effect.Should().Be("ask", "a rule that is not checked goes to a person");
         trial.Why.Should().Contain("turned off on this server");
+        judge.Requests.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Reading_a_sentence_is_refused_without_asking_the_model()
+    {
+        var (client, bot, _) = await SignedInWithBot();
+
+        var options = await Read<BotRuleOptions>(await client.Get($"{bot}/rules/options"));
+        var read = await client.Post($"{bot}/rules/read-sentence", new ReadSentenceRequest("Always ask me before sending an email."));
+
+        options.SentenceRules.Should().Be(SentenceRuleOffer.TurnedOff);
+        read.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await Title(read)).Should().Contain(nameof(DeploymentPolicy.AllowJudgedRules));
         judge.Requests.Should().BeEmpty();
     }
 

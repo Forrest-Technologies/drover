@@ -157,7 +157,7 @@ public sealed class BotListViewModelTests : ViewModelTest
         await list.Open();
 
         list.State.Should().Be(BotListState.Failed);
-        BotListViewModel.LoadFailedTitle.Should().Be("Drover could not load the bots");
+        BotListViewModel.LoadFailedTitle.Should().Be("DroverHand could not load the bots");
         list.LoadProblem.Should().NotBeNullOrWhiteSpace();
     }
 
@@ -181,7 +181,7 @@ public sealed class BotListViewModelTests : ViewModelTest
 
     #endregion
 
-    #region Helpers
+    #region API Fixtures
 
     private void Space(BotSummary[] bots)
     {

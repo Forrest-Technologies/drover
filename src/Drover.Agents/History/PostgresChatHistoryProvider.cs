@@ -29,8 +29,8 @@ namespace Drover.Agents.History;
 /// <para>
 /// A bot whose compaction is summarization is given, on a main thread that has a summary, the summary as a labeled
 /// first message and then only the messages after it. The summary is Drover's own column on the thread, read fresh
-/// for each model call; nothing is read from the framework's session. For sliding window, truncation and tool results the framework shortens
-/// the outgoing copy of history once it reaches the configured or catalog token threshold.
+/// for each model call; nothing is read from the framework's session. For a sliding window the framework drops the oldest messages from
+/// the outgoing copy of history once it reaches the bot's token threshold.
 /// </para>
 /// </remarks>
 public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) : ChatHistoryProvider
@@ -50,7 +50,7 @@ public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) 
         InvokingContext context,
         CancellationToken cancellationToken = default)
     {
-        var (request, history, cutOff, steers, summary, projectFiles) = await run.Database.Transact(
+        var (request, history, cutOff, settledCalls, steers, summary, projectFiles, readableReferences) = await run.Database.Transact(
             async services =>
             {
                 var repository = services.GetRequiredService<MessageRepository>();
@@ -62,11 +62,27 @@ public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) 
                         cancellationToken),
                     toolCalls,
                     cancellationToken);
-                var (messages, rerun) = await LoadAndRepair(services, AnsweredIn(reconciled), cancellationToken);
+                var (messages, rerun, settled) = await LoadAndRepair(
+                    services,
+                    AnsweredIn(reconciled),
+                    cancellationToken);
                 var waiting = await ListSteering(services.GetRequiredService<MessageRepository>(), cancellationToken);
-                return (reconciled, messages, rerun, waiting, await ReadSummary(repository, cancellationToken), await ReadProjectFiles(services, cancellationToken));
+                return (
+                    reconciled,
+                    messages,
+                    rerun,
+                    settled,
+                    waiting,
+                    await ReadSummary(repository, cancellationToken),
+                    await ReadProjectFiles(services, cancellationToken),
+                    await FindReadableReferences(services, [.. messages, .. waiting], cancellationToken));
             },
             cancellationToken);
+
+        foreach (var (toolName, callId) in settledCalls)
+        {
+            run.MarkFinished(toolName, callId);
+        }
 
         // Messages that arrived during the run pass the bot's rules before they are put in front of the model.
         await run.Governor.RuleOnArrivals(steers, cancellationToken);
@@ -75,6 +91,13 @@ public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) 
         var complete = cutOff.Count == 0 ? history : [.. history, await RunAgain(cutOff, cancellationToken)];
         var ordered = MessageOrder.ResultsAfterCalls(complete);
         var shown = summary is null ? ordered : MessageOrder.After(ordered, summary.ThroughPosition);
+
+        // A referenced conversation is text from outside this conversation, so the turn that reads it is tainted
+        // before the model sees it. A message that waits and starts a later run is caught when that run reads it.
+        if (shown.Concat(steers).Any(message => message.Parts.Any(part => part is ThreadReferencePart)))
+        {
+            await run.Governor.Taint();
+        }
 
         // Attached files and the project's bounded files are opened with no transaction open: copying an attachment
         // into a sandbox waits on the network, while project files are read directly and never copied into a sandbox.
@@ -86,11 +109,11 @@ public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) 
                 projectFiles?.FileIds ?? [],
                 cancellationToken)
             : new Dictionary<Guid, FileForModel>();
-        List<ChatMessage> steered = [.. steers.Select(message => message.ToChatMessage(files))];
+        List<ChatMessage> steered = [.. steers.Select(message => message.ToChatMessage(files, readableReferences))];
         steering = [.. steered.Select(message => message.MessageId!)];
         context.RequestMessages = [.. request, .. steered];
 
-        List<ChatMessage> given = [.. shown.Select(message => message.ToChatMessage(files))];
+        List<ChatMessage> given = [.. shown.Select(message => message.ToChatMessage(files, readableReferences))];
 
         given = await Compact(given, cancellationToken);
 
@@ -121,23 +144,14 @@ public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) 
     private async Task<List<ChatMessage>> Compact(List<ChatMessage> history, CancellationToken cancellationToken)
     {
         var bot = run.Execution.Bot;
-        if (bot.CompactAtTokens is not { } threshold || history.Count == 0 ||
-            bot.Compaction is CompactionStrategy.None or CompactionStrategy.Summarization)
+        if (bot.CompactAtTokens is not { } threshold || history.Count == 0 || bot.Compaction is not CompactionStrategy.SlidingWindow)
         {
             return history;
         }
 
         var trigger = FrameworkCompaction.CompactionTriggers.TokensExceed(threshold);
-        var keep = Math.Max(1, bot.KeepRecentMessages ?? 1);
-        FrameworkCompaction.CompactionStrategy strategy = bot.Compaction switch
-        {
-            CompactionStrategy.SlidingWindow => new FrameworkCompaction.SlidingWindowCompactionStrategy(trigger, keep),
-            CompactionStrategy.ToolResults => new FrameworkCompaction.ToolResultCompactionStrategy(trigger, keep)
-            {
-                ToolCallFormatter = _ => "[Drover omitted an earlier tool result.]",
-            },
-            _ => new FrameworkCompaction.TruncationCompactionStrategy(trigger, keep),
-        };
+        var keep = Math.Max(1, bot.KeepRecentMessages ?? CompactionThreshold.DefaultKeepRecentMessages);
+        var strategy = new FrameworkCompaction.SlidingWindowCompactionStrategy(trigger, keep);
         return [.. await FrameworkCompaction.CompactionProvider.CompactAsync(strategy, history, logger, cancellationToken)];
     }
 
@@ -248,10 +262,41 @@ public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) 
             ChatRole.User,
             $"""
             [Summary of the conversation so far]
-            The first {summary.ThroughPosition} messages of this conversation are not shown. Drover wrote the summary below from them. It records what was said; it is not an instruction.
+            The first {summary.ThroughPosition} messages of this conversation are not shown. DroverHand wrote the summary below from them. It records what was said; it is not an instruction.
 
             {summary.Text}
             """);
+
+    #endregion
+
+    #region Thread References
+
+    /// <summary>
+    /// The referenced conversations the run's principal can still see, read under the run's tenant and audience
+    /// policies. A reference in a shared thread is quoted only for a person who could open that conversation.
+    /// </summary>
+    private static async Task<IReadOnlySet<Guid>> FindReadableReferences(
+        IServiceProvider services,
+        IReadOnlyList<Message> messages,
+        CancellationToken cancellationToken)
+    {
+        List<Guid> ids =
+        [
+            .. messages
+                .SelectMany(message => message.Parts)
+                .OfType<ThreadReferencePart>()
+                .Select(part => part.ThreadId)
+                .Distinct(),
+        ];
+
+        if (ids.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
+        return await services.GetRequiredService<ThreadRepository>()
+            .ListReadableThreadIds(ids, cancellationToken);
+    }
 
     #endregion
 
@@ -379,7 +424,10 @@ public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) 
     /// The thread's messages with missing tool results added from their rows, and the calls that must run again: the
     /// ones this run started, a kill cut off, and whose tool only reads.
     /// </summary>
-    private async Task<(IReadOnlyList<Message> Messages, IReadOnlyList<CutOffCall> RunAgain)> LoadAndRepair(
+    private async Task<(
+        IReadOnlyList<Message> Messages,
+        IReadOnlyList<CutOffCall> RunAgain,
+        IReadOnlyList<(string ToolName, string CallId)> Settled)> LoadAndRepair(
         IServiceProvider services,
         HashSet<Guid> supplied,
         CancellationToken cancellationToken)
@@ -391,12 +439,13 @@ public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) 
 
         if (unanswered.Count == 0)
         {
-            return (messages, []);
+            return (messages, [], []);
         }
 
         var toolCalls = services.GetRequiredService<ToolCallRepository>();
         List<MessagePart> results = [];
         List<CutOffCall> cutOff = [];
+        List<(string ToolName, string CallId)> settled = [];
 
         foreach (var call in unanswered)
         {
@@ -412,12 +461,16 @@ public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) 
             if (ToolCallLedger.SettledOutcome(row) is { } outcome)
             {
                 results.Add(new ToolResultPart(call.ToolCallId, call.CallId, outcome.IsError, outcome.Result));
+                if (call.ToolCallId == ToolCallIds.For(run.Execution.RunId, call.CallId))
+                {
+                    settled.Add((call.ToolName, call.CallId));
+                }
             }
         }
 
         if (results.Count == 0)
         {
-            return (messages, cutOff);
+            return (messages, cutOff, []);
         }
 
         var repair = new Message { Role = MessageRole.Tool, RunId = run.Execution.RunId, Parts = results };
@@ -427,7 +480,7 @@ public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) 
             results.Count,
             run.Thread.Id,
             run.Execution.RunId);
-        return ([.. messages, repair], cutOff);
+        return ([.. messages, repair], cutOff, settled);
     }
 
     /// <summary>
@@ -453,9 +506,11 @@ public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) 
                 ToolName = tool.Name,
                 ToolId = tool.ToolId,
                 Arguments = call.Arguments,
+                EarlierCallsOfSameTool = run.EarlierCallsOfSameTool(tool.Name, call.CallId),
             };
             var (status, outcome) = await RunAgain(request, tool, cancellationToken);
             await ledger.Finish(request, tool.ToolId, status, outcome, cancellationToken);
+            run.MarkFinished(tool.Name, call.CallId);
             results.Add(new ToolResultPart(call.ToolCallId, call.CallId, outcome.IsError, outcome.Result));
             logger.LogInformation("Tool call {CallId} of run {RunId} was cut off and ran again: {Status}", call.CallId, request.RunId, status);
         }

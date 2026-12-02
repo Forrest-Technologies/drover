@@ -11,6 +11,8 @@ public static class AuditTargets
 
     public const string Project = "project";
 
+    public const string Thread = "thread";
+
     public const string SandboxSecret = "sandbox_secret";
 
     public const string AllowAllWindow = "allow_all_window";
@@ -20,6 +22,10 @@ public static class AuditTargets
     public const string ModelConnection = "model_connection";
 
     public const string DecisionModel = "decision_model";
+
+    public const string PhoneCaller = "phone_caller";
+
+    public const string PhoneCall = "phone_call";
 
     #endregion
 }

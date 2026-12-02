@@ -126,7 +126,17 @@ public sealed class ActivityPanelViewModel(
 
             if (laid is not { } last || !ReferenceEquals(last.Tree, Tree) || !ReferenceEquals(last.Results, results) || !ReferenceEquals(last.Bots, Bots))
             {
-                laid = (Tree, results, Bots, RunTimelines.Lay(Tree, Bots.Select(bot => new TimelineBot(bot.Id, bot.Name)), results));
+                laid = (
+                    Tree,
+                    results,
+                    Bots,
+                    RunTimelines.Lay(
+                        Tree,
+                        Bots.Select(bot => new TimelineBot(
+                            bot.Id,
+                            bot.Name,
+                            bot.Avatar?.FileId is { } fileId ? api.FileAddress(SpaceId, fileId) : null)),
+                        results));
             }
 
             return laid.Value.Model;
@@ -340,7 +350,7 @@ public sealed class ActivityPanelViewModel(
 
     #region Fixed Words
 
-    public const string FailedTitle = "Drover could not load this run";
+    public const string FailedTitle = "DroverHand could not load this run";
 
     public const string TryAgain = "Try again";
 

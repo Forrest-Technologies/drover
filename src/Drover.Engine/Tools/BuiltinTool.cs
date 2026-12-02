@@ -35,6 +35,25 @@ public sealed record BuiltinTool(
     /// </summary>
     public Func<BuiltinToolCall, CancellationToken, Task<IReadOnlyList<ToolApprovalDetail>>>? DescribeForApproval { get; init; }
 
+    /// <summary>
+    /// Resolves the exact arguments a person is approving, so changing server state after a yes cannot change the
+    /// call. The row is updated with these arguments before the approval event is written.
+    /// </summary>
+    public Func<BuiltinToolCall, CancellationToken, Task<ToolApprovalPreparation>>? PrepareApproval { get; init; }
+
+    /// <summary>
+    /// Why this call must be refused without asking a person, or null when a person may be asked. Asked while the
+    /// call waits for approval, before any card: a call whose own rules refuse it has nothing to ask a person about.
+    /// Returns the sentence the model is given as the call's result. Must only read, and opens no tenant scope.
+    /// </summary>
+    public Func<BuiltinToolCall, CancellationToken, Task<string?>>? RefuseBeforeAsking { get; init; }
+
+    /// <summary>
+    /// Optional per-call check that returns true when this specific call must wait for a person's approval even when
+    /// the tool's grant is allow. Must only read. Null when the grant and <see cref="AlwaysAsks"/> decide alone.
+    /// </summary>
+    public Func<BuiltinToolCall, CancellationToken, Task<bool>>? RequiresApprovalForCall { get; init; }
+
     /// <summary>A hash of what the model is told about the tool. A change to it is a change to the definition.</summary>
     public string DefinitionHash { get; } = Convert.ToHexString(
         SHA256.HashData(Encoding.UTF8.GetBytes($"{Name}\n{Description}\n{InputSchema.GetRawText()}")));
@@ -48,3 +67,9 @@ public sealed record BuiltinTool(
 
     #endregion
 }
+
+
+/// <summary>The exact arguments stored with an approval, and what a person sees beside them.</summary>
+public sealed record ToolApprovalPreparation(
+    JsonElement Arguments,
+    IReadOnlyList<ToolApprovalDetail> Details);

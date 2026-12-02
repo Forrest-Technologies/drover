@@ -124,7 +124,7 @@ def expect_visible_keyboard():
     for _ in range(5):
         shell("uiautomator", "dump", "--windows", DUMP)
         nodes = ET.fromstring(shell("cat", DUMP)).iter("node")
-        if any(node.get("package") == IME_PACKAGE and node.get("text") == "Drover test keyboard" for node in nodes):
+        if any(node.get("package") == IME_PACKAGE and node.get("text") == "DroverHand test keyboard" for node in nodes):
             return
     raise AssertionError("Tapping the Server address did not open the on-screen keyboard.")
 
@@ -210,19 +210,29 @@ def check_yard_edges(theme):
     if (width, height, format_id) != (720, 1600, 1):
         raise AssertionError(f"Expected a 720 × 1600 RGBA emulator image, got {width} × {height} format {format_id}.")
 
-    # The yard dots sit on a 16 dp grid. Sample the center away from the status icons.
-    # The strongest light pixels have two observed blends over the same background.
-    light = {bytes((223, 227, 234, 255)), bytes((227, 230, 237, 255))}
-    dots = {bytes((28, 36, 49, 255))} if theme == "dark" else light
+    # The yard dots sit on a 16 dp grid. Their rendered color depends on the background they blend into.
     pitch = 32
 
     def has_dots(y):
         row = 16 + y * width * 4
-        matches = {
-            x for x in range(width // 3, width * 2 // 3)
-            if pixels[row + x * 4:row + (x + 1) * 4] in dots
-        }
-        return any(x + pitch in matches and x + 2 * pitch in matches for x in matches)
+
+        def pixel(x):
+            offset = row + x * 4
+            return pixels[offset:offset + 3]
+
+        def repeats(x, color):
+            return color == pixel(x + pitch) == pixel(x + 2 * pitch)
+
+        for x in range(width // 3, width * 2 // 3 - 2 * pitch - pitch // 2):
+            dot = pixel(x)
+            gap = pixel(x + pitch // 2)
+            if theme == "dark":
+                has_contrast = all(d > g for d, g in zip(dot, gap))
+            else:
+                has_contrast = all(d < g for d, g in zip(dot, gap))
+            if has_contrast and repeats(x, dot) and repeats(x + pitch // 2, gap):
+                return True
+        return False
 
     top_rows = [y for y in range(status_bottom + pitch) if has_dots(y)]
     bottom_rows = [y for y in range(navigation_top - pitch, height) if has_dots(y)]

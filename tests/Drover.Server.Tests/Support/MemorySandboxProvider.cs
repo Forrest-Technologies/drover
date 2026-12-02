@@ -105,6 +105,10 @@ public sealed class MemorySandboxProvider : ISandboxProvider
             case "rm":
                 machine.Files.TryRemove(command.Arguments[^1], out _);
                 break;
+            // Prints a variable the command was given, as a shell would, so tests can see what a command holds.
+            case "/bin/bash" when command.Arguments[^1].StartsWith("printenv ", StringComparison.Ordinal):
+                yield return new CommandStdout(Encoding.UTF8.GetBytes($"{command.Environment.GetValueOrDefault(command.Arguments[^1]["printenv ".Length..])}\n"));
+                break;
             case "/bin/bash" when command.Arguments[0] == "-l":
                 yield return new CommandStdout(Encoding.UTF8.GetBytes($"{command.Arguments[^1]}\n"));
                 break;

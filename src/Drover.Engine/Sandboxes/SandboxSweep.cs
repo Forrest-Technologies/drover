@@ -22,13 +22,14 @@ namespace Drover.Engine.Sandboxes;
 /// </remarks>
 public sealed class SandboxSweep(RunScopes scopes, ISandboxProvider provider, TimeProvider time, ILogger<SandboxSweep> logger)
 {
-    #region Properties
+    #region Constants
 
-    /// <summary>
-    /// How long a retired sandbox is kept, paused, so a person can still recover its files. The design makes this a
-    /// space setting; until a space can change it, every space keeps seven days.
-    /// </summary>
-    public static TimeSpan Retention { get; } = TimeSpan.FromDays(7);
+    /// <summary>The most sandboxes one pass handles. The rest wait for the next pass.</summary>
+    private const int MaxPerPass = 50;
+
+    #endregion
+
+    #region Properties
 
     /// <summary>How long a row may stay creating before it counts as interrupted. A creation takes seconds.</summary>
     public static TimeSpan StuckAfter { get; } = TimeSpan.FromMinutes(10);
@@ -201,13 +202,6 @@ public sealed class SandboxSweep(RunScopes scopes, ISandboxProvider provider, Ti
     /// <summary>A handle for the provider's control plane. Pausing and destroying need no access token, so it has none.</summary>
     private static SandboxHandle HandleOf(Sandbox sandbox) =>
         new(sandbox.ProviderSandboxId, sandbox.SpaceId, sandbox.OwnerBotId, string.Empty);
-
-    #endregion
-
-    #region Constants
-
-    /// <summary>The most sandboxes one pass handles. The rest wait for the next pass.</summary>
-    private const int MaxPerPass = 50;
 
     #endregion
 }

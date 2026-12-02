@@ -47,11 +47,59 @@ public sealed class MessageRepository(DroverDbContext db)
         return latest;
     }
 
+    /// <summary>Recent private conversation text for a scheduled review, excluding routine messages and replies.</summary>
+    public async Task<IReadOnlyList<Message>> ListLatestReviewMessages(
+        Guid threadId,
+        Guid userId,
+        DateTimeOffset since,
+        int count,
+        CancellationToken cancellationToken)
+    {
+        var messages = await db.Messages
+            .AsNoTracking()
+            .Where(message => message.ThreadId == threadId && message.AudienceUserId == userId
+                && message.CreatedAt >= since && message.Position != null && message.ShelvedAt == null
+                && !message.Withheld && message.ScheduleId == null
+                && (message.Role == MessageRole.Assistant
+                    || (message.Role == MessageRole.User && message.AuthorUserId == userId))
+                && !db.Runs.Any(run => run.Id == message.RunId && run.Trigger == RunTrigger.Schedule))
+            .OrderByDescending(message => message.Position)
+            .Take(count)
+            .ToListAsync(cancellationToken);
+
+        messages.Reverse();
+        return messages;
+    }
+
     /// <summary>The latest bot reply in the conversation version the person sees.</summary>
     public Task<Message?> FindLatestReply(Guid threadId, CancellationToken cancellationToken) =>
         db.Messages
             .AsNoTracking()
             .Where(message => message.ThreadId == threadId && message.Role == MessageRole.Assistant
+                && message.Position != null && message.ShelvedAt == null && !message.Withheld)
+            .OrderByDescending(message => message.Position)
+            .ThenByDescending(message => message.CreatedAt)
+            .ThenByDescending(message => message.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>The bot's final reply stored for <paramref name="runId"/> in the shown conversation.</summary>
+    public Task<Message?> FindFinalReplyForRun(Guid threadId, Guid runId, CancellationToken cancellationToken) =>
+        db.Messages
+            .AsNoTracking()
+            .Where(message => message.ThreadId == threadId && message.RunId == runId
+                && message.Role == MessageRole.Assistant
+                && message.Position != null && message.ShelvedAt == null && !message.Withheld)
+            .OrderByDescending(message => message.Position)
+            .ThenByDescending(message => message.CreatedAt)
+            .ThenByDescending(message => message.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>The latest non-withheld message from a person in the shown conversation.</summary>
+    public Task<Message?> FindLatestPersonMessage(Guid threadId, CancellationToken cancellationToken) =>
+        db.Messages
+            .AsNoTracking()
+            .Where(message => message.ThreadId == threadId && message.Role == MessageRole.User
+                && message.ScheduleId == null
                 && message.Position != null && message.ShelvedAt == null && !message.Withheld)
             .OrderByDescending(message => message.Position)
             .ThenByDescending(message => message.CreatedAt)
@@ -66,7 +114,7 @@ public sealed class MessageRepository(DroverDbContext db)
     {
         var placed = await db.Messages
             .AsNoTracking()
-            .Where(message => message.ThreadId == threadId && message.Position != null)
+            .Where(message => message.ThreadId == threadId && message.Position != null && message.DeletedAt == null)
             .Select(message => new { message.Id, message.ParentId, message.CreatedAt })
             .ToListAsync(cancellationToken);
         Dictionary<Guid, IReadOnlyList<Guid>> versions = [];
@@ -103,18 +151,153 @@ public sealed class MessageRepository(DroverDbContext db)
         var shelved = await db.Messages
             .Where(message => message.ThreadId == threadId && message.ShelvedAt != null && message.Position != null)
             .ToListAsync(cancellationToken);
-        var next = shelved.SingleOrDefault(message => message.Id == messageId);
+        var next = shelved.SingleOrDefault(message => message.Id == messageId && message.DeletedAt == null);
 
         while (next is not null)
         {
             var parent = next;
             parent.ShelvedAt = null;
-            next = shelved
-                .Where(message => message.ParentId == parent.Id && message.ShelvedAt != null)
-                .OrderByDescending(message => message.ShelvedAt)
-                .ThenByDescending(message => message.Id)
-                .FirstOrDefault();
+            next = FindShelvedChild(shelved, parent.Id);
         }
+    }
+
+    /// <summary>
+    /// A message the person deleted stays a link in the chain, so the child of a deleted message is found through
+    /// it: the deleted message is passed over and never brought back by a version change.
+    /// </summary>
+    private static Message? FindShelvedChild(List<Message> shelved, Guid parentId)
+    {
+        var children = shelved.Where(message => message.ParentId == parentId).ToList();
+
+        for (var index = 0; index < children.Count; index++)
+        {
+            if (children[index].DeletedAt is not null)
+            {
+                children.AddRange(shelved.Where(message => message.ParentId == children[index].Id));
+            }
+        }
+
+        return children
+            .Where(message => message.DeletedAt is null && message.ShelvedAt != null)
+            .OrderByDescending(message => message.ShelvedAt)
+            .ThenByDescending(message => message.Id)
+            .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Takes the messages out of the conversation, all at <paramref name="now"/>, and closes the gap they leave:
+    /// every message that follows them, in any version, moves up by the number of deleted messages before it, so
+    /// the positions of the messages shown still run from one without a gap. Rows are kept, and
+    /// <see cref="Unsplice"/> puts them back. Positions are moved through negative values so the unique position
+    /// index never sees two shown messages in one place.
+    /// </summary>
+    public async Task Splice(Guid threadId, IReadOnlyCollection<Guid> ids, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await MarkDeleted(threadId, ids, now, cancellationToken);
+        await MoveFollowing(threadId, [.. ids], -1, cancellationToken);
+    }
+
+    /// <summary>Marks messages deleted, all at <paramref name="now"/>. The caller shelves them and shows another version.</summary>
+    public Task MarkDeleted(Guid threadId, IReadOnlyCollection<Guid> ids, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var array = ids.ToArray();
+        return db.Messages
+            .Where(message => message.ThreadId == threadId && array.Contains(message.Id))
+            .ExecuteUpdateAsync(set => set.SetProperty(message => message.DeletedAt, now).SetProperty(message => message.ShelvedAt, now), cancellationToken);
+    }
+
+    /// <summary>Unsends a pending message. False when a run took it first, so it has a position now.</summary>
+    public async Task<bool> DeletePending(Guid id, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await db.Messages
+            .Where(message => message.Id == id && message.Position == null && message.DeletedAt == null)
+            .ExecuteUpdateAsync(set => set.SetProperty(message => message.DeletedAt, now).SetProperty(message => message.ShelvedAt, now), cancellationToken) > 0;
+
+    /// <summary>Makes the messages deleted at <paramref name="deletedAt"/> not deleted, and still shelved.</summary>
+    public Task ClearDeleted(Guid threadId, DateTimeOffset deletedAt, CancellationToken cancellationToken) =>
+        db.Messages
+            .Where(message => message.ThreadId == threadId && message.DeletedAt == deletedAt)
+            .ExecuteUpdateAsync(set => set.SetProperty(message => message.DeletedAt, (DateTimeOffset?)null), cancellationToken);
+
+    /// <summary>
+    /// Puts back what <see cref="Splice"/> took out at <paramref name="deletedAt"/>: the rows come back where they
+    /// were, and the messages that followed them move down again. The place must be free: the caller checks that
+    /// nothing new was placed since.
+    /// </summary>
+    public async Task<IReadOnlyList<Guid>> Unsplice(Guid threadId, DateTimeOffset deletedAt, CancellationToken cancellationToken)
+    {
+        var ids = await db.Messages
+            .Where(message => message.ThreadId == threadId && message.DeletedAt == deletedAt)
+            .Select(message => message.Id)
+            .ToArrayAsync(cancellationToken);
+        await MoveFollowing(threadId, ids, 1, cancellationToken);
+        await db.Messages
+            .Where(message => message.ThreadId == threadId && message.DeletedAt == deletedAt)
+            .ExecuteUpdateAsync(
+                set => set.SetProperty(message => message.DeletedAt, (DateTimeOffset?)null).SetProperty(message => message.ShelvedAt, (DateTimeOffset?)null),
+                cancellationToken);
+        return ids;
+    }
+
+    /// <summary>The messages deleted at the same moment, which are one deletion.</summary>
+    public async Task<IReadOnlyList<Message>> ListDeletedTogether(Guid threadId, DateTimeOffset deletedAt, CancellationToken cancellationToken) =>
+        await db.Messages
+            .AsNoTracking()
+            .Where(message => message.ThreadId == threadId && message.DeletedAt == deletedAt)
+            .OrderBy(message => message.Position)
+            .ToListAsync(cancellationToken);
+
+    /// <summary>
+    /// A message, tracked, so a change to it is saved when the scope commits.
+    /// </summary>
+    public Task<Message?> GetMessageForUpdate(Guid id, CancellationToken cancellationToken) =>
+        db.Messages.SingleOrDefaultAsync(message => message.Id == id, cancellationToken);
+
+    /// <summary>
+    /// Every shown message of one run that a bot wrote or a tool answered: a reply as a person sees it, however many
+    /// model calls and tools it took. In order.
+    /// </summary>
+    public async Task<IReadOnlyList<Message>> ListRunReply(Guid threadId, Guid runId, CancellationToken cancellationToken) =>
+        await db.Messages
+            .AsNoTracking()
+            .Where(message => message.ThreadId == threadId && message.RunId == runId && message.Position != null
+                && message.ShelvedAt == null && (message.Role == MessageRole.Assistant || message.Role == MessageRole.Tool))
+            .OrderBy(message => message.Position)
+            .ToListAsync(cancellationToken);
+
+    /// <summary>
+    /// Moves by one place per message of <paramref name="ids"/> that comes before them in the chain: every message
+    /// that follows one, through the parent links, in any version. <paramref name="direction"/> is -1 to close a gap
+    /// and 1 to open it again.
+    /// </summary>
+    private async Task MoveFollowing(Guid threadId, Guid[] ids, int direction, CancellationToken cancellationToken)
+    {
+        if (ids.Length == 0)
+        {
+            return;
+        }
+
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            WITH RECURSIVE chain AS (
+                SELECT m.id, 1 AS places
+                FROM messages m
+                WHERE m.thread_id = {threadId} AND m.id = ANY({ids})
+                  AND (m.parent_id IS NULL OR NOT (m.parent_id = ANY({ids})))
+                UNION ALL
+                SELECT c.id, chain.places + CASE WHEN c.id = ANY({ids}) THEN 1 ELSE 0 END
+                FROM messages c
+                JOIN chain ON c.parent_id = chain.id
+                WHERE c.thread_id = {threadId}
+            )
+            UPDATE messages m
+            SET position = -(m.position + {direction} * chain.places)
+            FROM chain
+            WHERE m.id = chain.id AND NOT (m.id = ANY({ids})) AND m.position IS NOT NULL
+            """,
+            cancellationToken);
+        await db.Database.ExecuteSqlAsync(
+            $"UPDATE messages SET position = -position WHERE thread_id = {threadId} AND position < 0",
+            cancellationToken);
     }
 
     /// <summary>
@@ -137,7 +320,7 @@ public sealed class MessageRepository(DroverDbContext db)
     /// </summary>
     public async Task<IReadOnlyList<Message>> ListPendingMessages(Guid threadId, CancellationToken cancellationToken) =>
         await db.Messages
-            .Where(message => message.ThreadId == threadId && message.Position == null)
+            .Where(message => message.ThreadId == threadId && message.Position == null && message.ShelvedAt == null)
             .OrderBy(message => message.CreatedAt)
             .ThenBy(message => message.Id)
             .ToListAsync(cancellationToken);
@@ -153,6 +336,45 @@ public sealed class MessageRepository(DroverDbContext db)
                 && message.Role == MessageRole.User && message.Position != null)
             .OrderBy(message => message.Position)
             .ToListAsync(cancellationToken);
+
+    /// <summary>Finds a placed card in the current version of the conversation.</summary>
+    public Task<Message?> FindCardMessage(Guid threadId, Guid runId, Guid callId, CancellationToken cancellationToken) =>
+        db.Messages.FromSql($"""
+            SELECT * FROM messages
+            WHERE thread_id = {threadId}
+              AND run_id = {runId}
+              AND role = 'assistant'
+              AND position IS NOT NULL
+              AND shelved_at IS NULL
+              AND parts @> jsonb_build_array(jsonb_build_object('type', 'tool_call', 'tool_call_id', {callId}))
+            ORDER BY position
+            LIMIT 1
+            """).AsNoTracking().FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>
+    /// True once someone posted after the card or an answer to that same card already exists. An answer to another
+    /// card of the same run does not count: only the card's own answer, or a message that is more than an answer to
+    /// that run's cards, closes it.
+    /// </summary>
+    public Task<bool> HasMessageAfterCard(Message card, Guid callId, CancellationToken cancellationToken) =>
+        db.Messages.FromSql($"""
+            SELECT * FROM messages
+            WHERE thread_id = {card.ThreadId}
+              AND role = 'user'
+              AND (parts @> jsonb_build_array(jsonb_build_object('type', 'answer', 'tool_call_id', {callId}))
+                   OR (shelved_at IS NULL
+                       AND (position > {card.Position} OR (position IS NULL AND created_at >= {card.CreatedAt}))
+                       AND NOT (EXISTS (
+                                SELECT 1 FROM jsonb_array_elements(parts) AS part
+                                WHERE part ->> 'type' = 'answer')
+                            AND NOT EXISTS (
+                                SELECT 1 FROM jsonb_array_elements(parts) AS part
+                                WHERE part ->> 'type' NOT IN ('answer', 'text')
+                                   OR (part ->> 'type' = 'answer' AND NOT EXISTS (
+                                           SELECT 1 FROM tool_calls AS entry
+                                           WHERE entry.id::text = part ->> 'tool_call_id'
+                                             AND entry.run_id = {card.RunId}))))))
+            """).AnyAsync(cancellationToken);
 
     /// <summary>The tool calls of a thread that have a result in the conversation.</summary>
     public async Task<HashSet<Guid>> ListAnsweredCalls(Guid threadId, CancellationToken cancellationToken) =>
@@ -188,8 +410,67 @@ public sealed class MessageRepository(DroverDbContext db)
             ? (await db.Messages.FromSql($"SELECT * FROM messages WHERE id = {reply.Id} FOR UPDATE").ToListAsync(cancellationToken)).SingleOrDefault()
             : null;
 
+    /// <summary>The last placed message, tracked. The caller holds the thread lock.</summary>
+    public Task<Message?> GetLastPlacedMessage(Guid threadId, CancellationToken cancellationToken) =>
+        db.Messages
+            .Where(message => message.ThreadId == threadId && message.Position != null && message.ShelvedAt == null)
+            .OrderByDescending(message => message.Position)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    public void Remove(Message message) => db.Messages.Remove(message);
+
     public Task<Message?> FindMessage(Guid id, CancellationToken cancellationToken) =>
         db.Messages.AsNoTracking().SingleOrDefaultAsync(message => message.Id == id, cancellationToken);
+
+    /// <summary>
+    /// The note a conversation shows for one terminal child run, or null. A note added earlier in this scope is found
+    /// before the stored one, so a second append for the same child leaves one row. The stored lookup uses the handoff
+    /// child run index.
+    /// </summary>
+    public async Task<Message?> FindHandoffMessage(Guid childRunId, CancellationToken cancellationToken)
+    {
+        if (db.Messages.Local.FirstOrDefault(message =>
+                message.ShelvedAt is null && HandoffChildRunOf(message) == childRunId) is { } added)
+        {
+            return added;
+        }
+
+        return await db.Messages.FromSql(
+                $"""
+                SELECT * FROM messages
+                WHERE parts -> 0 ->> 'type' = 'handoff'
+                  AND (parts -> 0 ->> 'child_run_id')::uuid = {childRunId}
+                  AND shelved_at IS NULL
+                """)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// The handoff notes in a thread between the person's message before a trigger and the trigger itself. A note is
+    /// sent to memory once, with the first run that follows it, not with every later run in the conversation.
+    /// </summary>
+    public async Task<IReadOnlyList<Message>> ListHandoffNotesBeforeTrigger(
+        Guid threadId,
+        int triggerPosition,
+        CancellationToken cancellationToken) =>
+        await db.Messages.FromSql(
+                $"""
+                SELECT * FROM messages
+                WHERE thread_id = {threadId}
+                  AND position < {triggerPosition}
+                  AND shelved_at IS NULL
+                  AND parts -> 0 ->> 'type' = 'handoff'
+                  AND position > COALESCE((
+                      SELECT max(earlier.position) FROM messages AS earlier
+                      WHERE earlier.thread_id = {threadId}
+                        AND earlier.role = 'user'
+                        AND earlier.shelved_at IS NULL
+                        AND earlier.position < {triggerPosition}), 0)
+                ORDER BY position
+                """)
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
 
     /// <summary>
     /// Puts the messages after the thread's last one, in order: new ones are added, pending ones get their position.
@@ -423,6 +704,7 @@ public sealed class MessageRepository(DroverDbContext db)
                 FROM messages
                 WHERE thread_id = {threadId}
                   AND position IS NULL
+                  AND shelved_at IS NULL
                   AND role IN ('user', 'assistant')
                   AND (created_at, id) > ({createdCursor}, {idCursor})
                 ORDER BY created_at, id
@@ -448,6 +730,7 @@ public sealed class MessageRepository(DroverDbContext db)
                 FROM messages
                 WHERE thread_id = {threadId}
                   AND position IS NULL
+                  AND shelved_at IS NULL
                   AND role IN ('user', 'assistant')
                 ORDER BY created_at, id
                 LIMIT {limit}
@@ -529,6 +812,9 @@ public sealed class MessageRepository(DroverDbContext db)
             && latest.Parts.OfType<ToolCallPart>().Any(call => call.ToolCallId == toolCallId)
             ? latest
             : null;
+
+    private static Guid? HandoffChildRunOf(Message message) =>
+        message.Parts.OfType<HandoffPart>().Select(part => (Guid?)part.ChildRunId).FirstOrDefault();
 
     #endregion
 

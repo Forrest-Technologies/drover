@@ -1,8 +1,8 @@
 namespace Drover.Native.Session;
 
 /// <summary>
-/// The body of the Appearance dialog the account menu opens: the theme, the mode, and, where the theme offers more
-/// than its own, the accent. Each is a group of which one is in use. A choice applies at once, and the groups are
+/// The body of the Appearance dialog the account menu opens: the theme, the mode, where the theme offers more than its
+/// own, the accent, and how a working bot shows it works. Each is a group of which one is in use. A choice applies at once, and the groups are
 /// drawn again from the model with the focus kept on the option that was chosen. The arrow keys move within a group.
 /// </summary>
 public sealed class AppearanceChoices : StackPanel
@@ -10,6 +10,8 @@ public sealed class AppearanceChoices : StackPanel
     #region Private Fields
 
     private readonly AppearanceViewModel model;
+
+    private readonly Switch statusBar = new() { Label = ConversationDisplaySettings.StatusBarLabel };
 
     private readonly Dictionary<string, AppearanceOption> options = [];
 
@@ -25,6 +27,8 @@ public sealed class AppearanceChoices : StackPanel
 
     private IReadOnlyList<AccentOption> accents = [];
 
+    private IReadOnlyList<LivenessOption> livenesses = [];
+
     private string? note;
 
     private string? syncNote;
@@ -37,11 +41,33 @@ public sealed class AppearanceChoices : StackPanel
 
     #region Constructors
 
-    public AppearanceChoices(AppearanceViewModel model)
+    public AppearanceChoices(AppearanceViewModel model, ConversationDisplaySettings conversation)
     {
         this.model = model;
         body.Spacing = Tokens.Number("DvSpace5");
+        statusBar.Value = conversation.ShowStatusBar;
+        statusBar.RegisterPropertyChangedCallback(Switch.ValueProperty, (_, _) => conversation.ShowStatusBar = statusBar.Value);
         Children.Add(body);
+        Children.Add(statusBar);
+        var messageTimes = new Select
+        {
+            Label = "Message timestamps",
+            Options =
+            [
+                new(nameof(MessageTimeFormat.TwelveHour), "12-hour (9:40 PM)"),
+                new(nameof(MessageTimeFormat.TwentyFourHour), "24-hour (21:40)"),
+                new(nameof(MessageTimeFormat.Relative), "Relative (2m ago)"),
+            ],
+            Value = conversation.MessageTimes.ToString(),
+        };
+        messageTimes.RegisterPropertyChangedCallback(Select.ValueProperty, (_, _) =>
+        {
+            if (Enum.TryParse<MessageTimeFormat>(messageTimes.Value, out var format))
+            {
+                conversation.MessageTimes = format;
+            }
+        });
+        Children.Add(messageTimes);
         Children.Add(spoken);
         Loaded += (_, _) => Listen(true);
         Unloaded += (_, _) => Listen(false);
@@ -79,7 +105,8 @@ public sealed class AppearanceChoices : StackPanel
     private void ModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs change)
     {
         if (!looks.SequenceEqual(model.Looks) || !offered.SequenceEqual(model.OfferedLooks) || !modes.SequenceEqual(model.Themes)
-            || !accents.SequenceEqual(model.AccentChoices) || note != model.WaitingNote
+            || !accents.SequenceEqual(model.AccentChoices) || !livenesses.SequenceEqual(model.LivenessChoices)
+            || note != model.WaitingNote
             || syncNote != model.SyncNote)
         {
             Draw();
@@ -91,8 +118,8 @@ public sealed class AppearanceChoices : StackPanel
     {
         var retryFocus = retryButton?.FocusState ?? FocusState.Unfocused;
         focusOwed = Focused() ?? focusOwed;
-        (looks, offered, modes, accents, note, syncNote) =
-            (model.Looks, model.OfferedLooks, model.Themes, model.AccentChoices, model.WaitingNote, model.SyncNote);
+        (looks, offered, modes, accents, livenesses, note, syncNote) =
+            (model.Looks, model.OfferedLooks, model.Themes, model.AccentChoices, model.LivenessChoices, model.WaitingNote, model.SyncNote);
         if (syncNote is null && retryFocus is not FocusState.Unfocused && focusOwed is null
             && looks.Concat(offered).FirstOrDefault(look => look.InUse) is { } activeLook)
         {
@@ -123,6 +150,8 @@ public sealed class AppearanceChoices : StackPanel
 
             body.Children.Add(Group("Accent", swatches));
         }
+
+        body.Children.Add(Group("While a bot works", Rows(livenesses.Select(LivenessRow))));
 
         // Said last, so the options do not move under the pointer when it appears.
         if (note is not null)
@@ -216,6 +245,13 @@ public sealed class AppearanceChoices : StackPanel
         mode.InUse,
         mode.AccessibleName,
         () => model.ChooseTheme(mode.Mode));
+
+    private AppearanceOption LivenessRow(LivenessOption liveness) => Option(
+        $"liveness:{liveness.Id}",
+        Row(liveness.Name, liveness.Detail, liveness.InUse),
+        liveness.InUse,
+        liveness.AccessibleName,
+        () => model.ChooseLiveness(liveness.Id));
 
     // The swatch is the accent as the mode the dialog is drawn in shows it. Its name stands beside it, and the one in
     // use carries the tick, so neither the accent nor the choice is told by color alone.

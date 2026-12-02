@@ -12,7 +12,8 @@ public sealed class TalkViewModel(
     ToastService toasts,
     ShareInbox inbox,
     IUiThread ui,
-    ILoggerFactory loggers) : ObservableObject, IDisposable
+    ILoggerFactory loggers,
+    ConversationDisplaySettings? display = null) : ObservableObject, IDisposable
 {
     #region Private Fields
 
@@ -46,6 +47,22 @@ public sealed class TalkViewModel(
 
     private readonly Dictionary<Guid, long> threadRevisions = [];
 
+    private readonly Dictionary<Guid, SideChatCursor?> sideChatCursors = [];
+
+    private readonly Dictionary<Guid, List<Guid>> sideChatPageIds = [];
+
+    private readonly HashSet<Guid> sideChatsLoaded = [];
+
+    private readonly HashSet<Guid> sideChatsLoading = [];
+
+    private readonly Dictionary<Guid, string> sideChatProblems = [];
+
+    private readonly Dictionary<Guid, CancellationTokenSource> sideChatLoads = [];
+
+    private readonly Dictionary<Guid, int> sideChatLoadVersions = [];
+
+    private readonly HashSet<Guid> deletedSideChats = [];
+
     private TalkAddress address = new();
 
     private IReadOnlyList<BotSummary>? bots;
@@ -55,6 +72,10 @@ public sealed class TalkViewModel(
     private string? spaceProblem;
 
     private bool formerMissing;
+
+    private ThreadSummary? sideChatToDelete;
+
+    private bool deletingSideChat;
 
     private bool mainBusy;
 
@@ -176,7 +197,7 @@ public sealed class TalkViewModel(
     /// </summary>
     public EmptyNotice? Notice => NotReady switch
     {
-        WorkspaceState.Failed => new("Drover could not load this space", spaceProblem!, "Try again", null),
+        WorkspaceState.Failed => new("DroverHand could not load this space", spaceProblem!, "Try again", null),
         WorkspaceState.NoModel => new(
             "No model is connected", "A bot needs a model, and this space has none yet.", "Connect a model", Addresses.SetupModel),
         WorkspaceState.NoBot => new("No bot yet", "A model is connected, and there is no bot to use it.", "Create your first bot", Addresses.SetupBot),
@@ -247,6 +268,9 @@ public sealed class TalkViewModel(
 
     public BotSummary? WorkBot => bots?.FirstOrDefault(bot => bot.Id == address.WorkBotId);
 
+    public string? PictureOf(BotSummary bot) =>
+        bot.Avatar?.FileId is { } fileId ? api.FileAddress(SpaceId, fileId) : null;
+
     public string WorkName => WorkBot?.Name ?? Handover.Unknown;
 
     /// <summary>
@@ -258,27 +282,50 @@ public sealed class TalkViewModel(
             ? thread with { Attention = attention with { Failed = false, HasNew = false } }
             : thread));
 
-    public IReadOnlyList<SideChatItem> SideChats => Shown is not { } shown
-        ? []
-        :
-        [
-            .. threads.Values
-                .Where(thread => thread.BotId == shown.Id && !thread.IsMain)
-                .OrderByDescending(thread => thread.LastActivityAt)
-                .Select(thread => new SideChatItem(
+    public IReadOnlyList<SideChatItem> SideChats
+    {
+        get
+        {
+            if (Shown is not { } shown || (Side is SideView.List && !sideChatsLoaded.Contains(shown.Id)))
+            {
+                return [];
+            }
+
+            var listed = sideChatsLoaded.Contains(shown.Id)
+                ? sideChatPageIds.GetValueOrDefault(shown.Id, []).Select(threads.GetValueOrDefault).OfType<ThreadSummary>()
+                : threads.Values.Where(thread => thread.BotId == shown.Id && !thread.IsMain)
+                    .OrderByDescending(thread => thread.LastActivityAt);
+            return
+            [
+                .. listed.Select(thread => new SideChatItem(
                     thread.Id,
                     thread.Title ?? NewSideChatName,
                     Addresses.SideChat(thread.BotId, thread.Id),
                     shown.Name,
                     BotIdentity.Hue(thread.BotId),
                     thread.ActiveRunId is not null,
-                    AttentionWords.OfCrew([thread]).GetValueOrDefault(thread.BotId))),
-        ];
+                    AttentionWords.OfCrew([thread]).GetValueOrDefault(thread.BotId),
+                    CanDelete: !thread.IsShared)),
+            ];
+        }
+    }
+
+    /// <summary>True when the server has an older page of side chats for the shown bot.</summary>
+    public bool HasMoreSideChats => Shown is { } shown
+        && sideChatsLoaded.Contains(shown.Id)
+        && sideChatCursors.GetValueOrDefault(shown.Id) is not null;
+
+    /// <summary>True while another page of side chats is being read for the shown bot.</summary>
+    public bool LoadingSideChats => Shown is { } shown && sideChatsLoading.Contains(shown.Id);
+
+    /// <summary>Why another page could not be read, or null while the shown bot's pages are available.</summary>
+    public string? SideChatsProblem => Shown is { } shown ? sideChatProblems.GetValueOrDefault(shown.Id) : null;
 
     public string SideChatsLabel => SideChats.Count switch
     {
         0 => "Side chats",
         1 => "1 side chat",
+        var count when HasMoreSideChats => $"{count}+ side chats",
         var count => $"{count} side chats",
     };
 
@@ -294,6 +341,14 @@ public sealed class TalkViewModel(
         SideView.Memory => "Memory",
         _ => "Side chats",
     };
+
+    public bool CanDeleteOpenSideChat => Side is SideView.Chat
+        && ThreadId is { } id && threads.GetValueOrDefault(id) is { IsMain: false, IsShared: false } thread
+        && thread.BotId == Shown?.Id;
+
+    public string? SideChatToDelete => sideChatToDelete is { } thread ? thread.Title ?? NewSideChatName : null;
+
+    public bool DeletingSideChat => deletingSideChat;
 
     /// <summary>The rail's accessible name.</summary>
     public string RailName => Side switch
@@ -333,9 +388,9 @@ public sealed class TalkViewModel(
     public string PageName => AttentionWords.TabTitle(
         (bots, Shown, Side) switch
         {
-            (null, _, _) or (_, null, _) => "Drover",
-            (_, { } bot, SideView.Closed) => $"{bot.Name} · Drover",
-            (_, { } bot, _) => $"{SideTitle} · {bot.Name} · Drover",
+            (null, _, _) or (_, null, _) => "DroverHand",
+            (_, { } bot, SideView.Closed) => $"{bot.Name} · DroverHand",
+            (_, { } bot, _) => $"{SideTitle} · {bot.Name} · DroverHand",
         },
         AttentionWords.Waiting(ForYou));
 
@@ -396,6 +451,12 @@ public sealed class TalkViewModel(
 
         gone = true;
         navigator.RemoveCloser(CloseRail);
+        foreach (var load in sideChatLoads.Values)
+        {
+            load.Cancel();
+            load.Dispose();
+        }
+
         listening?.Cancel();
         listening?.Dispose();
         MainPane?.Dispose();
@@ -406,6 +467,11 @@ public sealed class TalkViewModel(
     /// <summary>The screen is at an address: the first one it opens at, or another of its own it moved to.</summary>
     public Task Open(TalkAddress opened)
     {
+        if (address != opened && !deletingSideChat)
+        {
+            sideChatToDelete = null;
+        }
+
         address = opened;
         HoldRail();
         return Ready = Rendered(AddressSet());
@@ -419,6 +485,50 @@ public sealed class TalkViewModel(
 
     /// <summary>Opens something beside the conversation, from the conversation's menu.</summary>
     public void OpenSide(string target) => navigator.NavigateTo(target);
+
+    /// <summary>Reads the next older page of the shown bot's side chats when one remains.</summary>
+    public Task LoadMoreSideChats() => Rendered(LoadSideChats(refresh: false));
+
+    /// <summary>Reads the shown bot's newest side chats again, such as after one is removed.</summary>
+    public Task RefreshSideChats() => Rendered(LoadSideChats(refresh: true));
+
+    /// <summary>Opens the settings of the bot whose main conversation is shown.</summary>
+    public void OpenBotSettings()
+    {
+        if (Shown is { } bot)
+        {
+            navigator.NavigateTo(Addresses.Bot(bot.Id));
+        }
+    }
+
+    public void AskToDeleteOpenSideChat()
+    {
+        if (CanDeleteOpenSideChat && ThreadId is { } id)
+        {
+            AskToDeleteSideChat(id);
+        }
+    }
+
+    public void AskToDeleteSideChat(Guid id)
+    {
+        if (!deletingSideChat && threads.GetValueOrDefault(id) is { IsMain: false, IsShared: false } thread
+            && thread.BotId == Shown?.Id)
+        {
+            sideChatToDelete = thread;
+            Changed();
+        }
+    }
+
+    public void KeepSideChat()
+    {
+        if (!deletingSideChat)
+        {
+            sideChatToDelete = null;
+            Changed();
+        }
+    }
+
+    public Task DeleteSideChat() => Rendered(DeleteAskedSideChat());
 
     /// <summary>
     /// Closes what is beside the conversation, as Escape does, and asks for the focus to go back to the way that
@@ -436,6 +546,51 @@ public sealed class TalkViewModel(
         (railOpener, focusRailOpener) = (Side.Way(), true);
         navigator.NavigateTo(Addresses.Talk(bot.Id));
         return true;
+    }
+
+    private async Task DeleteAskedSideChat()
+    {
+        if (deletingSideChat || sideChatToDelete is not { } thread)
+        {
+            return;
+        }
+
+        deletingSideChat = true;
+        try
+        {
+            await api.DeleteSideChat(SpaceId, thread.Id);
+            ForgetDeletedSideChat(thread.Id, thread.BotId);
+            toasts.Show($"Deleted {thread.Title ?? NewSideChatName}.", ToastKind.Success);
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(exception, "Side chat {ThreadId} could not be deleted", thread.Id);
+            toasts.Show(Failures.Sentence(exception, "Check that the server is running."), ToastKind.Error);
+        }
+        finally
+        {
+            sideChatToDelete = null;
+            deletingSideChat = false;
+        }
+    }
+
+    private void ForgetDeletedSideChat(Guid id, Guid botId)
+    {
+        deletedSideChats.Add(id);
+        sideChatPageIds.GetValueOrDefault(botId)?.Remove(id);
+        threads.Remove(id);
+        threadRevisions.Remove(id);
+
+        if (!gone && Shown?.Id == botId)
+        {
+            if (Side is SideView.Chat && ThreadId == id)
+            {
+                focusRailClose = true;
+                navigator.NavigateTo(Addresses.SideChats(botId), replace: true);
+            }
+
+            Changed();
+        }
     }
 
     private bool HasRailDraft =>
@@ -478,6 +633,11 @@ public sealed class TalkViewModel(
         await FollowFormerAddressOnceKnown();
 
         KeepOrRenewSidePane();
+
+        if (Side is SideView.List && Shown is { } shown && !sideChatsLoaded.Contains(shown.Id))
+        {
+            await LoadSideChats(refresh: false);
+        }
 
         // The conversation starts loading now, beside the question of the bot's screen, not after it.
         Changed();
@@ -539,9 +699,19 @@ public sealed class TalkViewModel(
             }
         }
 
+        if (reportChanges)
+        {
+            InvalidateSideChatPages();
+        }
+
         threads.Clear();
         foreach (var (id, thread) in found)
         {
+            if (deletedSideChats.Contains(id))
+            {
+                continue;
+            }
+
             threads[id] = thread;
             if (reportChanges)
             {
@@ -553,9 +723,107 @@ public sealed class TalkViewModel(
             }
         }
 
-        foreach (var removed in threadRevisions.Keys.Except(found.Keys).ToList())
+        foreach (var removed in threadRevisions.Keys.Except(threads.Keys).Where(id => id != ThreadId).ToList())
         {
             threadRevisions.Remove(removed);
+        }
+    }
+
+    private void InvalidateSideChatPages()
+    {
+        foreach (var botId in sideChatsLoading)
+        {
+            sideChatLoadVersions[botId]++;
+        }
+
+        sideChatsLoading.Clear();
+        sideChatsLoaded.Clear();
+        sideChatCursors.Clear();
+        sideChatPageIds.Clear();
+        sideChatProblems.Clear();
+    }
+
+    private async Task LoadSideChats(bool refresh)
+    {
+        if (Shown is not { } shown || (!refresh && sideChatsLoading.Contains(shown.Id)))
+        {
+            return;
+        }
+
+        var loaded = sideChatsLoaded.Contains(shown.Id);
+        if (!refresh && loaded && sideChatCursors.GetValueOrDefault(shown.Id) is null)
+        {
+            return;
+        }
+
+        var before = refresh || !loaded ? null : sideChatCursors.GetValueOrDefault(shown.Id);
+        if (refresh && sideChatLoads.Remove(shown.Id, out var previous))
+        {
+            await previous.CancelAsync();
+            previous.Dispose();
+        }
+
+        var version = sideChatLoadVersions.GetValueOrDefault(shown.Id) + 1;
+        var stop = new CancellationTokenSource();
+        sideChatLoadVersions[shown.Id] = version;
+        sideChatLoads[shown.Id] = stop;
+        sideChatsLoading.Add(shown.Id);
+        sideChatProblems.Remove(shown.Id);
+        Changed();
+
+        try
+        {
+            var page = await api.ListSideChats(SpaceId, shown.Id, before, stop.Token);
+
+            if (sideChatLoadVersions.GetValueOrDefault(shown.Id) != version)
+            {
+                return;
+            }
+
+            var pageIds = refresh || !loaded
+                ? sideChatPageIds[shown.Id] = []
+                : sideChatPageIds.GetValueOrDefault(shown.Id) ?? (sideChatPageIds[shown.Id] = []);
+
+            foreach (var chat in page.Chats)
+            {
+                if (!deletedSideChats.Contains(chat.Id))
+                {
+                    threads[chat.Id] = chat;
+                    if (!pageIds.Contains(chat.Id))
+                    {
+                        pageIds.Add(chat.Id);
+                    }
+                }
+            }
+
+            sideChatCursors[shown.Id] = page.Older;
+            sideChatsLoaded.Add(shown.Id);
+        }
+        catch (OperationCanceledException exception) when (stop.IsCancellationRequested)
+        {
+            logger.LogDebug(exception, "An older side chat page for bot {BotId} was superseded", shown.Id);
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(exception, "Side chats for bot {BotId} could not be read on the {Screen} screen", shown.Id, nameof(TalkViewModel));
+            if (sideChatLoadVersions.GetValueOrDefault(shown.Id) == version)
+            {
+                sideChatProblems[shown.Id] = Failures.Sentence(exception, "Try loading more side chats again.");
+            }
+        }
+        finally
+        {
+            if (sideChatLoadVersions.GetValueOrDefault(shown.Id) == version)
+            {
+                sideChatsLoading.Remove(shown.Id);
+            }
+
+            if (sideChatLoads.GetValueOrDefault(shown.Id) == stop)
+            {
+                sideChatLoads.Remove(shown.Id);
+            }
+
+            stop.Dispose();
         }
     }
 
@@ -648,6 +916,12 @@ public sealed class TalkViewModel(
                 await LoadThreads(crew, cancellationToken, reportChanges: true);
                 bots = crew;
 
+                await RefreshOpenSideChat(cancellationToken);
+                if (Side is SideView.List)
+                {
+                    await LoadSideChats(refresh: false);
+                }
+
                 // A connection that came back may have missed the answers these panes waited for. Reading them again
                 // here fixes the screen without asking the person to press anything.
                 Changed();
@@ -665,7 +939,7 @@ public sealed class TalkViewModel(
             }
             else if (signal.ThreadId is { } threadId)
             {
-                threads[threadId] = await api.GetThread(SpaceId, threadId, cancellationToken);
+                Remember(await api.GetThread(SpaceId, threadId, cancellationToken));
                 if (signal.Kind is UserSignalKinds.ThreadChanged)
                 {
                     threadRevisions[threadId] = threadRevisions.GetValueOrDefault(threadId) + 1;
@@ -675,13 +949,39 @@ public sealed class TalkViewModel(
         catch (DroverApiException exception) when (exception.StatusCode is HttpStatusCode.NotFound && signal.ThreadId is { } removed)
         {
             logger.LogInformation(exception, "Thread {ThreadId} is no longer visible on the {Screen} screen", removed, nameof(TalkViewModel));
-            threads.Remove(removed);
-            threadRevisions.Remove(removed);
+            if (threads.GetValueOrDefault(removed) is { IsMain: false } thread)
+            {
+                ui.Post(() => ForgetDeletedSideChat(removed, thread.BotId));
+            }
+            else
+            {
+                threads.Remove(removed);
+                threadRevisions.Remove(removed);
+            }
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
             // The crew keeps what it showed; the next signal or reconnection reads it again.
             logger.LogWarning(exception, "A thread could not be read again on the {Screen} screen", nameof(TalkViewModel));
+        }
+    }
+
+    private async Task RefreshOpenSideChat(CancellationToken cancellationToken)
+    {
+        if (Side is not SideView.Chat || ThreadId is not { } id || Shown is not { } bot || threads.ContainsKey(id))
+        {
+            return;
+        }
+
+        try
+        {
+            Remember(await api.GetThread(SpaceId, id, cancellationToken));
+            threadRevisions[id] = threadRevisions.GetValueOrDefault(id) + 1;
+        }
+        catch (DroverApiException exception) when (exception.StatusCode is HttpStatusCode.NotFound)
+        {
+            logger.LogInformation(exception, "Side chat {ThreadId} disappeared while signals were disconnected", id);
+            ui.Post(() => ForgetDeletedSideChat(id, bot.Id));
         }
     }
 
@@ -745,7 +1045,7 @@ public sealed class TalkViewModel(
             },
             pane =>
             {
-                pane.OnThreadStarted = made => Heard(() => SideChatStarted(made));
+                pane.OnThreadStarted = made => Heard(() => SideChatStarted(made, pane));
                 pane.OnThreadChanged = changed => Heard(() => Remember(changed));
                 pane.OnBusyChanged = busy => Rendered(SideBusyChanged(busy));
                 pane.OnHandoffsChanged = handoffs => Heard(() => sideHandoffs = handoffs);
@@ -775,15 +1075,18 @@ public sealed class TalkViewModel(
             return null;
         }
 
+        var next = parameters();
+        next = next with { ModelConnectionName = connections?.FirstOrDefault(connection => connection.Id == next.Bot.ModelConnectionId)?.Name };
+
         if (current is null || !Equals(key, wanted))
         {
             current?.Dispose();
-            current = new(api, session, toasts, inbox, ui, loggers.CreateLogger<ConversationViewModel>(), parameters());
+            current = new(api, session, toasts, inbox, ui, loggers.CreateLogger<ConversationViewModel>(), next, display);
             listen(current);
             key = wanted;
         }
 
-        _ = current.SetParameters(parameters());
+        _ = current.SetParameters(next);
         return current;
     }
 
@@ -897,14 +1200,26 @@ public sealed class TalkViewModel(
         shownSide = side;
     }
 
-    private void SideChatStarted(ThreadSummary made)
+    private void SideChatStarted(ThreadSummary made, ConversationViewModel pane)
     {
-        startedThreadId = made.Id;
-        threads[made.Id] = made;
-        navigator.NavigateTo(Addresses.SideChat(made.BotId, made.Id), replace: true);
+        Remember(made);
+        if (!gone && Side is SideView.New && Shown?.Id == made.BotId && ReferenceEquals(SidePane, pane))
+        {
+            startedThreadId = made.Id;
+            navigator.NavigateTo(Addresses.SideChat(made.BotId, made.Id), replace: true);
+        }
     }
 
-    private void Remember(ThreadSummary changed) => threads[changed.Id] = changed;
+    private void Remember(ThreadSummary changed)
+    {
+        threads[changed.Id] = changed;
+        if (!changed.IsMain && sideChatsLoaded.Contains(changed.BotId))
+        {
+            var pageIds = sideChatPageIds.GetValueOrDefault(changed.BotId) ?? (sideChatPageIds[changed.BotId] = []);
+            pageIds.Remove(changed.Id);
+            pageIds.Insert(0, changed.Id);
+        }
+    }
 
     private async Task MainBusyChanged(bool busy)
     {

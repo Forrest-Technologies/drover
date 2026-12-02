@@ -7,6 +7,7 @@ namespace Drover.Ui.Chat;
 /// are the files the message carries. <see cref="Reasoning"/> is what the bot reasoned before its words, when its model
 /// shared that, and <see cref="Sources"/> are the sources its words cite.
 /// <see cref="SentBy"/> says, in words, that a schedule sent the message for the person, who did not type it.
+/// <see cref="Quote"/> is the question a card answer quotes, or the earlier message a reply quotes.
 /// <see cref="RunId"/> is the run that wrote a bot's message; <see cref="EndsReply"/> is true on the last words of a
 /// finished run when the reader can see its usage. <see cref="ActivityRunId"/> links the run's last stored reply to its activity.
 /// <see cref="Model"/> is the model that wrote a bot's stored message, when the server kept it.
@@ -17,9 +18,13 @@ public sealed record ChatMessage(string Key, bool FromPerson, string Text, bool 
 {
     #region Properties
 
+    public DateTimeOffset? At { get; init; }
+
     public IReadOnlyList<ToolCard> Tools { get; init; } = [];
 
     public string? SentBy { get; init; }
+
+    public QuoteView? Quote { get; init; }
 
     public IReadOnlyList<SharedFile> Files { get; init; } = [];
 
@@ -45,6 +50,30 @@ public sealed record ChatMessage(string Key, bool FromPerson, string Text, bool 
     public string? Model { get; init; }
 
     public VersionSwitch? Versions { get; init; }
+
+    /// <summary>True when a person rewrote the words of this message in place: the message says so.</summary>
+    public bool Edited { get; init; }
+
+    /// <summary>
+    /// False when the message is another member's (or a reply written for one), which the reader may copy but not
+    /// change. True when nobody can tell, as before there is a reader.
+    /// </summary>
+    public bool Owned { get; init; } = true;
+
+    /// <summary>The person's own message may be edited and sent again: offered on every message, not only the last.</summary>
+    public bool MayResend { get; init; }
+
+    /// <summary>A reply may be written again: offered on every reply, not only the last.</summary>
+    public bool MayAnother { get; init; }
+
+    /// <summary>
+    /// The message's words may be rewritten in place: a reply's last words once its run is over, or a message of the
+    /// person's own that is still waiting to be sent.
+    /// </summary>
+    public bool MayChangeText { get; init; }
+
+    /// <summary>The message may be deleted, with the rest of its reply when it is one.</summary>
+    public bool MayDelete { get; init; }
 
     public bool MayEdit { get; init; }
 

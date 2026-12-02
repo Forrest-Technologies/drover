@@ -23,10 +23,14 @@ public static class DataServiceExtensions
         services.AddScoped<AppearanceRepository>();
         services.AddScoped<FileRepository>();
         services.AddScoped<MemoryRepository>();
+        services.AddScoped<InitiativeRepository>();
+        services.AddScoped<MemoryForgetRepository>();
         services.AddScoped<ServerHealthRepository>();
         services.AddScoped<SecretRepository>();
         services.AddScoped<ModelConnectionRepository>();
         services.AddScoped<DecisionConnectionRepository>();
+        services.AddScoped<PhoneConnectionRepository>();
+        services.AddScoped<PhoneCallRepository>();
         services.AddScoped<ModelConnectionCredentialRepository>();
         services.AddScoped<MessageRepository>();
         services.AddScoped<AgentSessionRepository>();
@@ -42,12 +46,16 @@ public static class DataServiceExtensions
         services.AddScoped<ToolConnectionRepository>();
         services.AddScoped<BotScheduleRepository>();
         services.AddScoped<BotRuleRepository>();
+        services.AddScoped<RuleSuggestionRepository>();
         services.AddScoped<SandboxSecretRepository>();
+        services.AddScoped<GitAccountRepository>();
         services.AddScoped<AllowAllWindowRepository>();
         services.AddScoped<ExtensionRepository>();
         services.AddScoped<SandboxRepository>();
         services.AddScoped<AuditRepository>();
         services.AddSingleton(provider => new SandboxCommandLocks(appConnectionString, provider.GetRequiredService<ILogger<SandboxCommandLocks>>()));
+        services.AddSingleton(provider => new SecretInputLocks(
+            appConnectionString, provider.GetRequiredService<ILogger<SecretInputLocks>>()));
         services.AddSingleton(provider => new ModelCredentialLocks(appConnectionString, provider.GetRequiredService<ILogger<ModelCredentialLocks>>()));
         services.AddSingleton(provider => new RunWakeListener(appConnectionString, provider.GetRequiredService<ILogger<RunWakeListener>>()));
         services.AddDbContext<DroverDbContext>((provider, options) => options

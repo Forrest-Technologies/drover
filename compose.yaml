@@ -116,8 +116,17 @@ services:
       DROVER_PUBLIC_URL: ${DROVER_PUBLIC_URL:-}
       # Sandboxes at E2B (optional): put E2B_API_KEY=... in .env beside this file. Held in memory only.
       Drover__Sandbox__E2B__ApiKey: ${E2B_API_KEY:-}
+      # External memory (optional). Configure in .env or leave the provider empty.
+      Drover__Memory__Provider: ${DROVER_MEMORY_PROVIDER:-}
+      Drover__Memory__Honcho__BaseUrl: ${DROVER_HONCHO_BASE_URL:-}
+      Drover__Memory__Honcho__ApiKey: ${DROVER_HONCHO_API_KEY:-}
       # Web search (optional): the address of a SearXNG instance with JSON output on (search.formats lists json).
       # Drover__WebSearch__SearXng__BaseUrl: http://searxng:8080/
+      # Git for bots (optional): your GitHub App, set up as docs/self-hosting.md#git-hosts describes. Put
+      # DROVER_GITHUB_CLIENT_ID, DROVER_GITHUB_APP_SLUG and DROVER_GITHUB_PRIVATE_KEY (the PEM, one line with \n) in .env.
+      Drover__Git__GitHub__ClientId: ${DROVER_GITHUB_CLIENT_ID:-}
+      Drover__Git__GitHub__AppSlug: ${DROVER_GITHUB_APP_SLUG:-}
+      Drover__Git__GitHub__PrivateKey: ${DROVER_GITHUB_PRIVATE_KEY:-}
     volumes:
       - drover-app-secrets:/run/secrets:ro
       - drover-keys:/var/lib/drover/keys

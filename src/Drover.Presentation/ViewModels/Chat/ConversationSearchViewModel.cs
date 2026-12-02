@@ -313,7 +313,7 @@ public sealed class ConversationSearchViewModel(
 
     public const string OlderAction = "Search older messages";
 
-    public const string FailedTitle = "Drover could not search your conversations";
+    public const string FailedTitle = "DroverHand could not search your conversations";
 
     public const string TryAgain = "Try again";
 

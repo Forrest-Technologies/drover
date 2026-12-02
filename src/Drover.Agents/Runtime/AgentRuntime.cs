@@ -31,15 +31,34 @@ public sealed class AgentRuntime(
         var session = await sessions.GetOrCreateSessionAsync(agent, key, cancellationToken);
         var translator = new AgentEventTranslator(run);
 
-        await foreach (var update in agent.RunStreamingAsync(ApprovalMessages(execution), session, cancellationToken: cancellationToken))
+        var messages = ApprovalMessages(execution);
+
+        // A call cleared by a rule check, or refused by its own tool, is answered here, on the same session, with no
+        // release to a worker. The session is saved first, with the held requests in it, so a restart before the
+        // answer hands it over again.
+        while (true)
         {
-            foreach (var agentEvent in await translator.Translate(update, cancellationToken))
+            await foreach (var update in agent.RunStreamingAsync(messages, session, cancellationToken: cancellationToken))
+            {
+                foreach (var agentEvent in await translator.Translate(update, cancellationToken))
+                {
+                    yield return agentEvent;
+                }
+            }
+
+            await sessions.SaveSessionAsync(agent, key, session, cancellationToken);
+
+            foreach (var agentEvent in await translator.SettleHeldCalls(cancellationToken))
             {
                 yield return agentEvent;
             }
+
+            if ((messages = translator.TakeAnswers()) is [])
+            {
+                break;
+            }
         }
 
-        await sessions.SaveSessionAsync(agent, key, session, cancellationToken);
         logger.LogInformation("Run {RunId} step finished, waiting: {Waiting}", execution.RunId, translator.Waiting);
         yield return new RunFinished(translator.Waiting ? RunOutcome.Waiting : RunOutcome.Completed);
     }
@@ -62,8 +81,30 @@ public sealed class AgentRuntime(
             services => services.GetRequiredService<MessageRepository>().GetThread(execution.ThreadId, cancellationToken),
             cancellationToken);
 
-        return new RunContext(execution, governor, database, thread
-            ?? throw new InvalidOperationException($"Thread {execution.ThreadId} is not visible to the run's principal."));
+        var visibleThread = thread
+            ?? throw new InvalidOperationException($"Thread {execution.ThreadId} is not visible to the run's principal.");
+        var context = new RunContext(execution, governor, database, visibleThread);
+        var (messages, finishedToolCallIds) = await database.Transact(
+            async services =>
+            {
+                var messages = await services.GetRequiredService<MessageRepository>()
+                    .ListMessages(visibleThread.Id, cancellationToken);
+                var requestedCallIds = messages
+                    .Where(message => message.RunId == execution.RunId && message.Role is MessageRole.Assistant)
+                    .SelectMany(message => message.Parts.OfType<ToolCallPart>())
+                    .Select(call => ToolCallIds.For(execution.RunId, call.CallId))
+                    .ToList();
+                var finishedToolCallIds = (await services.GetRequiredService<ToolCallRepository>()
+                        .ListToolCalls(requestedCallIds, cancellationToken))
+                    .Where(call => call.FinishedAt is not null)
+                    .Select(call => call.Id)
+                    .ToHashSet();
+
+                return (messages, finishedToolCallIds);
+            },
+            cancellationToken);
+        context.RestoreRequestedCalls(messages, finishedToolCallIds);
+        return context;
     }
 
     private AIAgent BuildAgent(RunContext run) =>

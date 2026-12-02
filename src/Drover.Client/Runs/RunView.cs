@@ -20,6 +20,10 @@ public sealed record RunView
 
     public int Attempt { get; init; }
 
+    public DateTimeOffset? StartedAt { get; init; }
+
+    public DateTimeOffset? FinishedAt { get; init; }
+
     /// <summary>The last event applied. Pass it to <c>WatchRun</c> to go on from here.</summary>
     public long LastSeq { get; init; }
 
@@ -64,6 +68,8 @@ public sealed record RunView
 /// </summary>
 public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> Parts, bool IsStreaming, int? Step)
 {
+    public DateTimeOffset? At { get; init; }
+
     public bool IsPending { get; init; }
 
     public bool Steers { get; init; }
@@ -81,6 +87,12 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
     /// <summary>The model that wrote a stored reply, when the server kept it.</summary>
     public string? Model { get; init; }
 
+    /// <summary>True when a person rewrote the words of the stored message in place.</summary>
+    public bool Edited { get; init; }
+
+    /// <summary>The person who wrote a stored message of a person's.</summary>
+    public Guid? AuthorUserId { get; init; }
+
     /// <summary>
     /// Every version of the message's place, oldest first, this one among them, when there is more than one: the
     /// person edited it, or asked for another reply.
@@ -91,10 +103,22 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
         new(
             stored.Id,
             stored.Role,
-            [.. stored.Parts.Select(part => new PartView(part.Kind, part.Text, part.ToolCallId, part.ToolName, part.Arguments, part.Result, part.IsError, part.File, part.Url))],
+            [.. stored.Parts.Select(part => new PartView(
+                part.Kind,
+                part.Text,
+                part.ToolCallId,
+                part.ToolName,
+                part.Arguments,
+                part.Result,
+                part.IsError,
+                part.File,
+                part.Url,
+                part.Answer,
+                part.Handoff))],
             IsStreaming: false,
             Step: null)
         {
+            At = stored.CreatedAt,
             IsPending = stored.Position is null,
             Steers = stored.Steers,
             ScheduleId = stored.ScheduleId,
@@ -102,15 +126,17 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
             RunId = stored.RunId,
             RunPrincipalUserId = stored.RunPrincipalUserId,
             Model = stored.Model,
+            Edited = stored.Edited,
+            AuthorUserId = stored.AuthorUserId,
             Versions = stored.Versions,
         };
 }
 
 
 /// <summary>
-/// One part of a message: text, reasoning, source, tool_call, tool_result, image, or file. Arguments and result are
-/// JSON text, already redacted. A source is a web address the reply cites (<see cref="Url"/>) with its title as the
-/// text; both came from outside Drover.
+/// One part of a message: text, reasoning, source, tool_call, tool_result, handoff, image, or file. Arguments and
+/// result are JSON text, already redacted. A source is a web address the reply cites (<see cref="Url"/>) with its
+/// title as the text; both came from outside Drover.
 /// </summary>
 public sealed record PartView(
     string Kind,
@@ -121,7 +147,9 @@ public sealed record PartView(
     string? Result = null,
     bool IsError = false,
     FileResponse? File = null,
-    string? Url = null);
+    string? Url = null,
+    CardAnswer? Answer = null,
+    HandoffPartResponse? Handoff = null);
 
 
 /// <summary>
@@ -144,6 +172,8 @@ public sealed record ToolCallView(
     string? RequestId = null,
     IReadOnlyList<ToolApprovalDetail>? Details = null)
 {
+    public DateTimeOffset? RequestedAt { get; init; }
+
     public ImmutableList<ToolOutputPiece> Pieces { get; init; } = [];
 
     /// <summary>The work this call handed to a bot beneath, once the server has begun it; see <see cref="DelegationStarted"/>.</summary>
@@ -174,6 +204,9 @@ public sealed record DelegationView(Guid ChildRunId, Guid ChildBotId, Guid? Chil
     public string? Outcome { get; init; }
 
     public string? Answer { get; init; }
+
+    /// <summary>The note in the target bot's main conversation, when the completed event named one.</summary>
+    public Guid? HandoffMessageId { get; init; }
 
     /// <summary>True while the child has not reported back.</summary>
     public bool IsOut => Outcome is null;

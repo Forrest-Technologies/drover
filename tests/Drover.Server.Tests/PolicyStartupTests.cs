@@ -77,6 +77,121 @@ public sealed class PolicyStartupTests(PostgresServer postgres)
     }
 
     [Theory]
+    [InlineData("MaxCardsPerReply", "4")]
+    [InlineData("MaxCardBytes", "16385")]
+    [InlineData("MaxCardReplies", "5")]
+    [InlineData("MaxCardChoices", "9")]
+    [InlineData("MaxCardFormFields", "7")]
+    [InlineData("MaxCardChecklistItems", "21")]
+    [InlineData("MaxCardTableColumns", "9")]
+    [InlineData("MaxCardTableRows", "51")]
+    [InlineData("MaxCardBoardFigures", "5")]
+    [InlineData("MaxCardBoardStates", "7")]
+    [InlineData("MaxCardBoardRows", "9")]
+    public async Task Hosted_rejects_raised_card_limits(string rule, string setting)
+    {
+        var settings = Hosted(withCertificate: true);
+        settings[$"Drover:Policy:Rules:{rule}"] = setting;
+
+        var message = await StartupFailure(settings);
+
+        message.Should().Contain($"{rule} is set looser than the 'hosted' preset allows");
+    }
+
+    [Theory]
+    [InlineData("MaxRulesPerBot", "51")]
+    [InlineData("MaxSandboxRetentionDays", "15")]
+    public async Task Hosted_rejects_a_limit_raised_past_the_preset(string rule, string setting)
+    {
+        var settings = Hosted(withCertificate: true);
+        settings[$"Drover:Policy:Rules:{rule}"] = setting;
+
+        var message = await StartupFailure(settings);
+
+        message.Should().Contain($"{rule} is set looser than the 'hosted' preset allows");
+    }
+
+    [Theory]
+    [InlineData("MaxRulesPerBot", "500")]
+    [InlineData("MaxSandboxRetentionDays", "365")]
+    [InlineData("MaxRulesPerBot", "2147483647")]
+    public async Task Self_hosted_starts_with_a_limit_raised_past_the_default(string rule, string setting)
+    {
+        var settings = SelfHosted();
+        settings[$"Drover:Policy:Rules:{rule}"] = setting;
+
+        await using var server = await Boot(settings);
+
+        var rules = server.Services.GetRequiredService<IOptions<DeploymentPolicyOptions>>().Value.Rules;
+        var value = rule == nameof(DeploymentPolicy.MaxRulesPerBot) ? rules.MaxRulesPerBot : rules.MaxSandboxRetentionDays;
+        value.Should().Be(int.Parse(setting, CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-5")]
+    public async Task Self_hosted_with_a_person_command_limit_below_one_second_does_not_start_and_names_the_setting(string value)
+    {
+        var settings = SelfHosted();
+        settings["Drover:Sandbox:PersonCommandSeconds"] = value;
+
+        var boot = () => Boot(settings);
+
+        await boot.Should().ThrowAsync<OptionsValidationException>()
+            .WithMessage("*Drover:Sandbox:PersonCommandSeconds*");
+    }
+
+    [Fact]
+    public async Task Self_hosted_with_a_person_command_limit_of_nine_hundred_starts()
+    {
+        var settings = SelfHosted();
+        settings["Drover:Sandbox:PersonCommandSeconds"] = "900";
+
+        await using var server = await Boot(settings);
+
+        server.Services.GetRequiredService<IOptions<SandboxControlOptions>>().Value.PersonCommandSeconds.Should().Be(900);
+    }
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("3000000")]
+    [InlineData("2147483647")]
+    public async Task Self_hosted_with_an_impossible_unsent_upload_days_does_not_start_and_names_the_setting(string value)
+    {
+        var settings = SelfHosted();
+        settings["Files:UnsentUploadDays"] = value;
+
+        var boot = () => Boot(settings);
+
+        await boot.Should().ThrowAsync<OptionsValidationException>()
+            .WithMessage("*Files:UnsentUploadDays*");
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("14")]
+    public async Task Self_hosted_with_a_usable_unsent_upload_days_starts(string value)
+    {
+        var settings = SelfHosted();
+        settings["Files:UnsentUploadDays"] = value;
+
+        await using var server = await Boot(settings);
+
+        server.Services.GetRequiredService<IOptions<FilesOptions>>().Value.UnsentUploadDays.Should().Be(int.Parse(value, CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public async Task Hosted_with_written_patterns_turned_on_does_not_start_and_names_the_rule()
+    {
+        var settings = Hosted(withCertificate: true);
+        settings["Drover:Policy:Rules:AllowWrittenRulePatterns"] = "true";
+
+        var message = await StartupFailure(settings);
+
+        message.Should().Contain("AllowWrittenRulePatterns is set looser than the 'hosted' preset allows");
+    }
+
+    [Theory]
     [InlineData("KeyRingProtection", "-1")]
     [InlineData("KeyRingProtection", "7")]
     [InlineData("SandboxAdapters", "-1")]

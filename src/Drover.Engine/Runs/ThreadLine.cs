@@ -1,7 +1,10 @@
 namespace Drover.Engine.Runs;
 
-/// <summary>A run that was just queued, and the events to publish once its transaction has committed.</summary>
-public sealed record QueuedRun(Run Run, IReadOnlyList<RunEvent> Events);
+/// <summary>
+/// A run that was just queued, the events to publish once its transaction has committed, and the message that
+/// started it.
+/// </summary>
+public sealed record QueuedRun(Run Run, IReadOnlyList<RunEvent> Events, Message? Trigger = null);
 
 /// <summary>
 /// A thread's line of work. A thread has one root run at a time. A message sent while that run works is stored as
@@ -16,6 +19,7 @@ public sealed class ThreadLine(
     RunEventRepository events,
     ToolCallRepository toolCalls,
     ThreadRepository threads,
+    HandoffNotes handoffs,
     TimeProvider time)
 {
     #region Private Fields
@@ -54,7 +58,7 @@ public sealed class ThreadLine(
             new RunStatusChanged(RunStatus.Queued.ToWireName(), null, null, run.Attempt, null));
         var stored = await events.Append(run.Id, thread, [queued], cancellationToken);
         await runs.SignalWorkers(cancellationToken);
-        return new QueuedRun(run, stored);
+        return new QueuedRun(run, stored, trigger);
     }
 
     /// <summary>
@@ -96,9 +100,9 @@ public sealed class ThreadLine(
 
         await PlaceMessagesOf(run, thread, cancellationToken);
 
-        foreach (var call in await toolCalls.ListPendingApprovals(thread.Id, cancellationToken))
+        foreach (var call in await toolCalls.ListUnfinishedHumanCalls(thread.Id, cancellationToken))
         {
-            ToolDecisions.Deny(call, EndedBeforeApproval, time.GetUtcNow());
+            ToolDecisions.Expire(call, EndedBeforeApproval, time.GetUtcNow());
         }
 
         // The query answers from the database, where the messages placed a moment ago are still pending; the rows
@@ -139,13 +143,14 @@ public sealed class ThreadLine(
                 continue;
             }
 
-            foreach (var call in await toolCalls.ListPendingApprovals(thread.Id, cancellationToken))
+            foreach (var call in await toolCalls.ListUnfinishedHumanCalls(thread.Id, cancellationToken))
             {
-                ToolDecisions.Deny(call, EndedBeforeApproval, time.GetUtcNow());
+                ToolDecisions.Expire(call, EndedBeforeApproval, time.GetUtcNow());
             }
 
             var cancelled = new RunStatusChanged(RunStatus.Cancelled.ToWireName(), child.StatusReason, null, child.Attempt, child.Usage.ToTotals());
             written.AddRange(await events.Append(root.Id, thread, [RunEventWriter.Event(child.Id, RunEventTypes.RunCancelled, cancelled)], cancellationToken));
+            await handoffs.Append(child, cancellationToken);
         }
 
         return written;
@@ -164,6 +169,21 @@ public static class ToolDecisions
         call.Status = ToolCallStatus.Denied;
         call.Result = JsonSerializer.SerializeToElement(new { error = reason });
         call.IsError = true;
+        call.FinishedAt = now;
+    }
+
+    public static void Expire(ToolCall call, string reason, DateTimeOffset now)
+    {
+        if (call.Status is not ToolCallStatus.Claimed)
+        {
+            Deny(call, reason, now);
+            return;
+        }
+
+        call.Status = ToolCallStatus.Denied;
+        call.Result = JsonSerializer.SerializeToElement(
+            new { typed = false, note = "The value was not confirmed typed." });
+        call.IsError = false;
         call.FinishedAt = now;
     }
 

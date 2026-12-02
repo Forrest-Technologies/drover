@@ -22,7 +22,7 @@ public sealed class OpenAIPlanSignInTests
         step.Code.Should().BeNull();
         var query = OpenAIPlanAuthServer.Parse(step.Address.Query);
         query["client_id"].Should().Be("dynamic_agent_client");
-        query["agent_name_hint"].Should().Be("Drover");
+        query["agent_name_hint"].Should().Be("DroverHand");
         query["ext_agent_host_id"].Should().StartWith("urn:uuid:");
         Guid.TryParse(query["ext_agent_host_id"]["urn:uuid:".Length..], out _).Should().BeTrue();
         query["response_type"].Should().Be("code");
@@ -273,7 +273,7 @@ public sealed class OpenAIPlanSignInTests
 
     #endregion
 
-    #region Helpers
+    #region Adapter Fixtures
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

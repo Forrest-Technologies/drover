@@ -37,7 +37,7 @@ public sealed class ProjectRunContextTests(PostgresServer postgres)
         (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
 
         var request = world.Model.Requests.Should().ContainSingle().Subject;
-        request.Options.Instructions.Should().Be(BotInstructions);
+        request.Options.Instructions.Should().Be(ExpectedInstructions(BotInstructions));
         TextOf(request).Should().NotContain(ProjectInstructionSource.Heading);
         TextOf(request).Should().NotContain(ProjectFileGrant.Heading);
     }
@@ -57,7 +57,7 @@ public sealed class ProjectRunContextTests(PostgresServer postgres)
         var first = await world.Post(thread!.Id, "Anything shared?");
         (await world.WaitForStatus(first, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
         var beforeFile = world.Model.Requests.Should().ContainSingle().Subject;
-        beforeFile.Options.Instructions.Should().Be(BotInstructions, "empty project instructions add no labeled source");
+        beforeFile.Options.Instructions.Should().Be(ExpectedInstructions(BotInstructions), "empty project instructions add no labeled source");
         TextOf(beforeFile).Should().NotContain(ProjectFileGrant.Heading);
         (await world.ReadRun(first)).Tainted.Should().BeFalse("instructions alone are not a file");
 
@@ -67,7 +67,7 @@ public sealed class ProjectRunContextTests(PostgresServer postgres)
         (await world.WaitForStatus(second, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
 
         var withFiles = world.Model.Requests[1];
-        withFiles.Options.Instructions.Should().Be(BotInstructions);
+        withFiles.Options.Instructions.Should().Be(ExpectedInstructions(BotInstructions));
         var body = TextOf(withFiles);
         body.Should().Contain(ProjectFileGrant.Heading);
         body.Should().Contain("quarterly figures stay in the file");
@@ -121,7 +121,7 @@ public sealed class ProjectRunContextTests(PostgresServer postgres)
         (await RemoveProject(world, project.Id)).Should().BeTrue();
         var third = await world.Post(thread.Id, "After.");
         (await world.WaitForStatus(third, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
-        world.Model.Requests[2].Options.Instructions.Should().Be("Answer in one line.");
+        world.Model.Requests[2].Options.Instructions.Should().Be(ExpectedInstructions("Answer in one line."));
         TextOf(world.Model.Requests[2]).Should().NotContain(ProjectInstructionSource.Heading);
     }
 
@@ -169,7 +169,7 @@ public sealed class ProjectRunContextTests(PostgresServer postgres)
         var script = new ScriptedModel([new TextOutput("Owner.")], [new TextOutput("Other.")], [new TextOutput("Member.")]);
         await using var world = await RunWorld.Create(postgres, script);
         await TurnMemoryOn(world, world.BotId);
-        await world.Grant("memory.list", GrantEffect.Allow);
+        await world.Grant("memory.save", GrantEffect.Deny);
         var otherBot = await world.Transact(async services =>
         {
             var change = await services.GetRequiredService<BotService>().Create(
@@ -180,7 +180,7 @@ public sealed class ProjectRunContextTests(PostgresServer postgres)
             return change.Bot!.Id;
         });
         await TurnMemoryOn(world, otherBot);
-        await world.GrantTo(otherBot, "memory.save", GrantEffect.Allow);
+        await world.GrantTo(otherBot, "memory.list", GrantEffect.Deny);
         world.StartHost();
         var project = await CreateProject(world, "Crew", "Shared brief for both bots.");
         var ownerThread = await ThreadIn(world, world.BotId, project.Id);
@@ -770,6 +770,8 @@ public sealed class ProjectRunContextTests(PostgresServer postgres)
         }));
 
     private static string TextOf(ModelChatRequest request) => string.Join("\n", request.Messages.Select(Text));
+
+    private static string ExpectedInstructions(string instructions) => $"{instructions}\n\n{ConversationCards.RunGuidance}";
 
     private static Task<bool> SetVision(RunWorld world, bool vision) =>
         world.Read(async db =>

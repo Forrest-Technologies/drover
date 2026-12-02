@@ -57,7 +57,7 @@ public sealed partial class BotSandboxViewModel(
 
     public static string LoadingNote => "Loading the sandbox.";
 
-    public static string LoadFailedTitle => "Drover could not load this sandbox";
+    public static string LoadFailedTitle => "DroverHand could not load this sandbox";
 
     public static string NotPermittedTitle => "You cannot use this sandbox";
 
@@ -154,7 +154,7 @@ public sealed partial class BotSandboxViewModel(
         _ => BotSandboxContent.Sandbox,
     };
 
-    public string PageTitle => Bot is null ? "Sandbox · Drover" : $"{Bot.Name}'s sandbox · Drover";
+    public string PageTitle => Bot is null ? "Sandbox · DroverHand" : $"{Bot.Name}'s sandbox · DroverHand";
 
     /// <summary>The words of the link back to the bot.</summary>
     public string BackLabel => $"Back to {Bot?.Name ?? "Bot"}";
@@ -209,8 +209,8 @@ public sealed partial class BotSandboxViewModel(
     public string TerminalHint => Status switch
     {
         { State: "none" } => "Run a shell command to start the sandbox.",
-        { Desktop: true } => "Run a shell command for up to five minutes. Use the interactive terminal for prompts.",
-        _ => "Run a shell command for up to five minutes.",
+        { Desktop: true } => "Run a shell command for up to five minutes by default. Use the interactive terminal for prompts.",
+        _ => "Run a shell command for up to five minutes by default.",
     };
 
     /// <summary>The terminal offers the interactive one only where there is a desktop to open it on.</summary>

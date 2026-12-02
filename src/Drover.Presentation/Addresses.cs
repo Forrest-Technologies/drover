@@ -28,6 +28,9 @@ public static class Addresses
 
     public const string Tools = "/tools";
 
+    /// <summary>The phone providers connected to the space and the tools they add.</summary>
+    public const string Phone = "/tools/phone";
+
     public const string Extensions = "/extensions";
 
     public const string Status = "/status";
@@ -36,6 +39,9 @@ public static class Addresses
 
     /// <summary>Which models listen, speak and hold live calls in the space.</summary>
     public const string Voice = "/voice";
+
+    /// <summary>The git accounts of the space and which bots may read or push to their repositories.</summary>
+    public const string Git = "/git";
 
     #endregion
 
@@ -53,6 +59,9 @@ public static class Addresses
     /// <summary>What a bot remembers about the person, beside its main conversation.</summary>
     public static string Memory(Guid botId) => $"/talk/{botId}/memory";
 
+    /// <summary>A person's initiative settings and game plan for a bot.</summary>
+    public static string Initiative(Guid botId) => $"/bots/{botId}/initiative";
+
     /// <summary>A bot's sandbox screen, beside its main conversation.</summary>
     public static string Screen(Guid botId) => $"/talk/{botId}/screen";
 
@@ -69,6 +78,10 @@ public static class Addresses
     public static string Moment(Guid botId, Guid threadId, Guid messageId, bool inMainConversation) =>
         $"{(inMainConversation ? Talk(botId) : SideChat(botId, threadId))}#{MessageAnchors.Anchor(messageId)}";
 
+    /// <summary>A message in a bot's main conversation.</summary>
+    public static string Moment(Guid botId, Guid messageId) =>
+        $"{Talk(botId)}#{MessageAnchors.Anchor(messageId)}";
+
     /// <summary>The side chats a person has with a bot.</summary>
     public static string SideChats(Guid botId) => $"/talk/{botId}/side";
 
@@ -83,6 +96,9 @@ public static class Addresses
     /// </summary>
     public static string Work(Guid botId, Guid workerId, Guid threadId) => $"/talk/{botId}/work/{workerId}/{threadId}";
 
+    /// <summary>The connection form with one provider already chosen.</summary>
+    public static string AddModelConnection(string provider) => $"{Models}?add={Uri.EscapeDataString(provider)}";
+
     public static string Bot(Guid botId) => $"/bots/{botId}";
 
     /// <summary>The editor on a bot that is not made yet, beneath <paramref name="parentBotId"/> when there is one.</summary>
@@ -90,6 +106,9 @@ public static class Addresses
 
     /// <summary>One project: its instructions, its files, and its conversations.</summary>
     public static string Project(Guid projectId) => $"/projects/{projectId}";
+
+    /// <summary>A bot's editor with its Rules section open.</summary>
+    public static string BotRules(Guid botId) => $"/bots/{botId}?section=rules";
 
     /// <summary>A bot's editor with its Memory section open.</summary>
     public static string BotMemory(Guid botId) => $"/bots/{botId}?section=memory";

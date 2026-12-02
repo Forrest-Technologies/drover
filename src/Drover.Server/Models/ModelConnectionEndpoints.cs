@@ -304,8 +304,8 @@ public static class ModelConnectionEndpoints
         var access = context.GetSpaceAccess();
         return signIns.CancelPoll(access.SpaceId, access.UserId, attemptId) switch
         {
-            204 => TypedResults.NoContent(),
-            404 => TypedResults.NotFound(),
+            ModelSignInCancellation.Cancelled => TypedResults.NoContent(),
+            ModelSignInCancellation.NotFound => TypedResults.NotFound(),
             _ => TypedResults.Problem(
                 title: "This sign-in already ended or is finishing. Check Models for the result.",
                 statusCode: StatusCodes.Status409Conflict),

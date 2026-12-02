@@ -147,6 +147,41 @@ public sealed class UsageTests(PostgresServer postgres)
 
     #endregion
 
+    #region Poe Prices
+
+    [Fact]
+    public async Task A_run_on_a_poe_sign_in_records_the_catalog_cost()
+    {
+        var script = new ScriptedModel([new TextOutput("Hello.")]);
+        var poe = new ScriptedModelProvider(script, "poe_signin");
+        await using var world = await RunWorld.Create(
+            postgres,
+            script,
+            everyHost: services => services.AddSingleton<IModelClientProvider>(poe));
+        await world.Read(async db =>
+        {
+            var connection = await db.ModelConnections.SingleAsync(found => found.Id == world.ConnectionId, RunWorld.Token);
+            connection.Kind = "poe_signin";
+            var entry = await db.ModelCatalog.SingleAsync(
+                found => found.ModelConnectionId == world.ConnectionId && found.Model == "scripted",
+                RunWorld.Token);
+            // What Poe's list records for prompt 0.000002 and completion 0.000006 per token.
+            entry.Pricing = new ModelPricing { InputPerMillion = 2m, OutputPerMillion = 6m };
+            return true;
+        });
+        world.StartHost();
+
+        var runId = await world.Post(await world.NewThread(), "Hi.");
+        (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
+
+        var record = (await world.ReadUsage(runId)).Should().ContainSingle().Subject;
+        record.InputTokens.Should().Be(10);
+        record.OutputTokens.Should().Be(5);
+        record.Cost.Should().Be(0.00005m);
+    }
+
+    #endregion
+
     #region Unknown Prices
 
     [Fact]
@@ -172,6 +207,67 @@ public sealed class UsageTests(PostgresServer postgres)
         var completed = (await world.ReadEvents(runId)).Where(stored => stored.Type == RunEventTypes.MessageCompleted).Select(RunWorld.Data<MessageCompleted>);
         completed.Should().NotBeEmpty().And.OnlyContain(
             message => message.Message.RunPrincipalUserId == world.UserId, "a client decides from it whether the reply's usage can be read");
+    }
+
+    [Fact]
+    public async Task A_run_with_no_recorded_calls_does_not_report_free_usage()
+    {
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel());
+        var run = await SeedRun(world, await world.NewThread(), world.BotId, world.UserId);
+
+        var detail = await RunUsage(world, run.Id, world.UserId, isSpaceAdmin: false);
+
+        detail!.Own.Should().Be(new UsageFigure(null, 0, 0));
+    }
+
+    [Theory]
+    [InlineData("anthropic")]
+    [InlineData("anthropic_signin")]
+    public async Task Anthropic_and_AnthropicPlan_streamed_replies_record_positive_input_and_output_tokens(string kind)
+    {
+        var script = new ScriptedModel([new TextOutput("Hello.")]);
+        var handler = new AnthropicRunHandler();
+        var clients = new StaticHttpClientFactory(handler);
+        IModelClientProvider provider = kind == AnthropicProvider.ConnectionKind
+            ? new AnthropicProvider(clients)
+            : new AnthropicPlanProvider(clients, new StaticOptionsMonitor<AnthropicPlanSignInOptions>(new()));
+        var signIn = kind == AnthropicPlanSignIn.ConnectionKind ? new FakeModelSignIn(kind) : null;
+        await using var world = await RunWorld.Create(
+            postgres,
+            script,
+            everyHost: services =>
+            {
+                services.AddSingleton<IModelClientProvider>(provider);
+
+                if (signIn is not null)
+                {
+                    services.AddSingleton<IModelSignIn>(signIn);
+                }
+            });
+        await world.Read(async db =>
+        {
+            var connection = await db.ModelConnections.SingleAsync(found => found.Id == world.ConnectionId, RunWorld.Token);
+            connection.Kind = kind;
+            var entry = await db.ModelCatalog.SingleAsync(
+                found => found.ModelConnectionId == world.ConnectionId && found.Model == "scripted",
+                RunWorld.Token);
+            entry.Pricing = new ModelPricing();
+            return true;
+        });
+        var host = world.StartHost();
+        if (signIn is not null)
+        {
+            await ModelCredentialsTests.SignIn(world, host, signIn, world.UserId);
+        }
+
+        var runId = await world.Post(await world.NewThread(), "Hi.");
+        (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
+
+        var recorded = await world.ReadUsage(runId);
+        recorded.Should().ContainSingle();
+        recorded[0].InputTokens.Should().Be(12);
+        recorded[0].OutputTokens.Should().Be(9);
+        recorded[0].Cost.Should().BeNull();
     }
 
     [Fact]
@@ -395,7 +491,11 @@ public sealed class UsageTests(PostgresServer postgres)
         world.Read(async db => Figure(await db.UsageRecords.Where(usage => botIds.Contains(usage.BotId)).ToListAsync(RunWorld.Token)));
 
     private static Task<UsageFigure> StoredRunSum(RunWorld world, Guid[] runIds) =>
-        world.Read(async db => Figure(await db.UsageRecords.Where(usage => runIds.Contains(usage.RunId)).ToListAsync(RunWorld.Token)));
+        world.Read(
+            async db => Figure(
+                await db.UsageRecords
+                    .Where(usage => usage.RunId.HasValue && runIds.Contains(usage.RunId.Value))
+                    .ToListAsync(RunWorld.Token)));
 
     private static UsageFigure Figure(List<UsageRecord> records) =>
         new(records.Sum(record => record.Cost ?? 0), records.Sum(record => record.InputTokens), records.Sum(record => record.OutputTokens));
@@ -428,6 +528,127 @@ public sealed class UsageTests(PostgresServer postgres)
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    private sealed class AnthropicRunHandler : HttpMessageHandler
+    {
+        #region Interface Implementations
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            if (request.Method == HttpMethod.Get)
+            {
+                var body = JsonSerializer.Serialize(new
+                {
+                    type = "model",
+                    id = "scripted",
+                    display_name = "Scripted",
+                    max_input_tokens = 200_000,
+                    max_tokens = 8_000,
+                    capabilities = new
+                    {
+                        image_input = new { supported = true },
+                        effort = new { supported = true },
+                        thinking = new { supported = true },
+                    },
+                });
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(body, Encoding.UTF8, "application/json"),
+                };
+            }
+
+            await request.Content!.ReadAsStringAsync(cancellationToken);
+            var stream = new StringBuilder();
+            Add("message_start", new
+            {
+                type = "message_start",
+                message = new
+                {
+                    id = "msg_run",
+                    type = "message",
+                    role = "assistant",
+                    model = "scripted",
+                    content = Array.Empty<object>(),
+                    usage = new { input_tokens = 12, output_tokens = 1 },
+                },
+            });
+            Add("content_block_start", new
+            {
+                type = "content_block_start",
+                index = 0,
+                content_block = new { type = "text", text = string.Empty },
+            });
+            Add("content_block_delta", new
+            {
+                type = "content_block_delta",
+                index = 0,
+                delta = new { type = "text_delta", text = "Hello." },
+            });
+            Add("content_block_stop", new { type = "content_block_stop", index = 0 });
+            Add(
+                "message_delta",
+                new
+                {
+                    type = "message_delta",
+                    delta = new { stop_reason = "end_turn" },
+                    usage = new { output_tokens = 9 },
+                });
+            Add("message_stop", new { type = "message_stop" });
+            var content = new StreamContent(new MemoryStream(Encoding.UTF8.GetBytes(stream.ToString())));
+            content.Headers.ContentType = new("text/event-stream");
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+
+            void Add(string name, object data) =>
+                stream.Append($"event: {name}\ndata: {JsonSerializer.Serialize(data)}\n\n");
+        }
+
+        #endregion
+    }
+
+    private sealed class StaticHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        #region Private Fields
+
+        private readonly IHttpClientFactory clients = Build(handler);
+
+        #endregion
+
+        #region Interface Implementations
+
+        public HttpClient CreateClient(string name) => clients.CreateClient(name);
+
+        #endregion
+
+        #region Private Methods
+
+        private static IHttpClientFactory Build(HttpMessageHandler handler)
+        {
+            var services = new ServiceCollection();
+            services.ConfigureHttpClientDefaults(builder => builder.ConfigurePrimaryHttpMessageHandler(() => handler));
+            return services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>();
+        }
+
+        #endregion
+    }
+
+    private sealed class StaticOptionsMonitor<T>(T current) : IOptionsMonitor<T>
+    {
+        #region Properties
+
+        public T CurrentValue => current;
+
+        #endregion
+
+        #region Interface Implementations
+
+        public T Get(string? name) => current;
+
+        public IDisposable? OnChange(Action<T, string?> listener) => null;
+
+        #endregion
     }
 
     #endregion

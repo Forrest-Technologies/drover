@@ -63,7 +63,7 @@ public sealed class ModelSignInFlowTests : IDisposable
         listener.Current!.Bring("code=sample-code&state=sample");
         await running;
 
-        ready.Should().Be("Uses your own Sample account. Drover does not charge for it.");
+        ready.Should().Be("Uses your own Sample account. DroverHand does not charge for it.");
         flow.Sentence.Should().Be("Signed in as sam@example.test. Your bots can use your Sample account.");
     }
 
@@ -78,7 +78,7 @@ public sealed class ModelSignInFlowTests : IDisposable
         model.Named.ShowsAddress.Should().BeFalse();
         model.SignIn.Stage.Should().Be(ModelSignInStage.Ready);
         model.SignIn.ActionWords.Should().Be("Continue with Sample");
-        model.SignIn.PlanLine.Should().Be("Uses your own Sample plan. Drover does not charge for it.");
+        model.SignIn.PlanLine.Should().Be("Uses your own Sample plan. DroverHand does not charge for it.");
         model.SignIn.Sentence.Should().BeNull();
     }
 
@@ -184,7 +184,7 @@ public sealed class ModelSignInFlowTests : IDisposable
         await model.ActOnSignIn(Open);
 
         model.SignIn.Stage.Should().Be(ModelSignInStage.CannotListen);
-        model.SignIn.Sentence.Should().Be("Drover could not listen for the sign-in on this device. Close other apps that are signing in and try again.");
+        model.SignIn.Sentence.Should().Be("DroverHand could not listen for the sign-in on this device. Close other apps that are signing in and try again.");
         model.SignIn.ActionWords.Should().Be("Try again");
         server.Sent("POST", $"{space}/sign-in").Should().BeEmpty();
     }
@@ -239,6 +239,29 @@ public sealed class ModelSignInFlowTests : IDisposable
         server.Sent("DELETE", path).Should().ContainSingle();
         model.SignIn.Stage.Should().Be(ModelSignInStage.Ended);
         model.SignIn.Sentence.Should().Be("Sign-in was cancelled.");
+    }
+
+    [Fact]
+    public async Task Cancelling_while_the_server_saves_the_sign_in_tells_the_person_to_check_models()
+    {
+        listener.CanListen = false;
+        var path = $"{space}/sign-in/{attemptId}";
+        server.Answer("POST", $"{space}/sign-in",
+            new ModelSignInStarted(attemptId, "https://auth.example.test/device", ModelSignInWaits.Poll, "WXYZ-1234"));
+        server.Refuse("DELETE", path, HttpStatusCode.Conflict,
+            "This sign-in already ended or is finishing. Check Models for the result.");
+        server.Hold("GET", path);
+        var model = await Chosen();
+
+        var running = model.ActOnSignIn(Open);
+        await Until(() => model.SignIn.Stage is ModelSignInStage.Code);
+        await model.ActOnSignIn(Open);
+        await running;
+
+        server.Sent("DELETE", path).Should().ContainSingle();
+        model.SignIn.Stage.Should().Be(ModelSignInStage.Ended);
+        model.SignIn.Sentence.Should().Be("This sign-in already ended or is finishing. Check Models for the result.");
+        model.SignIn.Code.Should().BeNull();
     }
 
     [Fact]

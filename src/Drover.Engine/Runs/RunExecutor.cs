@@ -18,12 +18,14 @@ public sealed partial class RunExecutor(
     UserSignalHub signals,
     PushNotifier push,
     ConversationSummarizer summarizer,
+    MemoryFeed memoryFeed,
     ModelCredentials credentials,
     IFileStore fileStore,
     IEnumerable<SandboxBroker> sandboxBrokers,
     IOptions<RunOptions> options,
     IOptions<DeploymentPolicyOptions> deployment,
     FindDecisionModel findDecisionModel,
+    RuleSuggestions suggestions,
     TimeProvider time,
     ILoggerFactory loggers)
 {
@@ -47,8 +49,9 @@ public sealed partial class RunExecutor(
 
     /// <summary>
     /// Runs the claimed run as <paramref name="workerId"/>. <paramref name="stopping"/> is the server shutting down:
-    /// the run is left as it is and its lease released, so the next server takes it over at once. A run on a main
-    /// thread that completed is followed by the thread's summary, once the run has ended and its person has been told.
+    /// the run is left as it is and its lease released, so the next server takes it over at once. A completed run is
+    /// followed by a bounded post-run memory feed call (when a memory service is active) and, on a main thread, the
+    /// thread's summary, once the run has ended and its person has been told.
     /// </summary>
     public async Task Execute(ClaimedRun claimed, string workerId, CancellationToken stopping)
     {
@@ -62,9 +65,14 @@ public sealed partial class RunExecutor(
             return;
         }
 
-        if (await ExecuteLoaded(loaded, tenant, workerId, stopping) && loaded.Thread is { IsMain: true })
+        if (await ExecuteLoaded(loaded, tenant, workerId, stopping))
         {
-            await summarizer.Summarize(tenant, loaded.Run, stopping);
+            await memoryFeed.Remember(tenant, loaded.Run, stopping);
+
+            if (loaded.Thread is { IsMain: true })
+            {
+                await summarizer.Summarize(tenant, loaded.Run, stopping);
+            }
         }
     }
 
@@ -141,35 +149,46 @@ public sealed partial class RunExecutor(
         catch (Exception failure) when (failure is not OperationCanceledException)
         {
             logger.LogError(failure, "Run {RunId} could not be loaded", runId);
-            await tenant.Transact(services => GiveUpIfDue(services, runId, workerId), CancellationToken.None);
+            var ended = await tenant.Transact(services => GiveUpIfDue(services, runId, workerId), CancellationToken.None);
+            if (ended is { } over)
+            {
+                signals.Publish(over.Run.SpaceId, over.Run.PrincipalUserId, new UserSignal(UserSignalKinds.RunFinished, over.Run.ThreadId, over.Run.Id));
+                push.RunEnded(over.Run.SpaceId, over.Run.PrincipalUserId, over.Run.BotId, over.Run.ThreadId, over.Run.Status);
+                ScreenStarted(over.Next);
+            }
+
             throw;
         }
     }
 
-    private async Task GiveUpIfDue(IServiceProvider services, Guid runId, string workerId)
+    private async Task<(Run Run, QueuedRun? Next)?> GiveUpIfDue(IServiceProvider services, Guid runId, string workerId)
     {
         var run = await services.GetRequiredService<RunRepository>().GetRunForUpdate(runId, CancellationToken.None);
 
         if (run is not { Status: RunStatus.Running } || run.LeaseOwner != workerId)
         {
-            return;
+            return null;
         }
 
         if (run.CancelRequestedAt is not null)
         {
-            await End(services, run, RunStatus.Cancelled, RunReasons.CancelledByUser, null);
+            return (run, await End(services, run, RunStatus.Cancelled, RunReasons.CancelledByUser, null));
         }
-        else if (run.Attempt + 1 >= options.Value.MaxAttempts)
+
+        if (run.Attempt + 1 >= options.Value.MaxAttempts)
         {
-            await End(services, run, RunStatus.Failed, null, new RunError("internal", "The run could not be started. The server log has the details."));
+            var error = new RunError("internal", "The run could not be started. The server log has the details.");
+            return (run, await End(services, run, RunStatus.Failed, null, error));
         }
+
+        return null;
     }
 
     /// <summary>
     /// Ends a run from its bare row, for the cases where no session could be built. The event that reports it is
     /// written when the run's person can still see the thread; the status is set either way.
     /// </summary>
-    private async Task End(IServiceProvider services, Run run, RunStatus status, string? reason, RunError? error)
+    private async Task<QueuedRun?> End(IServiceProvider services, Run run, RunStatus status, string? reason, RunError? error)
     {
         run.Status = status;
         run.StatusReason = reason;
@@ -179,24 +198,41 @@ public sealed partial class RunExecutor(
         run.FinishedAt = time.GetUtcNow();
         await services.GetRequiredService<RunRepository>().AddToSubtreeUsage(run.Id, run.Usage, CancellationToken.None);
 
+        QueuedRun? next = null;
+
         if (await services.GetRequiredService<ThreadRepository>().GetThreadForUpdate(run.ThreadId, CancellationToken.None) is { } thread)
         {
+            if (run.Trigger is RunTrigger.Schedule && thread.Origin is ThreadOrigin.RoutineCheck or ThreadOrigin.DailyReview)
+            {
+                await FinishQuietRoutine(services.GetRequiredService<MessageRepository>(), run, thread);
+            }
+
             var changed = new RunStatusChanged(status.ToWireName(), reason, error is null ? null : new RunProblem(error.Code, error.Message), run.Attempt, run.Usage.ToTotals());
             var stored = await services.GetRequiredService<RunEventRepository>()
                 .Append(run.RootRunId, thread, [RunEventWriter.Event(run.Id, EventTypeFor(status), changed)], CancellationToken.None);
             hub.Publish(run.RootRunId, stored);
             hub.Publish(run.RootRunId, await services.GetRequiredService<ThreadLine>().EndOpenDescendants(run, CancellationToken.None));
 
-            if (await services.GetRequiredService<ThreadLine>().RunEnded(run, thread, CancellationToken.None) is { } next)
+            if (await services.GetRequiredService<ThreadLine>().RunEnded(run, thread, CancellationToken.None) is { } queued)
             {
-                hub.Publish(next.Run.RootRunId, next.Events);
+                hub.Publish(queued.Run.RootRunId, queued.Events);
+                next = queued;
             }
         }
 
-        signals.Publish(run.SpaceId, run.PrincipalUserId, new UserSignal(UserSignalKinds.RunFinished, run.ThreadId, run.Id));
-        push.RunEnded(run.SpaceId, run.PrincipalUserId, run.BotId, run.ThreadId, status);
-
         logger.LogWarning("Run {RunId} ended as {Status} before it could start", run.Id, status);
+        return next;
+    }
+
+    /// <summary>
+    /// Screens the message that started <paramref name="next"/>, once the transaction that queued it has committed.
+    /// </summary>
+    private void ScreenStarted(QueuedRun? next)
+    {
+        if (next is { Trigger: { } trigger })
+        {
+            suggestions.ScreenLater(trigger, next.Run);
+        }
     }
 
     private async Task<LoadedRun?> Load(IServiceProvider services, Guid runId, string workerId, CancellationToken cancellationToken)
@@ -224,7 +260,15 @@ public sealed partial class RunExecutor(
         var policies = services.GetRequiredService<PolicyService>();
         var policy = await policies.GetEffective(run.SpaceId, cancellationToken);
         var limits = (await policies.GetRuns(run.SpaceId, cancellationToken)).NarrowedBy(bot?.RunLimits ?? new RunLimits());
-        var granted = bot is null ? [] : await services.GetRequiredService<ToolRepository>().ListGrantedTools(bot.Id, cancellationToken);
+        var reviewsConversation = run.Trigger is RunTrigger.Schedule && thread?.Origin is ThreadOrigin.DailyReview;
+        if (bot is not null && !reviewsConversation)
+        {
+            await services.GetRequiredService<ToolCatalog>().SyncBuiltinsIfChanged(cancellationToken);
+        }
+
+        var granted = bot is null || reviewsConversation
+            ? []
+            : await services.GetRequiredService<ToolRepository>().ListGrantedTools(bot.Id, cancellationToken);
 
         if (run.IsBotRequest)
         {
@@ -275,11 +319,17 @@ public sealed partial class RunExecutor(
         List<Guid> requested = [.. toolEvents.Where(stored => stored.Type == RunEventTypes.ToolRequested).Select(stored => RunEventTypes.Read<ToolRequested>(stored.Data.GetRawText()).ToolCallId)];
         var toolCalls = services.GetRequiredService<ToolCallRepository>();
         var rows = await toolCalls.ListToolCalls(unsettled, cancellationToken);
-        var asked = ReadLastApprovalRequests(await events.ListEventsOfRun(runId, approvalEventTypes, cancellationToken));
+        var approvalEvents = await events.ListEventsOfRun(runId, approvalEventTypes, cancellationToken);
+        var asked = ReadLastApprovalRequests(approvalEvents);
         var answered = asked.Count == 0 ? [] : await services.GetRequiredService<MessageRepository>().ListAnsweredCalls(run.ThreadId, cancellationToken);
         var answers = ToAnswers(
             [.. asked.Where(request => !answered.Contains(request.ToolCallId))],
             await toolCalls.ListToolCalls([.. asked.Select(request => request.ToolCallId)], cancellationToken));
+        var askedCalls = ReadAskedCalls(approvalEvents);
+        answers.AddRange(AutoRefusedSecretOffers(rows, askedCalls));
+        answers.AddRange(HeldWithoutAPerson(
+            await toolCalls.ListHeldWithoutAPerson(runId, cancellationToken),
+            askedCalls));
         var delivered = await services.GetRequiredService<MessageRepository>().ListDeliveredMessages(run.ThreadId, runId, cancellationToken);
 
         var bots = services.GetRequiredService<BotRepository>();
@@ -292,9 +342,27 @@ public sealed partial class RunExecutor(
 
         // The notes the bot keeps about the run's person, read in this transaction, as that person. Whether the run is
         // given them is decided once its tools are known: only a run offered a memory tool is.
-        var memory = bot is null || thread is null || run.IsBotRequest
+        var memory = bot is null || thread is null || run.IsBotRequest || reviewsConversation
             ? null
             : await services.GetRequiredService<MemoryService>().Recall(bot, thread, run.PrincipalUserId, cancellationToken);
+        var plan = bot is null || thread is null || run.IsBotRequest || reviewsConversation
+            ? null
+            : await services.GetRequiredService<InitiativeService>().Recall(
+                bot,
+                thread,
+                run.PrincipalUserId,
+                services.GetRequiredService<MemoryService>(),
+                cancellationToken);
+        var memoryUnavailableNoted = (await events.ListEventsOfRun(runId, [RunEventTypes.MemoryServiceUnavailable], cancellationToken)).Count > 0;
+        var phoneCapabilities = granted.Any(grantedTool => PhoneTools.IsPhoneTool(grantedTool.Tool.Name))
+            ? await services.GetRequiredService<PhoneConnectionService>().ReadyCapabilities(cancellationToken)
+            : PhoneCapabilities.None;
+        var latestPersonMessage = bot is { MemorySettings.Enabled: true }
+            && thread is { Origin: not ThreadOrigin.Delegation }
+            && thread.AudienceUserId == run.PrincipalUserId
+            && run.ParentRunId is null
+            ? await ReadLatestPersonMessage(services, thread.Id, run.TriggerMessageId, cancellationToken)
+            : null;
 
         Project? project = null;
 
@@ -324,10 +392,47 @@ public sealed partial class RunExecutor(
             toolConnections,
             toolModelNames,
             entry?.EffectiveCapabilities,
+            phoneCapabilities,
             memory,
+            plan,
+            memoryUnavailableNoted,
+            latestPersonMessage,
             children,
             recipients,
-            project);
+            project,
+            reviewsConversation ? await DailyReview.ReadContext(services, run, time.GetUtcNow(), cancellationToken) : null);
+    }
+
+    private static async Task<string?> ReadLatestPersonMessage(
+        IServiceProvider services,
+        Guid threadId,
+        Guid? triggerMessageId,
+        CancellationToken cancellationToken)
+    {
+        var messages = services.GetRequiredService<MessageRepository>();
+
+        if (await messages.FindLatestPersonMessage(threadId, cancellationToken) is { } latest)
+        {
+            var text = MemoryFeed.SpokenText(latest);
+
+            if (text.Length > 0)
+            {
+                return text;
+            }
+        }
+
+        if (triggerMessageId is { } triggerId
+            && await messages.FindMessage(triggerId, cancellationToken) is { Role: MessageRole.User, ScheduleId: null, Withheld: false, ShelvedAt: null } trigger)
+        {
+            var text = MemoryFeed.SpokenText(trigger);
+
+            if (text.Length > 0)
+            {
+                return text;
+            }
+        }
+
+        return null;
     }
 
     private static bool HasHandoffGrant(IReadOnlyList<GrantedTool> grants, string name) =>
@@ -345,8 +450,18 @@ public sealed partial class RunExecutor(
             return null;
         }
 
-        var model = await services.GetRequiredService<ConversationModels>().ModelFor(thread, bot, cancellationToken);
-        return model == bot.Model ? bot : bot.AnsweringWith(model);
+        var models = services.GetRequiredService<ConversationModels>();
+        var selected = await models.SelectionFor(thread, bot, cancellationToken);
+        if (selected.ConnectionId == bot.ModelConnectionId && selected.Model == bot.Model)
+        {
+            return bot;
+        }
+
+        // A model this bot could not honor the bot's settings with answers either way: the settings it cannot honor
+        // are dropped for this run, the rest still stand.
+        var answering = bot.AnsweringWith(selected.ConnectionId, selected.Model);
+        answering.ModelSettings = await models.EffectiveSettings(bot, selected.ConnectionId, selected.Model, cancellationToken);
+        return answering;
     }
 
     /// <summary>
@@ -439,8 +554,42 @@ public sealed partial class RunExecutor(
     [
         .. asked
             .Select(request => (Request: request, Row: rows.FirstOrDefault(row => row.Id == request.ToolCallId)))
-            .Where(pair => pair.Row is { Status: not ToolCallStatus.PendingApproval })
+            .Where(pair => pair.Row is { Status: not (ToolCallStatus.PendingApproval or ToolCallStatus.Claimed) })
             .Select(pair => new ToolApproval(pair.Request.RequestId, pair.Request.CallId, pair.Row!.Status is not ToolCallStatus.Denied)),
+    ];
+
+    /// <summary>
+    /// The held calls no person is asked about: those a rule check cleared, and those a restart cut off before they
+    /// were checked. Each is handed over as a yes, and the gate decides about it at call time as about any call, so
+    /// the check is made again: a yes here runs nothing the grant and the rules would not let run with no person.
+    /// </summary>
+    private static IEnumerable<PendingResponse> HeldWithoutAPerson(IReadOnlyList<ToolCall> held, HashSet<Guid> asked) =>
+        held
+            .Where(row => row is { ApprovalRequestId: not null, ModelCallId: not null } && !asked.Contains(row.Id))
+            .Select(row => new ToolApproval(row.ApprovalRequestId!, row.ModelCallId!, true));
+
+    private static IEnumerable<PendingResponse> AutoRefusedSecretOffers(
+        IReadOnlyList<ToolCall> rows,
+        HashSet<Guid> asked) =>
+        rows
+            .Where(row =>
+                !asked.Contains(row.Id)
+                && row is
+                {
+                    Status: ToolCallStatus.Denied,
+                    ApprovalRequestId: not null,
+                    ModelCallId: not null,
+                    StartedAt: null,
+                }
+                && ComputerTools.IsAskSecret(row.ToolName))
+            .Select(row => new ToolApproval(row.ApprovalRequestId!, row.ModelCallId!, false));
+
+    /// <summary>Every call a person was ever asked about in this run. None of them is handed over without its person's answer.</summary>
+    private static HashSet<Guid> ReadAskedCalls(IReadOnlyList<RunEvent> events) =>
+    [
+        .. events
+            .Where(stored => stored.Type == RunEventTypes.ToolApprovalRequested)
+            .Select(stored => RunEventTypes.Read<ToolApprovalRequested>(stored.Data.GetRawText()).ToolCallId),
     ];
 
     private RunSession NewSession(LoadedRun loaded, RunTenant tenant, string workerId, RunSession? parent = null)
@@ -555,10 +704,22 @@ public sealed partial class RunExecutor(
                 return null;
             }
 
+            if (PhoneTools.IsPhoneTool(granted.Tool.Name)
+                && (!deployment.Value.Rules.AllowPhoneCalls
+                    || !loaded.PhoneCapabilities.HasFlag(PhoneCapabilities.Calls)))
+            {
+                return null;
+            }
+
             // A memory tool needs memory on for the bot and a conversation private to the run's person: a note is
             // that person's own, so it is never kept from a conversation other people read.
             if (MemoryTools.IsMemoryTool(granted.Tool.Name)
                 && !(bot is { MemorySettings.Enabled: true } && loaded.Thread?.AudienceUserId == loaded.Run.PrincipalUserId))
+            {
+                return null;
+            }
+
+            if (PlanTools.IsPlanTool(granted.Tool.Name) && loaded.Plan is null)
             {
                 return null;
             }
@@ -622,10 +783,46 @@ public sealed partial class RunExecutor(
             return RunStatus.Failed;
         }
 
+        var thread = loaded.Thread;
         var placed = await session.Tenant.Transact(
-            services => services.GetRequiredService<ThreadLine>().PlaceMessagesOf(loaded.Run, loaded.Thread, CancellationToken.None),
+            services => services.GetRequiredService<ThreadLine>().PlaceMessagesOf(loaded.Run, thread, CancellationToken.None),
             CancellationToken.None);
-        await session.Writer.Write(null, [.. RecoveryEvents(session, loaded), .. session.Delivered(placed)]);
+        IReadOnlyDictionary<Guid, ToolCall>? recovered = null;
+        await session.Writer.Write(
+            async (services, produced) =>
+            {
+                recovered = await ExpireClaimedSecrets(services, loaded, CancellationToken.None);
+                if (recovered is null)
+                {
+                    return false;
+                }
+
+                foreach (var stored in RecoveryEvents(session, loaded, recovered))
+                {
+                    produced.Add(stored);
+                }
+
+                foreach (var stored in session.Delivered(placed))
+                {
+                    produced.Add(stored);
+                }
+
+                return true;
+            });
+
+        if (recovered is null)
+        {
+            await Finish(session, RunStatus.Waiting, RunReasons.AwaitingTakeover, null);
+            return RunStatus.Waiting;
+        }
+
+        if (recovered.Count > 0)
+        {
+            // The row was claimed when LoadRun read the approval answers. Recovery has now answered it, so the
+            // runtime must receive that answer in this execution rather than wait with a stale empty answer list.
+            loaded = await session.Tenant.Transact(
+                services => LoadRun(services, loaded.Run, stopping), stopping);
+        }
 
         if (FindReasonNotToStart(loaded) is { } refusal)
         {
@@ -659,7 +856,7 @@ public sealed partial class RunExecutor(
             loaded.Capabilities,
             bot.Model,
             bot.ModelSettings.MaxOutputTokens,
-            bot.MemorySettings.KeepRecentMessages ?? 6);
+            bot.MemorySettings.KeepRecentMessages ?? CompactionThreshold.DefaultKeepRecentMessages);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(stopping, session.Stopped);
 
         // Every outbound request the model adapter makes from here carries the space's rule on private addresses.
@@ -668,12 +865,15 @@ public sealed partial class RunExecutor(
         try
         {
             // The messages that started this run are checked before the model is given anything.
-            if (await rules.CheckArrivals(await Arrived(session, loaded, placed), cancellation.Token) is not null)
+            var arrived = await Arrived(session, loaded, placed);
+
+            if (await rules.CheckArrivals(arrived, cancellation.Token) is not null)
             {
                 return await FinishAfterFailure(session, new OperationCanceledException(), serverStopping);
             }
 
-            var outcome = await DriveToAStop(session, loaded, model, governor, rules, cancellation.Token);
+            var serviceMemory = await RecallServiceMemory(session, loaded, arrived, cancellation.Token);
+            var outcome = await DriveToAStop(session, loaded, model, governor, rules, serviceMemory, cancellation.Token);
 
             // A rule can end the run while its last model call still returns normally.
             if (session.EndedByRule is not null)
@@ -701,10 +901,43 @@ public sealed partial class RunExecutor(
         IModelChatClient model,
         RunGovernor governor,
         RunRules rules,
+        RecalledServiceMemory? serviceMemory,
         CancellationToken cancellationToken)
     {
         session.RulesAtBuild = await rules.Load(cancellationToken);
-        return await Drive(session, BuildExecution(session, loaded, model) with { Responses = loaded.Answers }, governor, cancellationToken);
+        return await Drive(session, BuildExecution(session, loaded, model, serviceMemory) with { Responses = loaded.Answers }, governor, cancellationToken);
+    }
+
+    private async Task<RecalledServiceMemory?> RecallServiceMemory(
+        RunSession session,
+        LoadedRun loaded,
+        IReadOnlyList<Message> arrived,
+        CancellationToken cancellationToken)
+    {
+        if (!memoryFeed.IsActive
+            || loaded.Run.Trigger is RunTrigger.Schedule && loaded.Thread?.Origin is ThreadOrigin.DailyReview
+            || loaded.Run.ParentRunId is not null
+            || loaded.Thread is not { Origin: not ThreadOrigin.Delegation } thread
+            || thread.AudienceUserId != loaded.Run.PrincipalUserId
+            || loaded.Bot is not { MemorySettings.Enabled: true } bot)
+        {
+            return null;
+        }
+
+        var latestFromArrived = arrived
+            .Where(message => message.Role is MessageRole.User && message.ScheduleId is null && !message.Withheld && message.ShelvedAt is null)
+            .Select(MemoryFeed.SpokenText)
+            .LastOrDefault(text => text.Length > 0);
+        var latestMessage = latestFromArrived ?? loaded.LatestPersonMessage;
+        var scope = new MemoryScope(loaded.Run.SpaceId, bot.Id, loaded.Run.PrincipalUserId, thread.Id);
+        var (recalled, unavailable) = await memoryFeed.Recall(scope, loaded.Policy, latestMessage, loaded.Run.Id, cancellationToken);
+
+        if (unavailable is not null && !loaded.MemoryUnavailableNoted)
+        {
+            await session.Writer.Append(session.RunId, RunEventTypes.MemoryServiceUnavailable, unavailable);
+        }
+
+        return recalled;
     }
 
     private async Task<RunOutcome> Drive(RunSession session, RunExecution execution, RunGovernor governor, CancellationToken cancellationToken)
@@ -732,14 +965,39 @@ public sealed partial class RunExecutor(
                 case ApprovalRequested approval:
                     await session.RequestTool(approval.CallId, approval.ToolName, approval.Arguments);
                     await governor.RuleOnApprovalRequest(approval.CallId, approval.ToolName, approval.Arguments, cancellationToken);
+                    if (await session.SecretOfferProblem(approval.ToolName, approval.CallId) is { } secretProblem)
+                    {
+                        await RefuseSecretOffer(session, approval, secretProblem);
+                        continue;
+                    }
 
                     // A call the rules will refuse holds nothing: only one that can run waits for a person at the screen.
-                    if (!await governor.RulesRefuse(approval.CallId, approval.ToolName, approval.Arguments, cancellationToken))
+                    var rulesRefuse = await governor.RulesRefuse(
+                        approval.CallId,
+                        approval.ToolName,
+                        approval.Arguments,
+                        cancellationToken);
+                    var details = await governor.DescribeForApproval(
+                        approval.CallId,
+                        approval.ToolName,
+                        approval.Arguments,
+                        cancellationToken);
+                    if (ComputerTools.IsAskSecret(approval.ToolName)
+                        && details?.Any(
+                            detail => detail.Name == ToolApprovalRequested.SecretWindowTitleDetail) is not true)
+                    {
+                        await RefuseSecretOffer(
+                            session,
+                            approval,
+                            "The active screen could not be identified, so the secret request was not shown.");
+                        continue;
+                    }
+
+                    if (!rulesRefuse)
                     {
                         session.NoteWaitFor(approval.ToolName);
                     }
 
-                    var details = await governor.DescribeForApproval(approval.CallId, approval.ToolName, approval.Arguments, cancellationToken);
                     await session.Writer.Append(
                         session.RunId,
                         RunEventTypes.ToolApprovalRequested,
@@ -754,6 +1012,14 @@ public sealed partial class RunExecutor(
         }
 
         return outcome;
+    }
+
+    private async Task RefuseSecretOffer(
+        RunSession session,
+        ApprovalRequested approval,
+        string reason)
+    {
+        await session.RefuseSecret(approval.CallId, reason);
     }
 
     /// <summary>
@@ -787,32 +1053,72 @@ public sealed partial class RunExecutor(
         return [.. held, .. placed.Where(message => held.All(known => known.Id != message.Id))];
     }
 
-    private static RunExecution BuildExecution(RunSession session, LoadedRun loaded, IModelChatClient model) => new()
+    private static RunExecution BuildExecution(
+        RunSession session,
+        LoadedRun loaded,
+        IModelChatClient model,
+        RecalledServiceMemory? serviceMemory)
     {
-        RunId = loaded.Run.Id,
-        SpaceId = loaded.Run.SpaceId,
-        ThreadId = loaded.Run.ThreadId,
-        PrincipalUserId = loaded.Run.PrincipalUserId,
-        Bot = new BotDefinition
+        List<ToolDefinition> tools =
+        [
+            .. loaded.Granted
+                .Select(granted => session.FindTool(granted.Tool.Id))
+                .OfType<RunTool>()
+                .Select(tool => ToDefinition(session, loaded, tool)),
+        ];
+        return new()
         {
-            BotId = loaded.Bot!.Id,
-            Name = loaded.Bot.Name,
-            Instructions = loaded.Bot.Instructions,
-            ModelConnectionId = loaded.Bot.ModelConnectionId,
-            Model = loaded.Bot.Model,
-            Compaction = loaded.Bot.MemorySettings.Compaction,
-            CompactAtTokens = loaded.Bot.MemorySettings.CompactAtTokens ?? loaded.Capabilities?.ContextTokens,
-            KeepRecentMessages = loaded.Bot.MemorySettings.KeepRecentMessages,
-        },
-        Tools = [.. loaded.Granted.Select(granted => session.FindTool(granted.Tool.Id)).OfType<RunTool>().Select(tool => ToDefinition(session, loaded, tool))],
-        Model = model,
-        Memory = OfferedMemoryTools(session, loaded) is { Count: > 0 } offered && loaded.Memory is { } memory
-            ? memory with { CanList = offered.Contains("memory.list") }
-            : null,
-        Project = loaded.Project is null
-            ? null
-            : new ProjectBrief(loaded.Project.Id, loaded.Project.Name, loaded.Project.Instructions),
-    };
+            RunId = loaded.Run.Id,
+            SpaceId = loaded.Run.SpaceId,
+            ThreadId = loaded.Run.ThreadId,
+            PrincipalUserId = loaded.Run.PrincipalUserId,
+            Bot = new BotDefinition
+            {
+                BotId = loaded.Bot!.Id,
+                Name = loaded.Bot.Name,
+                Instructions = BuildInstructions(session, loaded, tools),
+                ModelConnectionId = loaded.Bot.ModelConnectionId,
+                Model = loaded.Bot.Model,
+                Compaction = loaded.Bot.MemorySettings.Compaction,
+                CompactAtTokens = CompactionThreshold.Tokens(
+                    loaded.Bot.MemorySettings.CompactAtTokens,
+                    loaded.Bot.MemorySettings.CompactAtPercent,
+                    loaded.Capabilities?.ContextTokens,
+                    loaded.Bot.ModelSettings.MaxOutputTokens ?? loaded.Capabilities?.MaxOutputTokens),
+                KeepRecentMessages = loaded.Bot.MemorySettings.KeepRecentMessages,
+            },
+            Tools = tools,
+            Model = model,
+            Memory = OfferedMemoryTools(session, loaded) is { Count: > 0 } offered && loaded.Memory is { } memory
+                ? memory with { CanList = offered.Contains("memory.list") }
+                : null,
+            Plan = loaded.Plan,
+            ServiceMemory = serviceMemory,
+            Project = loaded.Project is null
+                ? null
+                : new ProjectBrief(loaded.Project.Id, loaded.Project.Name, loaded.Project.Instructions),
+        };
+    }
+
+    private static string BuildInstructions(RunSession session, LoadedRun loaded, IReadOnlyList<ToolDefinition> tools)
+    {
+        if (loaded.ReviewContext is { } context)
+        {
+            return DailyReview.Instructions(context, session.Thread.ArchivedAt is not null);
+        }
+
+        var instructions = session.IsQuietRoutine
+            ? JoinInstructions(loaded.Bot!.Instructions, QuietRoutine.Instructions)
+            : loaded.Bot!.Instructions;
+        var cardToolName = BuiltinTool.ModelName(ConversationCards.ShowName);
+
+        return tools.Any(tool => !tool.DefinedByServer && tool.Name == cardToolName)
+            ? JoinInstructions(instructions, ConversationCards.RunGuidance)
+            : instructions;
+    }
+
+    private static string JoinInstructions(string existing, string addition) =>
+        string.IsNullOrWhiteSpace(existing) ? addition : $"{existing}\n\n{addition}";
 
     /// <summary>The memory tools the run is offered. A bot that cannot keep notes is given no notes.</summary>
     private static List<string> OfferedMemoryTools(RunSession session, LoadedRun loaded) =>
@@ -832,14 +1138,17 @@ public sealed partial class RunExecutor(
         {
             DelegateTool.MessageBotName => DelegateTool.DescribeMessages(loaded.Recipients),
             DelegateTool.Name => DelegateTool.DescribeFor(loaded.Children),
-            _ => tool.Tool.Description,
+            _ => tool.Builtin?.Description ?? tool.Tool.Description,
         },
         IsDelegation = tool.IsDelegation,
         IsIdempotent = tool.Builtin is { IsIdempotent: true },
-        InputSchema = tool.Tool.InputSchema,
+        InputSchema = tool.Builtin?.InputSchema ?? tool.Tool.InputSchema,
         DefinitionHash = tool.Tool.DefinitionHash,
-        Sensitivity = tool.Tool.Sensitivity,
-        RequiresApproval = session.EffectNow(tool, tool.Effect) is GrantEffect.Ask || session.RuleAsks(tool),
+        Sensitivity = tool.Sensitivity,
+        RequiresApproval = session.EffectNow(tool, tool.Effect) is GrantEffect.Ask
+            || tool.Builtin is { RequiresApprovalForCall: not null }
+            || session.RuleAsks(tool)
+            || session.JudgedRuleReaches(tool),
         DefinedByServer = tool.Builtin is null,
     };
 
@@ -848,12 +1157,54 @@ public sealed partial class RunExecutor(
     #region Recovery
 
     /// <summary>
+    /// Answers a secret call a dead worker left claimed, so the run never waits on a value that may already have been
+    /// typed. The call is never retried, and only its result and the screen it held change.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, ToolCall>?> ExpireClaimedSecrets(
+        IServiceProvider services,
+        LoadedRun loaded,
+        CancellationToken cancellationToken)
+    {
+        Dictionary<Guid, ToolCall> expired = [];
+        var calls = services.GetRequiredService<ToolCallRepository>();
+
+        // The run is locked before its calls, as every answer to a call does, so a claim and a recovery take turns.
+        await services.GetRequiredService<RunRepository>().GetRunForUpdate(loaded.Run.RootRunId, cancellationToken);
+
+        var claimed = loaded.UnsettledRows
+            .Where(row => row.Status is ToolCallStatus.Claimed && ComputerTools.IsAskSecret(row.ToolName))
+            .ToList();
+        foreach (var row in claimed)
+        {
+            if (!await calls.TryRecoverSecret(row.RunId, cancellationToken))
+            {
+                return null;
+            }
+        }
+
+        foreach (var row in claimed)
+        {
+            if (await calls.GetToolCallForUpdate(row.Id, cancellationToken) is { Status: ToolCallStatus.Claimed } call
+                && ComputerTools.IsAskSecret(call.ToolName))
+            {
+                ToolDecisions.Expire(call, "The value was not confirmed typed.", time.GetUtcNow());
+                expired[call.Id] = call;
+            }
+        }
+
+        return expired;
+    }
+
+    /// <summary>
     /// What the log needs before the run goes on: that it started (again), and the end of anything an earlier worker
     /// left open. A step whose model call was cut off is discarded, or completed if its message did reach the
     /// thread. A tool call the log never saw finish is closed with what its row says, or as interrupted; a read-only
     /// one that was running is left open, because the runtime runs it again.
     /// </summary>
-    private IEnumerable<NewRunEvent> RecoveryEvents(RunSession session, LoadedRun loaded)
+    private IEnumerable<NewRunEvent> RecoveryEvents(
+        RunSession session,
+        LoadedRun loaded,
+        IReadOnlyDictionary<Guid, ToolCall> recovered)
     {
         var run = loaded.Run;
         yield return RunEventWriter.Event(
@@ -863,16 +1214,18 @@ public sealed partial class RunExecutor(
 
         if (loaded.Steps.Open is { } open)
         {
-            yield return loaded.OpenStepMessage is { } stored
+            yield return loaded.OpenStepMessage is { } stored && !(session.IsQuietRoutine && QuietRoutine.IsSilentReply(stored))
                 ? RunEventWriter.Event(run.Id, RunEventTypes.MessageCompleted, new MessageCompleted(stored.ToResponse(runPrincipalUserId: run.PrincipalUserId)))
                 : RunEventWriter.Event(run.Id, RunEventTypes.StepDiscarded, open);
         }
 
         foreach (var callId in loaded.UnsettledCalls)
         {
-            var row = loaded.UnsettledRows.FirstOrDefault(call => call.Id == callId);
+            var row = recovered.TryGetValue(callId, out var recoveredRow)
+                ? recoveredRow
+                : loaded.UnsettledRows.FirstOrDefault(call => call.Id == callId);
 
-            if (row?.Status is ToolCallStatus.PendingApproval or ToolCallStatus.Approved)
+            if (row?.Status is ToolCallStatus.PendingApproval or ToolCallStatus.Claimed or ToolCallStatus.Approved)
             {
                 continue;
             }
@@ -893,7 +1246,12 @@ public sealed partial class RunExecutor(
 
     private static ToolCompleted Settled(RunSession session, Guid callId, ToolCall? row) =>
         row is { Result: { } result, Status: not ToolCallStatus.Running }
-            ? new ToolCompleted(callId, row.Status.ToString().ToLowerInvariant(), row.IsError, session.Preview(result), Duration(row))
+            ? new ToolCompleted(
+                callId,
+                row.Status.ToString().ToLowerInvariant(),
+                row.IsError,
+                session.Preview(result, session.FindTool(row.ToolId)?.ModelName),
+                Duration(row))
             : new ToolCompleted(callId, "interrupted", true, "interrupted, outcome unknown", 0);
 
     private static long Duration(ToolCall row) =>
@@ -1094,7 +1452,7 @@ public sealed partial class RunExecutor(
         }
 
         var changed = new RunStatusChanged(status.ToWireName(), reason, error is null ? null : new RunProblem(error.Code, error.Message), session.Attempt, session.Usage.ToTotals());
-        (Run Run, ChatThread Thread)? ended = null;
+        (Run Run, ChatThread Thread, Message? Handoff)? ended = null;
         QueuedRun? next = null;
         IReadOnlyList<RunEvent> swept = [];
         await session.Writer.Write(
@@ -1114,17 +1472,26 @@ public sealed partial class RunExecutor(
         logger.LogInformation("Run {RunId} is {Status} ({Reason})", session.RunId, status, reason);
         hub.Publish(session.RootRunId, swept);
 
+        if (ended?.Handoff is { } handoff)
+        {
+            signals.Publish(
+                session.Tenant.SpaceId,
+                session.Tenant.UserId,
+                new UserSignal(UserSignalKinds.ThreadChanged, handoff.ThreadId, null));
+        }
+
         if (next is not null)
         {
             hub.Publish(next.Run.RootRunId, next.Events);
             signals.Publish(next.Run.SpaceId, next.Run.PrincipalUserId, new UserSignal(UserSignalKinds.ThreadChanged, next.Run.ThreadId, next.Run.Id));
+            ScreenStarted(next);
         }
 
         // A slot is free and the thread can take its next message.
         signal.Wake();
 
         // A child's thread is not one its person watches: what they need to know surfaces on the root.
-        if (session.Parent is not null)
+        if (session.Parent is not null || session.IsQuietRoutine && ended is { Thread.ArchivedAt: not null })
         {
             return;
         }
@@ -1148,7 +1515,12 @@ public sealed partial class RunExecutor(
     /// The fenced status change. Returns the run and its thread, both locked, or null when the run's person cannot
     /// see the thread any more. The run row is locked first and the thread second, as everywhere a run is ended.
     /// </summary>
-    private async Task<(Run Run, ChatThread Thread)?> SetStatus(IServiceProvider services, RunSession session, RunStatus status, string? reason, RunError? error)
+    private async Task<(Run Run, ChatThread Thread, Message? Handoff)?> SetStatus(
+        IServiceProvider services,
+        RunSession session,
+        RunStatus status,
+        string? reason,
+        RunError? error)
     {
         var runs = services.GetRequiredService<RunRepository>();
         var run = await LockForEnding(runs, session);
@@ -1177,8 +1549,30 @@ public sealed partial class RunExecutor(
             return null;
         }
 
+        if (session.IsQuietRoutine)
+        {
+            await FinishQuietRoutine(services.GetRequiredService<MessageRepository>(), run, thread);
+        }
+
         thread.LastActivityAt = now;
-        return (run, thread);
+        var handoff = await services.GetRequiredService<HandoffNotes>().Append(run, CancellationToken.None);
+        return (run, thread, handoff);
+    }
+
+    private static async Task FinishQuietRoutine(MessageRepository messages, Run run, ChatThread thread)
+    {
+        if (await messages.GetLastPlacedMessage(thread.Id, CancellationToken.None) is { } reply
+            && reply.RunId == run.Id
+            && QuietRoutine.IsSilentReply(reply))
+        {
+            messages.Remove(reply);
+            if (run.Status is RunStatus.Completed)
+            {
+                return;
+            }
+        }
+
+        thread.ArchivedAt = null;
     }
 
     /// <summary>
@@ -1330,10 +1724,15 @@ public sealed partial class RunExecutor(
         IReadOnlyList<ToolConnection> ToolConnections,
         IReadOnlyDictionary<Guid, string> ToolModelNames,
         ModelCapabilities? Capabilities,
+        PhoneCapabilities PhoneCapabilities,
         RecalledMemory? Memory,
+        RecalledPlan? Plan,
+        bool MemoryUnavailableNoted,
+        string? LatestPersonMessage,
         IReadOnlyList<Bot> Children,
         IReadOnlyList<Bot> Recipients,
-        Project? Project);
+        Project? Project,
+        string? ReviewContext);
 
     #endregion
 }

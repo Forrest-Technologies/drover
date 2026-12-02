@@ -16,6 +16,14 @@ public sealed record SystemOneKind
 
     public required string DisplayName { get; init; }
 
+    public string? DefaultModel { get; init; }
+
+    public IReadOnlyList<string> ModelChoices { get; init; } = [];
+
+    public string? AddressLabel { get; init; }
+
+    public string? KeyLabel { get; init; }
+
     /// <summary>The address every connection of this kind uses, or null when a connection gives its own.</summary>
     public Uri? FixedAddress { get; init; }
 
@@ -64,6 +72,7 @@ public static class SystemOneKinds
     {
         Kind = "typesafe",
         DisplayName = "TypeSafe",
+        DefaultModel = "jev-latest",
         FixedAddress = new("https://api.typesafe.ai/"),
         RequestAddress = (address, _) => Under(address, "v1/systemone"),
         KeyHeader = bearer,
@@ -74,6 +83,9 @@ public static class SystemOneKinds
     {
         Kind = "cloudflare_workers_ai",
         DisplayName = "Cloudflare Workers AI",
+        DefaultModel = "clef-flash",
+        ModelChoices = ["clef-flash", "clef"],
+        KeyLabel = "API token",
         AccountAddress = account => new($"https://api.cloudflare.com/client/v4/accounts/{Uri.EscapeDataString(account)}/"),
         RequestAddress = (address, model) => Under(address, $"ai/run/@cf/cloudflare/{Uri.EscapeDataString(model)}"),
         KeyHeader = bearer,
@@ -94,6 +106,7 @@ public static class SystemOneKinds
     {
         Kind = "microsoft_foundry",
         DisplayName = "Microsoft Foundry",
+        AddressLabel = "Resource address",
         RequestAddress = (address, _) => Under(address, "providers/microsoft/v1/systemone"),
         KeyHeader = new("api-key", null),
     };

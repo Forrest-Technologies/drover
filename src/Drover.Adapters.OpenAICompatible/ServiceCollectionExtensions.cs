@@ -35,7 +35,11 @@ public static class ServiceCollectionExtensions
     {
         services.AddModelHttpClient(OpenAIProvider.HttpClientName);
         services.AddSingleton<OpenAIProvider>();
+        services.AddSingleton<IModelImageGenerator>(provider => provider.GetRequiredService<OpenAIProvider>());
         services.AddSingleton<IModelClientProvider>(provider => provider.GetRequiredService<OpenAIProvider>());
+        services.AddSingleton<ISpeechToText>(provider => provider.GetRequiredService<OpenAIProvider>());
+        services.AddSingleton<ITextToSpeech>(provider => provider.GetRequiredService<OpenAIProvider>());
+        services.AddSingleton<IRealtimeVoice>(provider => provider.GetRequiredService<OpenAIProvider>());
 
         return services;
     }
@@ -54,6 +58,44 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<OpenRouterProvider>();
         services.AddSingleton<IModelClientProvider>(provider => provider.GetRequiredService<OpenRouterProvider>());
         services.AddSingleton<IModelSignIn, OpenRouterSignIn>();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Registers Poe's own sign-in and the provider that calls with the key it makes. The provider's client has the
+    /// same wide timeouts and retry rules as the other model clients. The sign-in's client has no retry: its one
+    /// request spends a one-time code. Both flows read <see cref="PoeSignInOptions"/>, bound by the caller to
+    /// <see cref="PoeSignInOptions.Section"/>, and follow a change of it without a restart.
+    /// </summary>
+    public static IServiceCollection AddPoeSignIn(this IServiceCollection services)
+    {
+        services.AddModelHttpClient(PoeProvider.HttpClientName);
+        services.AddHttpClient(PoeSignIn.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30));
+        services.AddOptions<PoeSignInOptions>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<PoeProvider>();
+        services.AddSingleton<IModelClientProvider>(provider => provider.GetRequiredService<PoeProvider>());
+        services.AddSingleton<IModelSignIn, PoeSignIn>();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Registers the xAI plan: its provider, on the Responses API with the person's own token, and its device-code
+    /// sign-in. The model client follows the same wide timeouts and retry rules as OpenAI's. The sign-in's client has
+    /// no retries. The server binds <see cref="XaiPlanOptions"/> from <see cref="XaiPlanOptions.Section"/>.
+    /// </summary>
+    public static IServiceCollection AddXaiPlanProvider(this IServiceCollection services)
+    {
+        services.AddModelHttpClient(XaiPlanProvider.HttpClientName);
+        services.AddHttpClient(XaiPlanSignIn.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30));
+        services.AddOptions<XaiPlanOptions>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<XaiPlanProvider>();
+        services.AddSingleton<IModelClientProvider>(provider => provider.GetRequiredService<XaiPlanProvider>());
+        services.AddSingleton<XaiPlanSignIn>();
+        services.AddSingleton<IModelSignIn>(provider => provider.GetRequiredService<XaiPlanSignIn>());
 
         return services;
     }
@@ -89,6 +131,25 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ISpeechToText>(provider => provider.GetRequiredService<OperatorSpeech>());
         services.AddSingleton<ITextToSpeech>(provider => provider.GetRequiredService<OperatorSpeech>());
         return services.AddHttpClient(OperatorSpeech.HttpClientName, client => client.Timeout = TimeSpan.FromMinutes(5));
+    }
+
+    /// <summary>
+    /// Registers Copilot as a sign-in provider. Chat and model listing share the compatible transport with the
+    /// GitHub user token as bearer; GitHub's OAuth calls go through a second named client. Register the compatible
+    /// transport first. The operator's <c>Drover:Models:SignIn:copilot_signin</c> section is bound in
+    /// <c>AddDroverModels</c>.
+    /// </summary>
+    public static IServiceCollection AddCopilotPlanProvider(this IServiceCollection services)
+    {
+        services.AddOptions<CopilotPlanOptions>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddModelHttpClient(CopilotPlanProvider.HttpClientName);
+        services.AddHttpClient(CopilotPlanSignIn.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30));
+        services.AddSingleton<CopilotPlanProvider>();
+        services.AddSingleton<IModelClientProvider>(provider => provider.GetRequiredService<CopilotPlanProvider>());
+        services.AddSingleton<CopilotPlanSignIn>();
+        services.AddSingleton<IModelSignIn>(provider => provider.GetRequiredService<CopilotPlanSignIn>());
+        return services;
     }
 
     #endregion

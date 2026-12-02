@@ -49,7 +49,7 @@ internal sealed class AndroidPushMessages(
         }
         catch (Exception exception) when (exception is HttpRequestException or DroverApiException or OperationCanceledException)
         {
-            logger.LogWarning("Drover could not confirm a notification reply");
+            logger.LogWarning("DroverHand could not confirm a notification reply");
         }
 
         await registration.WhileRegistered(target.User, target.Registration,

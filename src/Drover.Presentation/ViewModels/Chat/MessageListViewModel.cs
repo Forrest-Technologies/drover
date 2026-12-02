@@ -55,7 +55,11 @@ public sealed class MessageListViewModel : ObservableObject
 
     public string BotName { get; set; } = string.Empty;
 
+    public Guid BotId { get; set; }
+
     public int BotHue { get; set; }
+
+    public string? BotPicture { get; set; }
 
     /// <summary>The bot that wrote the messages a person would have, on a bot's side of work handed to it.</summary>
     public string? Asker { get; set; }
@@ -68,6 +72,15 @@ public sealed class MessageListViewModel : ObservableObject
     /// itself, so the list does not show it twice.
     /// </summary>
     public bool ShowsThinking => Thinking && Later == 0 && !Messages.Any(message => message.Thinking);
+
+    /// <summary>
+    /// The run's work as the live edge of the list shows it, while the list shows its newest page. At rest otherwise.
+    /// </summary>
+    public LiveWork Live { get; private set; } = LiveWork.Rest;
+
+    public RunView? Run { get; set; }
+
+    public ThreadRunTiming? LastRunTiming { get; set; }
 
     /// <summary>Why the last reply failed and what to do, when it did.</summary>
     public string? Problem { get; set; }
@@ -92,6 +105,12 @@ public sealed class MessageListViewModel : ObservableObject
 
     /// <summary>Sends an edit of a person's message, by its id, and has it answered.</summary>
     public Func<Guid, string, Task>? OnEdit { get; set; }
+
+    /// <summary>Deletes a message, by its id, and with it the rest of its reply.</summary>
+    public Func<Guid, Task>? OnDelete { get; set; }
+
+    /// <summary>Rewrites the words of a message in place, by its id.</summary>
+    public Func<Guid, string, Task>? OnChangeText { get; set; }
 
     /// <summary>Something to know about the last reply that is not a failure, such as that it was stopped.</summary>
     public string? Notice { get; set; }
@@ -119,6 +138,9 @@ public sealed class MessageListViewModel : ObservableObject
 
     /// <summary>Sends a person's answer to a tool call that waits for one. Returns why it failed, or nothing.</summary>
     public Func<Guid, bool, Task<string?>>? Decide { get; set; }
+
+    /// <summary>Sends a card answer as a person’s message and returns a refusal if it could not be sent.</summary>
+    public Func<CardAnswer, Task<string?>>? SendCard { get; set; }
 
     /// <summary>Where a reply leads to the run that wrote it, as a timeline. Without it, replies lead nowhere.</summary>
     public Func<Guid, string>? RunAddress { get; set; }
@@ -224,6 +246,13 @@ public sealed class MessageListViewModel : ObservableObject
     public Task Edit(Guid messageId, string text) =>
         Changing || string.IsNullOrWhiteSpace(text) ? Task.CompletedTask : OnEdit?.Invoke(messageId, text.Trim()) ?? Task.CompletedTask;
 
+    /// <summary>Deletes a message. While one change is being asked for, another does nothing.</summary>
+    public Task Delete(Guid messageId) => Changing ? Task.CompletedTask : OnDelete?.Invoke(messageId) ?? Task.CompletedTask;
+
+    /// <summary>Rewrites a message's words in place. While one change is being asked for, another does nothing.</summary>
+    public Task ChangeText(Guid messageId, string text) =>
+        Changing || string.IsNullOrWhiteSpace(text) ? Task.CompletedTask : OnChangeText?.Invoke(messageId, text.Trim()) ?? Task.CompletedTask;
+
     /// <summary>The id a link to a message's moment names: <c>message-</c> and the message's id.</summary>
     public static string Anchor(Guid messageId) => MessageAnchors.Anchor(messageId);
 
@@ -232,6 +261,15 @@ public sealed class MessageListViewModel : ObservableObject
     /// stop is an older reply that keeps actions out of sight (<see cref="ChatRows.RevealsActions"/>).
     /// </summary>
     public bool IsMoment(ChatMessage message) => Moment is { } moment && message.Key == moment.ToString();
+
+    /// <summary>
+    /// Where the words of a reply being written begin: the run it belongs to and the message that holds them, once
+    /// any have arrived. A reader is taken to the top of it once, not carried along by its last word. Nothing while no
+    /// reply is being written, and nothing for a message that only holds tool calls.
+    /// </summary>
+    public (string Run, string Key)? ReplyStart => Messages is [.., { FromPerson: false, Streaming: true, Text.Length: > 0 } writing]
+        ? (writing.RunId?.ToString() ?? writing.Key, writing.Key)
+        : null;
 
     /// <summary>
     /// True for a message of the newest reply (<see cref="ChatRows.NewestReply"/>), whose actions stay in view. An
@@ -276,7 +314,9 @@ public sealed class MessageListViewModel : ObservableObject
             Spoken = AttentionWords.Failure(failure, BotName);
         }
 
-        Status.Show(new(Messages, Working || Thinking, Thinking, Waiting, Model, ModelIsChosen), LoadUsage, Logger);
+        var facts = new ConversationStatusFacts(Messages, Working || Thinking, Thinking, Waiting, Model, ModelIsChosen);
+        Status.Show(facts, LoadUsage, Logger);
+        Live = Later == 0 ? LiveWork.Of(facts, Run, LastRunTiming) : LiveWork.Rest;
         OnPropertyChanged(string.Empty);
     }
 

@@ -50,7 +50,7 @@ public sealed record ExportedMessage(
     bool SentBySchedule = false);
 
 /// <summary>A tool call the bot made, by the tool's name and one of <see cref="ExportedToolOutcomes"/>.</summary>
-public sealed record ExportedToolCall(string Name, string Outcome);
+public sealed record ExportedToolCall(string Name, string Outcome, string? CardFallback = null);
 
 /// <summary>A file that went with a message: its name, its media type, and its size in bytes.</summary>
 public sealed record ExportedAttachment(string Name, string MediaType, long Size);

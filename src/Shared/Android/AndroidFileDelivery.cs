@@ -103,7 +103,7 @@ public sealed class AndroidFileDelivery(DroverApi api, DocumentDestination docum
     {
         FileDeliveryException => null,
         Java.Lang.SecurityException or UnauthorizedAccessException =>
-            new("Android did not allow Drover to write to the place you chose.", exception),
+            new("Android did not allow DroverHand to write to the place you chose.", exception),
         Java.Lang.Exception => new("Android could not write the file there.", exception),
         _ => null,
     };
@@ -124,7 +124,7 @@ public sealed class AndroidFileDelivery(DroverApi api, DocumentDestination docum
     private static string SafeName(string name) =>
         System.IO.Path.GetFileName(name.Replace('\\', '/')) is { Length: > 0 } filename && filename is not ("." or "..")
             ? filename
-            : "Drover file";
+            : "DroverHand file";
 
     // What the picker is told the file is follows the file's name, not the type the server stored: where the two
     // disagree the picker can add a second extension to the name.

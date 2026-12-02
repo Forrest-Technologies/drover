@@ -42,8 +42,37 @@ public sealed class BotRepository(DroverDbContext db)
     public Task<int> CountBots(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
         db.Bots.CountAsync(bot => ids.Contains(bot.Id) && bot.Status != BotStatus.Removed, cancellationToken);
 
+    public Task<bool> AvatarFileExists(Guid fileId, CancellationToken cancellationToken) =>
+        db.Files.AnyAsync(
+            file => file.Id == fileId
+                && file.BotId != null
+                && (file.ContentType == "image/png"
+                    || file.ContentType == "image/jpeg"
+                    || file.ContentType == "image/webp")
+                && file.Width == file.Height
+                && file.Width > 0,
+            cancellationToken);
+
     public Task<bool> FileExists(Guid fileId, CancellationToken cancellationToken) =>
         db.Files.AnyAsync(file => file.Id == fileId, cancellationToken);
+
+    public Task<bool> AvatarUsedByAnotherBot(Guid botId, Guid fileId, CancellationToken cancellationToken) =>
+        db.Bots.AnyAsync(bot => bot.Id != botId && bot.Avatar.FileId == fileId, cancellationToken);
+
+    public Task<bool> AvatarUsesFile(Guid fileId, CancellationToken cancellationToken) =>
+        db.Bots.AnyAsync(bot => bot.Avatar.FileId == fileId, cancellationToken);
+
+    public Task<bool> AvatarSheetUsedByAnotherBot(Guid botId, Guid fileId, CancellationToken cancellationToken) =>
+        db.Bots.AnyAsync(bot => bot.Id != botId && bot.Avatar.SheetFileId == fileId, cancellationToken);
+
+    public Task<bool> AvatarSheetUsesFile(Guid fileId, CancellationToken cancellationToken) =>
+        db.Bots.AnyAsync(bot => bot.Avatar.SheetFileId == fileId, cancellationToken);
+
+    /// <summary>A file of this space that belongs to a bot's look, with its size, or null.</summary>
+    public Task<StoredFile?> FindBotFile(Guid fileId, CancellationToken cancellationToken) =>
+        db.Files.AsNoTracking().SingleOrDefaultAsync(
+            file => file.Id == fileId && file.BotId != null,
+            cancellationToken);
 
     /// <summary>The bot that holds this handle, if it has not been removed.</summary>
     public Task<Bot?> FindBotByHandle(string handle, CancellationToken cancellationToken) =>
@@ -155,6 +184,48 @@ public sealed class BotRepository(DroverDbContext db)
         await db.Bots
             .Where(bot => bot.Id == botId)
             .ExecuteUpdateAsync(set => set.SetProperty(bot => bot.ParentBotId, newParentId), cancellationToken);
+    }
+
+    /// <summary>
+    /// Moves a bot and everything beneath it to beneath <paramref name="newParent"/>, or to the top when that is null.
+    /// Every bot of the branch loses its closure rows to the bots that were above the moved bot and gains one to each bot
+    /// above the new parent, each a step further than that bot is from the parent, and its depth shifts by the same
+    /// amount as the moved bot's. Bots already removed inside the branch move with it, so the tree stays whole. The
+    /// moved bot is changed on the tracked entity and saved with the rest of the scope.
+    /// </summary>
+    public async Task MoveBranch(Bot bot, Bot? newParent, CancellationToken cancellationToken)
+    {
+        var branch = await db.BotAncestors.AsNoTracking()
+            .Where(row => row.AncestorBotId == bot.Id)
+            .ToListAsync(cancellationToken);
+        var ids = branch.Select(row => row.DescendantBotId).ToList();
+        var above = newParent is null
+            ? []
+            : await db.BotAncestors.AsNoTracking().Where(row => row.DescendantBotId == newParent.Id).ToListAsync(cancellationToken);
+        var shift = (newParent is null ? 0 : newParent.Depth + 1) - bot.Depth;
+
+        await db.BotAncestors
+            .Where(row => ids.Contains(row.DescendantBotId) && !ids.Contains(row.AncestorBotId))
+            .ExecuteDeleteAsync(cancellationToken);
+
+        foreach (var up in above)
+        {
+            foreach (var down in branch)
+            {
+                db.BotAncestors.Add(new BotAncestor
+                {
+                    AncestorBotId = up.AncestorBotId,
+                    DescendantBotId = down.DescendantBotId,
+                    Distance = up.Distance + 1 + down.Distance,
+                });
+            }
+        }
+
+        await db.Bots
+            .Where(other => ids.Contains(other.Id) && other.Id != bot.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(other => other.Depth, other => other.Depth + shift), cancellationToken);
+        bot.ParentBotId = newParent?.Id;
+        bot.Depth += shift;
     }
 
     /// <summary>How many bots directly beneath this one have not been removed.</summary>

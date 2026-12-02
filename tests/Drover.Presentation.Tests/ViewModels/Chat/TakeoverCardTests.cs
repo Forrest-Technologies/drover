@@ -123,11 +123,11 @@ public sealed class TakeoverCardTests
         var card = Card(TakeoverPhase.Holding);
         card.Done += () => done++;
 
-        card.NoteText.Should().Be("Drover records nothing you type or click, and no bot can start anything new on this screen while you hold it. Sample bot sees the screen again when it next looks.");
+        card.NoteText.Should().Be("DroverHand records nothing you type or click, and no bot can start anything new on this screen while you hold it. Sample bot sees the screen again when it next looks.");
         card.State.Should().Be("Sample bot is waiting");
         card.Press(Step(card, "I'm done"));
         card.Sending = true;
-        card.Problem = "Your answer was not sent. Drover could not reach its server. Check that it is running.";
+        card.Problem = "Your answer was not sent. DroverHand could not reach its server. Check that it is running.";
         card.ParametersSet();
 
         card.Sending.Should().BeTrue("every button is off while an answer is on its way");
@@ -297,7 +297,7 @@ public sealed class TakeoverCardTests
 
     #endregion
 
-    #region Helpers
+    #region Sandbox Fixtures
 
     private static TakeoverCardViewModel Card(
         TakeoverPhase phase, ScreenAccess access = ScreenAccess.Usable, string reason = "Sign in.", string? setupHref = null, string botName = "Sample bot")

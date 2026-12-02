@@ -51,7 +51,12 @@ public sealed class RunApiTests(PostgresServer postgres) : ServerTestBase(postgr
         messages[3].Parts.Should().ContainSingle(part => part.Kind == "text" && part.Text == "It is noon.");
         threads.Should().ContainSingle().Which.Should().Match<ThreadSummary>(found =>
             found.Id == thread.Id && found.Title == "What time is it?" && !found.IsShared && found.ActiveRunId == null);
-        model!.ToolsOffered[0].Should().BeEquivalentTo(["time_now", "crew_list", "crew_add", "crew_change", "crew_remove"], "a new bot at the top starts with these");
+        var automationTools = AutomationTools.AllowedByDefault.Concat(AutomationTools.AskedByDefault)
+            .Select(BuiltinTool.ModelName);
+        model!.ToolsOffered[0].Should().BeEquivalentTo(
+            ["time_now", "conversation_show", "crew_list", "crew_add", "crew_change", "crew_remove",
+                "plan_read", "plan_update", .. automationTools],
+            "a new bot at the top starts with these");
     }
 
     [Fact]
@@ -385,7 +390,7 @@ public sealed class RunApiTests(PostgresServer postgres) : ServerTestBase(postgr
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 

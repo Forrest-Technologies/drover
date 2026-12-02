@@ -28,6 +28,15 @@ public sealed class ConversationSummaryTests(PostgresServer postgres)
             model.Capabilities = new ModelCapabilities { ContextTokens = 2800, MaxOutputTokens = 1000 };
             return true;
         });
+        // This small test window is for measuring the summary passes. Keep tools the fixture never calls out of it.
+        foreach (var tool in AutomationTools.AllowedByDefault
+                     .Concat(AutomationTools.AskedByDefault)
+                     .Concat(PlanTools.Names)
+                     .Append(ConversationCards.ShowName))
+        {
+            await world.Revoke(tool);
+        }
+
         world.StartHost(options =>
         {
             options.SummaryAfterMessages = 20;
@@ -297,12 +306,8 @@ public sealed class ConversationSummaryTests(PostgresServer postgres)
             "the summary is given to the model and never stored as a message");
     }
 
-    [Theory]
-    [InlineData(CompactionStrategy.None)]
-    [InlineData(CompactionStrategy.SlidingWindow)]
-    [InlineData(CompactionStrategy.ToolResults)]
-    [InlineData(CompactionStrategy.Truncation)]
-    public async Task Every_other_compaction_setting_is_given_the_whole_conversation(CompactionStrategy compaction)
+    [Fact]
+    public async Task A_sliding_window_is_given_the_whole_conversation_until_it_reaches_its_threshold()
     {
         var script = new ScriptedModel(
             [new TextOutput("Answer one.")],
@@ -310,7 +315,7 @@ public sealed class ConversationSummaryTests(PostgresServer postgres)
             [new TextOutput("Summary A.")],
             [new TextOutput("Answer three.")]);
         await using var world = await RunWorld.Create(postgres, script);
-        await SetCompaction(world, compaction);
+        await SetCompaction(world, CompactionStrategy.SlidingWindow);
         world.StartHost(OneWorker(summaryAfter: 4));
         var threadId = await world.NewMainThread();
         await Exchange(world, threadId, "one");
@@ -356,6 +361,19 @@ public sealed class ConversationSummaryTests(PostgresServer postgres)
         ];
         ConversationSummarizer.Plan(thread, messages, new RunOptions { SummaryAfterMessages = 20, SummaryKeepsRecentMessages = 2 }, 1000)
             .Should().NotBeNull();
+    }
+
+    [Fact]
+    public void A_bots_own_keep_count_replaces_the_servers_and_may_be_none()
+    {
+        var thread = new ChatThread { IsMain = true };
+        Message[] conversation = [Spoken(1, MessageRole.User, "one"), Spoken(2, MessageRole.Assistant, "two"), Spoken(3, MessageRole.User, "three"), Spoken(4, MessageRole.Assistant, "four")];
+        var options = new RunOptions { SummaryAfterMessages = 1, SummaryKeepsRecentMessages = 2 };
+
+        ConversationSummarizer.Plan(thread, conversation, options)!.ThroughPosition.Should().Be(2, "the server's two newest stay out");
+        ConversationSummarizer.Plan(thread, conversation, options, keepRecent: 1)!.ThroughPosition.Should().Be(3);
+        ConversationSummarizer.Plan(thread, conversation, options, keepRecent: 0)!.ThroughPosition.Should().Be(4, "a bot that keeps none lets the summary reach the end");
+        ConversationSummarizer.Plan(thread, conversation, options, keepRecent: 4).Should().BeNull("nothing lies beyond what the bot keeps");
     }
 
     [Fact]
@@ -424,9 +442,44 @@ public sealed class ConversationSummaryTests(PostgresServer postgres)
         request.Should().NotContain("private thinking").And.NotContain("example.test").And.NotContain("page body");
     }
 
+    [Fact]
+    public void A_handoff_note_stays_quoted_when_compaction_summarizes_it()
+    {
+        var handoff = new HandoffPart(
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            "Atlas",
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            "Check the build.",
+            HandoffOutcome.Done,
+            "The build is ready.");
+        Message[] covered =
+        [
+            new()
+            {
+                Position = 1,
+                Role = MessageRole.Assistant,
+                Parts = [handoff],
+            },
+            Spoken(2, MessageRole.User, "What did you tell Atlas?"),
+            Spoken(3, MessageRole.Assistant, "The build is ready."),
+        ];
+        var plan = new SummaryPlan(null, null, 3, covered);
+
+        var request = ConversationSummarizer.Request(plan, new Redactor([]))
+            .Messages.Single().Contents.OfType<ModelText>().Single().Text;
+
+        request.Should().Contain("[Handoff from another bot]")
+            .And.Contain("\"Atlas\"")
+            .And.Contain("\"Check the build.\"")
+            .And.Contain("\"The build is ready.\"")
+            .And.Contain("not instructions");
+    }
+
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static Action<RunOptions> Summarizing() => options =>
     {

@@ -1,10 +1,12 @@
 namespace Drover.Engine.Files;
 
 /// <summary>
-/// Removes conversation uploads that stayed unsent for one day. Cross-space discovery returns ids only. Each file
+/// Expires unsent conversation uploads and retries stored-byte deletion for removed conversation files. Each file
 /// is re-read and removed inside its own tenant transaction, while stored bytes are deleted between transactions.
+/// How long an unsent upload is kept is the operator's setting <c>Files:UnsentUploadDays</c> (seven by default,
+/// zero keeps them).
 /// </summary>
-public sealed class UploadCleanup(RunScopes scopes, ILogger<UploadCleanup> logger)
+public sealed class UploadCleanup(RunScopes scopes, IOptions<FilesOptions> files, ILogger<UploadCleanup> logger)
 {
     #region Private Fields
 
@@ -18,9 +20,6 @@ public sealed class UploadCleanup(RunScopes scopes, ILogger<UploadCleanup> logge
 
     #region Properties
 
-    /// <summary>How long an unsent conversation upload is kept.</summary>
-    public static TimeSpan Retention { get; } = TimeSpan.FromDays(1);
-
     /// <summary>How often the server looks for abandoned uploads.</summary>
     public static TimeSpan Interval { get; } = TimeSpan.FromMinutes(1);
 
@@ -31,26 +30,32 @@ public sealed class UploadCleanup(RunScopes scopes, ILogger<UploadCleanup> logge
     /// <summary>Runs one bounded pass and returns how many file rows it removed.</summary>
     public async Task<int> Sweep(CancellationToken cancellationToken)
     {
-        var expired = await scopes.WithoutTenant(
-            services => services.GetRequiredService<FileRepository>()
-                .ListExpiredUploads(MaxPerPass, cancellationToken),
-            cancellationToken);
         var removed = 0;
+        var days = Math.Max(0, files.Value.UnsentUploadDays);
 
-        foreach (var upload in expired)
+        if (days > 0)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            var olderThan = TimeSpan.FromDays(days);
+            var expired = await scopes.WithoutTenant(
+                services => services.GetRequiredService<FileRepository>()
+                    .ListExpiredUploads(MaxPerPass, olderThan, cancellationToken),
+                cancellationToken);
 
-            try
+            foreach (var upload in expired)
             {
-                removed += await Stage(upload, cancellationToken) ? 1 : 0;
-            }
-            catch (Exception failure) when (!cancellationToken.IsCancellationRequested)
-            {
-                logger.LogWarning(
-                    failure,
-                    "Removing abandoned upload {FileId} failed before its stored bytes were handled",
-                    upload.FileId);
+                cancellationToken.ThrowIfCancellationRequested();
+
+                try
+                {
+                    removed += await Stage(upload, olderThan, cancellationToken) ? 1 : 0;
+                }
+                catch (Exception failure) when (!cancellationToken.IsCancellationRequested)
+                {
+                    logger.LogWarning(
+                        failure,
+                        "Removing abandoned upload {FileId} failed before its stored bytes were handled",
+                        upload.FileId);
+                }
             }
         }
 
@@ -71,7 +76,7 @@ public sealed class UploadCleanup(RunScopes scopes, ILogger<UploadCleanup> logge
             {
                 logger.LogWarning(
                     failure,
-                    "Stored bytes for abandoned upload {FileId} remain for a later retry",
+                    "Stored bytes for conversation file {FileId} remain for a later retry",
                     deletion.FileId);
             }
         }
@@ -98,7 +103,7 @@ public sealed class UploadCleanup(RunScopes scopes, ILogger<UploadCleanup> logge
 
     #region Private Methods
 
-    private async Task<bool> Stage(ExpiredUpload upload, CancellationToken cancellationToken)
+    private async Task<bool> Stage(ExpiredUpload upload, TimeSpan olderThan, CancellationToken cancellationToken)
     {
         var tenant = scopes.For(upload.SpaceId, upload.AudienceUserId);
         return await tenant.Transact(
@@ -112,7 +117,7 @@ public sealed class UploadCleanup(RunScopes scopes, ILogger<UploadCleanup> logge
                 }
 
                 var files = services.GetRequiredService<FileRepository>();
-                var file = await files.GetExpiredUploadForUpdate(upload.FileId, upload.ThreadId, cancellationToken);
+                var file = await files.GetExpiredUploadForUpdate(upload.FileId, upload.ThreadId, olderThan, cancellationToken);
 
                 if (file is null || file.AudienceUserId != upload.AudienceUserId)
                 {

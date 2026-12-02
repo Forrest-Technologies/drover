@@ -17,7 +17,10 @@ public static class DeploymentPolicyExtensions
             .WithoutToolConnections()
             .WithBoundedSandboxes()
             .WithBoundedSandboxSecrets()
+            .WithBoundedGitAccounts()
+            .WithPersonalGitTokens()
             .WithBoundedBotsPerSpace()
+            .WithBoundedRules()
             .WithBoundedSchedules()
             .WithBoundedFiles()
             .WithBoundedDelegation()
@@ -37,8 +40,10 @@ public static class DeploymentPolicyExtensions
             .WithBoundedMemory()
             .WithoutWebTools()
             .WithoutImageGeneration()
+            .WithBoundedLookGeneration()
             .WithBoundedPushTests()
-            .WithBoundedVoice();
+            .WithBoundedVoice()
+            .WithoutPhoneCalls();
 
     public static DeploymentPolicy WithBoundedVoice(this DeploymentPolicy policy) =>
         policy with
@@ -46,6 +51,13 @@ public static class DeploymentPolicyExtensions
             MaxVoiceRecordingBytes = DeploymentPolicy.HostedMaxVoiceRecordingBytes,
             MaxReadAloudCharacters = DeploymentPolicy.HostedMaxReadAloudCharacters,
             MaxCallMinutes = DeploymentPolicy.HostedMaxCallMinutes,
+        };
+
+    public static DeploymentPolicy WithoutPhoneCalls(this DeploymentPolicy policy) =>
+        policy with
+        {
+            AllowPhoneCalls = false,
+            MaxPhoneCallMinutes = DeploymentPolicy.HostedMaxPhoneCallMinutes,
         };
 
     public static DeploymentPolicy WithBoundedPushTests(this DeploymentPolicy policy) =>
@@ -79,6 +91,7 @@ public static class DeploymentPolicyExtensions
             MaxSandboxCommandSeconds = DeploymentPolicy.HostedMaxSandboxCommandSeconds,
             MaxSandboxFileBytes = DeploymentPolicy.HostedMaxSandboxFileBytes,
             MaxSandboxIdleMinutes = DeploymentPolicy.HostedMaxSandboxIdleMinutes,
+            MaxSandboxRetentionDays = DeploymentPolicy.HostedMaxSandboxRetentionDays,
             AllowOpenSandboxNetwork = false,
             AllowDesktopSandboxes = false,
         };
@@ -101,8 +114,17 @@ public static class DeploymentPolicyExtensions
     public static DeploymentPolicy WithBoundedBotsPerSpace(this DeploymentPolicy policy) =>
         policy with { MaxBotsPerSpace = DeploymentPolicy.HostedMaxBotsPerSpace };
 
+    public static DeploymentPolicy WithBoundedRules(this DeploymentPolicy policy) =>
+        policy with { MaxRulesPerBot = DeploymentPolicy.HostedMaxRulesPerBot };
+
     public static DeploymentPolicy WithBoundedSandboxSecrets(this DeploymentPolicy policy) =>
         policy with { MaxSandboxSecretsPerSpace = DeploymentPolicy.HostedMaxSandboxSecretsPerSpace };
+
+    public static DeploymentPolicy WithBoundedGitAccounts(this DeploymentPolicy policy) =>
+        policy with { MaxGitAccountsPerSpace = DeploymentPolicy.HostedMaxGitAccountsPerSpace };
+
+    public static DeploymentPolicy WithPersonalGitTokens(this DeploymentPolicy policy) =>
+        policy with { GitTokens = GitTokenOwner.Person };
 
     public static DeploymentPolicy WithBoundedSchedules(this DeploymentPolicy policy) =>
         policy with
@@ -175,6 +197,7 @@ public static class DeploymentPolicyExtensions
         {
             MaxMemoryNoteCharacters = DeploymentPolicy.HostedMaxMemoryNoteCharacters,
             MaxMemoryCharactersPerPerson = DeploymentPolicy.HostedMaxMemoryCharactersPerPerson,
+            AllowMemoryService = false,
         };
 
     public static DeploymentPolicy WithoutWebTools(this DeploymentPolicy policy) =>
@@ -187,6 +210,14 @@ public static class DeploymentPolicyExtensions
 
     public static DeploymentPolicy WithoutImageGeneration(this DeploymentPolicy policy) =>
         policy with { AllowImageGeneration = false };
+
+    public static DeploymentPolicy WithBoundedLookGeneration(this DeploymentPolicy policy) =>
+        policy with
+        {
+            MaxGeneratedLookOptions = DeploymentPolicy.HostedMaxGeneratedLookOptions,
+            MaxLookFramesPerState = DeploymentPolicy.HostedMaxLookFramesPerState,
+            MaxLookFrameEdgePixels = DeploymentPolicy.HostedMaxLookFrameEdgePixels,
+        };
 
     #endregion
 }

@@ -171,7 +171,7 @@ public sealed class ScreenOpeningTests : ViewModelTest
         Server.Fail(
             "GET",
             "/api/session",
-            new HttpRequestException("Drover could not verify the renewed session.", null, HttpStatusCode.Unauthorized));
+            new HttpRequestException("DroverHand could not verify the renewed session.", null, HttpStatusCode.Unauthorized));
         var gate = Watched();
         var logger = new RecordingLogger();
 
@@ -224,7 +224,7 @@ public sealed class ScreenOpeningTests : ViewModelTest
 
     #endregion
 
-    #region Helpers
+    #region View Fixtures
 
     private sealed class RecordingLogger : ILogger
     {

@@ -1,38 +1,38 @@
-# Drover roadmap
+# DroverHand roadmap
 
 Written 2026-11-23 against `main` at `73f2d528`.
 
-This file is the plan from where Drover is today to a mature product. [`ROADMAP.md`](../ROADMAP.md) names the phases. This file breaks the road into milestones small enough to finish in days, and links every piece of work to its issue. It holds no status: an issue is the source of truth for its own state.
+This file is the plan from where DroverHand is today to a mature product. [`ROADMAP.md`](../ROADMAP.md) names the phases. This file breaks the road into milestones small enough to finish in days, and links every piece of work to its issue. It holds no status: an issue is the source of truth for its own state.
 
-- Planned and ready work carries the [`roadmap` label](https://github.com/Forrest-Technologies/drover/issues?q=label%3Aroadmap). The label means the issue has all seven sections listed under [How work flows](#how-work-flows).
-- Each milestone below is a [GitHub milestone](https://github.com/Forrest-Technologies/drover/milestones).
+- Planned and ready work carries the [`roadmap` label](https://github.com/Forrest-Technologies/droverhand/issues?q=label%3Aroadmap). The label means the issue has all seven sections listed under [How work flows](#how-work-flows).
+- Each milestone below is a [GitHub milestone](https://github.com/Forrest-Technologies/droverhand/milestones).
 - Interface designs are in [`docs/ux`](ux/README.md). Wording follows the [copy guide](ux/copy-guide.md).
 
 ## The bar
 
-Drover should be a mature product: fully featured, its gaps filled, and calm to use.
+DroverHand should be a mature product: fully featured, its gaps filled, and calm to use.
 
 - **Complete.** Everything a person expects from a platform for running their own bots is there from the first day: chat, tools, memory, files, schedules, delegation, sandboxes, and apps for every device.
 - **Yours to shape.** Enough can be changed that a person feels real control: providers, tools, rules, themes, what the interface shows and what it leaves out.
 - **Open.** Apache 2.0, the whole stack.
 - **Secure by default, never limited without a reason.** Defaults are strict where a mistake costs something. Every limit is a setting someone can read and, where it is safe, change.
-- **Extensible.** A new model provider, tool, sandbox or agent runtime is one adapter behind an interface Drover owns.
+- **Extensible.** A new model provider, tool, sandbox or agent runtime is one adapter behind an interface DroverHand owns.
 - **Current.** New tools and protocols are brought in as they appear.
 - **Calm.** The interface shows the work and stays out of the way. No element sits in a conversation when a quieter place would serve. Words are plain.
 
-## Where Drover is today
+## Where DroverHand is today
 
 Checked against the code on the trunk, not against older documents.
 
 | Area | On the trunk |
 | --- | --- |
 | Server | One .NET server with PostgreSQL. A run is a durable job with a stored event log. Clients resume a stream where it stopped. One `docker compose up` deploys it, with an optional HTTPS proxy |
-| Bots | A hierarchy of bots, each with a character, instructions, a model and tool grants. Delegation to the bots beneath, with depth, run and cost limits. Tokens cap each run; the hosted preset caps each run at 50 model calls and each delegation tree at 50 runs. Self-hosted has no default model-call or delegation-tree run cap, but a run with no model-call limit stops after 200 calls that reported no token use, a bound an operator may raise or remove. Operators may set limits, and spaces and bots may only lower them. A stopped run or refused handoff names the limit with used against cap and links editors straight to the bot's Limits settings. Rules at four points of a run. A rule that was removed can be put back with Undo. A conversation a bot works in for another bot refuses writes from people: posting, editing, regenerating, showing a version and retrying are refused. Routines on a schedule. Memory notes per person. Projects with shared files. A bot saved as a file and imported, paused, after its instructions are read. Extensions as one file of data that adds a tool server, themes, rules and its own settings for a space to pick up, and applies nothing by itself |
-| Conversations | Streaming replies with tool activity, edit and regenerate, side chats, a running summary, search across conversations, export as Markdown or JSON, attachments, document reading, safe previews. One bot turn now reads as one unit with a compact ledger of its work, with one row for each piece of work that opens to the call. A theme sets colors, type, density, shape and motion, including the corners, the yard, the live states and the characters. Every theme is checked at build time for contrast, hues, bounds, touch targets and ink. Large pictures get a static preview of at most 480 pixels on the long edge and the original can still be downloaded. Pictures can be pasted and files dropped anywhere on a conversation, with one sentence when one cannot be taken. The first 100 files are taken, and a pasted picture is bounded to 64 MiB and 32 million pixels. A completed reply holding raw tool-call protocol markup, whole or cut off before its closing tags, shows as an unusable tool request in the conversation and in a handoff card's answer, with the original response behind a closed disclosure for inspection, copy, export and activity and Try again where the reply can be written again. One set of card contracts describes every kind of card a bot can send, its limits and its plain-text fallback, while the tool, answering and drawing are still to come (#924) |
+| Bots | A hierarchy of bots, each with instructions, a model, tool grants and either its seeded character or a clean square picture uploaded or generated in the editor, with an optional animated look made from that picture. Delegation to the bots beneath, with depth, run and cost limits. A completed, failed or stopped handoff writes one bounded note to the target bot's main conversation for the same person, without starting a run or duplicating the delegated conversation. The note is quoted reference data for later runs, reaches the memory provider with the next completed run in that chat, and the asking card opens the target chat at it. Tokens cap each run; the hosted preset caps each run at 50 model calls and each delegation tree at 50 runs. Self-hosted has no default model-call or delegation-tree run cap, but a run with no model-call limit stops after 200 calls that reported no token use, a bound an operator may raise or remove. Operators may set limits, and spaces and bots may only lower them. A stopped run or refused handoff names the limit with used against cap and links editors straight to the bot's Limits settings. Rules at four points of a run. A sentence asks a person only for the tool calls it applies to, or when it is unsure or the check fails; other calls run and the row records the clear. A rule that was removed can be put back with Undo. A conversation a bot works in for another bot refuses writes from people: posting, editing, regenerating, showing a version and retrying are refused. Routines on a schedule. Memory notes and an initiative game plan per person. The person controls initiative level, sources, quiet hours, brief time, and daily cost or token budget, while an owner or admin can turn it off for one bot. An optional memory provider supports recall, a post-run conversation feed, and durable forget retries. Projects with shared files. A bot saved as a file and imported, paused, after its instructions are read. Extensions as one file of data that adds a tool server, themes, rules and its own settings for a space to pick up, and applies nothing by itself |
+| Conversations | Streaming replies with tool activity, edit and regenerate, side chats, a running summary, search across conversations, export as Markdown or JSON, attachments, document reading, safe previews. A target bot's main conversation draws a completed handoff as a compact card with a two-line task preview, the outcome, an expandable answer, and a link to the handoff conversation. A client that does not know the part shows the note's plain text instead of an empty row. One bot turn now reads as one unit with a compact ledger of its work, with one row for each piece of work that opens to the call. The status line keeps the latest finished reply's token counts even for card or tool-only replies, and leaves out cost when no price is known. A theme sets colors, type, density, shape and motion, including the corners, the yard, the live states and the characters. Every theme is checked at build time for contrast, hues, bounds, touch targets and ink. Large pictures get a static preview of at most 480 pixels on the long edge and the original can still be downloaded. Pictures can be pasted and files dropped anywhere on a conversation, with one sentence when one cannot be taken. The first 100 files are taken, and a pasted picture is bounded to 64 MiB and 32 million pixels. A completed reply holding raw tool-call protocol markup, whole or cut off before its closing tags, shows as an unusable tool request in the conversation and in a handoff card's answer, with the original response behind a closed disclosure for inspection, copy, export and activity and Try again where the reply can be written again. The conversation can show validated cards within policy ceilings, draw the stored card and send the words of a person's answer from it (#880, #924). The card's question stays quoted above the answer live and after reload, and a reachable quote opens the card. Approving one of several waiting tool requests keeps the reader's place in the conversation and moves the focus to the card that answered instead of to a composer control |
 | Code and output | Code, JSON, tables, differences, logs and bytes in a conversation are drawn from what they hold. Lines can wrap, and a block can open full screen. Past 400 lines or 64 KiB only the start is drawn until a person asks for the rest; a table past 400 rows gets a button for the rest |
-| Tools | MCP tool servers with no auth, a header or a sign-in. Built-in tools for time, web pages, web search, memory, images, delegation and the crew |
+| Tools | MCP tool servers with no auth, a header or a sign-in. Built-in tools for time, inline conversation cards (including board snapshots for live or refreshing asks and inline cards during live voice calls), web pages, web search, memory, images, delegation and the crew, plus outbound phone calls with provider-scoped status and transcript reads, synced per space on upgrade when the built-in catalog version changes |
 | Sandboxes | Optional, turned on with one sandbox service key in `.env` and a restart; the status page names the setting when none is set. A sandbox runs commands, handles files, shows a screen a bot can use, and a person can watch and take over. A finger or a mouse can press, move and release a pointer, drag a window, right-click with a long press, and scroll with two fingers. Held buttons are let go after 10 seconds idle or 60 seconds in all, more than eight waiting touches are turned away, and input is bounded per person and space. Uploads use a writable directory in the image; a failed write answers 503 with `storage_unavailable` |
-| Models | Two kinds of connection: one hosted provider with its own adapter, and any server that speaks the chat completions API. A stored catalog of each connection's models. Stored fallback lists. Usage and cost per run and per bot |
+| Models | A person picks a named provider and pastes a key, signs in where the provider offers it, or points at any server that speaks the chat completions API. A stored catalog of each connection's models. Stored fallback lists. Streamed providers keep the final cumulative token totals for each call. Usage and cost per run and per bot |
 | Clients | One client codebase. Every work screen starts with one header that names the screen, takes one step back and holds its icon actions. Going back names where it goes: Back to conversations or Back to bots. A thing that is gone reads as not found, as in Bot not found or Conversation not found. Setup and empty states say the next step in plain words, as in Create your first bot, A bot needs a model and Choose a bot. Conversations, search, usage and memory name what they show, as in Search messages and Loading usage. Pressable controls take their smallest height from the device's pointer: 44 px for a finger, 32 px for a mouse. A screen shows at most one primary action at rest. Lists of projects and bots draw each item with a card that opens on tap, click, Enter or Space. Extensions use the same card frame, with what they offer and their actions in words beneath it. Model and tool connections use the same card with their actions in a More menu; their add forms open in a sheet from the header, replacing a key or a header opens a dialog, and Extensions has one import button. Projects read first and open a sheet to change their name and instructions; a new project is made from a dialog. Theme, mode and accent choices apply at once, stay available offline and follow a signed-in person's account across devices. The browser build ships with the server, and an Android preview is released. A share opened on a cold start of Android reaches the share screen and is cleared when a session or a server changes. Desktop builds for Linux, Windows and macOS and an iOS simulator build pass checks on every pull request, and none of them is released yet |
 | People | Password sign-in, a setup code for the first account, device sessions. Each person has their own space. Roles exist (owner, admin, member), and there is no way yet to invite a second person |
 | Security | Row-level security in PostgreSQL enforces isolation between spaces and people. Grants are checked at call time and narrow down the hierarchy. Secrets are encrypted with a key ring and never returned. A deployment policy sets every limit, and limits only narrow. Containers run read-only with capabilities dropped. Every pull request runs code scanning, secret scanning, dependency and license checks |
@@ -69,7 +69,7 @@ One issue, one branch, one pull request, as `AGENTS.md` section 14 says. An inte
 
 ## Order
 
-Milestones 01 to 05 make Drover dependable: uploads, security, no dead ends, runs that behave, and a clean first hour. They come before new features.
+Milestones 01 to 05 make DroverHand dependable: uploads, security, no dead ends, runs that behave, and a clean first hour. They come before new features.
 
 Milestones 07 and 08 start at the same time as 01. They touch other code and need other skills: provider and runtime interfaces, and release signing.
 
@@ -84,7 +84,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 01 Uploads and Android basics
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/drover/milestone/1)
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/1)
 
 **Goal.** A file of any size uploads from any client and continues after a dropped connection. Sharing and pasting on Android stop losing files. The checks that guard these stop failing at random.
 
@@ -100,7 +100,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #840 test: the Android safe-area check sometimes finds no dark rows at the bottom of the screen
 - #841 fix: pushing an Android preview tag starts the desktop release workflow and fails its version check (pull request #842 is open)
 - #844 feat: an attachment shows how far its upload is, and can be retried or cancelled
-- [#953](https://github.com/Forrest-Technologies/drover/issues/953) Android notifications show reply previews,
+- [#953](https://github.com/Forrest-Technologies/droverhand/issues/953) Android notifications show reply previews,
   group conversations, and keep quick reply. Lock screen text starts off.
 
 **Interface specs.** [uploads.md](ux/uploads.md)
@@ -114,7 +114,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 02 Security holds
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/drover/milestone/2)
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/2)
 
 **Goal.** The security defects known on `main` are closed, the threat model is written down with the test behind each control, and one table proves who may call every route.
 
@@ -122,13 +122,12 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 - #456 fix: closing another space's idle tool session runs inside someone else's tool call
 - #460 fix: signed-out requests to health and setup scan all runs and write an audit row each
-- #461 fix: signing in, registering or resetting with another account's cookie present answers 500
 - #462 fix: reading an uploaded document has no time limit, no concurrency cap, and loads whole Office parts
 - #463 fix: one person can use up the server-wide HTML preview grants
 - #465 fix: model provider clients follow redirects and share one cookie jar across spaces
 - #466 fix: device session refresh shares the sign-in rate bucket, and refresh tokens are never rotated out
 - #467 fix: one request type prints its secret when logged, and tool, search, push and model failures are logged whole
-- #512 docs: say what Drover encrypts at rest, and keep search indexes under the same row-level security as messages
+- #512 docs: say what DroverHand encrypts at rest, and keep search indexes under the same row-level security as messages
 - #632 fix: a network restriction can silently fail to apply when more than one server process runs
 - #656 fix: a sandbox with its network off or limited may still reach out over IPv6
 - #808 Select a writable container key ring while preserving existing keys on upgrade
@@ -146,7 +145,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 03 No dead ends
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/drover/milestone/3)
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/3)
 
 **Goal.** No screen crashes, loses what a person typed, or stops with no next step.
 
@@ -180,7 +179,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 04 Runs you can trust
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/drover/milestone/4)
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/4)
 
 **Goal.** A run ends, stops when told, says why it failed, and counts what it used.
 
@@ -212,7 +211,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 05 First hour
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/drover/milestone/5)
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/5)
 
 **Goal.** A new self-hoster gets from `git clone` to a first conversation, and a new contributor from clone to a first pull request, without help.
 
@@ -246,7 +245,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 06 Open stacks land
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/drover/milestone/6)
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/6)
 
 **Goal.** Reviewed work that waits in open pull requests reaches `main`: code and output blocks, the turn ledger, icon buttons, the first layer of find in a conversation, and the theme base.
 
@@ -270,9 +269,9 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 07 Provider plugins
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/drover/milestone/7)
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/7)
 
-**Goal.** A model provider, an agent runtime or a memory service is added as one adapter project with one registration, and a conformance suite proves it keeps Drover's rules.
+**Goal.** A model provider, an agent runtime or a memory service is added as one adapter project with one registration, and a conformance suite proves it keeps DroverHand's rules.
 
 **Starts now.** This milestone does not wait for the ones before it. It shares no code with them.
 
@@ -312,7 +311,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 08 Apple apps
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/drover/milestone/8)
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/8)
 
 **Goal.** A signed, notarized macOS app and a signed iOS build come out of a release tag.
 
@@ -325,7 +324,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #612 feat: the Android app says when a newer version is out
 - #613 build: desktop packages for both processor families on Windows, macOS and Linux
 - #614 fix: the installed desktop app has no icon of its own on macOS or in Windows notifications
-- #617 feat: on iOS a person can save and share a file, come back from a tool sign-in, and send a file into Drover
+- #617 feat: on iOS a person can save and share a file, come back from a tool sign-in, and send a file into DroverHand
 - #619 test: the version in About matches the release that was installed
 - #856 build: the first signed and notarized macOS release from a tag (good first issue)
 - #857 build: a signed iOS build from a release tag, delivered to testers (good first issue)
@@ -343,7 +342,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 09 People and spaces
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/drover/milestone/9)
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/9)
 
 **Goal.** An owner invites people, sets roles and removes them. A person signs in through an identity provider or with a second step. Owners and admins can read who changed what.
 
@@ -370,7 +369,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 10 Sandbox foundations
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/drover/milestone/10)
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/10)
 
 **Goal.** A sandbox reports its true state, stops when told, and survives a policy change, behind a provider interface a second provider can pass.
 
@@ -379,7 +378,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #628 fix: a long command makes a running sandbox read as paused and hides its screen
 - #629 fix: a cancelled or failed command keeps the sandbox running for its full time limit and leaves no record
 - #631 fix: changing a bot's sandbox policy strands its sandbox at the provider
-- #633 feat: Drover checks its sandboxes against the provider: orphans removed, lost ones marked, unused ones retired
+- #633 feat: DroverHand checks its sandboxes against the provider: orphans removed, lost ones marked, unused ones retired
 - #634 fix: the status page hides a rejected sandbox key and sandboxes the provider will not remove
 - #637 fix: the native client cuts sandbox requests at 100 seconds though commands may run five minutes
 - #638 fix: a bot's long command blocks a person's clicks, typing and commands for its whole length
@@ -394,11 +393,11 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 - Every sandbox defect in the milestone is closed with its named test.
 - The sandbox conformance suite covers network rules, stop behavior and file bounds, and does not assume one transport.
-- Drover finds and removes a sandbox it no longer tracks.
+- DroverHand finds and removes a sandbox it no longer tracks.
 
 ### 11 Operate it
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/drover/milestone/11)
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/11)
 
 **Goal.** An operator can cap spend, keep and purge data on a schedule, and watch the server with metrics.
 
@@ -423,7 +422,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 12 Calm conversation
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/drover/milestone/12)
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/12)
 
 **Goal.** The conversation holds what was said and what needs an answer. Usage, timing and the model's name sit in one quiet line above the message field, and a person can turn it off. Interface text is plain words.
 
@@ -451,7 +450,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 13 Conversation tools
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/drover/milestone/13) · 41 issues
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/13) · 41 issues
 
 **Goal.** Act on a message, find anything said in one or every conversation, and manage conversations, with the remaining interface defects fixed. Code, output and everything else the app shows look and act the same wherever they appear.
 
@@ -503,15 +502,16 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 14 Make it yours
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/drover/milestone/14) · 21 issues
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/14) · 21 issues
 
 **Goal.** Make the app yours with more themes, a theme editor, shortcuts, a command palette, notification choices and starting-point bots.
 
 **Issues.**
 
-- #26 ui: bot characters and the Drover mark
+- #26 ui: bot characters and the DroverHand mark
 - #404 feat: store a bot's chosen head, visor, top, mark, tilt and color
 - #405 feat: pick a bot's look part by part in the native client
+- #1291 fix: discover image models across connections and choose a generated look model in place
 - #425 feat: Signal Room, Paper Ledger and Workbench themes
 - #426 feat: Blueprint, Quiet Hours and Foundry themes
 - #514 feat: the first bot greets a new owner and offers things to set up, at no model cost
@@ -533,9 +533,9 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 15 Tools and reach
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/drover/milestone/15) · 34 issues
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/15) · 34 issues
 
-**Goal.** Give a bot more built-in tools, let a bot answer with cards a person can press, read files and cards from tool servers, and let a person use Drover from other programs with an access token.
+**Goal.** Give a bot more built-in tools, let a bot answer with cards a person can press, read files and cards from tool servers, and let a person use DroverHand from other programs with an access token.
 
 **Issues.**
 
@@ -548,7 +548,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #490 feat: a bot proposes adding a tool server, on a card a person connects with one press
 - #488 feat: a catalog of ready tool servers to connect in one step, and a card a bot shows to ask for one
 - #491 feat: a bot sends email over SMTP, asking a person first when the recipient is outside its space
-- #509 feat: use Drover from other programs: personal access tokens, and Drover as a tool server
+- #509 feat: use DroverHand from other programs: personal access tokens, and DroverHand as a tool server
 - #511 feat: a bot with many tools is sent a short list and looks up the rest
 - #516 feat: a bot draws a chart from data
 - #539 fix: pictures, audio and files from a tool server are dropped, and so is text beside a structured answer
@@ -564,7 +564,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #550 feat: a second web search provider, and search options (language, recency, site, next page)
 - #551 feat: small tools: time zone and date arithmetic, edit an image, describe an image by address
 - #552 feat: a bot stuck in a loop cannot flood a tool server
-- #880 feat: a bot's reply can show choices, a short form, a table or a checklist drawn with Drover's own controls
+- #880 feat: a bot's reply can show validated cards within policy ceilings using DroverHand's own controls, with normalized `https` board links
 - #924 feat: card contracts: one CardSpec for every kind of card a bot sends, its limits, its words and its plain-text fallback
 - #925 feat: answering a card: the person's message carries an answer part, the server writes its words, a second answer is refused
 - #926 feat: cards in the conversation's view models: drawn from stored parts, with every state and its exact words
@@ -578,14 +578,14 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 16 Sandbox experience
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/drover/milestone/16) · 41 issues
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/16) · 43 issues
 
 **Goal.** See, watch and take over a sandbox with nothing to set up, work with its files, and give a bot a credential it can use without reading it.
 
 **Issues.**
 
 - #141 feat: a second hosted sandbox provider beside the one in use
-- #207 feat: a bot asks for a credential on a card, Drover keeps it, and the bot gets only a handle
+- #207 feat: a bot asks for a credential on a card, DroverHand keeps it, and the bot gets only a handle
 - #210 feat: taking over a bot's screen stops anything a bot left running in that sandbox
 - #393 feat: credential broker, an authenticated egress proxy for sandboxes
 - #394 feat: the credential broker swaps placeholders for real values on bound hosts only
@@ -608,12 +608,14 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #504 feat: each bot gets its own screen in a shared sandbox
 - #652 feat: open what a bot is serving in its sandbox, at an address only people of the space can reach
 - #653 feat: save a sandbox as a snapshot, restore it, and start a bot's new sandbox from a saved one
-- #654 feat: choose a sandbox's size per bot, and a smaller Drover-owned desktop image
+- #654 feat: choose a sandbox's size per bot, and a smaller DroverHand-owned desktop image
 - #655 feat: measure sandbox use: how long each ran, how large it was, and what that cost per bot and per space
 - #657 feat: bots get a working computer on a self-hosted server with no account anywhere: Docker sandboxes that need no setup
 - #658 feat: Docker sandboxes reach the internet with no setup, by named hosts or open without private ranges
-- #659 feat: bots on Docker sandboxes get a screen with no setup, from the Drover-owned desktop image
+- #659 feat: bots on Docker sandboxes get a screen with no setup, from the DroverHand-owned desktop image
 - #660 feat: another hosted sandbox provider, turned on by pasting one key
+- #1253 feat: a secure input card types one secret into a sandbox screen without the bot seeing it
+- #1323 fix: preserve live secret submissions during recovery and resume abandoned claims without retyping
 - #663 design: a bot's sandbox a person can see, watch and take over with nothing to set up
 - #664 feat: see a bot's sandbox state wherever the bot appears, and open it in one press
 - #665 feat: the sandbox page says what state the machine is in, why, and the one thing to do next
@@ -628,13 +630,14 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 17 Crew at work
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/drover/milestone/17) · 38 issues
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/17) · 38 issues
 
 **Goal.** Show routines that say when they fail, keep work items and check-ins, fit approvals to real work, and put the crew and its activity on their own screens.
 
 **Issues.**
 
-- #80 feat: judged rule conditions, decided by a decision model with a confidence threshold
+- #80 feat: judged rule conditions, decided by a decision model with a confidence threshold (#1018 is the plan; #1025 offers a person's own sentence back as a rule)
+- #1024 feat: write a rule as one sentence in the bot editor, confirm what it does, and try it
 - #152 feat: a bot's history shows what changed and who changed it, and an earlier version can be restored
 - #153 feat: skills, how-tos a person writes once and gives to any bot
 - #158 feat: a bot sets up a routine when asked in conversation, on a card a person approves
@@ -668,6 +671,14 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #493 feat: a routine starts from a signed event from a code host or incident tool, set up from a preset
 - #495 feat: a bot looks over its connected tools while idle, read-only, and suggests work
 - #496 feat: a morning brief: one switch, and a bot tells you each morning what needs you
+- #1254 epic: bots take initiative with a game plan, planning passes, outreach, and dreaming
+- #1255 feat: a private game plan and initiative settings for each person
+- #1284 fix: game plan follow-ups for cost, source, bot switch, and scrolling
+- #1256 feat: planning passes from a change instead of a timer
+- #1257 feat: morning briefs, heads-ups, and ready drafts
+- #1258 feat: dreaming with review and undo
+- #1259 feat: initiative activity and steering
+- #1260 feat: commitments and open loops
 - #499 feat: a bot splits a job into short-lived helpers that run at once and report back
 - #547 feat: a bot hands off work without waiting, checks on it later, and can stop it
 - #577 feat: pick a routine's time and time zone instead of typing them, and see everything scheduled in the space
@@ -675,7 +686,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 18 Shared spaces and channels
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/drover/milestone/18) · 28 issues
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/18) · 29 issues
 
 **Goal.** Share conversations and set space limits, with rooms, chat channels, mentions, read state, pins and passkeys, and export and deletion of a person's data.
 
@@ -692,6 +703,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #365 feat: typing and working indicators and read state in shared conversations
 - #525 feat: sign in with a passkey
 - #526 feat: sign in to a model provider with a personal plan instead of a key
+- #1096 fix: stop the provider poll when a person cancels model sign-in
 - #714 feat: rooms, the lead bot's members as data on the lead, validated
 - #715 feat: rooms, the cap on bot turns between two messages of a person
 - #716 feat: rooms, member contributions in the lead's conversation, reusing the delegation checks
@@ -709,10 +721,11 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #731 feat: push is held only while the conversation is on a visible screen, on any server
 - #732 feat: clients report which conversation is on a visible screen
 - #733 feat: pinned messages enter the bot's context as quoted reference data with a size cap
+- #1237 feat: @bot and @#conversation from any chat bring a bot or a conversation in as context
 
 ### 19 Voice and memory
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/drover/milestone/19) · 19 issues
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/19) · 19 issues
 
 **Goal.** Speak to a bot and hear replies, shorten a conversation to fit the model, cache prompts where a provider offers it, search what a bot remembers, and fall back to another model during a run.
 
@@ -730,6 +743,10 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #498 feat: tell your bots about yourself once, bring notes in from elsewhere, and see what each run is given
 - #500 feat: call a bot: a live spoken conversation you can interrupt
 - #501 feat: a bot calls you when it matters
+- #1225 feat: phone calling domain interface (IPhoneCaller), fake caller, and adapter conformance suite
+- #1227 feat: Bland phone-calling adapter and space setup with encrypted key storage
+- #1228 feat: phone.call with an Ask me first or Call without asking grant, capability-based provider selection, and space-owned call records
+- #1229 feat: phone.status and phone.transcript built-in tools and documentation
 - #532 feat: a long conversation is shortened to fit the model's context, and a message that cannot fit says so
 - #533 feat: prompt caching where a provider offers it, with cached tokens in usage and cost
 - #535 feat: a bot can be given a required answer shape and advanced sampling settings
@@ -740,13 +757,13 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 20 Every device
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/drover/milestone/20) · 26 issues
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/20) · 26 issues
 
 **Goal.** Keep recent conversations readable offline with a send queue, run once in the desktop tray with more than one window, share into the app and open links in it, translate the interface, and check every platform before release.
 
 **Issues.**
 
-- #275 Run the Drover native client in the Uno Studio Android companion
+- #275 Run the DroverHand native client in the Uno Studio Android companion
 - #358 test: run the shared native screen checks on the browser client
 - #375 build: serve a preview over HTTPS so the browser build works from another device
 - #478 chore: remove dead settings and unreachable code
@@ -756,9 +773,9 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #586 feat: see the rules of this server on Status, and change a tool connection's trust and protocol after adding it
 - #601 feat: usage shows what the space spent in any period, how close it is to its limit, and saves as a file
 - #606 feat: offline, the app says so, keeps recent conversations readable, and sends what you wrote once it is back
-- #607 feat: on desktop, Drover runs once, stays in the tray, can start at sign-in, and opens more than one window
-- #605 feat: links into the app: copy a link to a conversation, open Drover links in the installed app
-- #608 feat: share into Drover from the browser and desktop, and quick actions from the home screen
+- #607 feat: on desktop, DroverHand runs once, stays in the tray, can start at sign-in, and opens more than one window
+- #605 feat: links into the app: copy a link to a conversation, open DroverHand links in the installed app
+- #608 feat: share into DroverHand from the browser and desktop, and quick actions from the home screen
 - #609 feat: the interface can be translated, and dates and numbers follow the device's format
 - #610 feat: wide screens show a list beside its detail on Bots, Models and Tools
 - #615 build: a Linux download that runs on any distribution, and a published key to check it against

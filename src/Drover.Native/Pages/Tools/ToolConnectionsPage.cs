@@ -13,6 +13,10 @@ public sealed class ToolConnectionsPage : Screen
 
     private readonly ToolConnectionsViewModel model = Make<ToolConnectionsViewModel>();
 
+    private readonly PhoneConnectionViewModel phones = Make<PhoneConnectionViewModel>();
+
+    private readonly Navigator navigator = ((App)Application.Current).Services.GetRequiredService<Navigator>();
+
     private Drover.Ui.Tools.ConnectionDraft draft = new();
 
     private readonly Sheet addSheet = new() { Title = "Add a tool server" };
@@ -23,8 +27,8 @@ public sealed class ToolConnectionsPage : Screen
 
     private readonly SegmentedControl kind = new()
     {
-        Label = "How Drover signs in to this server",
-        Options = [new("none", "Nothing"), new("header", "A header"), new("oauth", "A sign-in")],
+        Label = "How DroverHand signs in to this server",
+        Options = [new("none", "No credentials"), new("header", "Header"), new("oauth", "OAuth sign-in")],
     };
 
     private readonly StackPanel kindPart;
@@ -98,34 +102,44 @@ public sealed class ToolConnectionsPage : Screen
         addressField.Placeholder = "https://";
         headerNameField = Field("Header name", value => draft.HeaderName = value);
         headerNameField.MaxLength = FieldLimits.HeaderName;
-        headerValueField = Field("Header value", value => draft.HeaderValue = value, "password", "Stored encrypted. It is not shown again.");
+        headerValueField = Field(
+            "Header value",
+            value => draft.HeaderValue = value,
+            "password",
+            "Stored encrypted and never shown again.");
         headerPart = PageParts.Column(headerNameField, headerValueField);
 
         signInScope = Choice("Whose sign-in", value => draft.SignInScope = value,
             [new("per_user", "Each person signs in as themselves"), new("space", "One sign-in for the whole space")]);
         scopeNote = Styles.Text(string.Empty, "DvTextSecondary");
-        ownClient = Toggle("Use a client I registered with the server", value => draft.OwnClient = value);
+        ownClient = Toggle("Use a client I registered", value => draft.OwnClient = value);
         clientIdField = Field("Client id", value => draft.ClientId = value);
         clientSecretField = Field("Client secret", value => draft.ClientSecret = value, "password",
-            "Leave empty for a public client. It is not shown again.");
+            "Leave empty for a public client. Any secret is stored encrypted and never shown again.");
         issuerField = Field("Sign-in service address", value => draft.Issuer = value, "url",
-            "The service that gave out the client id. The id is sent nowhere else.");
+            "The service that issued the client ID. DroverHand sends the ID only to that service.");
         clientPart = PageParts.Column(clientIdField, clientSecretField, issuerField);
-        noClientNote = Styles.Text("Without one, Drover introduces itself to the server when someone first signs in.", "DvTextSecondary");
+        noClientNote = Styles.Text(
+            "Otherwise, DroverHand sets up a client automatically the first time someone signs in.",
+            "DvTextSecondary");
         oauthPart = PageParts.Column(signInScope, scopeNote, ownClient, clientPart, noClientNote);
 
         var kindName = Styles.Text(kind.Label, "DvTextLabel");
         AutomationProperties.SetAccessibilityView(kindName, AccessibilityView.Raw);
         kindPart = new StackPanel { Spacing = Tokens.Number("DvSpace2"), Children = { kindName, kind } };
-        trust = Toggle("Trust what this server's tools return", value => draft.Trusted = value);
+        trust = Toggle("Trust output and tool annotations from this server", value => draft.Trusted = value);
         protocol = Choice("Protocol", value => draft.ProtocolMode = value,
-            [new("automatic", "Chosen by Drover"), new("stateless_only", "Without sessions only"), new("session_only", "With sessions only")]);
+            [
+                new("automatic", "Chosen automatically"),
+                new("stateless_only", "Stateless only"),
+                new("session_only", "Session-based only"),
+            ]);
         var more = new Disclosure
         {
             Title = "More choices",
             Body = PageParts.Column(trust,
                 Styles.Text(
-                    "Leave this off unless you run the server. A result from a server that is not trusted is recorded on the run as untrusted text. It does not change what any bot may do.",
+                    "Turn this on only if you run the server. Otherwise, results are recorded as untrusted text and cannot change what a bot may do.",
                     "DvTextSecondary"),
                 protocol),
         };
@@ -160,7 +174,7 @@ public sealed class ToolConnectionsPage : Screen
         replaceNameField = PageParts.Field("Header name", string.Empty, value => model.HeaderName = value);
         replaceNameField.MaxLength = FieldLimits.HeaderName;
         replaceValueField = PageParts.Field("Header value", string.Empty, value => model.HeaderValue = value, "password",
-            "Stored encrypted. It is not shown again.");
+            "Stored encrypted and never shown again.");
         replaceNameField.Submitted += (_, _) => Run(SaveHeader);
         replaceValueField.Submitted += (_, _) => Run(SaveHeader);
         cancelReplace = PageParts.Action("Cancel", CancelReplace, Refresh);
@@ -183,7 +197,7 @@ public sealed class ToolConnectionsPage : Screen
         keepServer = Action("Keep server", CancelRemove);
         removeServer = Action("Remove server", model.Remove, ButtonKind.Danger);
         removeDialog.Body = Styles.Text(
-            "Bots lose its tools at once, and its stored credential and sign-ins are deleted. Runs that already used it keep their history.");
+            "Removing this server immediately takes its tools away from bots and deletes its stored credentials and sign-ins. Existing run history stays.");
         removeDialog.Actions = PageParts.Row(keepServer, removeServer);
         removeDialog.RegisterPropertyChangedCallback(Dialog.OpenProperty, (_, _) =>
         {
@@ -210,7 +224,7 @@ public sealed class ToolConnectionsPage : Screen
     // the browser build's own path.
     private static string? ReturnScheme => ((App)Application.Current).Services.GetService<AppSignInReturn>()?.ReturnTo;
 
-    public override string Title => "Tool connections · Drover";
+    public override string Title => "Tool connections · DroverHand";
 
     #endregion
 
@@ -219,6 +233,7 @@ public sealed class ToolConnectionsPage : Screen
     protected override async Task Opened(RouteMatch<Type> route)
     {
         await model.Open(route.QueryValue("sign-in"), Guid.TryParse(route.QueryValue("connection"), out var id) ? id : null, route.QueryValue("ticket"));
+        await phones.Load();
         Refresh();
     }
 
@@ -246,12 +261,15 @@ public sealed class ToolConnectionsPage : Screen
             Text = model.Notice,
             Kind = model.NoticeIsProblem ? NoteKind.Danger : NoteKind.Ok,
         });
+        headerContent.Children.Add(PageParts.CardTitle("Apps"));
+        headerContent.Children.Add(PhoneApp());
+        headerContent.Children.Add(PageParts.CardTitle("Tool servers"));
 
         if (model.LoadProblem is { } problem)
         {
             var failed = new EmptyState
             {
-                Title = "Drover could not load the tool connections",
+                Title = "DroverHand could not load the tool connections",
                 Cause = problem,
                 ActionLabel = "Try again",
             };
@@ -282,17 +300,66 @@ public sealed class ToolConnectionsPage : Screen
         removeServer.IsEnabled = model.Removing is not null && !model.ChangePending;
     }
 
+    private ListCard PhoneApp()
+    {
+        var icon = new Icon { NameOfIcon = IconName.Phone, Size = 20, VerticalAlignment = VerticalAlignment.Center };
+        icon.WhenShownOrRethemed(() => icon.Foreground = Tokens.Brush(icon, "DvText2"));
+        var card = new ListCard
+        {
+            LinkAutomationId = "OpenPhoneConnections",
+            Leading = icon,
+            Title = "Phone",
+            Facts = phones.SummaryFacts(),
+            Status = PhoneStatusBadge(),
+        };
+        card.Opened += () => navigator.NavigateTo(Addresses.Phone);
+        return card;
+    }
+
+    private Badge? PhoneStatusBadge()
+    {
+        if (phones.State is null)
+        {
+            return null;
+        }
+
+        if (!phones.PhoneCallsAllowed)
+        {
+            return new Badge { Text = "Turned off", Kind = BadgeKind.Neutral };
+        }
+
+        var readyCount = phones.Connections.Count(connection => connection.Status is "ready");
+        if (readyCount > 0)
+        {
+            return new Badge { Text = readyCount == 1 ? "Connected" : $"{readyCount} connected", Kind = BadgeKind.Ok };
+        }
+
+        if (phones.Connections.Any(connection => connection.Status is "failed"))
+        {
+            return new Badge { Text = "Test failed", Kind = BadgeKind.Danger };
+        }
+
+        if (phones.Connections.Count > 0)
+        {
+            return new Badge { Text = "Needs a test", Kind = BadgeKind.Warn };
+        }
+
+        return new Badge { Text = "Not connected", Kind = BadgeKind.Neutral };
+    }
+
     private UIElement Empty()
     {
         if (!model.CanEdit)
         {
-            return Styles.Text("This space has no tool servers yet. An owner or admin of the space can add one.", "DvTextSecondary");
+            return Styles.Text(
+                "This space has no tool servers yet. A space owner or admin can add one.",
+                "DvTextSecondary");
         }
 
         var empty = new EmptyState
         {
             Title = "No tool server yet",
-            Cause = "A tool server gives bots tools beyond the built-in ones. Add one by its address, then give its tools to a bot.",
+            Cause = "Tool servers add tools beyond the built-in ones. Add a server by its address, then grant its tools to a bot.",
             ActionLabel = "Add a tool server",
         };
         empty.Action += (_, _) => OpenAddSheet();
@@ -470,7 +537,7 @@ public sealed class ToolConnectionsPage : Screen
             beneath.Children.Add(maySignIn
                 ? Action(connection.SignIn is "needs_reconnect" ? "Sign in again" : "Sign in",
                     () => model.SignIn(connection, PlatformShell.OpenOutside, ReturnScheme), ButtonKind.Quiet)
-                : Styles.Text("An owner or admin of the space signs in for everyone.", "DvTextSecondary"));
+                : Styles.Text("A space owner or admin signs in for everyone.", "DvTextSecondary"));
         }
 
         beneath.Children.Add(Styles.Text(Drover.Ui.Tools.ConnectionWords.Facts(connection, tools), "DvTextMono"));
@@ -486,7 +553,9 @@ public sealed class ToolConnectionsPage : Screen
                     Styles.Text(tool.Description, "DvTextSecondary"));
                 if (tool.State is "missing")
                 {
-                    entry.Children.Add(Styles.Text("The server no longer lists this tool, so no bot can use it.", "DvTextSecondary"));
+                    entry.Children.Add(Styles.Text(
+                        "The server no longer lists this tool. Bots cannot use it.",
+                        "DvTextSecondary"));
                 }
 
                 if (tool.NeedsReview)
@@ -507,7 +576,9 @@ public sealed class ToolConnectionsPage : Screen
         }
         else if (tools is { Count: 0 } && connection.Status is "ready")
         {
-            beneath.Children.Add(Styles.Text("The server answers and lists no tools.", "DvTextSecondary"));
+            beneath.Children.Add(Styles.Text(
+                "The server is responding but does not list any tools.",
+                "DvTextSecondary"));
         }
 
         while (beneath.Children.Count > 0 && beneath.Children[0] is StatusNote { Text: null })
@@ -523,7 +594,7 @@ public sealed class ToolConnectionsPage : Screen
     {
         entry.Children.Add(new Badge { Text = "Changed, needs review", Kind = BadgeKind.Warn });
         entry.Children.Add(Styles.Text(
-            "The server changed what this tool says it does. Bots that have it ask before each use until the change is accepted.",
+            "The server changed this tool's definition. Bots will ask before using it until you accept the change.",
             "DvTextSecondary"));
         if (tool.Reviewed is { } reviewed)
         {
@@ -533,7 +604,9 @@ public sealed class ToolConnectionsPage : Screen
             entry.Children.Add(Styles.Text($"{(string.IsNullOrWhiteSpace(tool.Title) ? tool.Name : tool.Title)}\n{tool.Description}"));
             if (reviewed.Title == tool.Title && reviewed.Description == tool.Description)
             {
-                entry.Children.Add(Styles.Text("The words are the same. What the tool accepts as input changed.", "DvTextSecondary"));
+                entry.Children.Add(Styles.Text(
+                    "The description is the same. The tool's input changed.",
+                    "DvTextSecondary"));
             }
         }
     }

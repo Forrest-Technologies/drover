@@ -138,6 +138,7 @@ public sealed class BotRulesApiTests(PostgresServer postgres) : ServerTestBase(p
             ("add a rule", (client, at) => client.Post($"{at}/rules", MailStaysInside())),
             ("change a rule", (client, at) => client.Put($"{at}/rules/{rule.Id}", MailStaysInside() with { Enabled = false })),
             ("try the rules", (client, at) => client.Post($"{at}/rules/try", new TryRulesRequest("before_reply", null, null, "Sample"))),
+            ("read a sentence", (client, at) => client.Post($"{at}/rules/read-sentence", new ReadSentenceRequest("Always ask me before sending an email."))),
             ("remove a rule", (client, at) => client.Delete($"{at}/rules/{rule.Id}")),
         ];
 
@@ -355,7 +356,7 @@ public sealed class BotRulesApiTests(PostgresServer postgres) : ServerTestBase(p
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 

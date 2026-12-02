@@ -14,7 +14,7 @@ The interface is drawn by one Uno Platform app, `Drover.Native`, with the Skia r
 
 - Everything about the interface that does not draw lives in `Drover.Presentation`, a plain library both clients reference: the words, drafts, and models that moved there unchanged, the view models, and the router.
 - The design tokens stay specified in `tokens.css`. `Tokens.xaml` restates every one, and a test fails when they differ.
-- Every component of `Drover.Ui` has a native control of the same name. They are Drover's own, drawn from tokens, as 0008 decided; only what they are built on changes.
+- Every component of `Drover.Ui` has a native control of the same name. They are DroverHand's own, drawn from tokens, as 0008 decided; only what they are built on changes.
 - What 0003 decided stands: every screen talks to the server through `Drover.Client`, and run events stream over Server-Sent Events. What changes is the first line: the web interface is no longer Blazor WebAssembly once its screens have moved.
 - Transport is the same source as before, compiled into both clients: the same-origin cookie session with the antiforgery header in a browser, the chosen HTTPS origin with the session kept by the platform on a device.
 - The content security policy is not widened for the native browser build.

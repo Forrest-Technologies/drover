@@ -26,7 +26,7 @@ internal sealed class ModelSignInPanel : StackPanel
 
     private readonly CopyButton copy = new() { Label = ModelSignInFlow.CopyWords, VerticalAlignment = VerticalAlignment.Center };
 
-    private readonly Link page = new() { OpensNewTab = true };
+    private readonly Link page = new() { KeepsFormOpen = true };
 
     private readonly Field pasted = new() { Label = ModelSignInFlow.PasteLabel, Autofill = "one-time-code" };
 
@@ -96,7 +96,7 @@ internal sealed class ModelSignInPanel : StackPanel
             throw new DeviceCallFailedException("The sign-in address must use HTTPS.");
         }
 
-        return Link.OpenOutside(uri, opensNewTab: true);
+        return Link.OpenWithoutLeaving(uri);
     }
 
     /// <summary>Draws the flow as it stands. <paramref name="takeFocus"/> lets the sentence take focus when it changed.</summary>

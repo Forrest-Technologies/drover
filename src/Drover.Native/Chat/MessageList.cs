@@ -43,7 +43,23 @@ public sealed class MessageList : Grid
 
     private readonly TextBlock thinkingName = Styles.Text(null, "DvTextMono");
 
-    private readonly TextBlock thinkingState = Styles.Text(TurnLedger.Thinking, "DvTextMono");
+    private readonly LiveStrip live = new();
+
+    private readonly ConversationDisplaySettings display =
+        ((App)Application.Current).Services.GetRequiredService<ConversationDisplaySettings>();
+
+    private readonly TextBlock day = Styles.Text(null, "DvTextCaption");
+
+    private readonly Border dayPill = new()
+    {
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Top,
+        Visibility = Visibility.Collapsed,
+        IsHitTestVisible = false,
+    };
+
+    // The run strip has its own row below the scrollable messages.
+    private readonly Grid liveEdge = new() { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Stretch };
 
     private readonly StackPanel thinkingFrom = new()
     {
@@ -64,6 +80,11 @@ public sealed class MessageList : Grid
 
     private readonly SpokenWords spoken = new();
 
+    // One delegate for every refresh, so a message's parameters stay equal while nothing changed in them.
+    private readonly Action<Guid> focusAnswer;
+
+    private Window? window;
+
     private MessageListViewModel? model;
 
     private ChatEntryParameters? parameters;
@@ -72,15 +93,24 @@ public sealed class MessageList : Grid
 
     private Guid? shownFailure;
 
+    private Guid? pressedApproval;
+
+    private ImmutableHashSet<Guid> answered = [];
+
     private bool atFoot = true;
 
-    // The first message of the page as it was last drawn: when another one stands there, the page grew or let go
-    // above the reader, and what they were reading is put back where it was.
-    private string? firstShown;
+    // A reply being written takes the reader to its top once, when it is long enough to start there, and then leaves
+    // them where they are. Until then the page follows the foot, as the whole reply is in view. A reader who scrolls
+    // away first is not taken anywhere. The run last taken to is kept so a reply is only ever taken to once.
+    private string? replyKey;
+
+    private string? replyRun;
 
     private bool extendQueued;
 
     private bool drawQueued;
+
+    private int timestampRefreshVersion;
 
     private readonly System.Diagnostics.Stopwatch drawn = System.Diagnostics.Stopwatch.StartNew();
 
@@ -90,13 +120,14 @@ public sealed class MessageList : Grid
 
     public MessageList()
     {
+        focusAnswer = callId => FocusAnswer(callId, null, showCard: true);
         AutomationProperties.SetAutomationId(scroller, "MessageList");
         BuildStart();
         BuildThinking();
         failure.Retry += async (_, _) => await (model?.Retry() ?? Task.CompletedTask);
 
         column.MaxWidth = Tokens.Number("DvMeasure");
-        column.Padding = Tokens.Space("DvSpace4", "DvSpace5");
+        column.Padding = new(Tokens.Number("DvSpace4"), Tokens.Number("DvSpace5"), Tokens.Number("DvSpace4"), Tokens.Number("DvSpace4"));
         AutomationProperties.SetAutomationId(earlier, "MessageListEarlier");
         AutomationProperties.SetAutomationId(newest, "MessageListNewest");
         earlier.Click += (_, _) => ShowEarlier();
@@ -120,13 +151,55 @@ public sealed class MessageList : Grid
         scroller.ViewChanged += (_, _) =>
         {
             atFoot = model is not { Later: > 0 } && scroller.VerticalOffset >= scroller.ScrollableHeight - Tokens.Number("DvFocusWidth");
+            if (!atFoot)
+            {
+                replyKey = null;
+            }
+
+            ShowDay();
             Extend();
         };
-        column.SizeChanged += (_, _) => KeepFoot();
+        column.SizeChanged += (_, _) =>
+        {
+            KeepFoot();
+            ShowDay();
+        };
 
+        liveEdge.MaxWidth = column.MaxWidth;
+        liveEdge.Padding = new(Tokens.Number("DvSpace4"), 0, Tokens.Number("DvSpace4"), 0);
+        live.HorizontalAlignment = HorizontalAlignment.Left;
+        live.VerticalAlignment = VerticalAlignment.Bottom;
+        liveEdge.Children.Add(live);
+        liveEdge.Visibility = Visibility.Collapsed;
+
+        RowDefinitions.Add(new() { Height = GridLength.Auto });
+        RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
+        RowDefinitions.Add(new() { Height = GridLength.Auto });
+        SetRow(scroller, 1);
+        SetRow(liveEdge, 2);
         Children.Add(scroller);
+        Children.Add(liveEdge);
+        dayPill.Child = day;
+        dayPill.Padding = Tokens.Space("DvSpace3", "DvSpace1");
+        dayPill.Margin = new(0, Tokens.Number("DvSpace2"), 0, 0);
+        dayPill.CornerRadius = new(Tokens.Number("DvSpace4"));
+        Children.Add(dayPill);
         Children.Add(spoken);
         this.WhenShownOrRethemed(Paint);
+        Loaded += (_, _) =>
+        {
+            window = ((App)Application.Current).MainWindow;
+            window?.Activated += WindowActivated;
+            display.PropertyChanged += DisplayChanged;
+            ScheduleTimestampRefresh();
+        };
+        Unloaded += (_, _) =>
+        {
+            window?.Activated -= WindowActivated;
+            display.PropertyChanged -= DisplayChanged;
+            timestampRefreshVersion++;
+            window = null;
+        };
     }
 
     #endregion
@@ -143,6 +216,12 @@ public sealed class MessageList : Grid
             {
                 model.PropertyChanged -= Changed;
                 model.NewestRequested -= ShowNewest;
+            }
+
+            if (!ReferenceEquals(model, value))
+            {
+                pressedApproval = null;
+                answered = [];
             }
 
             model = value;
@@ -171,6 +250,7 @@ public sealed class MessageList : Grid
     public void ShowNewest()
     {
         atFoot = true;
+        replyKey = null;
         QueueDraw();
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, ToFoot);
     }
@@ -194,10 +274,8 @@ public sealed class MessageList : Grid
     {
         thinkingPlate.VerticalAlignment = VerticalAlignment.Top;
         thinkingFrom.Children.Add(thinkingName);
-        thinkingFrom.Children.Add(thinkingState);
-        thinkingName.VerticalAlignment = thinkingState.VerticalAlignment = VerticalAlignment.Center;
+        thinkingName.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetAccessibilityView(thinkingName, AccessibilityView.Raw);
-        AutomationProperties.SetAccessibilityView(thinkingState, AccessibilityView.Raw);
         thinking.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         thinking.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         LayThinking();
@@ -296,14 +374,32 @@ public sealed class MessageList : Grid
         // A link to a moment moves the page to its message first, so the message is there to land on.
         var moment = list.TakeMoment();
         var shown = list.Shown;
-        var held = moment is null ? Hold(shown) : null;
-        firstShown = shown.Count > 0 ? shown[0].Key : null;
+        var answering = AnswerMovingToLedger(shown);
+        if (answering is { } just)
+        {
+            answered = answered.Add(just);
+        }
+
+        var held = moment is null ? Hold(shown, answering is not null) : null;
+        if (answering is not null)
+        {
+            // The old answer button is about to leave the focus tree, before the ledger row is laid out.
+            scroller.Focus(FocusState.Programmatic);
+        }
+
+        if (list.ReplyStart is var (run, key) && run != replyRun)
+        {
+            replyRun = run;
+            replyKey = atFoot ? key : null;
+        }
+
         AutomationProperties.SetName(scroller, list.Name);
         var with = Parameters(list);
 
         start.Visibility = Shown(list.IsEmpty);
         startHead.BotName = thinkingHead.BotName = list.BotName;
         startHead.Hue = thinkingHead.Hue = list.BotHue;
+        startHead.ImageUrl = thinkingHead.ImageUrl = list.BotPicture;
         startHint.Text = list.StartHint;
 
         // The messages stand between the hint that opens an empty conversation and what follows the newest of them.
@@ -322,6 +418,7 @@ public sealed class MessageList : Grid
         LayThinking();
         thinking.Visibility = Shown(list.ShowsThinking);
         thinkingName.Text = list.BotName;
+        ShowLive(list);
         ShowFailure(list);
         // A note with nothing to say takes no room between the messages and the foot of the column. How the
         // conversation ended is said after its newest message, so not while the page ends before it.
@@ -334,6 +431,12 @@ public sealed class MessageList : Grid
         spoken.Say(list.Spoken);
         Paint();
         held?.Invoke();
+        ShowDay();
+        if (answering is { } callId)
+        {
+            pressedApproval = null;
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => FocusAnswer(callId, held));
+        }
 
         if (moment is { } landed)
         {
@@ -343,6 +446,60 @@ public sealed class MessageList : Grid
         }
 
         QueueExtend();
+    }
+
+    private void DisplayChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(ConversationDisplaySettings.MessageTimes))
+        {
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                QueueDraw();
+                ScheduleTimestampRefresh();
+            });
+        }
+    }
+
+    private void ScheduleTimestampRefresh()
+    {
+        var version = ++timestampRefreshVersion;
+        if (IsLoaded && display.MessageTimes is MessageTimeFormat.Relative)
+        {
+            _ = RefreshRelativeTimestamps(version);
+        }
+    }
+
+    private async Task RefreshRelativeTimestamps(int version)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(30));
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (version != timestampRefreshVersion)
+            {
+                return;
+            }
+
+            RefreshTimestamps();
+            _ = RefreshRelativeTimestamps(version);
+        });
+    }
+
+    private void WindowActivated(object sender, WindowActivatedEventArgs args)
+    {
+        if (args.WindowActivationState is WindowActivationState.Deactivated)
+        {
+            return;
+        }
+
+        RefreshTimestamps();
+    }
+
+    private void RefreshTimestamps()
+    {
+        foreach (var entry in column.Children.OfType<ChatEntry>())
+        {
+            entry.RefreshTimestamps();
+        }
     }
 
     private ChatEntry NewEntry()
@@ -363,9 +520,13 @@ public sealed class MessageList : Grid
 
         var now = new ChatEntryParameters(list.BotName, list.BotHue)
         {
+            BotId = list.BotId,
+            BotPicture = list.BotPicture,
             Asker = list.Asker,
+            TimeFormat = display.MessageTimes,
             RunAddress = list.RunAddress,
-            Decide = list.Decide,
+            Decide = list.Decide is null ? null : Decide,
+            SendCard = list.SendCard,
             Forget = list.Forget,
             ForgottenNotes = forgotten,
             MemoryHref = list.MemoryHref,
@@ -375,12 +536,21 @@ public sealed class MessageList : Grid
             ShowVersion = list.OnShowVersion is null ? null : list.ShowVersion,
             Regenerate = list.OnRegenerate is null ? null : list.Regenerate,
             Edit = list.OnEdit is null ? null : list.Edit,
+            Delete = list.OnDelete is null ? null : list.Delete,
+            ChangeText = list.OnChangeText is null ? null : list.ChangeText,
+            Answered = answered,
+            FocusAnswer = focusAnswer,
         };
 
         return parameters = now == parameters ? parameters : now;
     }
 
-    // A new failure gets a line of its own, so what a person opened on the last one does not carry over.
+    private void ShowLive(MessageListViewModel list)
+    {
+        live.Work = list.Live;
+        liveEdge.Visibility = Shown(list.Live.Shown);
+    }
+
     private void ShowFailure(MessageListViewModel list)
     {
         if (list.Failure is not { } failed || list.FailureCause is not { } cause)
@@ -407,11 +577,12 @@ public sealed class MessageList : Grid
 
     private void Paint()
     {
+        dayPill.Background = Tokens.Brush(this, "DvBg2");
+        day.Foreground = Tokens.Brush(this, "DvText2");
         startHint.Foreground = Tokens.Brush(this, "DvText2");
         var bubbles = thinkingStyle is ConversationStyle.Bubbles;
         thinkingPlate.Fill = bubbles ? Tokens.Brush(this, "DvBg2") : null;
         thinkingPlate.Edge = bubbles ? thinkingPlate.Fill : Tokens.Brush(this, "DvIon");
-        thinkingState.Foreground = Tokens.Brush(this, "DvIon");
     }
 
     #endregion
@@ -478,13 +649,62 @@ public sealed class MessageList : Grid
         }
     }
 
-    // When the page begins with another message than before, messages came or went above the reader. The message
-    // they are reading is held where it is on the screen: what is to do after the draw is handed back, and nothing
-    // is while the reader follows the foot or no message stays on the page. A person who asked for earlier messages
-    // from the action above the page reads on from it, so the action is what is held.
-    private Action? Hold(IReadOnlyList<ChatMessage> shown)
+    private async Task<string?> Decide(Guid callId, bool approved)
     {
-        if (atFoot || firstShown is null || shown.Count == 0 || shown[0].Key == firstShown)
+        if (model?.Decide is not { } decide)
+        {
+            return "The conversation is no longer open.";
+        }
+
+        pressedApproval = callId;
+        var refusal = await decide(callId, approved);
+        if (refusal is not null && pressedApproval == callId)
+        {
+            pressedApproval = null;
+        }
+
+        return refusal;
+    }
+
+    private Guid? AnswerMovingToLedger(IReadOnlyList<ChatMessage> shown) =>
+        pressedApproval is { } callId
+            && shown.Any(message => ContainsCall(message.Ledger, callId) || ContainsCall(message.LedgerAfter, callId))
+                ? callId
+                : null;
+
+    private void FocusAnswer(Guid callId, Action? restoreReadingPosition, bool showCard = false)
+    {
+        column.UpdateLayout();
+        foreach (var entry in column.Children.OfType<ChatEntry>())
+        {
+            if (entry.FocusAnsweredCall(callId, showCard ? ShowCard : null))
+            {
+                break;
+            }
+        }
+
+        restoreReadingPosition?.Invoke();
+    }
+
+    private void ShowCard(FrameworkElement card)
+    {
+        atFoot = false;
+        column.UpdateLayout();
+        var offset = MomentViewport.Offset(Top(card), card.ActualHeight, scroller.ViewportHeight, scroller.ScrollableHeight);
+        scroller.ChangeView(null, offset, null, disableAnimation: true);
+    }
+
+    private static bool ContainsCall(IReadOnlyList<LedgerStep>? steps, Guid callId) =>
+        steps?.Any(step => step.Calls.Any(call => call.Id == callId)) is true;
+
+    // What the reader is looking at is held where it is on the screen while the list is drawn: a page that grows
+    // above them, a question that becomes a card, or the events that follow an answer all move what comes after.
+    // The work is handed back for after the draw, so no frame shows the reader moved. Nothing is held while they
+    // follow the foot, or when no message of the page is in view. A person who asked for earlier messages from the
+    // action above the page reads on from that action, so it is what is held.
+    private Action? Hold(IReadOnlyList<ChatMessage> shown, bool answering)
+    {
+        if ((atFoot && !answering) || shown.Count == 0)
         {
             return null;
         }
@@ -505,19 +725,72 @@ public sealed class MessageList : Grid
         return () =>
         {
             column.UpdateLayout();
-            scroller.ChangeView(null, Top(reading) - before, null, disableAnimation: true);
+            if (reading.Parent is not null)
+            {
+                var offset = Top(reading) - before;
+                if (offset - scroller.VerticalOffset is > 0.5 or < -0.5)
+                {
+                    scroller.ChangeView(null, offset, null, disableAnimation: true);
+                }
+            }
         };
+    }
+
+    private void ShowDay()
+    {
+        var offset = scroller.VerticalOffset;
+        var bottom = offset + scroller.ViewportHeight;
+        var first = atFoot ? null : column.Children.OfType<ChatEntry>().FirstOrDefault(entry =>
+        {
+            if (entry.ActualHeight <= 0 || entry.Timestamp is null)
+            {
+                return false;
+            }
+
+            var top = Top(entry);
+            return top < bottom && top + entry.ActualHeight > offset;
+        });
+
+        dayPill.Visibility = Shown(first?.Timestamp is not null);
+        if (first?.Timestamp is { } at)
+        {
+            var local = at.ToLocalTime();
+            day.Text = local.ToString(
+                local.Year == DateTime.Now.Year ? "ddd, MMM d" : "MMM d, yyyy",
+                System.Globalization.CultureInfo.CurrentCulture);
+        }
     }
 
     private double Top(FrameworkElement entry) => entry.TransformToVisual(floor).TransformPoint(new(0, 0)).Y;
 
-    // The column grew or shrank. A reader at the foot stays at the foot; one who scrolled up stays where they are.
+    // The column grew or shrank. A reader at the foot stays at the foot, until a reply being written reaches the top of
+    // the view; one who scrolled up stays where they are.
     private void KeepFoot()
     {
-        if (atFoot)
+        if (!atFoot)
         {
-            ToFoot();
+            return;
         }
+
+        if (replyKey is not null && column.Children.OfType<ChatEntry>().FirstOrDefault(entry => entry.Tag as string == replyKey) is { } reply)
+        {
+            var top = Top(reply);
+            if (scroller.VerticalOffset - top > scroller.ViewportHeight)
+            {
+                // The reader is already well past where the reply began, as on a page opened in the middle of one:
+                // going back up would take them away from what they are reading, so the reply is left to follow the foot.
+                replyKey = null;
+            }
+            else if (top <= scroller.ScrollableHeight)
+            {
+                // The reply is long enough to stand at the top of the view: it is put there, and the page stops following.
+                (atFoot, replyKey) = (false, null);
+                scroller.ChangeView(null, top, null, disableAnimation: true);
+                return;
+            }
+        }
+
+        ToFoot();
     }
 
     private void ToFoot() => scroller.ChangeView(null, scroller.ScrollableHeight, null, disableAnimation: true);

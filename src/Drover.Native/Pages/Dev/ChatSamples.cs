@@ -84,11 +84,11 @@ internal static class ChatSamples
         [
             Fitting(new MessageList { Model = Turn() }),
         ]),
-        new("Status line", "One line of text under the composer: what the bot is doing now and the model while it works, and at rest the model that wrote the newest reply, its tokens and its cost. The model and the figures are samples.", () =>
+        new("Status line", "The current model, the working state, and the latest reply’s usage. The model and figures are samples.", () =>
         [
-            Wide(new Composer { Model = new() { BotName = "Sample lead bot", Running = true }, Under = StatusLine(working: true, finished: false) }),
-            Wide(new Composer { Model = new() { BotName = "Sample lead bot" }, Under = StatusLine(working: false, finished: true) }),
-            Wide(new Composer { Model = new() { BotName = "Sample lead bot" }, Under = StatusLine(working: false, finished: false) }),
+            Wide(ComposerAndStatus(new() { BotName = "Sample lead bot", Running = true }, Status(true, false))),
+            Wide(ComposerAndStatus(new() { BotName = "Sample lead bot", Running = false }, Status(false, true))),
+            Wide(ComposerAndStatus(new() { BotName = "Sample lead bot", Running = false }, Status(false, false))),
         ]),
         new("A reply's reasoning and sources", "Reasoning stays closed until opened; while it arrives the bot's head breathes and the section's edge is lit. Sources sit under the words and open outside the app.", () =>
         [
@@ -106,7 +106,7 @@ internal static class ChatSamples
         [
             Wide(new FailureLine { Cause = FailureCause.ModelUnreachable, BotName = "Sample lead bot", Reported = "sample_error: A sample report from the server." }),
         ]),
-        new("Composer", "Enter sends. While a bot works, Stop stands where Send was and a line travels around the composer.", () =>
+        new("Composer", "Enter sends. While a bot works, Stop stands where Send was.", () =>
         [
             Wide(new Composer { Model = new() { BotName = "Sample lead bot" } }),
             Wide(new Composer { Model = new() { BotName = "Sample lead bot", Running = true } }),
@@ -125,9 +125,9 @@ internal static class ChatSamples
                 },
             }),
         ]),
-        new("Choosing a conversation's model", "Behind the plus button, beside Attach, when the bot may answer with more than one model.", () =>
+        new("Choosing a conversation's model", "Select the model in the status bar to see the available sample models.", () =>
         [
-            Wide(new Composer { Model = ChoosingModel() }),
+            Wide(ComposerAndStatus(ChoosingModel(), Status(false, false))),
         ]),
     ];
 
@@ -165,6 +165,29 @@ internal static class ChatSamples
     {
         List<ChatMessage> messages = [new("sample-waiting-question", true, "A sample question the bot is thinking about.")];
         return Sample(messages, thinking: true);
+    }
+
+    /// <summary>
+    /// A sample turn at work: the bot reasoned, said a few words, one sample tool finished and a second one runs, so the
+    /// live edge shows a trail, the tool in words, and its chip.
+    /// </summary>
+    public static MessageListViewModel Working()
+    {
+        List<ChatMessage> messages =
+        [
+            new("sample-working-question", true, "A sample question that needs a tool."),
+            new("sample-working-answer", false, "A sample first answer, before the tools.")
+            {
+                RunId = sampleStrongerRun,
+                Reasoning = "A sample of reasoning.",
+                Tools = [SampleTool(ToolPhase.Done, "Ran sample_tool"), SampleTool(ToolPhase.Running, "Running sample_tool")],
+            },
+        ];
+
+        var list = Sample(messages);
+        list.Working = true;
+        list.Update();
+        return list;
     }
 
     /// <summary>A sample turn of two messages after an older reply that holds a link.</summary>
@@ -226,11 +249,20 @@ internal static class ChatSamples
         return list;
     }
 
+    private static ToolCard SampleTool(ToolPhase phase, string label) =>
+        new(Guid.CreateVersion7(), phase, label, "run sample_tool", "sample", "{}", true, null, null, []) { Tool = "sample.tool" };
+
     private static Task<RunUsageDetail> SampleUsage(Guid runId) =>
         Task.FromResult(new RunUsageDetail(runId, "USD", new(0.02m, 1_040, 200), null));
 
-    private static ConversationStatus StatusLine(bool working, bool finished) =>
-        new() { Model = Status(working, finished) };
+    public static StackPanel ComposerAndStatus(ComposerViewModel composer, ConversationStatusViewModel status)
+    {
+        var picker = new ConversationModelPicker();
+        var footer = new StackPanel();
+        footer.Children.Add(new Composer { Model = composer, Picker = picker });
+        footer.Children.Add(new ConversationStatus { Model = status, Composer = composer, Picker = picker });
+        return footer;
+    }
 
     /// <summary>A sample conversation with a reply that reasoned and cited sources, and one whose reasoning is arriving.</summary>
     public static MessageListViewModel Reasoned()
@@ -289,7 +321,7 @@ internal static class ChatSamples
     {
         List<ChatMessage> messages =
         [
-            new(sampleEdited.ToString(), true, "A sample question, edited.") { Versions = new(2, 2, sampleQuestion, null), MayEdit = true },
+            new(sampleEdited.ToString(), true, "A sample question, edited.") { Versions = new(2, 2, sampleQuestion, null), MayEdit = true, MayResend = true, MayDelete = true },
             new(sampleThirdReply.ToString(), false, "A sample answer, the third one asked for.")
             {
                 RunId = sampleRun,
@@ -297,6 +329,9 @@ internal static class ChatSamples
                 Model = "sample-model",
                 Versions = new(3, 3, sampleSecondReply, null),
                 MayRegenerate = true,
+                MayAnother = true,
+                MayChangeText = true,
+                MayDelete = true,
             },
         ];
 
@@ -309,15 +344,17 @@ internal static class ChatSamples
             OnShowVersion = _ => Task.CompletedTask,
             OnRegenerate = _ => Task.CompletedTask,
             OnEdit = (_, _) => Task.CompletedTask,
+            OnDelete = _ => Task.CompletedTask,
+            OnChangeText = (_, _) => Task.CompletedTask,
         };
         list.Update();
         return list;
     }
 
-    /// <summary>A sample composer with its options open, offering the bot's own model and one more.</summary>
+    /// <summary>A sample conversation offering the bot's default and one more model.</summary>
     public static ComposerViewModel ChoosingModel()
     {
-        var composer = new ComposerViewModel { BotName = "Sample lead bot", OptionsOpen = true };
+        var composer = new ComposerViewModel { BotName = "Sample lead bot" };
         composer.ShowModels(new ConversationModelChoice(
             "sample-model",
             "Sample model",

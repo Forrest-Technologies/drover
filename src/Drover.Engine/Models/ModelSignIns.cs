@@ -9,6 +9,15 @@ public enum ModelSignInState
     Expired,
 }
 
+/// <summary>The result of asking the server to stop a sign-in by code.</summary>
+public enum ModelSignInCancellation
+{
+    Cancelled,
+    NotFound,
+    AlreadyEnding,
+}
+
+
 /// <summary>What starting a sign-in came to: where the person goes, or a sentence and the status code that says why not.</summary>
 public sealed record ModelSignInBegun(Guid AttemptId, Uri? Address, string? Code, ModelSignInWait Wait, string? Problem, int Status)
 {
@@ -222,14 +231,14 @@ public sealed class ModelSignIns(
         Find(spaceId, userId, attemptId) is { } pending ? Outcome(pending, pending.Problem, 200) : ModelSignInOutcome.NotFound;
 
     /// <summary>Stops the caller's code poll if it has not begun storing an approval.</summary>
-    public int CancelPoll(Guid spaceId, Guid userId, Guid attemptId)
+    public ModelSignInCancellation CancelPoll(Guid spaceId, Guid userId, Guid attemptId)
     {
         if (Find(spaceId, userId, attemptId) is not { Wait: ModelSignInWait.Poll } pending)
         {
-            return 404;
+            return ModelSignInCancellation.NotFound;
         }
 
-        return pending.TryCancelPoll() ? 204 : 409;
+        return pending.TryCancelPoll(time) ? ModelSignInCancellation.Cancelled : ModelSignInCancellation.AlreadyEnding;
     }
 
     /// <summary>
@@ -299,9 +308,14 @@ public sealed class ModelSignIns(
                 : Outcome(pending, pending.Problem ?? Cancelled, 400);
         }
 
-        if (pending.Wait is ModelSignInWait.Poll && !pending.TryStorePoll())
+        if (pending.Wait is ModelSignInWait.Poll)
         {
-            return Outcome(pending, pending.Problem, 409);
+            if (!pending.TryStorePoll())
+            {
+                return Outcome(pending, pending.Problem, 409);
+            }
+
+            logger.LogDebug("Model sign-in {AttemptId} is storing its approval", pending.Attempt.Id);
         }
 
         // The one-time code is spent: the tokens are kept whatever happens to the request now.
@@ -643,10 +657,7 @@ public sealed class ModelSignIns(
     private Pending? Find(Guid spaceId, Guid userId, Guid attemptId) =>
         attempts.TryGetValue(attemptId, out var pending) && pending.SpaceId == spaceId && pending.UserId == userId ? pending : null;
 
-    private ModelSignInState StateOf(Pending pending) =>
-        pending.State is ModelSignInState.Waiting && time.GetUtcNow() > pending.Deadline
-            ? ModelSignInState.Expired
-            : pending.State;
+    private ModelSignInState StateOf(Pending pending) => pending.StateAt(time.GetUtcNow());
 
     private ModelSignInOutcome Outcome(Pending pending, string? problem, int status) =>
         new(StateOf(pending), pending.ConnectionId, problem, status);
@@ -753,6 +764,8 @@ public sealed class ModelSignIns(
             {
                 logger.LogWarning("Model sign-in {AttemptId} could not end its poll: {Failure}", pending.Attempt.Id, failure.GetType().Name);
             }
+
+            logger.LogDebug("Model sign-in {AttemptId} ended its poll", pending.Attempt.Id);
         }
     }
 
@@ -839,11 +852,14 @@ public sealed class ModelSignIns(
             }
         }
 
-        public bool TryCancelPoll()
+        public ModelSignInState StateAt(DateTimeOffset now) =>
+            State is ModelSignInState.Waiting && now > Deadline ? ModelSignInState.Expired : State;
+
+        public bool TryCancelPoll(TimeProvider time)
         {
             lock (sync)
             {
-                if (State is not ModelSignInState.Waiting || storingPoll || pollCancellation is null)
+                if (StateAt(time.GetUtcNow()) is not ModelSignInState.Waiting || storingPoll || pollCancellation is null)
                 {
                     return false;
                 }

@@ -113,7 +113,7 @@ if "trap cleanup EXIT" not in macos or "drover-signing.p12" not in macos or "Aut
 
 for needle in (
     "--source-ref refs/tags/v1.2.3",
-    "--signer-workflow Forrest-Technologies/drover/.github/workflows/release.yml",
+    "--signer-workflow Forrest-Technologies/droverhand/.github/workflows/release.yml",
     "The attestation is the trust anchor.",
     '"custom_branch_policies": true',
     '"name": "v*"',

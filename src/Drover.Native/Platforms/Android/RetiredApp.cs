@@ -26,7 +26,7 @@ internal sealed class RetiredApp : IRetiredApp
 
     public void OpenSettings()
     {
-        var context = Platform.CurrentActivity ?? throw new InvalidOperationException("Drover has no window to open settings from.");
+        var context = Platform.CurrentActivity ?? throw new InvalidOperationException("DroverHand has no window to open settings from.");
         using var intent = new Intent(
             Android.Provider.Settings.ActionApplicationDetailsSettings,
             Android.Net.Uri.Parse($"package:{Package}"));

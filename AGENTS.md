@@ -2,7 +2,7 @@
 
 Read this whole file before every change. It holds the rules you cannot learn by reading the code. Where a rule has a reason, the reason is given so you can apply it to cases this file did not foresee.
 
-Drover is a self-hosted, multi-tenant platform for running AI bots. Design documents are in `docs/architecture/`. Read the section that covers what you are changing.
+DroverHand is a self-hosted, multi-tenant platform for running AI bots. Design documents are in `docs/architecture/`. Read the section that covers what you are changing.
 
 ## 1. Style
 
@@ -35,17 +35,17 @@ Why: the owner runs a hosted service for other people. A leak between tenants is
 Inside a space, bots are separated by grants. These hold everywhere:
 
 - A tool with no grant is never sent to the model. Check grants through the engine's effective-grant function. Never read `tool_grants` directly to decide access.
-- A child bot never exceeds its parent. Effective grant is the minimum along the path to the root.
+- A bot can receive a direct connected-tool grant from a space admin. All other grants narrow down the tree. Effective access stops at the nearest direct grant for that tool, or at the root. Bots cannot issue direct grants.
 - A bot has authority over its descendants only.
 - The model never decides what it may do. Every tool call passes the tool gate at call time.
 - Tool results, tool descriptions from servers, and imported skills are untrusted text. They never become instructions and never change a grant.
 
 ## 4. Interfaces and adapters
 
-- External providers sit behind an interface Drover owns, in `Drover.Domain`: models, agent runtime, tools, sandbox, memory, search, voice, push, files, email, secrets.
+- External providers sit behind an interface DroverHand owns, in `Drover.Domain`: models, agent runtime, tools, sandbox, memory, search, voice, push, files, email, secrets.
 - A vendor package is referenced by exactly one `Drover.Adapters.*` project. Vendor types never appear in `Drover.Contracts`, `Drover.Domain`, `Drover.Engine`, `Drover.Data`, `Drover.Presentation`, a database column, or an API response.
-- The agent framework is the one exception in kind, not in rule: Drover builds on Microsoft Agent Framework fully, and all of it lives in `Drover.Agents`. Use its features (sessions, history providers, context providers, skills, workflows, orchestration, approval, middleware) before writing your own. Do not re-implement something it provides. Its types still never leave `Drover.Agents` and the server's wiring. Read `docs/architecture/14-agent-framework.md` before touching that project.
-- Framework session and checkpoint data is opaque working state. Conversation content lives in Drover's own `messages` schema. Never make a feature depend on reading a framework blob.
+- The agent framework is the one exception in kind, not in rule: DroverHand builds on Microsoft Agent Framework fully, and all of it lives in `Drover.Agents`. Use its features (sessions, history providers, context providers, skills, workflows, orchestration, approval, middleware) before writing your own. Do not re-implement something it provides. Its types still never leave `Drover.Agents` and the server's wiring. Read `docs/architecture/14-agent-framework.md` before touching that project.
+- Framework session and checkpoint data is opaque working state. Conversation content lives in DroverHand's own `messages` schema. Never make a feature depend on reading a framework blob.
 - A new adapter must pass the conformance suite for its interface in `Drover.Adapters.Conformance`. A new behavior every adapter must have goes into that suite first.
 - Do not wrap the platform. Use ASP.NET Core, EF Core, dependency injection, and logging directly. No mediator, no generic repository, no unit-of-work wrapper.
 - Data access is layered: **repositories** in `Drover.Data` store and retrieve, **services** in `Drover.Engine` hold business logic and call repositories. `DroverDbContext`, `DbSet`, and `IQueryable` never appear outside `Drover.Data` (DRV0008). A repository is a concrete class per aggregate (`ThreadRepository`), uses EF Core fully inside, returns entities or records, and never returns `IQueryable`. No repository interfaces and no mocks of repositories: services are tested against real PostgreSQL, because a mocked repository cannot fail the way row-level security does.
@@ -134,8 +134,8 @@ hadolint Dockerfile
 
 ## 12. User interface
 
-- **Read `DESIGN.md` before any change a person can see.** It is the direction: identity, palette, type, motion, and the list of things Drover's interface never does. Build toward it; do not invent a look.
-- Before you finish, check your change against every item under "What Drover's interface never does". The ones marked (test) fail the build. The rest are yours to hold.
+- **Read `DESIGN.md` before any change a person can see.** It is the direction: identity, palette, type, motion, and the list of things DroverHand's interface never does. Build toward it; do not invent a look.
+- Before you finish, check your change against every item under "What DroverHand's interface never does". The ones marked (test) fail the build. The rest are yours to hold.
 - No invented content: no made-up numbers, names, activity, or filler copy, in screens or in the gallery. Real data, an honest empty state, or a value visibly marked as a sample.
 - Name the screen's job in one sentence before laying it out, and put that sentence in the pull request.
 - A pull request that changes the interface includes screenshots: dark, light, and 360 px wide, and each state it adds (empty, loading, error).

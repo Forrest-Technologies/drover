@@ -165,7 +165,7 @@ public sealed class FileCardViewModel(ILogger<FileCardViewModel> logger, IFileDe
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
             logger.LogWarning(exception, "The rest of a conversation file could not be read");
-            Problem = $"Drover could not load the rest of {File.Name}. {Failures.Sentence(exception, "Check that the server is running.")}";
+            Problem = $"DroverHand could not load the rest of {File.Name}. {Failures.Sentence(exception, "Check that the server is running.")}";
         }
         finally
         {
@@ -220,7 +220,7 @@ public sealed class FileCardViewModel(ILogger<FileCardViewModel> logger, IFileDe
             else
             {
                 await RevokeGrant(file, response.Grant);
-                PreviewProblem = response.Problem ?? $"Drover could not preview {File.Name}. Download is still available.";
+                PreviewProblem = response.Problem ?? $"DroverHand could not preview {File.Name}. Download is still available.";
             }
         }
         catch (Exception exception) when (Failures.IsReportable(exception) || exception is ArgumentException)
@@ -228,7 +228,7 @@ public sealed class FileCardViewModel(ILogger<FileCardViewModel> logger, IFileDe
             logger.LogWarning(exception, "A conversation file preview could not be issued");
             if (generation == previewGeneration && File.Id == file.Id)
             {
-                PreviewProblem = $"Drover could not preview {file.Name}. {Failures.Sentence(exception)} Download is still available.";
+                PreviewProblem = $"DroverHand could not preview {file.Name}. {Failures.Sentence(exception)} Download is still available.";
             }
         }
         finally

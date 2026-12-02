@@ -131,7 +131,7 @@ public sealed class DesktopUpdateTests
         var (publicKey, privateKey) = Key($"{nameof(A_signed_package_starts_an_installer_only_on_windows_and_macos)}{host}");
         var package = Encoding.UTF8.GetBytes($"sample desktop package{host}");
         var signature = Sign(package, privateKey);
-        var link = "https://github.com/Forrest-Technologies/drover/releases/download/v1.2.3/drover-linux.deb";
+        var link = "https://github.com/Forrest-Technologies/droverhand/releases/download/v1.2.3/drover-linux.deb";
         var checkedFile = Path.Combine(Path.GetTempPath(), $"drover-checked-{hostName}.deb");
         var decision = UpdatePackageTrust.Decide(
             publicKey,
@@ -153,7 +153,7 @@ public sealed class DesktopUpdateTests
             var updates = new MemoryDesktopUpdates(decision.State);
             using var menu = Menu(updates);
             menu.UpdatesDetail.Should().Be(
-                $"The package signature is valid. Install the checked file at {checkedFile}. Drover does not open a privileged installer on this system.");
+                $"The package signature is valid. Install the checked file at {checkedFile}. DroverHand does not open a privileged installer on this system.");
             menu.UpdatesDetail.Should().NotContain(link);
         }
 
@@ -173,7 +173,7 @@ public sealed class DesktopUpdateTests
     [Fact]
     public void A_preview_feed_address_must_be_a_release_download()
     {
-        var address = "https://github.com/Forrest-Technologies/drover/releases/download/v1.2.3-preview.1/appcast-preview-macos.xml";
+        var address = "https://github.com/Forrest-Technologies/droverhand/releases/download/v1.2.3-preview.1/appcast-preview-macos.xml";
         UpdatePackageTrust.RequireReleaseDownload(address).Should().Be(address);
         var act = () => UpdatePackageTrust.RequireReleaseDownload("https://example.com/appcast.xml");
         act.Should().Throw<InvalidDataException>();
@@ -723,7 +723,7 @@ public sealed class DesktopUpdateTests
         var directory = Path.Combine(Path.GetTempPath(), $"drover-installer-{Guid.NewGuid():N}");
         using var client = Client();
         using var updater = UpdatePackageTrust.CreateUpdater(
-            "https://github.com/Forrest-Technologies/drover/releases/latest/download/appcast-linux.xml",
+            "https://github.com/Forrest-Technologies/droverhand/releases/latest/download/appcast-linux.xml",
             publicKey,
             typeof(UpdatePackageTrust).Assembly.Location,
             directory,
@@ -946,7 +946,7 @@ public sealed class DesktopUpdateTests
         try
         {
             using var updater = StableUpdater(
-                "https://github.com/Forrest-Technologies/drover/releases/latest/download/appcast-linux.xml",
+                "https://github.com/Forrest-Technologies/droverhand/releases/latest/download/appcast-linux.xml",
                 publicKey,
                 directory,
                 client);
@@ -1898,7 +1898,7 @@ public sealed class DesktopUpdateTests
 
     [Theory]
     [InlineData(DesktopUpdatePhase.Downloading, "Downloading and checking the package.")]
-    [InlineData(DesktopUpdatePhase.Installing, "The installer is opening. Drover will restart when it finishes.")]
+    [InlineData(DesktopUpdatePhase.Installing, "The installer is opening. DroverHand will restart when it finishes.")]
     public void A_running_update_stays_visible_after_checks_are_turned_off(DesktopUpdatePhase phase, string detail)
     {
         var updates = new MemoryDesktopUpdates(new DesktopUpdateState(true, true, phase, "2.0.0"));
@@ -2814,7 +2814,7 @@ public sealed class DesktopUpdateTests
         <?xml version="1.0" encoding="utf-8"?>
         <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
           <channel>
-            <title>Drover</title>
+            <title>DroverHand</title>
             {items}
           </channel>
         </rss>
@@ -2852,12 +2852,30 @@ internal sealed class FeedHost : IAsyncDisposable
 
     public static Task<FeedHost> Open()
     {
-        var port = FreePort();
-        var host = new FeedHost($"http://127.0.0.1:{port}/");
-        host.listener.Prefixes.Add(host.Address);
-        host.listener.Start();
-        _ = host.Serve();
-        return Task.FromResult(host);
+        // The port is probed and released before the listener takes it, so another test can grab it in between.
+        // Retry with a fresh port instead of failing the run over the race.
+        for (var attempt = 0; ; attempt++)
+        {
+            var port = FreePort();
+            var host = new FeedHost($"http://127.0.0.1:{port}/");
+            host.listener.Prefixes.Add(host.Address);
+
+            try
+            {
+                host.listener.Start();
+                _ = host.Serve();
+                return Task.FromResult(host);
+            }
+            catch (HttpListenerException)
+            {
+                host.listener.Close();
+
+                if (attempt >= 4)
+                {
+                    throw;
+                }
+            }
+        }
     }
 
     /// <summary>

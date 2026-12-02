@@ -1,4 +1,4 @@
-# Drover C# Style Guide
+# DroverHand C# Style Guide
 
 This guide is binding for all C# in this repository. The build enforces most of it through `.editorconfig`, `BannedSymbols.txt`, and `tools/Drover.Analyzers`. When a tool and this guide disagree, the tool's configuration is wrong.
 
@@ -54,7 +54,7 @@ Always lean toward bleeding-edge C# syntax. When a newer, cleaner way exists, us
 Never suffix method names with `Async`. The `Task` return type is sufficient signal. Two exceptions:
 
 - Both a synchronous and an asynchronous version of the same method exist in the same type.
-- The method overrides or implements a member declared outside Drover, such as an EF Core interceptor or a framework interface. It keeps the external name because it must.
+- The method overrides or implements a member declared outside DroverHand, such as an EF Core interceptor or a framework interface. It keeps the external name because it must.
 
 ```csharp
 // ✅
@@ -120,10 +120,15 @@ A type is non-trivial when it has more than three members or more than one kind 
 **Standard region order:**
 
 1. `#region Private Fields`
-2. `#region Constructors` *(only when not using primary constructors)*
-3. `#region Properties`
-4. `#region Public Methods` or `#region Interface Implementations`
-5. `#region Private Methods` or a descriptively named group (e.g., `#region Grant Resolution`, `#region Validation`)
+2. `#region Constants`
+3. `#region Constructors` *(only when not using primary constructors)*
+4. `#region Properties`
+5. `#region Public Methods`, `#region Interface Implementations` or `#region Overrides`
+6. `#region Private Methods` or a descriptively named group (e.g., `#region Grant Resolution`, `#region Validation`)
+7. `#region Nested Types`
+
+Use descriptive names that make the intent of their contents immediately clear. `#region Helpers`, `#region Utilities`,
+`#region Misc` and `#region Other` are not descriptive names.
 
 ```csharp
 public class ThreadService(ThreadRepository threads)

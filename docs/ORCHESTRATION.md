@@ -120,7 +120,7 @@ The first run builds the frame and stops. The owner decides at kickoff whether t
 
 Why the line is there:
 
-- #22 and #13 set how Drover looks and feels. Every later screen copies them, so they are done once, slowly, by whoever the owner picks for that.
+- #22 and #13 set how DroverHand looks and feels. Every later screen copies them, so they are done once, slowly, by whoever the owner picks for that.
 - #10 is the center of the product and depends on what #8 proved. It starts from a written record of those proofs, not from a worker's memory of them.
 
 What the run must leave behind, because the next coordinator starts cold:
@@ -148,7 +148,7 @@ Hard stops. Do not route around them.
 A worker gets one issue and nothing it has to guess. Use this as the brief:
 
 ```
-You are working on Forrest-Technologies/drover, issue #<n>: <title>.
+You are working on Forrest-Technologies/droverhand, issue #<n>: <title>.
 
 Read first, in full: AGENTS.md. Then the issue, then every file it links.
 For anything a person sees, read DESIGN.md.

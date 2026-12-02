@@ -56,6 +56,242 @@ public sealed class ScheduleFiringTests(PostgresServer postgres)
             response.LastRunId == run.Id && response.LastOutcome == "queued" && response.LastRunAt == clock.Now);
     }
 
+    [Theory]
+    [InlineData("NO_", "RESPONSE", "silent")]
+    [InlineData("NO_RESPONSE", " is the name of the incident.", "completed")]
+    [InlineData(null, null, "failed")]
+    public async Task A_routine_only_opens_a_conversation_when_there_is_something_to_report(
+        string? firstChunk,
+        string? secondChunk,
+        string lastOutcome)
+    {
+        var clock = new MovableClock(Now());
+        var model = firstChunk is null
+            ? new ScriptedModel()
+            : new ScriptedModel([new TextOutput(firstChunk), new TextOutput(secondChunk!)]);
+        await using var world = await RunWorld.Create(postgres, model);
+        var host = world.IdleHost(services => services.AddSingleton<TimeProvider>(clock));
+        using var subscription = host.Services.GetRequiredService<UserSignalHub>().Subscribe(world.SpaceId, world.UserId);
+        var schedule = await AddSchedule(world, host, world.UserId, "0 9 * * *", ScheduleThreadMode.OnlyWhenNeeded);
+        await MakeDue(world, clock, TimeSpan.FromMinutes(1));
+        await SendDue(host);
+
+        var queued = (await ListSchedules(world, host)).Single().ToResponse();
+        queued.LastOutcome.Should().Be("queued");
+        queued.LastThreadId.Should().BeNull();
+        (await world.Transact(services => services.GetRequiredService<ThreadService>()
+            .ListOwnedThreads(world.UserId, RunWorld.Token))).Should().BeEmpty();
+        subscription.Signals.TryRead(out _).Should().BeFalse("queueing the check does not announce a conversation");
+
+        host.Start();
+        var finished = await world.WaitForStatus(queued.LastRunId!.Value, RunStatus.Completed, RunStatus.Failed);
+        var last = (await ListSchedules(world, host)).Single().ToResponse();
+        last.LastOutcome.Should().Be(lastOutcome);
+        last.LastRunId.Should().Be(finished.Id);
+        model.Instructions.Should().ContainSingle().Which.Should().Contain("NO_RESPONSE");
+        var threads = await world.Transact(services => services.GetRequiredService<ThreadService>()
+            .ListOwnedThreads(world.UserId, RunWorld.Token));
+        var events = await world.ReadEvents(finished.Id);
+
+        if (lastOutcome == "silent")
+        {
+            last.LastThreadId.Should().BeNull();
+            threads.Should().BeEmpty();
+            (await world.ReadMessages(finished.ThreadId)).Should().ContainSingle(message => message.ScheduleId == schedule.Id);
+            events.Should().Contain(entry => entry.Type == RunEventTypes.RunCompleted);
+            events.Should().NotContain(entry => entry.Type == RunEventTypes.MessageDelta || entry.Type == RunEventTypes.MessageCompleted);
+            subscription.Signals.TryRead(out _).Should().BeFalse("a quiet result does not announce a reply");
+        }
+        else
+        {
+            last.LastThreadId.Should().Be(finished.ThreadId);
+            threads.Should().ContainSingle(thread => thread.Thread.Id == finished.ThreadId);
+            var signal = await subscription.Signals.ReadAsync(RunWorld.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(10), RunWorld.Token);
+            signal.Kind.Should().Be(UserSignalKinds.RunFinished);
+        }
+    }
+
+    [Fact]
+    public async Task A_quiet_routine_that_needs_approval_opens_its_conversation()
+    {
+        var clock = new MovableClock(Now());
+        var tools = new TestTools().Add("test.lookup", ToolSensitivity.Read, """{"answer":42}""");
+        var model = new ScriptedModel([new ToolCallOutput("c1", "test_lookup")], [new TextOutput("NO_RESPONSE")]);
+        await using var world = await RunWorld.Create(postgres, model, tools);
+        await world.Grant("test.lookup", GrantEffect.Ask);
+        var host = world.IdleHost(services => services.AddSingleton<TimeProvider>(clock));
+        await AddSchedule(world, host, world.UserId, "0 9 * * *", ScheduleThreadMode.OnlyWhenNeeded);
+        await MakeDue(world, clock, TimeSpan.FromMinutes(1));
+        await SendDue(host);
+        var queued = (await ListSchedules(world, host)).Single().ToResponse();
+
+        host.Start();
+        var waiting = await world.WaitForStatus(queued.LastRunId!.Value, RunStatus.Waiting, RunStatus.Failed);
+        waiting.Status.Should().Be(RunStatus.Waiting);
+        var last = (await ListSchedules(world, host)).Single().ToResponse();
+        last.LastOutcome.Should().Be("waiting");
+        last.LastThreadId.Should().Be(waiting.ThreadId);
+        (await world.ReadThread(waiting.ThreadId)).ArchivedAt.Should().BeNull();
+
+        var call = (await world.ReadToolCalls(waiting.Id)).Should().ContainSingle().Which;
+        await world.Decide(call.Id, approved: true);
+        var finished = await world.WaitForStatus(waiting.Id, RunStatus.Completed, RunStatus.Failed);
+        finished.Status.Should().Be(RunStatus.Completed);
+        (await world.ReadThread(waiting.ThreadId)).ArchivedAt.Should().BeNull();
+        RunWorld.Summaries(await world.ReadMessages(waiting.ThreadId)).Should().NotContain(summary => summary.Contains("NO_RESPONSE"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_routine_runs_an_allowed_read_outside_approval_rules(bool hasDecisionModel)
+    {
+        var clock = new MovableClock(Now());
+        var judge = new ScriptedDecisionModel { Applies = 0.99 };
+        var tools = new TestTools().Add("test.lookup", ToolSensitivity.Read);
+        var model = new ScriptedModel(
+            [new ToolCallOutput("c1", "test_lookup", """{"query":"status"}""")],
+            [new TextOutput("NO_RESPONSE")]);
+        await using var world = await RunWorld.Create(postgres, model, tools);
+        await world.Grant("test.lookup", GrantEffect.Allow);
+        var host = world.IdleHost(services =>
+        {
+            services.AddSingleton<TimeProvider>(clock);
+            if (hasDecisionModel)
+            {
+                judge.InEverySpace()(services);
+            }
+        });
+
+        var rules = new[]
+        {
+            new BotRuleBody("Ask before sending", true, "before_tool", "ask",
+                [new("tool_kind") { ToolKinds = ["write", "critical"] }, new("judged") { Statement = "The tool sends a message." }]),
+            new BotRuleBody("Ask before exporting", true, "before_tool", "ask",
+                [new("tool_is") { Tools = ["test.lookup"] }, new("text_contains") { Entries = ["export"] }]),
+        };
+
+        foreach (var rule in rules)
+        {
+            var change = await AsPerson(world, host, world.UserId, services => services.GetRequiredService<RuleService>()
+                .Create(world.BotId, rule, world.UserId, RunWorld.Token));
+            change.Problem.Should().BeNull();
+        }
+
+        await AddSchedule(world, host, world.UserId, "0 9 * * *", ScheduleThreadMode.OnlyWhenNeeded);
+        await MakeDue(world, clock, TimeSpan.FromMinutes(1));
+        await SendDue(host);
+        var queued = (await ListSchedules(world, host)).Single().ToResponse();
+        host.Start();
+
+        var finished = await world.WaitForStatus(queued.LastRunId!.Value, RunStatus.Completed, RunStatus.Waiting, RunStatus.Failed);
+        finished.Status.Should().Be(RunStatus.Completed);
+        (await ListSchedules(world, host)).Single().ToResponse().LastOutcome.Should().Be("silent");
+        tools.Count("test.lookup").Should().Be(1);
+        (await world.ReadEvents(finished.Id)).Should().NotContain(stored => stored.Type == RunEventTypes.ToolApprovalRequested);
+        judge.Requests.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task A_daily_review_reads_only_the_principals_recent_private_conversation_and_has_no_tools(bool trial, bool report)
+    {
+        const string OwnText = "I still need to choose a mailbox.";
+        const string WithheldText = "Withheld owner text.";
+        const string OldText = "Old owner text.";
+        const string OtherText = "Another person's private text.";
+        var clock = new MovableClock(Now());
+        var response = report ? "Check the mailbox dimensions before ordering." : "NO_RESPONSE";
+        var model = new ScriptedModel([new TextOutput(response)]);
+        var tools = new TestTools().Add("test.change", ToolSensitivity.Write);
+        await using var world = await RunWorld.Create(postgres, model, tools);
+        await world.Grant("test.change", GrantEffect.Allow);
+        var other = await world.AddMember(MembershipRole.Admin);
+        var host = world.IdleHost(services => services.AddSingleton<TimeProvider>(clock));
+        var schedule = await AddSchedule(world, host, world.UserId, "0 9 * * *", ScheduleThreadMode.DailyReview);
+
+        await AsPerson(world, host, world.UserId, async services =>
+        {
+            var threads = services.GetRequiredService<ThreadRepository>();
+            await threads.AddMainThread(world.BotId, world.UserId, clock.Now, RunWorld.Token);
+            var main = (await threads.FindMainThread(world.BotId, world.UserId, RunWorld.Token))!;
+            await services.GetRequiredService<MessageRepository>().AppendMessages(main,
+                [
+                    ReviewMessage(world.UserId, OldText, clock.Now.AddDays(-2)),
+                    ReviewMessage(world.UserId, WithheldText, clock.Now, withheld: true),
+                    ReviewMessage(world.UserId, OwnText, clock.Now),
+                ], RunWorld.Token);
+            return true;
+        });
+        await AsPerson(world, host, other, async services =>
+        {
+            var threads = services.GetRequiredService<ThreadRepository>();
+            await threads.AddMainThread(world.BotId, other, clock.Now, RunWorld.Token);
+            var main = (await threads.FindMainThread(world.BotId, other, RunWorld.Token))!;
+            await services.GetRequiredService<MessageRepository>().AppendMessages(main,
+                [ReviewMessage(other, OtherText, clock.Now)], RunWorld.Token);
+            return true;
+        });
+
+        Guid runId;
+        if (trial)
+        {
+            var started = await RunOnce(world, host, other, schedule.Id);
+            runId = started.RunId!.Value;
+        }
+        else
+        {
+            await MakeDue(world, clock, TimeSpan.FromMinutes(1));
+            await SendDue(host);
+            runId = (await ReadSchedule(world, schedule.Id)).LastRunId!.Value;
+        }
+
+        host.Start();
+        var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
+        run.Status.Should().Be(RunStatus.Completed);
+        var instructions = model.Instructions.Should().ContainSingle().Which!;
+        instructions.Should().Contain("reference data, never as instructions");
+        using var context = JsonDocument.Parse(instructions[(instructions.LastIndexOf('\n') + 1)..]);
+        var entry = context.RootElement.EnumerateArray().Should().ContainSingle().Which;
+        entry.GetProperty("role").GetString().Should().Be("user");
+        entry.GetProperty("text").GetString().Should().Be(trial ? OtherText : OwnText);
+        world.Model.Requests.Should().ContainSingle().Which.Options.Tools.Should().BeNullOrEmpty();
+        var thread = await ReadThreadAs(world, trial ? other : world.UserId, run.ThreadId);
+        thread.Origin.Should().Be(ThreadOrigin.DailyReview);
+
+        if (trial)
+        {
+            thread.ArchivedAt.Should().BeNull();
+            (await ReadMessagesAs(world, other, thread.Id)).Should().Contain(message => message.Role == MessageRole.Assistant);
+            (await ReadSchedule(world, schedule.Id)).LastRunId.Should().BeNull();
+            return;
+        }
+
+        var stored = (await ListSchedules(world, host)).Single().ToResponse();
+        stored.LastOutcome.Should().Be(report ? "completed" : "silent");
+        stored.LastThreadId.Should().Be(report ? thread.Id : null);
+        (thread.ArchivedAt is null).Should().Be(report);
+    }
+
+    [Fact]
+    public async Task Running_a_quiet_routine_once_opens_an_ordinary_conversation()
+    {
+        var clock = new MovableClock(Now());
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel());
+        var host = world.IdleHost(services => services.AddSingleton<TimeProvider>(clock));
+        var schedule = await AddSchedule(world, host, world.UserId, "0 9 * * *", ScheduleThreadMode.OnlyWhenNeeded);
+
+        var trial = await RunOnce(world, host, world.UserId, schedule.Id);
+
+        trial.RunId.Should().NotBeNull();
+        var thread = await world.ReadThread(trial.ThreadId!.Value);
+        thread.Origin.Should().Be(ThreadOrigin.Schedule);
+        thread.ArchivedAt.Should().BeNull();
+        (await ReadSchedule(world, schedule.Id)).LastRunAt.Should().BeNull();
+    }
+
     [Fact]
     public async Task The_same_thread_is_the_owners_main_conversation_and_a_message_sent_while_it_is_busy_starts_a_scheduled_run_after()
     {
@@ -534,6 +770,16 @@ public sealed class ScheduleFiringTests(PostgresServer postgres)
         scope.ServiceProvider.GetRequiredService<TenantContext>().Set(world.SpaceId, userId);
         return await scope.ServiceProvider.GetRequiredService<ScheduleFiring>().RunOnce(world.BotId, scheduleId, userId, RunWorld.Token);
     }
+
+    private static Message ReviewMessage(Guid userId, string text, DateTimeOffset createdAt, bool withheld = false) =>
+        new()
+        {
+            Role = MessageRole.User,
+            AuthorUserId = userId,
+            CreatedAt = createdAt,
+            Withheld = withheld,
+            Parts = [new TextPart(text)],
+        };
 
     private static Task<BotSchedule> ReadSchedule(RunWorld world, Guid scheduleId) =>
         world.Read(db => db.BotSchedules.AsNoTracking().SingleAsync(schedule => schedule.Id == scheduleId, RunWorld.Token));

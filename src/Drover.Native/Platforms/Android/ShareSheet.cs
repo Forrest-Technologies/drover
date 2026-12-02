@@ -11,7 +11,7 @@ internal static class ShareSheet
 
     public static Task Open(string title, string path, string contentType)
     {
-        var context = Platform.CurrentActivity ?? throw new InvalidOperationException("Drover has no window to share from.");
+        var context = Platform.CurrentActivity ?? throw new InvalidOperationException("DroverHand has no window to share from.");
         using var file = new Java.IO.File(path);
         var address = AndroidX.Core.Content.FileProvider.GetUriForFile(context, $"{context.PackageName}.files", file)!;
         using var send = new Intent(Intent.ActionSend)

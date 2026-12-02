@@ -2,8 +2,8 @@ namespace Drover.Engine.Tests.Rules;
 
 /// <summary>
 /// Rules written as a sentence inside a real run, against a real database and the real agent runtime, with a
-/// scripted decision model. The engine asks once per checkpoint, decides in code, and fails toward a person: until a
-/// tool can pause for a judged rule, a call a person would be asked about is refused and says approval is needed.
+/// scripted decision model. The engine asks once per checkpoint, decides in code, and fails toward a person: a call
+/// a person would be asked about waits, and the tool does not run until they answer.
 /// </summary>
 public sealed class JudgedChecksTests(PostgresServer postgres)
 {
@@ -181,9 +181,9 @@ public sealed class JudgedChecksTests(PostgresServer postgres)
 
         var runId = await world.Post(await world.NewThread(), "Pay both");
 
-        await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
+        (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed, RunStatus.Waiting)).Status.Should().Be(RunStatus.Waiting);
         judge.Requests.Should().ContainSingle("the bot's limit is one check a run");
-        tools.Count("invoice.pay").Should().Be(1, "the second call is unsure, and goes to a person");
+        tools.Count("invoice.pay").Should().Be(1, "the second call is unsure, and waits for a person");
         Checked(await world.ReadEvents(runId)).Select(check => check.Outcome).Should().Equal("passes", "unsure");
         (await world.ReadRun(runId)).Usage.JudgedChecks.Should().Be(1);
     }
@@ -313,7 +313,7 @@ public sealed class JudgedChecksTests(PostgresServer postgres)
 
         var runId = await world.Post(await world.NewThread(), "Send it");
 
-        await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
+        (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed, RunStatus.Waiting)).Status.Should().Be(RunStatus.Waiting);
         tools.Count("email.send").Should().Be(0);
         Checked(await world.ReadEvents(runId)).Should().ContainSingle().Which.Outcome.Should().Be("unsure");
         (await world.ReadUsage(runId)).Should().OnlyContain(record => record.ModelConnectionId == world.ConnectionId, "no check was made, so none is recorded");
@@ -399,7 +399,7 @@ public sealed class JudgedChecksTests(PostgresServer postgres)
         return world;
     }
 
-    // The rule stops the run when it applies; unsure, a person is asked instead, so the run goes on and the tool does not run.
+    // The rule stops the run when it applies. When the check is unsure, a person is asked instead: the run waits, and the tool does not run.
     private static async Task<RuleChecked?> ExpectAPersonIsAsked(RunWorld world, string? outcome)
     {
         var runId = await world.Post(await world.NewThread(), "Send it");

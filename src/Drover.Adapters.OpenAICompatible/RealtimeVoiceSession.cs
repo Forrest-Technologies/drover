@@ -25,6 +25,8 @@ internal sealed class RealtimeVoiceSession(VoiceSocket socket, RealtimeDialect d
     // True from the provider starting an answer until it says the answer is done, finished or cut off.
     private volatile bool responding;
 
+    private bool preview;
+
     #endregion
 
     #region Interface Implementations
@@ -58,6 +60,24 @@ internal sealed class RealtimeVoiceSession(VoiceSocket socket, RealtimeDialect d
     /// <summary>A model of this protocol answers by itself and hands nothing over, so there is never anything to report.</summary>
     public ValueTask Report(string workId, string text, CancellationToken cancellationToken) => ValueTask.CompletedTask;
 
+    /// <summary>Returns a tool call's output to the speech model and asks it to continue speaking.</summary>
+    public async ValueTask SendToolResult(string callId, string output, CancellationToken cancellationToken)
+    {
+        await socket.Send(
+            new
+            {
+                type = "conversation.item.create",
+                item = new
+                {
+                    type = "function_call_output",
+                    call_id = callId,
+                    output,
+                },
+            },
+            cancellationToken);
+        await socket.Send(new { type = "response.create" }, cancellationToken);
+    }
+
     public async IAsyncEnumerable<RealtimeVoiceEvent> Read([EnumeratorCancellation] CancellationToken cancellationToken)
     {
         while (await socket.Receive(cancellationToken) is { } message)
@@ -86,6 +106,7 @@ internal sealed class RealtimeVoiceSession(VoiceSocket socket, RealtimeDialect d
     /// <summary>Tells the provider the voice, the bot's instructions and the audio format, then replays the earlier conversation.</summary>
     public async Task Configure(RealtimeVoiceOptions options, CancellationToken cancellationToken)
     {
+        preview = options.SampleText is not null;
         var format = new { type = RealtimeAudio.MediaType, rate = RealtimeAudio.SampleRate };
         Dictionary<string, object?> turns = new()
         {
@@ -122,8 +143,25 @@ internal sealed class RealtimeVoiceSession(VoiceSocket socket, RealtimeDialect d
         {
             session["type"] = "realtime";
             session["output_modalities"] = new[] { "audio" };
+            session["truncation"] = "auto";
             input["turn_detection"] = turns;
             output["voice"] = options.Voice;
+        }
+
+        if (options.Tools.Count > 0)
+        {
+            object[] tools =
+            [
+                .. options.Tools.Select(tool => new
+                {
+                    type = "function",
+                    name = tool.Name,
+                    description = tool.Description,
+                    parameters = tool.InputSchema,
+                }),
+            ];
+            session["tools"] = tools;
+            session["tool_choice"] = "auto";
         }
 
         await socket.Send(new { type = "session.update", session }, cancellationToken);
@@ -142,6 +180,23 @@ internal sealed class RealtimeVoiceSession(VoiceSocket socket, RealtimeDialect d
                     },
                 },
                 cancellationToken);
+        }
+
+        if (options.SampleText is { } sample)
+        {
+            await socket.Send(
+                new
+                {
+                    type = "conversation.item.create",
+                    item = new
+                    {
+                        type = "message",
+                        role = "user",
+                        content = new[] { new { type = "input_text", text = sample } },
+                    },
+                },
+                cancellationToken);
+            await socket.Send(new { type = "response.create" }, cancellationToken);
         }
     }
 
@@ -200,7 +255,7 @@ internal sealed class RealtimeVoiceSession(VoiceSocket socket, RealtimeDialect d
                 var said = spoken.ToString().Trim();
                 spoken.Clear();
 
-                if (said.Length > 0)
+                if (preview || said.Length > 0)
                 {
                     yield return new RealtimeBotSaid(said);
                 }
@@ -208,6 +263,15 @@ internal sealed class RealtimeVoiceSession(VoiceSocket socket, RealtimeDialect d
                 if (ReadUsage(root) is { } usage)
                 {
                     yield return usage;
+                }
+
+                break;
+
+            case "response.function_call_arguments.done":
+                if (VoiceSocket.ReadString(root, "call_id") is { Length: > 0 } callId
+                    && VoiceSocket.ReadString(root, "name") is { Length: > 0 } toolName)
+                {
+                    yield return new RealtimeToolRequested(callId, toolName, VoiceSocket.ReadString(root, "arguments") ?? "{}");
                 }
 
                 break;
@@ -258,7 +322,9 @@ internal sealed class RealtimeVoiceSession(VoiceSocket socket, RealtimeDialect d
     /// </summary>
     private static bool AnswersAnInterruption(JsonElement root) =>
         root.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object
-        && (VoiceSocket.ReadString(error, "event_id") == InterruptEvent || VoiceSocket.ReadString(error, "code") == "response_cancel_not_active");
+        && (VoiceSocket.ReadString(error, "event_id") == InterruptEvent
+            || VoiceSocket.ReadString(root, "event_id") == InterruptEvent
+            || VoiceSocket.ReadString(error, "code") is "response_cancel_not_active" or "item_truncate_failed");
 
     private static RealtimeTurnUsage? ReadUsage(JsonElement root) =>
         root.TryGetProperty("response", out var response) && response.ValueKind == JsonValueKind.Object

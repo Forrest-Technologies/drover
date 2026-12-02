@@ -8,7 +8,7 @@
 
   <layouts:EntryLayout>
     <TextBlock Style="{StaticResource DvTextH2}" AutomationProperties.HeadingLevel="Level1" Text="Sign in" />
-    <TextBlock Style="{StaticResource DvTextSecondary}" Text="Use the account you made on this server." />
+    <TextBlock Style="{StaticResource DvTextSecondary}" Text="Use your account on this server." />
     <StackPanel Spacing="{StaticResource DvSpace4}">
       <dv:Field x:Name="Email"
                 AutomationProperties.AutomationId="SignInEmail"

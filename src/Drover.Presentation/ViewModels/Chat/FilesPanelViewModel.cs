@@ -77,7 +77,7 @@ public sealed class FilesPanelViewModel : ObservableObject
 
     public const string Loading = "Loading the files.";
 
-    public const string FailedTitle = "Drover could not load the files";
+    public const string FailedTitle = "DroverHand could not load the files";
 
     public const string TryAgain = "Try again";
 

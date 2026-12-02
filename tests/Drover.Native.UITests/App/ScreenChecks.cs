@@ -73,6 +73,7 @@ internal sealed class ScreenChecks(Window window, CheckSettings settings)
                 await Step("connect", Connect);
                 await Step("sign in", SignIn);
                 await Step("open a conversation", OpenConversation);
+                await Step("sentence rule", SentenceRule);
                 await Step("composer bounds", ComposerBounds);
                 await Step("send a message", SendMessage);
                 await Step("stop while working", StopWhileWorking);
@@ -83,6 +84,9 @@ internal sealed class ScreenChecks(Window window, CheckSettings settings)
                 await Step("voice page", VoicePage);
 #if !__IOS__
                 await Step("tool server sheet", ToolServerSheet);
+#endif
+#if __ANDROID__
+                await Step("model connection sheet above the keyboard", ModelConnectionSheet);
 #endif
                 await Step("project create", ProjectCreate);
                 await Step("project edit", ProjectEdit);
@@ -286,6 +290,91 @@ internal sealed class ScreenChecks(Window window, CheckSettings settings)
     }
 
     /// <summary>
+    /// A sentence rule is written from the keyboard: Enter adds it, every control has a name, and 360 px does not
+    /// scroll sideways. The conversation is put back so the later steps still have it.
+    /// </summary>
+    private async Task SentenceRule()
+    {
+        var navigator = ((App)Application.Current).Services.GetRequiredService<Navigator>();
+        if (navigator.Current.Split('/', StringSplitOptions.RemoveEmptyEntries) is not ["talk", var id] || !Guid.TryParse(id, out var botId))
+        {
+            throw new CheckFailedException($"the conversation is not a talk address: {navigator.Current}");
+        }
+
+        var talk = navigator.Current;
+        navigator.NavigateTo(Addresses.BotRules(botId));
+        await Shown("SentenceRuleField");
+        Require(Named(RulesSectionViewModel.SentenceLabel), "the sentence field has no accessible name");
+        Require(Named(RulesSectionViewModel.AddSentenceLabel), "Add has no accessible name");
+        await Fits(360, "SentenceRuleField", "the sentence field scrolls sideways");
+
+        await Type("SentenceRuleField", "Always ask me before sending an email.");
+        await PressEnter("SentenceRuleField");
+        await Shown("SentenceRulePreview");
+        string[] names =
+        [
+            RulesSectionViewModel.WhenLabel,
+            RulesSectionViewModel.ThenLabel,
+            RulesSectionViewModel.AppliesLabel,
+            RulesSectionViewModel.MoreLabel,
+            RulesSectionViewModel.SaveSentence,
+            RulesSectionViewModel.Cancel,
+        ];
+        foreach (var name in names)
+        {
+            Require(Named(name), $"{name} has no accessible name");
+        }
+
+        await Fits(360, "SentenceRulePreview", "the sentence preview scrolls sideways");
+
+        if (requiredWidths is not [0])
+        {
+            await AtWidth(PhoneWidth);
+        }
+
+        navigator.NavigateTo(talk);
+        await Until("the composer", () => Find("ComposerField") is TextBox { IsEnabled: true } field ? field : null);
+    }
+
+    private async Task Fits(int width, string id, string problem)
+    {
+        foreach (var asked in requiredWidths)
+        {
+            await AtWidth(asked);
+
+            if (asked == width || requiredWidths is [0])
+            {
+                Require(!ScrollsSideways(await Shown(id)), problem);
+            }
+        }
+    }
+
+    private bool Named(string name) => Roots()
+        .SelectMany(root => Descendants(root).Prepend(root))
+        .Any(element => AutomationProperties.GetName(element) == name);
+
+    private static bool ScrollsSideways(DependencyObject element)
+    {
+        for (var at = VisualTreeHelper.GetParent(element); at is not null; at = VisualTreeHelper.GetParent(at))
+        {
+            if (at is ScrollViewer viewer && viewer.ScrollableWidth > 1)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void Require(bool holds, string problem)
+    {
+        if (!holds)
+        {
+            throw new CheckFailedException(problem);
+        }
+    }
+
+    /// <summary>
     /// The automation box of each composer button is where the button is drawn, within 2 px, at both widths the app
     /// is required to work at, with the options row open and again once the field is three lines tall, which moves
     /// everything above it. The browser build keeps its accessible boxes apart from the drawn controls, so
@@ -409,11 +498,24 @@ internal sealed class ScreenChecks(Window window, CheckSettings settings)
     private async Task SendMessage()
     {
         await Type("ComposerField", Message);
-        await Press("ComposerSend");
+        if (settings.IsProof)
+        {
+            Report("ui-check wait: touch Send with the keyboard open");
+        }
+        else
+        {
+            await Press("ComposerSend");
+        }
+
         await Until($"the reply \"{settings.Reply}\" in MessageList", () =>
             Find("MessageList") is { } list && Words(list).Any(words => words.Contains(settings.Reply, StringComparison.Ordinal))
                 ? list
                 : null);
+
+        // The reply's text arrives before the event that ends its run, and until that event Stop still stands for this
+        // run. A step after this one that looked for Stop would find this run's and stop a run that has already ended,
+        // so the step ends only once the run has.
+        await Until("the reply's run to end", () => Find("ComposerStop") is null ? Find("ComposerSend") : null);
     }
 
     // The system's own file picker is another app: the harness chooses the picture there while this step waits, so
@@ -648,6 +750,78 @@ internal sealed class ScreenChecks(Window window, CheckSettings settings)
         await Until("the sheet to close", () => Find("ToolServerName") is null ? window.Content : null);
         await Until("the focus to return to AddToolServer", () => IsFocused(add) ? add : null);
     }
+
+#if __ANDROID__
+    private async Task ModelConnectionSheet()
+    {
+        var services = ((App)Application.Current).Services;
+        var theme = services.GetRequiredService<ThemeModel>();
+        var choice = theme.Choice;
+        try
+        {
+            await ModelConnectionSheetIn(ThemeMode.Dark, ElementTheme.Dark);
+            await ModelConnectionSheetIn(ThemeMode.Light, ElementTheme.Light);
+        }
+        finally
+        {
+            theme.Choose(choice);
+        }
+    }
+
+    private async Task ModelConnectionSheetIn(ThemeMode mode, ElementTheme expectedTheme)
+    {
+        var services = ((App)Application.Current).Services;
+        var theme = services.GetRequiredService<ThemeModel>();
+        var navigator = services.GetRequiredService<Navigator>();
+        theme.Choose(theme.Choice with { Mode = mode });
+        var root = await Until("the chosen theme", () =>
+            window.Content is FrameworkElement content && content.ActualTheme == expectedTheme ? content : null);
+        navigator.NavigateTo(Addresses.Models);
+        await Press("AddModelConnection");
+        var name = await Shown("ModelConnectionName");
+        await Until("the connection name to take focus", () => IsFocused(name) ? name : null);
+
+        var scroll = Ancestors(name).OfType<ScrollViewer>().FirstOrDefault()
+            ?? throw new CheckFailedException("the connection form is not scrollable");
+        var panel = VisualTreeHelper.GetParent(scroll) as FrameworkElement
+            ?? throw new CheckFailedException("the connection form has no panel");
+        var xamlRoot = root.XamlRoot ?? throw new CheckFailedException("the window has no XAML root");
+        var editor = FocusManager.GetFocusedElement(xamlRoot) as FrameworkElement
+            ?? throw new CheckFailedException("the connection name has no focused editor");
+        var pane = Windows.UI.ViewManagement.InputPane.GetForCurrentView();
+        pane.TryShow();
+        await Until("the keyboard to open", () => pane.Visible ? editor : null);
+
+        await Until("the sheet and its focused editor above the keyboard", () =>
+        {
+            var keyboardTop = xamlRoot.Size.Height - pane.OccludedRect.Height;
+            var viewport = BoundsInWindow(scroll);
+            var field = BoundsInWindow(editor);
+            return Math.Abs(BoundsInWindow(panel).Bottom - keyboardTop) <= 1
+                && field.Top >= viewport.Top - 1 && field.Bottom <= viewport.Bottom + 1 ? editor : null;
+        });
+
+        var bottomWithKeyboard = BoundsInWindow(panel).Bottom;
+        // The harness takes a device screenshot, then dismisses the keyboard with Android Back.
+        Report($"ui-check capture: model-connection-keyboard-{mode.ToString().ToLowerInvariant()}");
+        await Until("the sheet to return to the bottom after the keyboard closes", () =>
+            !pane.Visible && BoundsInWindow(panel).Bottom > bottomWithKeyboard + 1 ? panel : null);
+        navigator.StepBack();
+        await Until("the model connection sheet to close", () => Find("ModelConnectionName") is null ? root : null);
+    }
+
+    private static IEnumerable<DependencyObject> Ancestors(DependencyObject element)
+    {
+        for (var at = VisualTreeHelper.GetParent(element); at is not null; at = VisualTreeHelper.GetParent(at))
+        {
+            yield return at;
+        }
+    }
+
+    private static Windows.Foundation.Rect BoundsInWindow(FrameworkElement element) =>
+        element.TransformToVisual(null).TransformBounds(new(0, 0, element.ActualWidth, element.ActualHeight));
+
+#endif
 
     /// <summary>
     /// A new project is made from the header's plus button, at both widths the app must work at. The name is typed

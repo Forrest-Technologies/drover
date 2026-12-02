@@ -148,6 +148,11 @@ public sealed class CallViewModel : ObservableObject, IAsyncDisposable
 
     public BotSummary? Bot { get; private set; }
 
+    public string? PictureAddress =>
+        Bot?.Avatar?.FileId is { } fileId
+            ? api.FileAddress(session.Space!.Id, fileId)
+            : null;
+
     public Guid? ThreadId { get; private set; }
 
     public bool Muted => muted;
@@ -371,24 +376,33 @@ public sealed class CallViewModel : ObservableObject, IAsyncDisposable
                 Show(CallState.Listening);
                 break;
             case VoiceCallPersonStarted:
+                Problem = null;
                 return PersonStarted(connected);
             case VoiceCallPersonSaid said:
+                Problem = null;
                 PersonWords = said.Text;
                 droppingAnswer = false;
                 Show(answering ? state : CallState.Thinking);
                 break;
             case VoiceCallBotSaying saying when !droppingAnswer:
+                Problem = null;
                 BeginAnswer();
                 BotWords = $"{BotWords}{saying.Text}";
                 Show(CallState.Speaking);
                 break;
             case VoiceCallAudio sound when !droppingAnswer && audio is { } speaker:
+                Problem = null;
                 BeginAnswer();
                 GuardIfStarting(speaker);
                 speaker.Queue(sound.Samples);
                 Show(CallState.Speaking);
                 break;
             case VoiceCallBotSaid said:
+                if (!droppingAnswer && said.Text.Length > 0)
+                {
+                    Problem = null;
+                }
+
                 BotSaid(said.Text);
                 break;
             case VoiceCallFailed failed:

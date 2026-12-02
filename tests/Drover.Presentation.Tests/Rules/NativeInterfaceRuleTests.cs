@@ -50,21 +50,26 @@ public sealed partial class NativeInterfaceRuleTests
         ("Pages/Projects/ProjectPage.cs", "Projects save bar"),
         ("Pages/Models/ModelConnectionsPage.cs", "Models sheets"),
         ("Pages/Tools/ToolConnectionsPage.cs", "Tools sheets and dialogs"),
+        ("Pages/Tools/PhoneConnectionsPage.cs", "Phone provider sheets and dialogs"),
+        ("Pages/Git/GitView.cs", "Git choose-bots sheet"),
         ("Pages/ImportForm.cs", "bot and extension import form"),
         ("Pages/Bots/BotEditorPage.xaml.cs", "bot editor save bar"),
         ("Pages/Bots/Parts/RuleForm.cs", "bot editor rule form"),
+        ("Pages/Bots/Parts/SentenceRuleForm.cs", "bot editor sentence rule form"),
         ("Pages/Bots/Parts/RoutinesSectionView.cs", "bot editor routine form"),
         ("Pages/Bots/Parts/RoutineForm.cs", "bot editor routine form"),
         ("Pages/Bots/Parts/SandboxSectionView.cs", "bot editor sandbox form, #682"),
+        ("Pages/Bots/Parts/LookSectionView.cs", "bot look editor and crop dialog, #877"),
         ("Pages/Bots/BotSandboxPage.cs", "sandbox page run form"),
         ("Bots/SandboxScreen.cs", "sandbox screen run form, #682"),
         ("Chat/", "conversation pieces and composer, #682 and #735"),
     ];
 
-    // The only places a clock ticks or an animation repeats: the four live states and the motion they share.
+    // The only places a clock ticks or an animation repeats: the four live states, the trail's one-beat laying of a new
+    // tick, and the motion they share.
     private static readonly string[] liveStateFiles =
     [
-        "Theme/Motion.cs", "Controls/AvatarCanvas.cs", "Controls/TravelLine.cs", "Controls/LiveLight.cs",
+        "Theme/Motion.cs", "Controls/AvatarCanvas.cs", "Controls/LiveTrail.cs", "Controls/LiveLight.cs",
     ];
 
     // Every list kept in step with a keyed collection, and what keeps the number of its children small. A list that
@@ -72,8 +77,11 @@ public sealed partial class NativeInterfaceRuleTests
     private static readonly (string Path, string Bound)[] keyedLists =
     [
         ("Chat/MessageList.cs", "the page of a ListWindow: MessageListViewModel.Shown"),
+        ("Chat/ConversationModelPicker.cs", "the page of a ListWindow: ModelPickerRows.Shown"),
         ("Chat/ChatEntry.cs", "one message's tool cards and files, and the work of one delegation"),
         ("Chat/WorkLedger.cs", "the steps of one turn"),
+        ("Chat/CardCall.cs", "the current ListWindow of quick replies"),
+        ("Controls/ChoiceList.cs", "the current ListWindow of picker options"),
         ("Controls/Timeline.cs", "the moments of one run"),
     ];
 
@@ -212,7 +220,7 @@ public sealed partial class NativeInterfaceRuleTests
                        where file.Text.Contains("RepeatBehavior", StringComparison.Ordinal)
                        select $"{file.Path}: RepeatBehavior";
 
-        inCode.Concat(inMarkup).Should().BeEmpty("if nothing is happening, nothing moves: motion comes from Motion, TravelLine, LiveLight, and the avatar");
+        inCode.Concat(inMarkup).Should().BeEmpty("if nothing is happening, nothing moves: motion comes from Motion, LiveTrail, LiveLight, and the avatar");
     }
 
     [Fact]
@@ -266,7 +274,7 @@ public sealed partial class NativeInterfaceRuleTests
     [Fact]
     public void Every_control_that_draws_itself_as_decoration_is_left_out_of_what_assistive_technology_reads()
     {
-        string[] decorations = ["Controls/Icon.cs", "Controls/DroverMark.cs", "Controls/Yard.cs", "Controls/TravelLine.cs", "Controls/LiveLight.cs", "Controls/AvatarCanvas.cs"];
+        string[] decorations = ["Controls/Icon.cs", "Controls/DroverMark.cs", "Controls/Yard.cs", "Controls/LiveTrail.cs", "Controls/LiveLight.cs", "Controls/AvatarCanvas.cs"];
 
         var named = Repository.NativeFiles(".cs")
             .Where(file => decorations.Contains(file.Path) && !file.Text.Contains("AccessibilityView.Raw", StringComparison.Ordinal))

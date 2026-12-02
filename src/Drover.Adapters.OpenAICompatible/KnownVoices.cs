@@ -12,6 +12,9 @@ internal static class KnownVoices
     private static readonly string[] hostedSpeech =
         ["alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "verse", "marin", "cedar"];
 
+    private static readonly string[] legacySpeech =
+        ["alloy", "ash", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer"];
+
     private static readonly string[] hostedRealtime =
         ["marin", "cedar", "alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse"];
 
@@ -56,6 +59,8 @@ internal static class KnownVoices
                     ? hostedLive
                     : name.Contains("realtime", StringComparison.Ordinal)
                     ? hostedRealtime
+                    : IsHosted(address) && (name == "tts-1" || name.StartsWith("tts-1-", StringComparison.Ordinal))
+                    ? legacySpeech
                     : IsHostedSpeechName(name) ? hostedSpeech : [];
         return [.. ids.Select(id => new VoiceOption(id, id))];
     }

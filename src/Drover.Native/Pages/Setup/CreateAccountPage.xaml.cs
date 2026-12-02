@@ -16,7 +16,7 @@ public sealed partial class CreateAccountPage : Screen
 
     #region Properties
 
-    public override string Title => "Set up Drover";
+    public override string Title => "Set up DroverHand";
 
     public CreateAccountViewModel Model { get; } = Make<CreateAccountViewModel>();
 

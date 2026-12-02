@@ -2,7 +2,8 @@ namespace Drover.Domain.Policy;
 
 /// <summary>
 /// One named rule of <see cref="DeploymentPolicy"/>: how to read its value, how loose that value is, and where it
-/// is enforced. A higher looseness is a less strict value. A locked rule cannot be loosened below its preset.
+/// is enforced. A higher looseness is a less strict value. A locked rule cannot be loosened below its preset, save
+/// for a <see cref="SelfHostedMayLoosen"/> rule, which the self-hosted preset lets its operator loosen.
 /// </summary>
 public sealed record PolicyRule(
     string Name,
@@ -12,6 +13,16 @@ public sealed record PolicyRule(
     bool IsLocked = true,
     Func<DeploymentPolicy, bool>? IsDefined = null)
 {
+    #region Constants
+
+    /// <summary>How a limit reads when it is the largest number, which stands for none.</summary>
+    public const string NoLimit = "No limit";
+
+    /// <summary>How a list of names reads when it is empty.</summary>
+    public const string NoNames = "None";
+
+    #endregion
+
     #region Properties
 
     /// <summary>
@@ -24,15 +35,12 @@ public sealed record PolicyRule(
     /// <summary>A numeric limit or floor: how much of something is allowed, as opposed to whether it is.</summary>
     public bool IsLimit { get; init; }
 
-    #endregion
-
-    #region Constants
-
-    /// <summary>How a limit reads when it is the largest number, which stands for none.</summary>
-    public const string NoLimit = "No limit";
-
-    /// <summary>How a list of names reads when it is empty.</summary>
-    public const string NoNames = "None";
+    /// <summary>
+    /// A locked rule the self-hosted preset lets its operator loosen past the preset, because the bound on what it
+    /// can cost is the operator's judgment about who may save such a rule, not a number the preset can hold. The
+    /// hosted preset keeps the rule locked.
+    /// </summary>
+    public bool SelfHostedMayLoosen { get; init; }
 
     #endregion
 
@@ -44,10 +52,12 @@ public sealed record PolicyRule(
         Func<DeploymentPolicy, bool> read,
         Enforcement enforcement,
         bool isLocked = true,
-        bool allowedWhenHosted = false) =>
+        bool allowedWhenHosted = false,
+        bool selfHostedMayLoosen = false) =>
         new(name, policy => read(policy), policy => read(policy) ? 1 : 0, enforcement, isLocked)
         {
             IsAllowedWhenHosted = allowedWhenHosted,
+            SelfHostedMayLoosen = selfHostedMayLoosen,
         };
 
     /// <summary>A rule that demands something when true.</summary>

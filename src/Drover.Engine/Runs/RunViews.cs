@@ -38,7 +38,8 @@ public static class RunViews
             bot.Model,
             bot.Status.ToString().ToLowerInvariant(),
             bot.ParentBotId,
-            bot.CreatedByBotId);
+            bot.CreatedByBotId,
+            bot.Avatar.ToBody());
 
     public static ThreadSummary ToSummary(this ChatThread thread, Guid? activeRunId, ThreadAttention? attention = null) =>
         new(
@@ -70,7 +71,7 @@ public static class RunViews
             message.Position,
             message.Role.ToString().ToLowerInvariant(),
             message.RunId,
-            [.. message.Parts.Select(ToResponse)],
+            [.. message.Parts.SelectMany(ToResponses)],
             message.CreatedAt,
             message.Steers,
             message.Withheld,
@@ -78,7 +79,9 @@ public static class RunViews
             message.ScheduleId is null ? null : scheduleCron,
             message.RunId is null ? null : runPrincipalUserId,
             message.Model,
-            versions);
+            versions,
+            message.EditedAt is not null,
+            message.Role is MessageRole.User ? message.AuthorUserId : null);
 
     /// <summary>A stored file as the API shows it.</summary>
     public static FileResponse ToResponse(this StoredFile file) =>
@@ -105,10 +108,32 @@ public static class RunViews
     private static MessagePartResponse ToResponse(MessagePart part) => part switch
     {
         TextPart text => new("text") { Text = text.Text },
+        AnswerPart answer => new("answer")
+        {
+            Answer = new(answer.ToolCallId, answer.Choices, answer.Text, answer.Values, answer.OtherFields),
+        },
         ReasoningPart reasoning => new("reasoning") { Text = reasoning.Text },
         SourcePart source => new("source") { Text = source.Title, Url = source.Url.AbsoluteUri },
         ToolCallPart call => new("tool_call") { ToolCallId = call.ToolCallId, ToolName = call.ToolName, Arguments = call.Arguments.GetRawText() },
         ToolResultPart result => new("tool_result") { ToolCallId = result.ToolCallId, Result = result.Result.GetRawText(), IsError = result.IsError },
+        HandoffPart handoff => new("handoff")
+        {
+            Handoff = new HandoffPartResponse(
+                handoff.ChildRunId,
+                handoff.FromBotId,
+                handoff.FromBotName,
+                handoff.ToBotId,
+                handoff.DelegationThreadId,
+                handoff.Task,
+                handoff.Outcome.ToString().ToLowerInvariant(),
+                handoff.Answer,
+                handoff.AnswerCut),
+        },
+        BotMentionPart mention => new("bot_mention") { BotMention = new(mention.BotId, mention.BotName) },
+        ThreadReferencePart reference => new("thread_reference")
+        {
+            ThreadReference = new(reference.ThreadId, reference.Title, reference.Cut),
+        },
         ImagePart image => new("image")
         {
             FileId = image.FileId,
@@ -125,6 +150,16 @@ public static class RunViews
         },
         _ => new("unknown"),
     };
+
+    private static IEnumerable<MessagePartResponse> ToResponses(MessagePart part)
+    {
+        yield return ToResponse(part);
+
+        if (part is HandoffPart handoff)
+        {
+            yield return new("text") { Text = HandoffReference.PlainText(handoff) };
+        }
+    }
 
     private static string KindName(string contentType) => FileInspector.KindOf(contentType) switch
     {

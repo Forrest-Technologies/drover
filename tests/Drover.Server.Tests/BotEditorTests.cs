@@ -66,7 +66,7 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
         var bot = await CreateBot(client, alice.SpaceId);
         var other = await CreateBot(client, alice.SpaceId, "Other");
         var second = await CreateConnection(client, alice.SpaceId, "Second");
-        var fileId = await SeedFile(alice.SpaceId, alice.UserId);
+        var fileId = await SeedFile(alice.SpaceId, alice.UserId, bot.Id);
         await SeedCatalogEntry(alice.SpaceId, alice.UserId, second.Id, "seeing", new ModelCapabilities { Vision = true });
         await SeedCatalogEntry(alice.SpaceId, alice.UserId, second.Id, "backup-model", new ModelCapabilities());
         var untouched = await GetFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition");
@@ -79,13 +79,15 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
             second.Id,
             "other-model",
             new ModelSettingsBody(0.4, 900, "high", "automatic", true, [new ModelFallbackBody(second.Id, "backup-model")], UseSpaceFallbacks: false),
-            new MemorySettingsBody(true, "summarization", 60_000, 12, 300, 4000),
+            new MemorySettingsBody(true, "sliding_window", 60_000, 12, 300, 4000, 75),
             "named",
             new SandboxSettingsBody("allowlist", ["Example.com", "api.example.org"], 30, Desktop: true, new ScreenReaderBody(second.Id, " seeing ")),
             [other.Id],
             new BuildLimitsBody(3, 2),
             new RunLimitsBody(12, 400_000, 0),
-            AcceptsBotRequests: false);
+            AcceptsBotRequests: false,
+            SuggestRules: false,
+            InitiativeAllowed: false);
 
         var saved = await PutFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition", edit);
         var read = await GetFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition");
@@ -110,6 +112,7 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
                 edit.BuildLimits,
                 edit.RunLimits,
                 AcceptsBotRequests = false,
+                InitiativeAllowed = false,
                 Status = "active",
                 Depth = 0,
                 CreatedByUserId = (Guid?)alice.UserId,
@@ -439,6 +442,30 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
         renamed.Handle.Should().StartWith(BotHandles.Stem(longName)).And.EndWith("-2", "the stem is taken by the bot made with that name");
     }
 
+    [Fact]
+    public async Task A_new_bot_summarizes_and_an_older_screen_may_still_save_a_word_that_used_to_be_valid()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        var route = $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition";
+        var fresh = await GetFor<BotDetail>(client, route);
+        fresh.MemorySettings.Compaction.Should().Be("summarization");
+        fresh.MemorySettings.CompactAtPercent.Should().BeNull("the server's default applies until a person chooses");
+
+        foreach (var (sent, kept) in new[] { ("none", "summarization"), ("tool_results", "summarization"), ("truncation", "sliding_window") })
+        {
+            var saved = await PutFor<BotDetail>(
+                client,
+                route,
+                new UpdateBotRequest(null, null, null, null, null, null, null, null, new MemorySettingsBody(true, sent, 20_000, 3), null, null, null, null, null));
+
+            saved.MemorySettings.Compaction.Should().Be(kept, $"{sent} is read as the nearest strategy left");
+            saved.MemorySettings.CompactAtTokens.Should().Be(20_000, "the rest of the setting is kept");
+            saved.MemorySettings.KeepRecentMessages.Should().Be(3);
+        }
+    }
+
     [Theory]
     [MemberData(nameof(RefusedEdits))]
     public async Task An_edit_that_does_not_hold_is_refused_in_words_and_nothing_changes(string what, UpdateBotRequest edit, string expected)
@@ -475,7 +502,9 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
             { "web search on a model without it", nothing with { Model = "plain", ModelSettings = new ModelSettingsBody(null, null, null, "on", false) }, "no built-in web search" },
             { "structured output on a model without it", nothing with { Model = "plain", ModelSettings = new ModelSettingsBody(null, null, null, "off", true) }, "structured output" },
             { "misspelled compaction", nothing with { MemorySettings = new MemorySettingsBody(true, "squash", null, null) }, "how long threads are kept short" },
-            { "negative threshold", nothing with { MemorySettings = new MemorySettingsBody(true, "truncation", -1, null) }, "above zero" },
+            { "negative threshold", nothing with { MemorySettings = new MemorySettingsBody(true, "sliding_window", -1, null) }, "above zero" },
+            { "no share of the context", nothing with { MemorySettings = new MemorySettingsBody(true, "summarization", null, null, null, null, 0) }, "from 1 to 100 percent" },
+            { "more than all of the context", nothing with { MemorySettings = new MemorySettingsBody(true, "summarization", null, null, null, null, 101) }, "from 1 to 100 percent" },
             { "misspelled sandbox", nothing with { SandboxPolicy = "public" }, "A sandbox is" },
             { "host with a scheme", nothing with { SandboxSettings = new SandboxSettingsBody("allowlist", ["https://example.com"], null) }, "is not a host name" },
             { "shared with a stranger", nothing with { SandboxPolicy = "named", SandboxSharedWith = [Guid.CreateVersion7()] }, "only with bots of this space" },
@@ -485,11 +514,11 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
             { "negative build limit", nothing with { BuildLimits = new BuildLimitsBody(-1, null) }, "build limit" },
             { "endless reasoning effort on a model nobody knows", nothing with { ModelSettings = new ModelSettingsBody(null, null, new string('x', 2_000_000), "off", false) }, "reasoning effort" },
             { "an answer longer than any model writes", nothing with { ModelSettings = new ModelSettingsBody(null, int.MaxValue, null, "off", false) }, "longest answer" },
-            { "a threshold larger than any context", nothing with { MemorySettings = new MemorySettingsBody(true, "truncation", int.MaxValue, null) }, "at most" },
-            { "more kept messages than a thread holds", nothing with { MemorySettings = new MemorySettingsBody(true, "truncation", null, int.MaxValue) }, "at most" },
-            { "a note longer than the server allows", nothing with { MemorySettings = new MemorySettingsBody(true, "none", null, null, DeploymentPolicy.SelfHostedMaxMemoryNoteCharacters + 1) }, "A note may hold at most 1000 characters on this server" },
-            { "an empty allowance for one note", nothing with { MemorySettings = new MemorySettingsBody(true, "none", null, null, 0) }, "A note may hold at most" },
-            { "more notes than the server allows", nothing with { MemorySettings = new MemorySettingsBody(true, "none", null, null, null, DeploymentPolicy.SelfHostedMaxMemoryCharactersPerPerson + 1) }, "notes about one person may hold at most 20000 characters" },
+            { "a threshold larger than any context", nothing with { MemorySettings = new MemorySettingsBody(true, "sliding_window", int.MaxValue, null) }, "at most" },
+            { "more kept messages than a thread holds", nothing with { MemorySettings = new MemorySettingsBody(true, "sliding_window", null, int.MaxValue) }, "at most" },
+            { "a note longer than the server allows", nothing with { MemorySettings = new MemorySettingsBody(true, "summarization", null, null, DeploymentPolicy.SelfHostedMaxMemoryNoteCharacters + 1) }, "A note may hold at most 1000 characters on this server" },
+            { "an empty allowance for one note", nothing with { MemorySettings = new MemorySettingsBody(true, "summarization", null, null, 0) }, "A note may hold at most" },
+            { "more notes than the server allows", nothing with { MemorySettings = new MemorySettingsBody(true, "summarization", null, null, null, DeploymentPolicy.SelfHostedMaxMemoryCharactersPerPerson + 1) }, "notes about one person may hold at most 20000 characters" },
             { "a host that is nothing", nothing with { SandboxSettings = new SandboxSettingsBody("allowlist", [null!], null) }, "is not a host name" },
             { "a blank host", nothing with { SandboxSettings = new SandboxSettingsBody("allowlist", [" "], null) }, "is not a host name" },
         };
@@ -551,6 +580,25 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
     #endregion
 
     #region Lifecycle
+
+    [Fact]
+    public async Task Cloning_a_bot_with_initiative_off_keeps_it_off()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        await PutFor<BotDetail>(
+            client,
+            $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition",
+            Nothing() with { InitiativeAllowed = false });
+
+        var copy = await PostFor<BotDetail>(
+            client,
+            $"{Space(alice.SpaceId)}/bots/{bot.Id}/duplicate",
+            HttpStatusCode.Created);
+
+        copy.InitiativeAllowed.Should().BeFalse();
+    }
 
     [Fact]
     public async Task A_bot_is_duplicated_paused_resumed_and_removed_and_its_row_stays()
@@ -695,8 +743,16 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
         tool.Should().Match<BotToolEntry>(found => found.Name == "time.now" && found.Title == "Current time" && found.Source == "builtin" && found.Grant == "allow" && found.Ceiling == "allow" && found.Sensitivity == "read");
         off.Grant.Should().Be("off");
         listed.Grant.Should().Be("off");
-        model!.ToolsOffered[0].Should().BeEquivalentTo(["time_now", "crew_list", "crew_add", "crew_change", "crew_remove"], "the granted tools are sent to the model");
-        model.ToolsOffered[1].Should().BeEquivalentTo(["crew_list", "crew_add", "crew_change", "crew_remove"], "a tool with no grant is never sent to the model");
+        var automationTools = AutomationTools.AllowedByDefault.Concat(AutomationTools.AskedByDefault)
+            .Select(BuiltinTool.ModelName);
+        model!.ToolsOffered[0].Should().BeEquivalentTo(
+            ["time_now", "conversation_show", "crew_list", "crew_add", "crew_change", "crew_remove",
+                "plan_read", "plan_update", .. automationTools],
+            "the granted tools are sent to the model");
+        model.ToolsOffered[1].Should().BeEquivalentTo(
+            ["conversation_show", "crew_list", "crew_add", "crew_change", "crew_remove",
+                "plan_read", "plan_update", .. automationTools],
+            "a tool with no grant is never sent to the model");
         misspelled.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         unknown.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
@@ -754,6 +810,68 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
         withoutParent.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await Title(withoutParent)).Should().Be("Atlas does not have this tool. Give it to Atlas first.");
         turnedOff.StatusCode.Should().Be(HttpStatusCode.OK, "a grant can always be lowered");
+    }
+
+    [Fact]
+    public async Task An_admin_sets_connected_tools_on_a_child_without_granting_its_parent()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var atlas = await CreateBot(client, alice.SpaceId, "Atlas");
+        var child = await SeedChild(alice.SpaceId, alice.UserId, atlas.Id, "Ledger");
+        var sibling = await SeedChild(alice.SpaceId, alice.UserId, atlas.Id, "Scout");
+        var grandchild = await SeedChild(alice.SpaceId, alice.UserId, child, "Clerk");
+        var childTools = $"{Space(alice.SpaceId)}/bots/{child}/tools";
+        var ids = await InSpace(alice.SpaceId, alice.UserId, async services =>
+        {
+            var db = services.GetRequiredService<DroverDbContext>();
+            var connection = new ToolConnection
+            {
+                Name = "Sample finance",
+                Slug = "sample-finance",
+                Url = "https://tools.example.test/mcp",
+                Trust = TrustLevel.Trusted,
+            };
+            db.ToolConnections.Add(connection);
+            var read = ConnectedTool(connection.Id, "lookup", new { readOnlyHint = true });
+            var write = ConnectedTool(connection.Id, "update", new { readOnlyHint = true, destructiveHint = true });
+            db.Tools.AddRange(read, write);
+            db.ToolGrants.Add(new ToolGrant { BotId = grandchild, ToolId = read.Id, Effect = GrantEffect.Allow, GrantedByBotId = child });
+            await db.SaveChangesAsync(Token);
+            return (read.Id, WriteId: write.Id, ConnectionId: connection.Id);
+        });
+
+        var listed = await GetFor<List<BotToolEntry>>(client, childTools);
+        listed.Single(entry => entry.ToolId == ids.Id).Should().Match<BotToolEntry>(entry =>
+            entry.Grant == "off" && entry.Ceiling == "allow" && entry.CeilingBotName == null && entry.Sensitivity == "read");
+        listed.Single(entry => entry.ToolId == ids.WriteId).Sensitivity.Should().Be("write");
+
+        await PutFor<List<BotToolEntry>>(client, childTools, new SetToolGrantsRequest([new(ids.Id, "allow"), new(ids.WriteId, "ask")]));
+        var effects = await InSpace(alice.SpaceId, alice.UserId, async services =>
+        {
+            var grants = services.GetRequiredService<ToolRepository>();
+            return (
+                await grants.FindEffectiveGrant(child, ids.Id, Token),
+                await grants.FindEffectiveGrant(child, ids.WriteId, Token),
+                await grants.FindEffectiveGrant(atlas.Id, ids.Id, Token),
+                await grants.FindEffectiveGrant(sibling, ids.Id, Token),
+                await grants.FindEffectiveGrant(grandchild, ids.Id, Token));
+        });
+        effects.Should().Be((GrantEffect.Allow, GrantEffect.Ask, null, null, GrantEffect.Allow));
+
+        var connectionPath = $"{Space(alice.SpaceId)}/tool-connections/{ids.ConnectionId}";
+        (await GetFor<List<ConnectionToolSummary>>(client, $"{connectionPath}/tools"))
+            .Single(entry => entry.Name == "lookup").Sensitivity.Should().Be("read");
+        await InSpace(alice.SpaceId, alice.UserId, services => services.GetRequiredService<DroverDbContext>()
+            .ToolConnections.Where(connection => connection.Id == ids.ConnectionId)
+            .ExecuteUpdateAsync(update => update.SetProperty(connection => connection.Trust, TrustLevel.Untrusted), Token));
+        (await GetFor<List<BotToolEntry>>(client, childTools)).Single(entry => entry.ToolId == ids.Id)
+            .Should().Match<BotToolEntry>(entry => entry.Grant == "allow" && entry.Sensitivity == "write");
+
+        await PutFor<BotToolEntry>(client, $"{childTools}/{ids.Id}", new SetToolGrantRequest("off"));
+        var after = await InSpace(alice.SpaceId, alice.UserId, services =>
+            services.GetRequiredService<ToolRepository>().FindEffectiveGrant(grandchild, ids.Id, Token));
+        after.Should().BeNull("the inherited grant depends on the direct grant above it");
     }
 
     [Fact]
@@ -861,17 +979,17 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
         var taken = (await Audit(alice, bot.Id)).Single(entry => entry.Action == "grant.changed");
 
         listed.Grant.Should().Be("off", "a deny shows as off");
+        var expected = BuiltinTools.GrantedToNewBots.Select(name => (name, "allow", "current"))
+            .Concat(AutomationTools.AskedByDefault.Concat(BuiltinTools.AskedOfNewTopBots)
+                .Select(name => (name, "ask", "current")))
+            .OrderBy(grant => grant.name, StringComparer.Ordinal)
+            .Select(grant => ((string?)grant.name, (string?)grant.Item2, (string?)grant.Item3));
         foreach (var entry in (AuditLogEntry[])[created, duplicated])
         {
             var grants = entry.Data.GetProperty("changes").GetProperty("grants").GetProperty("after");
-            grants.EnumerateArray().Select(grant => (grant.GetProperty("tool").GetString(), grant.GetProperty("effect").GetString(), grant.GetProperty("review_state").GetString()))
-                .Should().Equal(
-                    ("crew.add", "ask", "current"),
-                    ("crew.change", "ask", "current"),
-                    ("crew.list", "ask", "current"),
-                    ("crew.remove", "ask", "current"),
-                    ("message_bot", "allow", "current"),
-                    ("time.now", "allow", "current"));
+            grants.EnumerateArray().Select(grant => (grant.GetProperty("tool").GetString(),
+                grant.GetProperty("effect").GetString(), grant.GetProperty("review_state").GetString()))
+                .Should().Equal(expected);
         }
 
         Fact(taken, "effect").Should().Be(("deny", null), "taking a deny away is a change, though both show as off");
@@ -1088,7 +1206,7 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 
@@ -1183,10 +1301,28 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
             };
             db.Bots.Add(child);
             db.BotAncestors.Add(new BotAncestor { AncestorBotId = child.Id, DescendantBotId = child.Id, Distance = 0 });
-            db.BotAncestors.Add(new BotAncestor { AncestorBotId = parentId, DescendantBotId = child.Id, Distance = 1 });
+            var ancestors = await db.BotAncestors.AsNoTracking().Where(path => path.DescendantBotId == parentId).ToListAsync(Token);
+            db.BotAncestors.AddRange(ancestors.Select(path => new BotAncestor
+            {
+                AncestorBotId = path.AncestorBotId,
+                DescendantBotId = child.Id,
+                Distance = path.Distance + 1,
+            }));
             await db.SaveChangesAsync(Token);
             return child.Id;
         });
+
+    private Tool ConnectedTool(Guid connectionId, string name, object annotations) => new()
+    {
+        SourceKind = ToolSourceKind.Mcp,
+        ToolConnectionId = connectionId,
+        Name = name,
+        DefinitionHash = name,
+        InputSchema = JsonSerializer.SerializeToElement(new { type = "object" }),
+        Annotations = JsonSerializer.SerializeToElement(annotations),
+        FirstSeenAt = Time.GetUtcNow(),
+        LastSeenAt = Time.GetUtcNow(),
+    };
 
     /// <summary>A tool of a tool connection whose definition changed after the bot was granted it.</summary>
     private Task<Guid> SeedChangedServerTool(Guid spaceId, Guid userId, Guid botId) =>
@@ -1214,11 +1350,23 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
             return tool.Id;
         });
 
-    private Task<Guid> SeedFile(Guid spaceId, Guid userId) =>
+    private Task<Guid> SeedFile(Guid spaceId, Guid userId, Guid botId) =>
         InSpace(spaceId, userId, async services =>
         {
             var db = services.GetRequiredService<DroverDbContext>();
-            var file = new StoredFile { AudienceUserId = userId, StorageKey = $"avatars/{Guid.CreateVersion7():N}", Name = "avatar.png", ContentType = "image/png", Size = 1, Sha256 = new string('0', 64), CreatedByUserId = userId };
+            var file = new StoredFile
+            {
+                AudienceUserId = Audience.Everyone,
+                StorageKey = $"avatars/{Guid.CreateVersion7():N}",
+                BotId = botId,
+                Name = "avatar.png",
+                ContentType = "image/png",
+                Size = 1,
+                Sha256 = new string('0', 64),
+                CreatedByUserId = userId,
+                Width = 1,
+                Height = 1,
+            };
             db.Files.Add(file);
             await db.SaveChangesAsync(Token);
             return file.Id;

@@ -40,11 +40,31 @@ internal static partial class Browser
     [JSImport("globalThis.location.assign")]
     public static partial void OpenOutside(string address);
 
+    /// <summary>
+    /// Opens the address in a new tab and cuts the new page's link back to this one, so it cannot steer the app's tab.
+    /// False when the browser blocked the tab.
+    /// </summary>
+    public static bool OpenNewTab(string address)
+    {
+        using var opened = OpenWindow(address, "_blank");
+
+        if (opened is null)
+        {
+            return false;
+        }
+
+        opened.SetProperty("opener", (JSObject?)null);
+        return true;
+    }
+
     [JSImport("globalThis.open")]
-    public static partial void OpenWindow(string address, string target, string features);
+    public static partial void OpenIsolatedTab(string address, string target, string features);
 
     [JSImport("globalThis.history.back")]
     public static partial void GoBack();
+
+    [JSImport("globalThis.open")]
+    private static partial JSObject? OpenWindow(string address, string target);
 
     [JSImport("globalThis.history.forward")]
     public static partial void GoForward();

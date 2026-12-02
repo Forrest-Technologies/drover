@@ -7,6 +7,13 @@ namespace Drover.Engine.Policy;
 /// </summary>
 public sealed class PolicyService(IOptions<DeploymentPolicyOptions> options, AccountRepository accounts)
 {
+    #region Constants
+
+    /// <summary>The most days a retired sandbox is kept by default, before the sweep destroys it.</summary>
+    public const int DefaultSandboxRetentionDays = 7;
+
+    #endregion
+
     #region Properties
 
     public string Preset => options.Value.Preset;
@@ -35,6 +42,30 @@ public sealed class PolicyService(IOptions<DeploymentPolicyOptions> options, Acc
     public int MaxBots(SpaceSettings space) =>
         space.MaxBots is { } own ? Math.Min(own, Deployment.MaxBotsPerSpace) : Deployment.MaxBotsPerSpace;
 
+    /// <summary>The most generated pictures one look request in the space may ask for.</summary>
+    public int MaxGeneratedLookOptions(SpaceSettings space) =>
+        Lower(space.MaxGeneratedLookOptions, Deployment.MaxGeneratedLookOptions);
+
+    /// <summary>The effective generated-look option limit, read from the space settings.</summary>
+    public async Task<int> GetMaxGeneratedLookOptions(Guid spaceId, CancellationToken cancellationToken) =>
+        MaxGeneratedLookOptions((await accounts.GetSpace(spaceId, cancellationToken))?.Settings ?? new SpaceSettings());
+
+    /// <summary>The most frames one state of an animated look may hold in the space.</summary>
+    public int MaxLookFramesPerState(SpaceSettings space) =>
+        Lower(space.MaxLookFramesPerState, Deployment.MaxLookFramesPerState);
+
+    /// <summary>The effective animated-look frame limit, read from the space settings.</summary>
+    public async Task<int> GetMaxLookFramesPerState(Guid spaceId, CancellationToken cancellationToken) =>
+        MaxLookFramesPerState((await accounts.GetSpace(spaceId, cancellationToken))?.Settings ?? new SpaceSettings());
+
+    /// <summary>The largest edge one animated-look frame may have in the space.</summary>
+    public int MaxLookFrameEdgePixels(SpaceSettings space) =>
+        Lower(space.MaxLookFrameEdgePixels, Deployment.MaxLookFrameEdgePixels);
+
+    /// <summary>The effective animated-look frame edge, read from the space settings.</summary>
+    public async Task<int> GetMaxLookFrameEdgePixels(Guid spaceId, CancellationToken cancellationToken) =>
+        MaxLookFrameEdgePixels((await accounts.GetSpace(spaceId, cancellationToken))?.Settings ?? new SpaceSettings());
+
     /// <summary>The budget of a run tree in the space: each deployment ceiling, or the space's own value if lower.</summary>
     public DelegationLimits Delegation(SpaceSettings space) =>
         new(
@@ -62,9 +93,34 @@ public sealed class PolicyService(IOptions<DeploymentPolicyOptions> options, Acc
             MaxJudgedChecks = Lower(space.MaxJudgedChecksPerRun, Deployment.MaxJudgedChecksPerRun),
         };
 
+    /// <summary>The deployment limits on the cards a bot can store in a reply.</summary>
+    public static CardCeilings Cards(DeploymentPolicy deployment) =>
+        new(
+            deployment.MaxCardsPerReply,
+            deployment.MaxCardBytes,
+            deployment.MaxCardReplies,
+            deployment.MaxCardChoices,
+            deployment.MaxCardFormFields,
+            deployment.MaxCardChecklistItems,
+            deployment.MaxCardTableColumns,
+            deployment.MaxCardTableRows,
+            deployment.MaxCardBoardFigures,
+            deployment.MaxCardBoardStates,
+            deployment.MaxCardBoardRows);
+
     /// <summary>The space's limits on one run, read from its settings. Runs in the tenant scope the caller opened.</summary>
     public async Task<RunCeilings> GetRuns(Guid spaceId, CancellationToken cancellationToken) =>
         Runs((await accounts.GetSpace(spaceId, cancellationToken))?.Settings ?? new SpaceSettings());
+
+    /// <summary>
+    /// How long a retired sandbox is kept, paused, so a person can still recover its files, before the sweep
+    /// destroys it. The default is <see cref="DefaultSandboxRetentionDays"/> days, never more than the deployment
+    /// rule <c>MaxSandboxRetentionDays</c> allows; a per-space setting replaces the default when it lands (#415).
+    /// </summary>
+    public TimeSpan SandboxRetention() =>
+        Deployment.MaxSandboxRetentionDays >= int.MaxValue
+            ? TimeSpan.FromDays(DefaultSandboxRetentionDays)
+            : TimeSpan.FromDays(Math.Clamp(Deployment.MaxSandboxRetentionDays, 1, DefaultSandboxRetentionDays));
 
     #endregion
 

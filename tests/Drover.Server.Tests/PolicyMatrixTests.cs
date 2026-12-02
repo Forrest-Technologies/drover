@@ -42,6 +42,8 @@ public abstract class PolicyMatrixTests(PostgresServer postgres, string preset) 
 
     private readonly FakeModelSignIn open = new(FakeModelSignIn.OpenKind, isPersonalPlan: false);
 
+    private readonly List<Uri> xaiCalls = [];
+
     #endregion
 
     #region Properties
@@ -50,7 +52,11 @@ public abstract class PolicyMatrixTests(PostgresServer postgres, string preset) 
     {
         get
         {
-            var settings = new Dictionary<string, string?>(base.Settings) { ["DROVER_POLICY"] = preset };
+            var settings = new Dictionary<string, string?>(base.Settings)
+            {
+                ["DROVER_POLICY"] = preset,
+                [$"{PoeSignInOptions.Section}:ClientId"] = "poe-test-client",
+            };
 
             foreach (var (key, value) in preset == DeploymentPolicy.HostedName ? KeyRingCertificate.Settings : [])
             {
@@ -86,6 +92,45 @@ public abstract class PolicyMatrixTests(PostgresServer postgres, string preset) 
         var response = await client.Get("/api/status");
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public void MaxGeneratedLookOptions_is_a_hosted_preset_rule()
+    {
+        var rules = Services.GetRequiredService<IOptions<DeploymentPolicyOptions>>().Value.Rules;
+
+        rules.MaxGeneratedLookOptions.Should().Be(
+            int.Parse(Setting(nameof(DeploymentPolicy.MaxGeneratedLookOptions)), CultureInfo.InvariantCulture));
+        if (preset == DeploymentPolicy.HostedName)
+        {
+            rules.MaxGeneratedLookOptions.Should().Be(4);
+        }
+    }
+
+    [Fact]
+    public void MaxLookFramesPerState_is_a_hosted_preset_rule()
+    {
+        var rules = Services.GetRequiredService<IOptions<DeploymentPolicyOptions>>().Value.Rules;
+
+        rules.MaxLookFramesPerState.Should().Be(
+            int.Parse(Setting(nameof(DeploymentPolicy.MaxLookFramesPerState)), CultureInfo.InvariantCulture));
+        if (preset == DeploymentPolicy.HostedName)
+        {
+            rules.MaxLookFramesPerState.Should().Be(DeploymentPolicy.HostedMaxLookFramesPerState);
+        }
+    }
+
+    [Fact]
+    public void MaxLookFrameEdgePixels_is_a_hosted_preset_rule()
+    {
+        var rules = Services.GetRequiredService<IOptions<DeploymentPolicyOptions>>().Value.Rules;
+
+        rules.MaxLookFrameEdgePixels.Should().Be(
+            int.Parse(Setting(nameof(DeploymentPolicy.MaxLookFrameEdgePixels)), CultureInfo.InvariantCulture));
+        if (preset == DeploymentPolicy.HostedName)
+        {
+            rules.MaxLookFrameEdgePixels.Should().Be(DeploymentPolicy.HostedMaxLookFrameEdgePixels);
+        }
     }
 
     [Fact]
@@ -291,6 +336,21 @@ public abstract class PolicyMatrixTests(PostgresServer postgres, string preset) 
     }
 
     [Fact]
+    public void AllowMemoryService_is_on_self_hosted_and_off_hosted()
+    {
+        var rules = Services.GetRequiredService<IOptions<DeploymentPolicyOptions>>().Value.Rules;
+        var expected = Setting(nameof(DeploymentPolicy.AllowMemoryService)) == "true";
+
+        rules.AllowMemoryService.Should().Be(expected);
+
+        if (!expected)
+        {
+            Services.GetServices<IMemoryProvider>().Should().BeEmpty("hosted servers never register a memory provider");
+            Services.GetRequiredService<MemoryFeed>().IsActive.Should().BeFalse();
+        }
+    }
+
+    [Fact]
     public void The_file_rules_bound_one_file_one_message_and_one_spaces_total()
     {
         var rules = Services.GetRequiredService<IOptions<DeploymentPolicyOptions>>().Value.Rules;
@@ -308,6 +368,16 @@ public abstract class PolicyMatrixTests(PostgresServer postgres, string preset) 
         rules.MaxVoiceRecordingBytes.Should().Be(Limit(nameof(DeploymentPolicy.MaxVoiceRecordingBytes)));
         rules.MaxReadAloudCharacters.Should().Be(Limit(nameof(DeploymentPolicy.MaxReadAloudCharacters)));
         rules.MaxCallMinutes.Should().Be(Limit(nameof(DeploymentPolicy.MaxCallMinutes)));
+    }
+
+    [Fact]
+    public void The_phone_rules_bound_whether_a_bot_may_call_and_for_how_long()
+    {
+        var rules = Services.GetRequiredService<IOptions<DeploymentPolicyOptions>>().Value.Rules;
+
+        rules.AllowPhoneCalls.Should().Be(Setting(nameof(DeploymentPolicy.AllowPhoneCalls)) == "true");
+        rules.MaxPhoneCallMinutes.ToString(CultureInfo.InvariantCulture)
+            .Should().Be(Setting(nameof(DeploymentPolicy.MaxPhoneCallMinutes)));
     }
 
     [Fact]
@@ -482,6 +552,29 @@ public abstract class PolicyMatrixTests(PostgresServer postgres, string preset) 
         }
     }
 
+    [Fact]
+    public async Task SubscriptionSignIn_refuses_the_xai_plan_on_a_hosted_server_and_keeps_poe_when_its_client_id_is_set()
+    {
+        var (email, password, _, spaceId) = await SeedPerson("poe");
+        var client = NewClient();
+        (await client.SignIn(email, password)).EnsureSuccessStatusCode();
+        var path = $"/api/spaces/{spaceId}/model-connections/sign-in";
+
+        if (Setting(nameof(DeploymentPolicy.SubscriptionSignIn)) != nameof(SubscriptionSignInMode.Available))
+        {
+            var personal = await client.Post(path, new StartModelSignInRequest(XaiPlanSignIn.ConnectionKind, null));
+
+            personal.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await personal.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("title").GetString().Should().Be(ModelCredentials.NotAvailable);
+            xaiCalls.Should().BeEmpty("a refused personal plan sends nothing");
+        }
+
+        var poe = await client.Post(path, new StartModelSignInRequest(PoeSignIn.ConnectionKind, FakeModelSignIn.RedirectUri.AbsoluteUri));
+
+        poe.StatusCode.Should().Be(HttpStatusCode.OK, await poe.Content.ReadAsStringAsync(Token));
+        new Uri((await poe.Content.ReadFromJsonAsync<ModelSignInStarted>(Token))!.Address).Host.Should().Be("poe.com");
+    }
+
     #endregion
 
     #region Overrides
@@ -495,6 +588,7 @@ public abstract class PolicyMatrixTests(PostgresServer postgres, string preset) 
         services.AddSingleton<IModelClientProvider>(_ => new ScriptedModelProvider(new ScriptedModel(), FakeModelSignIn.OpenKind));
         services.AddSingleton<IModelSignIn>(plan);
         services.AddSingleton<IModelSignIn>(open);
+        services.AddHttpClient(XaiPlanSignIn.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new RecordingXai(xaiCalls));
     }
 
     #endregion
@@ -547,8 +641,134 @@ public abstract class PolicyMatrixTests(PostgresServer postgres, string preset) 
     #endregion
 }
 
+/// <summary>Counts calls to the xAI sign-in client. A refused kind must not make one.</summary>
+file sealed class RecordingXai(List<Uri> calls) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        lock (calls)
+        {
+            calls.Add(request.RequestUri ?? new Uri("https://auth.x.ai/oauth2/device/code"));
+        }
+
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+        });
+    }
+}
+
 public sealed class SelfHostedPolicyMatrixTests(PostgresServer postgres)
     : PolicyMatrixTests(postgres, DeploymentPolicy.SelfHostedName);
 
 public sealed class HostedPolicyMatrixTests(PostgresServer postgres)
     : PolicyMatrixTests(postgres, DeploymentPolicy.HostedName);
+
+/// <summary>A self-hosted server whose operator turned written patterns on: the one permission the self-hosted preset may loosen.</summary>
+public sealed class SelfHostedWrittenPatternsTests(PostgresServer postgres) : ServerTestBase(postgres)
+{
+    #region Private Fields
+
+    private ScriptedModelProvider? model;
+
+    #endregion
+
+    #region Properties
+
+    protected override IReadOnlyDictionary<string, string?> Settings =>
+        new Dictionary<string, string?>(base.Settings) { ["Drover:Policy:Rules:AllowWrittenRulePatterns"] = "true" };
+
+    #endregion
+
+    #region Public Methods
+
+    [Fact]
+    public async Task The_operator_may_turn_written_patterns_on_and_the_options_endpoint_says_so()
+    {
+        var (email, password, _, spaceId) = await SeedPerson("writtenon");
+        var client = NewClient();
+        (await client.SignIn(email, password)).EnsureSuccessStatusCode();
+
+        var options = await (await client.Get($"/api/spaces/{spaceId}/bots/{Guid.CreateVersion7()}/rules/options")).Content.ReadFromJsonAsync<BotRuleOptions>(Token);
+
+        options!.WrittenPatterns.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_written_pattern_rule_is_saved_and_blocks_what_it_matches()
+    {
+        var (email, password, _, spaceId) = await SeedPerson("writtensaving");
+        var client = NewClient();
+        (await client.SignIn(email, password)).EnsureSuccessStatusCode();
+        var bot = await NewBot(client, spaceId);
+
+        var saved = await client.Post($"{bot}/rules", new BotRuleBody(
+            "No order numbers",
+            true,
+            "before_reply",
+            "block",
+            [new("text_matches") { Pattern = @"ORD-\d+" }]));
+
+        saved.StatusCode.Should().Be(HttpStatusCode.Created, await saved.Content.ReadAsStringAsync(Token));
+
+        var matched = await Try(client, bot, "The order ORD-1234 is late.");
+        var missed = await Try(client, bot, "Nothing of interest here.");
+
+        matched.Effect.Should().Be("block", "the saved rule fires on a message its pattern matches");
+        missed.Effect.Should().BeNull("no rule applies to a message the pattern does not match");
+    }
+
+    [Fact]
+    public async Task A_written_pattern_over_the_repetition_cap_is_refused_at_save()
+    {
+        var (email, password, _, spaceId) = await SeedPerson("writtenhostile");
+        var client = NewClient();
+        (await client.SignIn(email, password)).EnsureSuccessStatusCode();
+        var bot = await NewBot(client, spaceId);
+
+        var refused = await client.Post($"{bot}/rules", new BotRuleBody(
+            "Hostile",
+            true,
+            "before_reply",
+            "block",
+            [new("text_matches") { Pattern = @"[\s\S]*4[\s\S]{300}Q|Z0" }]));
+
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await refused.Content.ReadAsStringAsync(Token)).Should().Contain("256", "the refusal names the repetition cap");
+    }
+
+    #endregion
+
+    #region Overrides
+
+    protected override void ConfigureServices(IServiceCollection services) =>
+        services.AddSingleton<IModelClientProvider>(_ => model ??= new ScriptedModelProvider(new ScriptedModel()));
+
+    #endregion
+
+    #region Private Methods
+
+    private static async Task<string> NewBot(ApiClient client, Guid spaceId)
+    {
+        var connection = await client.Post(
+            $"/api/spaces/{spaceId}/model-connections",
+            new CreateModelConnectionRequest(ScriptedModelProvider.ConnectionKind, "Scripted", null, null, "scripted"));
+        connection.EnsureSuccessStatusCode();
+        var connectionId = (await connection.Content.ReadFromJsonAsync<ModelConnectionSummary>(Token))!.Id;
+        var created = await client.Post(
+            $"/api/spaces/{spaceId}/bots",
+            new CreateBotRequest("Helper", "Answer briefly.", connectionId, null));
+        created.EnsureSuccessStatusCode();
+        var botId = (await created.Content.ReadFromJsonAsync<BotSummary>(Token))!.Id;
+        return $"/api/spaces/{spaceId}/bots/{botId}";
+    }
+
+    private static async Task<TryRulesResponse> Try(ApiClient client, string bot, string text)
+    {
+        var response = await client.Post($"{bot}/rules/try", new TryRulesRequest("before_reply", null, null, text));
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<TryRulesResponse>(Token))!;
+    }
+
+    #endregion
+}

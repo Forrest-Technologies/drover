@@ -46,7 +46,7 @@ public sealed class ReplyFooterTests
 
         await usage.Toggle();
 
-        usage.Problem.Should().StartWith("Drover could not load usage. ");
+        usage.Problem.Should().StartWith("DroverHand could not load usage. ");
         usage.Lines.Should().BeEmpty();
     }
 

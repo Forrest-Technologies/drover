@@ -26,13 +26,16 @@ public static class Screens
         .Map(typeof(BotListPage), "/bots")
         .Map(typeof(ProjectListPage), "/projects")
         .Map(typeof(ProjectPage), "/projects/{ProjectId:guid}")
+        .Map(typeof(BotInitiativePage), "/bots/{BotId:guid}/initiative")
         .Map(typeof(BotEditorPage), "/bots/{BotId:guid}", "/bots/new")
         .Map(typeof(BotSandboxPage), "/bots/{BotId:guid}/sandbox")
         .Map(typeof(ModelConnectionsPage), "/models")
         .Map(typeof(ToolConnectionsPage), "/tools")
+        .Map(typeof(PhoneConnectionsPage), "/tools/phone")
         .Map(typeof(ExtensionsPage), "/extensions")
         .Map(typeof(StatusPage), "/status")
         .Map(typeof(UsagePage), "/usage")
         .Map(typeof(VoicePage), "/voice")
+        .Map(typeof(GitPage), "/git")
         .Map(typeof(GalleryPage), "/dev/gallery");
 }

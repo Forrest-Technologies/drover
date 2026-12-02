@@ -112,7 +112,7 @@ public sealed class BotSandboxViewModelTests : IAsyncDisposable
         Screen.ViewPictureName.Should().StartWith("Sample bot's sandbox screen");
         Page.Shows.Should().Be(BotSandboxContent.Sandbox);
         Page.Heading.Should().Be("Sample bot's sandbox");
-        Page.PageTitle.Should().Be("Sample bot's sandbox · Drover");
+        Page.PageTitle.Should().Be("Sample bot's sandbox · DroverHand");
         Page.BackLabel.Should().Be("Back to Sample bot");
         Page.StateWords.Should().Be("Running");
         Page.StateBadge.Should().Be(BadgeKind.Ok);
@@ -236,7 +236,7 @@ public sealed class BotSandboxViewModelTests : IAsyncDisposable
 
         await Open();
 
-        Page.NoScreenNote.Should().Be("This server does not offer sandboxes with a screen. Its operator decides that.");
+        Page.NoScreenNote.Should().Be("This server does not offer sandboxes with a screen.");
         Page.NoScreenLinksToSettings.Should().BeFalse("no setting of the bot gives it a screen on this server");
         Page.Views.Select(tab => tab.Label).Should().Equal("Terminal");
     }
@@ -277,7 +277,7 @@ public sealed class BotSandboxViewModelTests : IAsyncDisposable
         await Open();
 
         Page.HoldWords.Should()
-            .Be($"A bot asked another member of this space to take over this screen on {since.ToLocalTime().ToString("d MMM, HH:mm", CultureInfo.CurrentCulture)}. The bots that share this sandbox wait until it is handed back.");
+            .Be($"A bot asked another member of this space to take over this screen on {since.ToLocalTime().ToString("d MMM, HH:mm", CultureInfo.CurrentCulture)}. Bots that share this sandbox will wait until the screen is handed back.");
         BotSandboxViewModel.StopHoldLabel.Should().Be("Stop the run that holds it");
         Page.StoppingHold = true;
         BotSandboxViewModel.StopHoldTitle.Should().Be("Stop the run that holds the screen");
@@ -320,7 +320,7 @@ public sealed class BotSandboxViewModelTests : IAsyncDisposable
         await Open();
 
         Page.HoldWords.Should()
-            .Be("A bot asked you to take over this screen. The bots that share this sandbox wait until it is handed back. Do it on the screen below, then answer in the conversation.");
+            .Be("A bot asked you to take over this screen. Bots that share this sandbox will wait until the screen is handed back. Do it on the screen below, then answer in the conversation.");
     }
 
     [Fact]
@@ -343,7 +343,7 @@ public sealed class BotSandboxViewModelTests : IAsyncDisposable
         server.Fail("POST", $"{sandbox}/screen", new HttpRequestException("connection refused"));
         await Open();
 
-        await Eventually(() => Screen.ScreenProblem.Should().Be("Drover could not reach its server. The screen is tried again shortly."));
+        await Eventually(() => Screen.ScreenProblem.Should().Be("DroverHand could not reach its server. The screen is tried again shortly."));
     }
 
     [Fact]
@@ -352,7 +352,7 @@ public sealed class BotSandboxViewModelTests : IAsyncDisposable
         Answer(Status("running"));
         server.TimeOut("POST", $"{sandbox}/screen");
         await Open();
-        await Eventually(() => Screen.ScreenProblem.Should().Be("Drover's server did not answer in time. The screen is tried again shortly."));
+        await Eventually(() => Screen.ScreenProblem.Should().Be("DroverHand's server did not answer in time. The screen is tried again shortly."));
 
         server.AnswerBytes("POST", $"{sandbox}/screen", picture, "image/png");
         (await PicturesWithin(2, SandboxWords.NextPictureAfter(1))).Should().Be(2, "the picture is asked for again on its own after a failure");
@@ -466,7 +466,7 @@ public sealed class BotSandboxViewModelTests : IAsyncDisposable
         Answer(Status("running"));
         server.AnswerPage("POST", $"{sandbox}/screen");
         await Open();
-        await Eventually(() => Screen.ScreenProblem.Should().Be("Drover's server sent an answer this page could not read. The screen is tried again shortly."));
+        await Eventually(() => Screen.ScreenProblem.Should().Be("DroverHand's server sent an answer this page could not read. The screen is tried again shortly."));
         Screen.Picture.Should().BeNull("a page is not a picture of the screen");
 
         server.AnswerBytes("POST", $"{sandbox}/screen", picture, "image/png");
@@ -550,7 +550,7 @@ public sealed class BotSandboxViewModelTests : IAsyncDisposable
         await Open();
 
         Page.Shows.Should().Be(BotSandboxContent.LoadFailed);
-        BotSandboxViewModel.LoadFailedTitle.Should().Be("Drover could not load this sandbox");
+        BotSandboxViewModel.LoadFailedTitle.Should().Be("DroverHand could not load this sandbox");
         Page.LoadProblem.Should().Be("The sandbox could not be read.");
 
         Answer(Status("running"));
@@ -1021,7 +1021,7 @@ public sealed class BotSandboxViewModelTests : IAsyncDisposable
         navigator.Current.Should().Be(Addresses.BotTerminal(botId));
         navigator.GoBack();
         navigator.Current.Should().Be(Addresses.Home, "the tab replaced the address");
-        Page.TerminalHint.Should().Be("Run a shell command for up to five minutes. Use the interactive terminal for prompts.");
+        Page.TerminalHint.Should().Be("Run a shell command for up to five minutes by default. Use the interactive terminal for prompts.");
         await Eventually(() => screen.Should().BeNull("the picture is not read while the terminal shows"));
     }
 
@@ -1050,7 +1050,7 @@ public sealed class BotSandboxViewModelTests : IAsyncDisposable
         Answer(Status("running") with { Desktop = false });
         server.Answer("POST", $"{sandbox}/commands", new SandboxCommandResponse(0, "hello\n", string.Empty, false, false, false));
         await Open();
-        Page.TerminalHint.Should().Be("Run a shell command for up to five minutes.");
+        Page.TerminalHint.Should().Be("Run a shell command for up to five minutes by default.");
         Page.CanRun.Should().BeFalse();
 
         Page.Command = "echo hello";
@@ -1489,7 +1489,7 @@ public sealed class BotSandboxViewModelTests : IAsyncDisposable
 
     #endregion
 
-    #region Helpers
+    #region Sandbox Fixtures
 
     private static BotSandboxStatus Status(string state, DateTimeOffset? lastUsed = default) =>
         new(Available: true, HasSandbox: true, state, lastUsed ?? (state is "none" ? null : now.AddMinutes(-3.5)), Desktop: true, BotWorking: false, DesktopOffered: true);

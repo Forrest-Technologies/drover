@@ -13,6 +13,8 @@ public sealed class DelegationCard : Grid
 
     private const int HeadSize = 32;
 
+    private const int HandoffTaskLines = 2;
+
     private readonly DelegationCardViewModel model = new();
 
     private readonly Batch batch;
@@ -161,8 +163,11 @@ public sealed class DelegationCard : Grid
         Visibility = head.Visibility = section.Visibility = Visibility.Visible;
         head.BotName = model.Item.ChildName;
         head.Hue = model.Hue;
+        head.ImageUrl = model.Item.ChildPicture;
         head.State = model.Head;
         section.Title = model.Title;
+        section.Summary = model.ClosedTask;
+        section.SummaryLines = model.Item.IsNote ? HandoffTaskLines : 0;
         section.Edge = model.Edge;
         section.Open = model.Open;
         state.Text = model.State;
@@ -220,6 +225,23 @@ public sealed class DelegationCard : Grid
                 answer.Text = text;
                 body.Children.Add(Pieces.Part(model.AnswerTitle, Pieces.Detached(answer)));
             }
+        }
+
+        if (model.AnswerCutNote is { } cut)
+        {
+            body.Children.Add(Line(cut));
+        }
+
+        if (model.ChatHref is { } chatAddress)
+        {
+            body.Children.Add(new Link
+            {
+                Text = model.ChatLinkText,
+                Address = chatAddress,
+                Ink = "DvText2",
+                HoverInk = "DvText2",
+                MinHeight = Targets.Minimum,
+            });
         }
 
         if (model.LinkHref is { } address)

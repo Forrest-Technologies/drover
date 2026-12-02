@@ -79,13 +79,13 @@ public sealed class BotFileApiTests(PostgresServer postgres) : ServerTestBase(po
         var import = await client.Post($"{Space(alice.SpaceId)}/bots/import", new BotFileText(Sample));
 
         import.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await Title(import)).Should().Be("A bot needs a model, and this space has none it can use yet. Connect a model, then import this.");
+        (await Title(import)).Should().Be("No model is available for this bot yet. Connect a model, then import this.");
         (await GetFor<List<BotSummary>>(client, $"{Space(alice.SpaceId)}/bots")).Should().BeEmpty();
     }
 
     [Theory]
-    [InlineData("\"version\": 1,", "\"version\": 1, \"grants\": [\"everything\"],", "This is not a bot file Drover can read.")]
-    [InlineData("\"version\": 1,", "\"version\": 1, \"sandboxPolicy\": \"own\",", "This is not a bot file Drover can read.")]
+    [InlineData("\"version\": 1,", "\"version\": 1, \"grants\": [\"everything\"],", "This is not a bot file DroverHand can read.")]
+    [InlineData("\"version\": 1,", "\"version\": 1, \"sandboxPolicy\": \"own\",", "This is not a bot file DroverHand can read.")]
     [InlineData("\"version\": 1,", "\"version\": 2,", "This bot file is written in version 2 of the format. This server reads version 1.")]
     [InlineData("\"version\": 1,", "\"version\": 1, \"contents\": [],", "This is an extension file, not a bot file. Import it on the Extensions screen.")]
     public async Task A_file_that_is_refused_adds_nothing_and_says_why(string from, string to, string problem)
@@ -180,7 +180,7 @@ public sealed class BotFileApiTests(PostgresServer postgres) : ServerTestBase(po
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 

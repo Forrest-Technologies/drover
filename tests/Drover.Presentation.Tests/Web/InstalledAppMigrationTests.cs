@@ -15,7 +15,7 @@ public sealed class InstalledAppMigrationTests : IAsyncLifetime
 
     // The manifest the client was published with while it was served under /native/.
     private const string OldManifest = """
-        {"name":"Drover","short_name":"Drover","description":"Run your own crew of bots.","id":"/native/","start_url":"/native/","scope":"/native/","display":"standalone","background_color":"#05070A","theme_color":"#05070A","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"},{"src":"icon-maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}
+        {"name":"DroverHand","short_name":"DroverHand","description":"Run your own crew of bots.","id":"/native/","start_url":"/native/","scope":"/native/","display":"standalone","background_color":"#05070A","theme_color":"#05070A","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"},{"src":"icon-maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}
         """;
 
     private const string OldPage = "<!DOCTYPE html><title>Old client</title><link rel=\"manifest\" href=\"/native/manifest.webmanifest\">";
@@ -164,7 +164,18 @@ public sealed class InstalledAppMigrationTests : IAsyncLifetime
 
         while (TimeProvider.System.GetElapsedTime(started) < TimeSpan.FromSeconds(20))
         {
-            foreach (var window in browser!.Pages.Where(window => window.Url == $"{Origin}/"))
+            // Pages changes while a title is read, so the windows are copied before any await.
+            List<IPage> open = [];
+
+            foreach (var window in browser!.Pages)
+            {
+                if (window.Url == $"{Origin}/")
+                {
+                    open.Add(window);
+                }
+            }
+
+            foreach (var window in open)
             {
                 if (await window.TitleAsync() == "Client at the root")
                 {

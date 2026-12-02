@@ -8,9 +8,16 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
 {
     #region Private Fields
 
+    private const string DailyReviewMode = "daily_review";
+
     private static readonly TimeSpan checkPause = TimeSpan.FromMilliseconds(300);
 
-    private static readonly SegmentOption<string>[] threadModes = [new("new_thread", "A new conversation"), new("same_thread", "The same conversation")];
+    private static readonly ChoiceOption[] threadModes =
+    [
+        new("new_thread", "A new conversation"),
+        new("same_thread", "The same conversation"),
+        new("only_when_needed", "Only when needed"),
+    ];
 
     private readonly Dictionary<Guid, string> rowProblems = [];
 
@@ -36,15 +43,22 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
 
     public static string WhereLabel => "Where it answers";
 
-    public static IReadOnlyList<SegmentOption<string>> ThreadModes => threadModes;
+    public static IReadOnlyList<ChoiceOption> ThreadModes => threadModes;
 
-    public static string SavedOff => "It is saved turned off. Run it once to try it, then turn it on.";
+    public static string QuietHint => "Tell the bot what to report. Failures and approval requests still show.";
+
+    public static string SavedOff => "Starts off. Try it with Run once.";
 
     public static string Cancel => "Cancel";
 
     public static string AddRoutine => "Add a routine";
 
-    public static string RunTitle => "Run someone else's routine once, as you";
+    public static string AddReviewLabel => "Add a daily review";
+
+    public static string ReviewHint =>
+        "Checks your recent private chat for suggestions. Failures also appear.";
+
+    public static string RunTitle => "Run this routine as you";
 
     public static string DoNotRun => "Do not run it";
 
@@ -52,7 +66,7 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
 
     public static string RemoveTitle => "Remove this routine";
 
-    public static string RemoveWords => "It stops running. The conversations it started are kept.";
+    public static string RemoveWords => "Its past conversations stay.";
 
     public static string KeepRoutine => "Keep routine";
 
@@ -75,7 +89,11 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
 
     public string TimeZone { get; private set; } = string.Empty;
 
-    public string ThreadMode { get; set; } = "new_thread";
+    public string ThreadMode { get; set; } = "same_thread";
+
+    public bool IsDailyReview => ThreadMode == DailyReviewMode;
+
+    public bool QuietHintShown => ThreadMode == "only_when_needed";
 
     public bool Busy { get; private set; }
 
@@ -107,13 +125,21 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
 
     public bool AddShown => !Editing && CanChange;
 
-    public string FormLegend => EditedId is null ? "New routine" : "Change routine";
+    public string FormLegend => (IsDailyReview, EditedId is null) switch
+    {
+        (true, true) => "New daily review",
+        (true, false) => "Change daily review",
+        (false, true) => "New routine",
+        _ => "Change routine",
+    };
 
     public string PromptLabel => $"What to ask {BotName}";
 
     public bool SavedOffShown => EditedId is null;
 
-    public string SaveLabel => EditedId is null ? "Add routine" : "Save routine";
+    public string SaveLabel => EditedId is null
+        ? IsDailyReview ? "Add daily review" : "Add routine"
+        : IsDailyReview ? "Save daily review" : "Save routine";
 
     public string Reads => RoutineWhenFields.Reads(When, TimeZone, Refusal, Next);
 
@@ -125,7 +151,7 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
 
     private string BotName => editor.Saved!.Name;
 
-    private static string OwnTimeZone => TimeZoneInfo.Local.HasIanaId ? TimeZoneInfo.Local.Id : "UTC";
+    private RoutineFocus AddFocus => IsDailyReview ? RoutineFocus.AddReview : RoutineFocus.Add;
 
     #endregion
 
@@ -157,7 +183,7 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
     {
         var wanted = (focus, Editing) switch
         {
-            (RoutineFocus.Form, true) or (RoutineFocus.Add, false) => focus,
+            (RoutineFocus.Form, true) or (RoutineFocus.Add or RoutineFocus.AddReview, false) => focus,
             _ => null,
         };
 
@@ -169,14 +195,22 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
         return wanted;
     }
 
-    public void Add() => Open(null, false, string.Empty, RoutineWhen.Start, OwnTimeZone, "new_thread");
+    public void Add() => Open(null, false, string.Empty, RoutineWhen.Start, RoutineWhenFields.LocalTimeZone, "same_thread");
+
+    public void AddReview() => Open(
+        null,
+        false,
+        "Review our recent conversation and suggest one useful next step, if there is one.",
+        RoutineWhen.Start with { Rhythm = RoutineRhythm.EveryDay },
+        RoutineWhenFields.LocalTimeZone,
+        DailyReviewMode);
 
     public void Edit(BotScheduleResponse schedule) =>
         Open(schedule.Id, schedule.Enabled, schedule.Prompt, RoutineWords.Read(schedule.Cron), schedule.TimeZone, schedule.ThreadMode);
 
     public void CancelForm()
     {
-        (Editing, focus) = (false, RoutineFocus.Add);
+        (Editing, focus) = (false, AddFocus);
         editor.Notify();
     }
 
@@ -186,8 +220,13 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
         return CheckTime();
     }
 
-    public Task ChangeTimeZone(string zone)
+    public Task ChooseTimeZone(string zone)
     {
+        if (zone == TimeZone || !RoutineWhenFields.TimeZones(TimeZone).Any(option => option.Value == zone))
+        {
+            return Task.CompletedTask;
+        }
+
         TimeZone = zone;
         return CheckTime();
     }
@@ -250,7 +289,7 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
             Announcement = EditedId is null
                 ? $"Routine added, turned off: {RoutineWords.Sentence(saved.Cron, saved.TimeZone)}. Run it once to try it, then turn it on."
                 : $"Routine saved: {RoutineWords.Sentence(saved.Cron, saved.TimeZone)}.";
-            (Editing, focus) = (false, RoutineFocus.Add);
+            (Editing, focus) = (false, AddFocus);
             return Replace(saved);
         });
         editor.Notify();
@@ -357,7 +396,7 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
         rowProblems.Clear();
         started.Clear();
         rows.Clear();
-        (Editing, EditedId, Prompt, When, TimeZone, ThreadMode, Busy) = (false, null, string.Empty, RoutineWhen.Start, string.Empty, "new_thread", false);
+        (Editing, EditedId, Prompt, When, TimeZone, ThreadMode, Busy) = (false, null, string.Empty, RoutineWhen.Start, string.Empty, "same_thread", false);
         (Refusal, Next, FormProblem, Announcement, ConfirmingRun, Confirming, Running, Removing) = (null, null, null, null, false, false, null, null);
         (focusRun, focus) = ((null, 0), null);
     }

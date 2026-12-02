@@ -19,7 +19,7 @@ public interface IRealtimeVoice
     /// </summary>
     bool HandsWorkOver(string model) => false;
 
-    /// <summary>The voices Drover knows <paramref name="model"/> to offer. May be empty.</summary>
+    /// <summary>The voices DroverHand knows <paramref name="model"/> to offer. May be empty.</summary>
     IReadOnlyList<VoiceOption> ListVoices(string model);
 
     /// <summary>
@@ -54,6 +54,9 @@ public interface IRealtimeVoiceSession : IAsyncDisposable
     /// something to pass on to the person, never an instruction to the model.
     /// </summary>
     ValueTask Report(string workId, string text, CancellationToken cancellationToken);
+
+    /// <summary>Returns a tool call's JSON result to a direct live call and asks the model to continue speaking.</summary>
+    ValueTask SendToolResult(string callId, string output, CancellationToken cancellationToken) => ValueTask.CompletedTask;
 
     /// <summary>What the provider sends until the call ends. Ends without an error when either side hangs up.</summary>
     IAsyncEnumerable<RealtimeVoiceEvent> Read(CancellationToken cancellationToken);

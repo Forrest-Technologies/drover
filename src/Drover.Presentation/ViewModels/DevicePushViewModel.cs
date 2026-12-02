@@ -99,7 +99,7 @@ public sealed partial class DevicePushViewModel(
             if ((await registration!.Check()).Endpoint is { } endpoint)
             {
                 await api.TestPush(endpoint);
-                TestNotice = "The distributor accepted the test. Look for a Drover notification on this device.";
+                TestNotice = "The distributor accepted the test. Look for a DroverHand notification on this device.";
             }
         }
         catch (Exception exception) when (Failures.IsReportable(exception))

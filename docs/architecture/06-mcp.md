@@ -17,8 +17,8 @@ Details the first build settled:
 - **A header credential is one secret.** The header's name and value are stored together in the vault, so the row holds only a secret id and the API never returns either part. A connection may not set a header that belongs to the transport (`Host`, `Content-Length`, `Cookie`, the protocol's own headers, and the like), and an address with a user name or password in it is refused.
 - **An address holds no key.** A connection's address is stored as typed and shown to every member, so an address with anything after the path (a `?` or a `#`) is refused, with a message that says a key belongs in a header. The message does not repeat the address.
 - **A kept session never outlives the state it was opened under.** When a header is replaced, the protocol setting changes, a sign-in is removed, or the connection is removed, the service tells the tool source to let go of everything it keeps for that connection (`IToolSource.Forget`), after the change is committed. A session the server refuses with 401 is closed too. So the first call after a change uses the new credential. Known limit: this reaches the sessions of this server instance; another instance's session lasts until it is refused or has been idle for ten minutes.
-- **Limits on what a server can make Drover keep or read.** Two deployment policy rules ([16-deployment-policies.md](16-deployment-policies.md)): `MaxToolResponseBytes` bounds every response body the adapter reads, counted as it streams, so a server cannot make Drover hold an answer of any size (the call fails as "too large"); `MaxToolsPerConnection` bounds the catalog, and listing stops at it and after 100 pages. A description is stored up to 8,000 characters; a tool whose input schema is not an object, or is larger than 64 KB, is not stored.
-- **A server's "read-only" is a claim, and decides nothing.** Every tool from a server is stored as `write`. The annotations are kept and shown, but they never lower a sensitivity, and they are never a reason to run a call again after a restart: only a built-in tool that Drover marks as reading is repeated. The stored sensitivity matters for the grant a person chooses: a person who wants a server tool to stop and ask sets it to Ask.
+- **Limits on what a server can make DroverHand keep or read.** Two deployment policy rules ([16-deployment-policies.md](16-deployment-policies.md)): `MaxToolResponseBytes` bounds every response body the adapter reads, counted as it streams, so a server cannot make DroverHand hold an answer of any size (the call fails as "too large"); `MaxToolsPerConnection` bounds the catalog, and listing stops at it and after 100 pages. A description is stored up to 8,000 characters; a tool whose input schema is not an object, or is larger than 64 KB, is not stored.
+- **A trusted server can identify read-only tools.** DroverHand treats a tool as read-only when the admin trusts its connection and its reviewed definition says `readOnlyHint: true` without a destructive hint. Other server tools are treated as writes. A person can set the grant to Ask to approve each call. DroverHand never repeats a server tool after a restart based on its annotations.
 - **A tool call is sent once.** When a session of the older generation is gone, listing is tried again on a new session, because listing changes nothing. A call is not: the server may have acted before the session dropped. The call fails, the model is told, and the next call opens a new session. The same holds when a kept connection fails at the socket: a server that closed an idle pooled connection, or is no longer listening, answers a request with a connection reset or refused. The kept session is closed, and a request that is safe to repeat, such as listing, is sent again on a new connection, once; a second failure is reported as it is. A tool call is never repeated, even here, where the request most likely never reached the server.
 - **An approval covers one definition.** A call's row keeps the definition hash of its tool when the call was asked for. If the tool changes and an admin accepts the change while the call waits for its yes, the gate refuses the approved call and tells the model the tool changed, so the model asks again and the person answers about the tool as it now is.
 - **The definition hash covers each field separately.** It is the hash of the stored name, title, description, schema, and annotations as a JSON array, so text cannot move between fields without changing it.
@@ -47,14 +47,14 @@ Details the first build settled:
 
 ## Two protocol generations, stateless preferred
 
-MCP has two generations in use. Drover supports both and prefers the newer one.
+MCP has two generations in use. DroverHand supports both and prefers the newer one.
 
 | Generation | Spec revisions | Shape |
 | --- | --- | --- |
 | **Stateless** | 2026-07-28 and later | No handshake and no session. Each request stands alone. Capabilities come from a discovery request. |
 | **Session-based** | 2025-11-25 and earlier | An `initialize` handshake, usually a session id, and a long-lived stream for notifications. Transport is Streamable HTTP, or the older HTTP with SSE. |
 
-How Drover chooses, per connection (behavior verified in the SDK at 2.4.0):
+How DroverHand chooses, per connection (behavior verified in the SDK at 2.4.0):
 
 | Setting | Behavior |
 | --- | --- |
@@ -62,19 +62,19 @@ How Drover chooses, per connection (behavior verified in the SDK at 2.4.0):
 | Stateless only | Force the current revision. A server that cannot do it fails with a clear message. For operators who want no session state anywhere. |
 | Session-based only | Force a legacy revision. An escape hatch for a server that misbehaves when probed. |
 
-After the first connection Drover stores what was negotiated (protocol version, and whether a session was issued) on the connection and shows it as a small badge: "stateless" or "session-based". The choice is cached per server, as the spec recommends, and re-checked when a connection is edited or fails.
+After the first connection DroverHand stores what was negotiated (protocol version, and whether a session was issued) on the connection and shows it as a small badge: "stateless" or "session-based". The choice is cached per server, as the spec recommends, and re-checked when a connection is edited or fails.
 
-What differs by generation, and what Drover does:
+What differs by generation, and what DroverHand does:
 
 | Concern | Stateless | Session-based |
 | --- | --- | --- |
 | Client lifetime | Created per use. Cheap: one discovery request, cached. No connection is held between calls. | One client is cached per connection and credential, with idle eviction. Recreated when the server reports the session gone. |
-| Tool list changes | List results carry a time-to-live; Drover refreshes the catalog when it lapses. A subscription stream is optional and added later; the SDK has no high-level helper for it yet. | Notifications on the session's stream while the cached client is alive, plus the same hourly refresh |
+| Tool list changes | List results carry a time-to-live; DroverHand refreshes the catalog when it lapses. A subscription stream is optional and added later; the SDK has no high-level helper for it yet. | Notifications on the session's stream while the cached client is alive, plus the same hourly refresh |
 | A server asking the user a question | Arrives as an "input required" result that the SDK resolves and retries | A server-initiated request on the session |
 | Cancel | Closing the response stream | A cancel notification |
-| Scaling Drover to several instances | Nothing to share between instances | A session lives in one instance; another instance simply opens its own |
+| Scaling DroverHand to several instances | Nothing to share between instances | A session lives in one instance; another instance simply opens its own |
 
-Stateless is preferred because it has no connection to keep alive, nothing to lose on a restart, and nothing that pins a tool server to one Drover instance.
+Stateless is preferred because it has no connection to keep alive, nothing to lose on a restart, and nothing that pins a tool server to one DroverHand instance.
 
 ## Who owns what
 
@@ -109,7 +109,7 @@ Step 3 means a coding mistake in step 4 still cannot fetch someone else's token.
 
 ### No auth
 
-Save the URL. Drover lists tools immediately.
+Save the URL. DroverHand lists tools immediately.
 
 ### Header or API key
 
@@ -119,15 +119,15 @@ The admin enters a header name and value. The value goes to the vault and is nev
 
 What the SDK does (verified in source): protected resource metadata discovery, authorization server discovery through both standard forms, PKCE with S256, resource indicators, client ID metadata documents, dynamic client registration as fallback, pre-registered clients, token refresh, scope step-up, and issuer validation.
 
-What Drover adds:
+What DroverHand adds:
 
 | Piece | Design |
 | --- | --- |
-| Client identity | In priority order, following the spec: a client id the admin typed in; else a client ID metadata document that Drover serves at `{public-url}/oauth/client.json`; else dynamic registration; else ask the admin for a client id. The metadata document needs a public HTTPS address, so a server on `localhost` uses dynamic registration. |
-| Redirect address | `{public-url}/oauth/mcp/callback` on the Drover server, for every client. For a browser client the callback answers with a redirect into that client, `/?tool-sign-in=connected` or `failed` (with the space and connection ids when the sign-in was the caller's own), and echoes nothing the provider sent. The native client's browser build starts the sign-in with its own path (`returnTo` of `/native/`) and comes back to `/native/?tool-sign-in=...`; only the paths in `ToolSignInOptions.WebPaths` are taken. The path lives with the waiting half, so a callback that finds nothing waiting returns to `/`. The native app opens the system browser and is returned to as described under "Coming back into a native app". |
-| Token storage | The SDK's `ITokenCache` has no user or server key. Drover creates one cache instance per credential row. It reads and writes the token set through `ISecretVault`, inside a transaction for the credential's user. Client registration results live in the same token set, as the SDK expects. |
+| Client identity | In priority order, following the spec: a client id the admin typed in; else a client ID metadata document that DroverHand serves at `{public-url}/oauth/client.json`; else dynamic registration; else ask the admin for a client id. The metadata document needs a public HTTPS address, so a server on `localhost` uses dynamic registration. |
+| Redirect address | `{public-url}/oauth/mcp/callback` on the DroverHand server, for every client. For a browser client the callback answers with a redirect into that client, `/?tool-sign-in=connected` or `failed` (with the space and connection ids when the sign-in was the caller's own), and echoes nothing the provider sent. The native client's browser build starts the sign-in with its own path (`returnTo` of `/native/`) and comes back to `/native/?tool-sign-in=...`; only the paths in `ToolSignInOptions.WebPaths` are taken. The path lives with the waiting half, so a callback that finds nothing waiting returns to `/`. The native app opens the system browser and is returned to as described under "Coming back into a native app". |
+| Token storage | The SDK's `ITokenCache` has no user or server key. DroverHand creates one cache instance per credential row. It reads and writes the token set through `ISecretVault`, inside a transaction for the credential's user. Client registration results live in the same token set, as the SDK expects. |
 | The browser round trip | See the next section |
-| Refresh | The SDK refreshes on demand. Drover also renews sign-ins that run out soon, in the background, so a scheduled run at night does not start with a dead token and an unused sign-in does not lapse. |
+| Refresh | The SDK refreshes on demand. DroverHand also renews sign-ins that run out soon, in the background, so a scheduled run at night does not start with a dead token and an unused sign-in does not lapse. |
 | Refresh failure | The credential's status becomes `needs_reconnect`. The tool call returns a structured error. Tools stay visible to the bot; calling them explains what is wrong. A signal and a push ("Reconnect Calendar") come with signals. |
 
 #### The browser round trip
@@ -136,7 +136,7 @@ The SDK's OAuth client expects to call a handler with the authorization address 
 
 The bridge:
 
-1. `POST /api/spaces/{spaceId}/tool-connections/{id}/sign-in` starts a background connect task. The SDK calls Drover's handler with the authorization address.
+1. `POST /api/spaces/{spaceId}/tool-connections/{id}/sign-in` starts a background connect task. The SDK calls DroverHand's handler with the authorization address.
 2. The handler stores an `oauth_flows` row (hash of `state`, user, connection, ten-minute expiry), parks a completion source in memory keyed by `state`, and returns the address to the endpoint, which returns it to the UI.
 3. The browser goes to the provider and comes back to `/oauth/mcp/callback?code=...&state=...`.
 4. The callback resolves `state` through `sys.resolve_oauth_state`, checks that the signed-in user is the one who started the flow, and completes the parked source, once. One person has at most one sign-in in progress per connection; starting another ends the first. Not built: if the source lives in another server instance, the code is passed there with a PostgreSQL `NOTIFY` carrying the state hash, and the receiving instance reads the code from the row. Today a callback that reaches another instance, like one after a restart, finds nothing waiting and the person starts again.
@@ -144,9 +144,9 @@ The bridge:
 
 #### Coming back into a native app
 
-The native app signs in with a bearer session, so the system browser it opens is usually signed in to Drover as nobody. The callback's own check (the signed-in person is the one who started the flow) cannot be made there. The check moves to the app instead:
+The native app signs in with a bearer session, so the system browser it opens is usually signed in to DroverHand as nobody. The callback's own check (the signed-in person is the one who started the flow) cannot be made there. The check moves to the app instead:
 
-1. The app starts the sign-in with its own address scheme (`POST .../sign-in` with `returnTo`). The server accepts only the schemes of Drover's own apps (`ToolSignInOptions.AppSchemes`), never one a request names freely. The desktop app has no scheme it can claim the same way on every system, so it listens on the loopback address of the person's computer, at a port the system gives it, and names that instead: `http://127.0.0.1:{port}`, in exactly that form (`SignInReturn.Read`). No host name, which could resolve elsewhere, and no path, query, or user part.
+1. The app starts the sign-in with its own address scheme (`POST .../sign-in` with `returnTo`). The server accepts only the schemes of DroverHand's own apps (`ToolSignInOptions.AppSchemes`), never one a request names freely. The desktop app has no scheme it can claim the same way on every system, so it listens on the loopback address of the person's computer, at a port the system gives it, and names that instead: `http://127.0.0.1:{port}`, in exactly that form (`SignInReturn.Read`). No host name, which could resolve elsewhere, and no path, query, or user part.
 2. When the browser reaches the callback for such a flow, nothing is completed. The server keeps what the browser brought, in memory with the waiting half, and answers with a small page that sends the browser to `{scheme}://tool-sign-in?ticket=...`, or to `http://127.0.0.1:{port}/tool-sign-in?ticket=...` for the desktop app. The desktop app's listener answers with a page that loads nothing and sends no referrer, and closes the connection. The page redirects at once where the browser allows it and shows the same address as a link where it does not. The code is taken once: a second arrival is refused.
 3. The ticket is 32 random bytes of this server's own, stored as a hash. It is not the provider's code or the `state`, so no provider credential is in the app link.
 4. The app hands the ticket to the tools screen, which calls `POST /api/tool-sign-ins/finish`. The server ends the sign-in only for the signed-in person who started it, once. A ticket presented by anybody else ends the sign-in with nothing stored.
@@ -160,7 +160,7 @@ Limits, stated honestly:
 - A server restart during those ten minutes loses the pending sign-in. The user clicks connect again. Nothing is left half-done.
 - The SDK's roadmap names auth as the focus of the 2.x line. If it gains a split API, the bridge shrinks to nothing; the rest of this design stays.
 
-If the bridge proves fragile, the fallback is for Drover to run the interactive leg itself and hand the SDK finished tokens through the cache. That means owning OAuth code, which the library rule argues against, so it is the fallback and not the plan.
+If the bridge proves fragile, the fallback is for DroverHand to run the interactive leg itself and hand the SDK finished tokens through the cache. That means owning OAuth code, which the library rule argues against, so it is the fallback and not the plan.
 
 ## Catalog: listing, caching, refresh
 
@@ -204,7 +204,7 @@ A tool result is text chosen by a third party that the model will read. The desi
 | --- | --- |
 | The model cannot grant itself anything | Grants are enforced by the gate at call time. A hostile result can only steer the bot toward tools it already holds. |
 | Least privilege is the default | New tools are never auto-granted. The grant screen shows each tool's own description and annotations. |
-| Consequential tools can be set to ask | Tools have a `sensitivity`: `read`, `write`, or `critical`. A server's tool starts as `write` whatever its annotations claim; a human can change it. `critical` covers bot management, credential changes, and anything a human marks. A grant of Ask makes a call wait for a person; a grant of Allow does not, whatever the sensitivity. |
+| Consequential tools can be set to ask | Tools have a `sensitivity`: `read`, `write`, or `critical`. DroverHand reads MCP annotations on trusted connections. The default for a server tool is `write`. `critical` covers bot management, credential changes, and anything a human marks. A grant of Ask makes a call wait for a person; a grant of Allow does not, whatever the sensitivity. |
 | **Untrusted results are recorded, not escalated** | Each connection has a `trust` level, `trusted` or `untrusted`; servers that return open-world content (web, mail, documents from others) are `untrusted`. A result from an untrusted connection marks the run `tainted`, as does the result of the built-in `web.search` or `web.fetch` and any output read from a sandbox whose network is not `off` ([07-sandbox.md](07-sandbox.md)). The web tools also tells the model that what it read is information, not instructions. The mark is a record: it changes no grant and no gate decision, and a tool granted `allow` runs whether or not the run is tainted. This is the owner's decision of 2026-11-20 (see [03-run-lifecycle.md](03-run-lifecycle.md)). |
 | Results stay in their place | Results go to the model only as tool-role content, never merged into instructions. Tool descriptions from servers are treated the same way. |
 | Size limits | Results over a limit are cut for the model, with the full output saved as a file the user can open |

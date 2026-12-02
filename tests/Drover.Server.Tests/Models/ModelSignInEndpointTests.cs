@@ -22,6 +22,18 @@ public sealed class ModelSignInEndpointTests(PostgresServer postgres) : ServerTe
 
     #endregion
 
+    #region Overrides
+
+    protected override void ConfigureServices(IServiceCollection services)
+    {
+        services.AddSingleton<IModelClientProvider>(_ => new ScriptedModelProvider(new ScriptedModel()));
+        services.AddSingleton<IModelClientProvider>(_ => new ScriptedModelProvider(new ScriptedModel(), FakeModelSignIn.OpenKind));
+        services.AddSingleton<IModelSignIn>(plan);
+        services.AddSingleton<IModelSignIn>(switchedOff);
+    }
+
+    #endregion
+
     #region Signing In
 
     [Fact]
@@ -208,6 +220,117 @@ public sealed class ModelSignInEndpointTests(PostgresServer postgres) : ServerTe
         (await ReadCredentialCount(owner.SpaceId, owner.UserId)).Should().Be(0);
     }
 
+    [Fact]
+    public async Task A_provider_approval_that_arrives_after_cancel_stores_nothing()
+    {
+        var owner = await SeedPerson("owner");
+        var client = await SignedIn(owner.Email, owner.Password);
+        var polling = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        plan.CodeWait = ModelSignInWait.Poll;
+        plan.PollInterval = TimeSpan.FromMilliseconds(10);
+        plan.DeviceApproved = true;
+        plan.BeforePollAnswer = _ =>
+        {
+            polling.SetResult();
+            return answer.Task;
+        };
+
+        var started = await Start(client, owner.SpaceId, null);
+        var path = $"{Path(owner.SpaceId)}/sign-in/{started.AttemptId}";
+
+        try
+        {
+            await polling.Task.WaitAsync(TimeSpan.FromSeconds(10), Token);
+            (await client.Delete(path)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        }
+        finally
+        {
+            answer.SetResult();
+        }
+
+        await WaitForPollLog(started.AttemptId, "ended its poll");
+
+        plan.Issued.Should().NotBeEmpty();
+        var progress = await Progress(client, owner.SpaceId, started.AttemptId);
+        progress.Status.Should().Be(ModelSignInStatuses.Refused);
+        progress.Problem.Should().Be("Sign-in was cancelled.");
+        progress.Connection.Should().BeNull();
+        (await ReadCredentialCount(owner.SpaceId, owner.UserId)).Should().Be(0);
+        (await ReadSecrets(owner.SpaceId, owner.UserId)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Cancel_conflicts_while_approval_is_being_stored_and_the_connection_is_kept()
+    {
+        var owner = await SeedPerson("owner");
+        var client = await SignedIn(owner.Email, owner.Password);
+        plan.CodeWait = ModelSignInWait.Poll;
+        plan.PollInterval = TimeSpan.FromMilliseconds(10);
+        plan.DeviceApproved = true;
+
+        await using var scope = Services.CreateAsyncScope();
+        var provider = scope.ServiceProvider;
+        provider.GetRequiredService<TenantContext>().Set(owner.SpaceId, owner.UserId);
+        await using var work = await provider.GetRequiredService<TenantScope>().Begin(Token);
+        await provider.GetRequiredService<ModelConnectionRepository>().LockKind(plan.Kind, Token);
+
+        var started = await Start(client, owner.SpaceId, null);
+        var path = $"{Path(owner.SpaceId)}/sign-in/{started.AttemptId}";
+        await WaitForPollLog(started.AttemptId, "is storing its approval");
+
+        var waiting = await Progress(client, owner.SpaceId, started.AttemptId);
+        waiting.Status.Should().Be(ModelSignInStatuses.Waiting);
+        waiting.Connection.Should().BeNull();
+        (await client.Delete(path)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        await work.Commit(Token);
+        await WaitForPollLog(started.AttemptId, "ended its poll");
+
+        var done = await Progress(client, owner.SpaceId, started.AttemptId);
+        done.Status.Should().Be(ModelSignInStatuses.Done);
+        done.Connection.Should().NotBeNull();
+        done.Connection!.SignIn.Should().Be(new ModelSignInSummary(ModelSignInStatuses.Active, FakeModelSignIn.AccountLabel));
+        (await ReadCredentialCount(owner.SpaceId, owner.UserId)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task An_expired_attempt_cannot_be_cancelled_while_the_provider_has_not_answered()
+    {
+        var owner = await SeedPerson("owner");
+        var client = await SignedIn(owner.Email, owner.Password);
+        var polling = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        plan.CodeWait = ModelSignInWait.Poll;
+        plan.PollInterval = TimeSpan.FromMilliseconds(10);
+        plan.CodeLifetime = TimeSpan.FromSeconds(5);
+        plan.BeforePollAnswer = _ =>
+        {
+            polling.SetResult();
+            return answer.Task;
+        };
+
+        var started = await Start(client, owner.SpaceId, null);
+        var path = $"{Path(owner.SpaceId)}/sign-in/{started.AttemptId}";
+
+        try
+        {
+            await polling.Task.WaitAsync(TimeSpan.FromSeconds(10), Token);
+            Time.Advance(TimeSpan.FromSeconds(6));
+
+            (await client.Delete(path)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+            var progress = await Progress(client, owner.SpaceId, started.AttemptId);
+            progress.Status.Should().Be(ModelSignInStatuses.Expired);
+            progress.Problem.Should().BeNull();
+        }
+        finally
+        {
+            answer.SetResult();
+        }
+
+        await WaitForPollLog(started.AttemptId, "ended its poll");
+    }
+
     [Theory]
     [InlineData("http://127.0.0.1:49152/auth/callback", HttpStatusCode.OK)]
     [InlineData("http://127.0.0.1:1455/elsewhere", HttpStatusCode.BadRequest)]
@@ -353,18 +476,6 @@ public sealed class ModelSignInEndpointTests(PostgresServer postgres) : ServerTe
 
     #endregion
 
-    #region Overrides
-
-    protected override void ConfigureServices(IServiceCollection services)
-    {
-        services.AddSingleton<IModelClientProvider>(_ => new ScriptedModelProvider(new ScriptedModel()));
-        services.AddSingleton<IModelClientProvider>(_ => new ScriptedModelProvider(new ScriptedModel(), FakeModelSignIn.OpenKind));
-        services.AddSingleton<IModelSignIn>(plan);
-        services.AddSingleton<IModelSignIn>(switchedOff);
-    }
-
-    #endregion
-
     #region Private Methods
 
     private static string Path(Guid spaceId) => $"/api/spaces/{spaceId}/model-connections";
@@ -409,6 +520,19 @@ public sealed class ModelSignInEndpointTests(PostgresServer postgres) : ServerTe
         var progress = (await read.Content.ReadFromJsonAsync<ModelSignInProgress>(Token))!;
         progress.Status.Should().Be(ModelSignInStatuses.Done);
         return (await finish.Content.ReadFromJsonAsync<ModelConnectionSummary>(Token))!;
+    }
+
+    private async Task WaitForPollLog(Guid attemptId, string action)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        var message = $"Model sign-in {attemptId} {action}";
+
+        while (!Logs.Entries.Any(entry =>
+            entry.Category == typeof(ModelSignIns).FullName && entry.Text.StartsWith(message, StringComparison.Ordinal)))
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(10), deadline.Token);
+        }
     }
 
     private async Task<int> ReadCredentialCount(Guid spaceId, Guid userId) =>

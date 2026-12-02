@@ -152,6 +152,7 @@ public sealed class RoutineWordsTests
 
     [Theory]
     [InlineData("completed", null, true, "Ran Mon 5 Jan, 08:00 and finished")]
+    [InlineData("silent", null, false, "Ran Mon 5 Jan, 08:00 and finished quietly")]
     [InlineData("failed", "The model connection could not be reached.", true, "Failed Mon 5 Jan, 08:00: The model connection could not be reached.")]
     [InlineData("cancelled", null, true, "Started Mon 5 Jan, 08:00 and was stopped before it finished")]
     [InlineData("running", null, true, "Started Mon 5 Jan, 08:00 and is still under way")]

@@ -49,11 +49,11 @@ public sealed partial class BotListViewModel(
 
     #region Properties
 
-    public static string Title => "Bots · Drover";
+    public static string Title => "Bots · DroverHand";
 
     public static string Heading => "Bots";
 
-    public static string LoadFailedTitle => "Drover could not load the bots";
+    public static string LoadFailedTitle => "DroverHand could not load the bots";
 
     public static string TryAgain => "Try again";
 
@@ -69,7 +69,7 @@ public sealed partial class BotListViewModel(
 
     public static string NoBotTitle => "No bot yet";
 
-    public static string NoBotCause => "Make one, then give it a name, a purpose, and its tools.";
+    public static string NoBotCause => "Make your first bot, then choose its model, instructions, and tools.";
 
     public static string NoBotForMember => "This space has no bots yet. An owner or admin of the space can create one.";
 
@@ -201,6 +201,9 @@ public sealed partial class BotListViewModel(
     public static string BeneathName(BotSummary bot) => $"Bots under {bot.Name}";
 
     public static int Hue(BotSummary bot) => BotIdentity.Hue(bot.Id);
+
+    public string? PictureOf(BotSummary bot) =>
+        bot.Avatar?.FileId is { } fileId ? api.FileAddress(SpaceId, fileId) : null;
 
     #endregion
 

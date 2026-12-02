@@ -96,9 +96,17 @@ public sealed class OpenAICompatibleProvider(IHttpClientFactory httpClients)
         string? apiKey,
         RealtimeVoiceOptions options,
         CancellationToken cancellationToken) =>
+        OpenVoice(httpClients.CreateClient(RealtimeHttpClientName), connection, apiKey, options, cancellationToken);
+
+    internal static Task<IRealtimeVoiceSession> OpenVoice(
+        HttpMessageInvoker client,
+        ModelEndpoint connection,
+        string? apiKey,
+        RealtimeVoiceOptions options,
+        CancellationToken cancellationToken) =>
         KnownVoices.IsLive(options.Model)
-            ? ProtocolLiveVoice.Open(httpClients.CreateClient(RealtimeHttpClientName), connection, apiKey, options, TimeProvider.System, cancellationToken)
-            : ProtocolRealtimeVoice.Open(httpClients.CreateClient(RealtimeHttpClientName), connection, apiKey, options, cancellationToken);
+            ? ProtocolLiveVoice.Open(client, connection, apiKey, options, TimeProvider.System, cancellationToken)
+            : ProtocolRealtimeVoice.Open(client, connection, apiKey, options, cancellationToken);
 
     /// <summary>
     /// The server's models, with what the list says about each. A server that keeps abilities and context lengths

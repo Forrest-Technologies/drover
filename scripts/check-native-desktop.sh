@@ -25,11 +25,11 @@ check_first_frame() {
     if ! kill -0 "$pid" 2>/dev/null; then
       break
     fi
-    if window=$(timeout 3s xwininfo -name 'Connect to Drover' 2>/dev/null) && [[ $window == *IsViewable* ]]; then
+    if window=$(timeout 3s xwininfo -name 'Connect to DroverHand' 2>/dev/null) && [[ $window == *IsViewable* ]]; then
       id=$(awk '/Window id:/ { print $4 }' <<<"$window")
       if colors=$(timeout 3s import -window "$id" -resize 128x -format '%k' info:) &&
         [[ $colors =~ ^[0-9]+$ ]] && (( colors > 8 )); then
-        printf 'Linux startup rendered the Connect to Drover screen (%s colors).\n' "$colors"
+        printf 'Linux startup rendered the Connect to DroverHand screen (%s colors).\n' "$colors"
         return 0
       fi
     fi
@@ -37,7 +37,7 @@ check_first_frame() {
   done
 
   cat "$scratch/startup.log" >&2
-  echo 'Drover did not render the Connect to Drover screen.' >&2
+  echo 'DroverHand did not render the Connect to DroverHand screen.' >&2
   return 1
 }
 

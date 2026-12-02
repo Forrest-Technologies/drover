@@ -34,7 +34,7 @@ public sealed class Field : StackPanel
         Spacing = Tokens.Number("DvSpace1");
         placeholder.IsHitTestVisible = false;
         placeholder.VerticalAlignment = VerticalAlignment.Center;
-        placeholder.TextWrapping = TextWrapping.NoWrap;
+        placeholder.TextWrapping = TextWrapping.Wrap;
         placeholder.Margin = new(Tokens.Number("DvSpace3"), 0, Tokens.Number("DvSpace3"), 0);
         AutomationProperties.SetAccessibilityView(placeholder, AccessibilityView.Raw);
         AutomationProperties.SetLiveSetting(error, AutomationLiveSetting.Assertive);
@@ -159,6 +159,9 @@ public sealed class Field : StackPanel
 
     #region Internal Methods
 
+    /// <summary>The editor's text even when its most recent change event is still queued.</summary>
+    internal string ReadValue() => FieldInput.Within(ReadInput(), MaxLength);
+
     /// <summary>Submits the value the way Enter does, for a screen check that cannot inject a key.</summary>
     internal void SubmitFromKeyboard() => Submit();
 
@@ -247,17 +250,18 @@ public sealed class Field : StackPanel
 
     private void Submit()
     {
-        // The change event for the last letters can still be on its way when Enter arrives, as it is in a browser.
-        Take(input switch
-        {
-            PasswordBox box => box.Password,
-#if ANDROID
-            AndroidTextEditor box => box.Text,
-#endif
-            _ => ((TextBox)input).Text,
-        });
+        Take(ReadInput());
         Submitted?.Invoke(this, EventArgs.Empty);
     }
+
+    private string ReadInput() => input switch
+    {
+        PasswordBox box => box.Password,
+#if ANDROID
+        AndroidTextEditor box => box.Text,
+#endif
+        _ => ((TextBox)input).Text,
+    };
 
     // What the text is, for the keyboard and for the system: the one hint a desktop platform takes.
     private static InputScope Scope(InputScopeNameValue name) => new() { Names = { new InputScopeName(name) } };

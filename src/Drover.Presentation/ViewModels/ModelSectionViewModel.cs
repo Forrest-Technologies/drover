@@ -25,7 +25,7 @@ public sealed class ModelSectionViewModel(BotEditorViewModel editor)
 
     public static string ManageConnectionsAddress => Addresses.Models;
 
-    public static string UnknownModel => "Drover does not know what this model can do, so only the settings every model has are shown.";
+    public static string UnknownModel => "DroverHand does not know this model's capabilities. Only settings shared by every model are shown.";
 
     public static string ReadersNotKnown => "The models that can read the screen are not known yet.";
 
@@ -34,7 +34,7 @@ public sealed class ModelSectionViewModel(BotEditorViewModel editor)
 
     public static string ReaderLabel => "Reads the screen for this bot";
 
-    public static string NeedsScreen => "It is used when this bot has a screen. Give it a sandbox with Desktop on, in the Sandbox section.";
+    public static string NeedsScreen => "This setting applies when the bot has a screen. Turn on Desktop in the Sandbox section first.";
 
     public static string OpenSandbox => "Open the Sandbox section";
 
@@ -106,8 +106,8 @@ public sealed class ModelSectionViewModel(BotEditorViewModel editor)
     public string ReaderValue => Draft.ScreenReader is { } reader ? ScreenReaderChoice.ValueOf(reader.ModelConnectionId, reader.Model) : string.Empty;
 
     public string ReaderHint => Draft.ScreenReader is null
-        ? "This model cannot see images. Choose a model that can, and it reads each screenshot for the bot: what is on the screen, and where to click."
-        : $"The bot gets a description of each screenshot in words instead of the picture. That is slower and less exact than a model that sees for itself, and each screenshot is also a call to {Chosen?.DisplayName ?? Draft.ScreenReader.Model}.";
+        ? "This model cannot see images. Choose a model that can describe each screenshot and tell the bot where to click."
+        : $"The bot gets a written description of each screenshot. This is slower and less precise than using a model that can see images. Each screenshot also makes a call to {Chosen?.DisplayName ?? Draft.ScreenReader.Model}.";
 
     public bool NeedsScreenShown => !Draft.Desktop;
 
@@ -127,7 +127,7 @@ public sealed class ModelSectionViewModel(BotEditorViewModel editor)
     private BotDraft Draft => editor.Draft!;
 
     private IReadOnlyList<ModelCatalogResponse> Choices =>
-        [.. (editor.Models ?? []).Where(entry => entry.State is "available").OrderBy(entry => entry.DisplayName, StringComparer.OrdinalIgnoreCase)];
+        [.. (editor.Models ?? []).Where(ConnectionChoice.IsChatModel).OrderBy(entry => entry.DisplayName, StringComparer.OrdinalIgnoreCase)];
 
     private ScreenReaderChoice? Chosen =>
         Draft.ScreenReader is { } reader

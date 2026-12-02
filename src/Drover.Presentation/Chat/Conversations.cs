@@ -25,6 +25,8 @@ public static class Conversations
 
     private const string FileKind = "file";
 
+    private const string HandoffKind = "handoff";
+
     #endregion
 
     #region Public Methods
@@ -46,7 +48,8 @@ public static class Conversations
         RunView? run = null,
         Func<Guid, string>? fileAddress = null,
         Handover? handover = null,
-        UsageReader? reader = null)
+        UsageReader? reader = null,
+        CardReader? cardReader = null)
     {
         List<MessageView> shown = [.. messages.Where(message => message.Role is PersonRole or BotRole)];
         var all = messages.SelectMany(message => message.Parts).ToList();
@@ -63,23 +66,44 @@ public static class Conversations
 
         foreach (var message in shown)
         {
-            List<ToolCard> cards = [.. CardsOf(message, tools, results, handover)];
+            var canOpenTargetChat = reader is not null && message.RunPrincipalUserId == reader.UserId;
+            List<ToolCard> cards =
+            [
+                .. CardsOf(
+                    message,
+                    tools,
+                    results,
+                    handover,
+                    canOpenTargetChat),
+            ];
+            var at = message.At;
 
             if (message.Id == host)
             {
-                cards.AddRange(unplaced.Select(tool => tool.ToCard().Handed(tool, null, handover)));
+                at ??= unplaced.Select(tool => tool.RequestedAt).Min();
+                cards.AddRange(unplaced.Select(tool =>
+                    tool.ToCard().Handed(tool, null, handover, canOpenTargetChat)));
                 unplaced.Clear();
             }
 
-            conversation.Add(ToChatMessage(message, cards, fileAddress) with { RunId = RunOf(message, run) });
+            conversation.Add(ToChatMessage(message, cards, fileAddress) with { At = at, RunId = RunOf(message, run) });
         }
 
         conversation.RemoveAll(message => message is { Text.Length: 0, Tools.Count: 0, Files.Count: 0, Reasoning: null, Sources.Count: 0 });
         var principals = shown.Where(message => message.RunPrincipalUserId is not null)
             .ToDictionary(message => message.Id.ToString(), message => message.RunPrincipalUserId);
+        var owners = reader is null
+            ? []
+            : shown.ToDictionary(
+                message => message.Id.ToString(),
+                message => message.Role is PersonRole ? message.AuthorUserId == reader.UserId : message.RunPrincipalUserId == reader.UserId);
+        conversation = [.. conversation.Select(message => owners.TryGetValue(message.Key, out var owned) ? message with { Owned = owned } : message)];
         MarkReplyEnds(conversation, run, entry => reader?.MayRead(principals.GetValueOrDefault(entry.Key)) ?? false);
 
         AddUnplaced(conversation, unplaced, run, handover);
+        var applyQuotes = CardQuotes.Apply(conversation, shown);
+        CardStates.Apply(conversation, shown, cardReader);
+        applyQuotes();
         PlaceVersions(conversation, shown);
         return LeadToRuns(conversation, shown);
     }
@@ -95,13 +119,30 @@ public static class Conversations
         var lastReply = conversation.ToList().FindLastIndex(message => message is { FromPerson: false, Streaming: false, Text.Length: > 0 });
         var free = idle && !conversation.Any(message => message.Pending);
 
+        // A reply's words are rewritten at its last words, which are the run's last: the server changes that message.
+        var endsRun = conversation
+            .Select((message, index) => (message, index))
+            .Where(entry => !entry.message.FromPerson && entry.message.RunId is not null)
+            .GroupBy(entry => entry.message.RunId)
+            .ToDictionary(group => group.Key!.Value, group => group.Max(entry => entry.index));
+
         return
         [
-            .. conversation.Select((message, index) => message with
+            .. conversation.Select((message, index) =>
             {
-                MayEdit = free && index == lastAsked && Guid.TryParse(message.Key, out _),
-                MayRegenerate = free && index == lastReply && index > lastAsked && lastAsked >= 0 && Guid.TryParse(message.Key, out _),
-                Versions = message.Versions is { } versions && versions.Enabled != free ? versions with { Enabled = free } : message.Versions,
+                var stored = Guid.TryParse(message.Key, out _);
+                var endsReply = !message.FromPerson && (message.RunId is not { } runId || !endsRun.TryGetValue(runId, out var last) || last == index);
+                return message with
+                {
+                    MayEdit = free && index == lastAsked && stored,
+                    MayRegenerate = free && index == lastReply && index > lastAsked && lastAsked >= 0 && stored,
+                    MayResend = free && message is { FromPerson: true, Pending: false, Owned: true } && stored,
+                    MayAnother = free && message is { FromPerson: false, Streaming: false, Text.Length: > 0, Owned: true } && stored && conversation.Take(index).Any(before => before.FromPerson),
+                    MayChangeText = message.Owned && stored && message.Text.Length > 0
+                        && (message.FromPerson ? message.Pending : free && endsReply && !message.Streaming && !message.UnusableToolRequest),
+                    MayDelete = message.Owned && stored && !message.Streaming && (message.Pending || free),
+                    Versions = message.Versions is { } versions && versions.Enabled != free ? versions with { Enabled = free } : message.Versions,
+                };
             }),
         ];
     }
@@ -177,6 +218,7 @@ public static class Conversations
             SentBy = SentBy(message),
             Reasoning = fromPerson ? null : Reasoning(message),
             Model = fromPerson ? null : message.Model,
+            Edited = message.Edited,
             UnusableToolRequest = unusableToolRequest,
         };
         shown = files.Count == 0 ? shown : shown with { Files = files };
@@ -275,20 +317,81 @@ public static class Conversations
         _ => "Sent by a routine that has since been removed",
     };
 
-    // A call part without an id cannot be followed, so it is left out.
+    // A call part without an id cannot be followed, so it is left out. A handoff part is a card of its own.
     private static IEnumerable<ToolCard> CardsOf(
         MessageView message,
         IReadOnlyDictionary<Guid, ToolCallView>? tools,
         Dictionary<Guid, PartView> results,
-        Handover? handover) =>
-        message.Parts
-            .Where(part => part.Kind is ToolCallKind && part.ToolCallId is not null)
-            .Select(part =>
+        Handover? handover,
+        bool canOpenTargetChat)
+    {
+        foreach (var part in message.Parts)
+        {
+            switch (part)
             {
-                var result = results.GetValueOrDefault(part.ToolCallId!.Value);
-                var call = tools?.GetValueOrDefault(part.ToolCallId.Value) ?? ToolCards.FromParts(part, result);
-                return call.ToCard(result).Handed(call, result, handover);
-            });
+                case { Kind: ToolCallKind, ToolCallId: { } callId }:
+                    var result = results.GetValueOrDefault(callId);
+                    var call = tools?.GetValueOrDefault(callId) ?? ToolCards.FromParts(part, result);
+                    yield return call.ToCard(result).Handed(call, result, handover, canOpenTargetChat);
+                    break;
+                case { Kind: HandoffKind, Handoff: { } handoff }:
+                    yield return ToHandoffCard(handoff, handover);
+                    break;
+            }
+        }
+    }
+
+    private static ToolCard ToHandoffCard(HandoffPartResponse handoff, Handover? handover)
+    {
+        var childName = handover is { } known && handoff.ToBotId == known.BotId
+            ? known.BotName
+            : handover?.NameOf(handoff.ToBotId) ?? "This bot";
+        var phase = HandoffPhase(handoff.Outcome);
+        var item = new DelegationItem(
+            handoff.ChildRunId,
+            handoff.FromBotName,
+            handoff.ToBotId,
+            childName,
+            handoff.Task,
+            phase,
+            handoff.Answer,
+            DelegationRefusal.None,
+            handover?.WorkAddress?.Invoke(handoff.ToBotId, handoff.DelegationThreadId),
+            0)
+        {
+            IsNote = true,
+            AnswerCut = handoff.AnswerCut,
+        };
+        return new ToolCard(
+            handoff.ChildRunId,
+            phase switch
+            {
+                DelegationPhase.Done => ToolPhase.Done,
+                DelegationPhase.Failed => ToolPhase.Failed,
+                DelegationPhase.WaitingForYou => ToolPhase.WaitingForYou,
+                _ => ToolPhase.Stopped,
+            },
+            "Handoff",
+            "handoff",
+            handoff.Task,
+            string.Empty,
+            false,
+            handoff.Answer,
+            null,
+            [])
+        {
+            Tool = "handoff",
+            Delegation = item,
+        };
+    }
+
+    private static DelegationPhase HandoffPhase(string outcome) => outcome switch
+    {
+        "done" => DelegationPhase.Done,
+        "failed" => DelegationPhase.Failed,
+        "waiting" => DelegationPhase.WaitingForYou,
+        _ => DelegationPhase.Cancelled,
+    };
 
     private static Guid? RunOf(MessageView message, RunView? run) => message switch
     {
@@ -303,7 +406,7 @@ public static class Conversations
     private static void MarkReplyEnds(List<ChatMessage> conversation, RunView? run, Func<ChatMessage, bool> readable)
     {
         var ends = conversation.Select((message, index) => (message, index))
-            .Where(entry => entry.message is { FromPerson: false, RunId: not null } && entry.message.Text.Length > 0)
+            .Where(entry => entry.message is { FromPerson: false, RunId: not null })
             .Where(entry => run is not { IsActive: true } || entry.message.RunId != run.RunId)
             .GroupBy(entry => entry.message.RunId)
             .Select(group => group.Last().index)
@@ -327,7 +430,8 @@ public static class Conversations
         var at = conversation.FindLastIndex(message => !message.Pending) + 1;
         var turn = new ChatMessage($"tools-{run.RunId}", false, string.Empty)
         {
-            Tools = [.. unplaced.Select(tool => tool.ToCard().Handed(tool, null, handover))],
+            At = unplaced.Select(tool => tool.RequestedAt).Min(),
+            Tools = [.. unplaced.Select(tool => tool.ToCard().Handed(tool, null, handover, false))],
         };
         conversation.Insert(at, turn);
     }
@@ -338,7 +442,12 @@ public static class Conversations
 
     // A call that handed work over is shown as that work once the server began it, or as the refusal when it would
     // not. Before either (it waits for the person's approval, or they declined), it is a call like any other.
-    private static ToolCard Handed(this ToolCard card, ToolCallView call, PartView? result, Handover? handover)
+    private static ToolCard Handed(
+        this ToolCard card,
+        ToolCallView call,
+        PartView? result,
+        Handover? handover,
+        bool canOpenTargetChat)
     {
         if (handover is null || call.ToolName is not ("delegate" or "message_bot"))
         {
@@ -380,6 +489,10 @@ public static class Conversations
         {
             RefusalLimit = refusalLimit,
             LimitsHref = limitsHref,
+            ChildPicture = handover.PictureOf(child),
+            ChatHref = canOpenTargetChat && call.Delegation is { HandoffMessageId: { } note }
+                ? handover.HandoffAddress?.Invoke(child, note)
+                : null,
         };
         return card with { Delegation = Answered(item with { Work = WorkOf(call.Delegation, handover.Below(childName, child)) }) };
     }
@@ -432,8 +545,12 @@ public static class Conversations
             ? value.GetString()
             : null;
 
+    // A handoff note also carries plain words for clients that do not know the part. This app draws the card instead,
+    // so those words never become a second bubble.
     private static string Words(MessageView message) =>
-        string.Join("\n\n", message.Parts.Where(part => part.Kind is TextKind && !string.IsNullOrWhiteSpace(part.Text)).Select(part => part.Text));
+        message.Parts.Any(part => part.Kind is HandoffKind)
+            ? string.Empty
+            : string.Join("\n\n", message.Parts.Where(part => part.Kind is TextKind && !string.IsNullOrWhiteSpace(part.Text)).Select(part => part.Text));
 
     #endregion
 }

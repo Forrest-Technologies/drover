@@ -52,7 +52,7 @@ public static class SandboxWords
         var who = hold.ForYou ? "you" : "another member of this space";
         var when = hold.Since is { } at ? $" on {at.ToLocalTime().ToString("d MMM, HH:mm", CultureInfo.CurrentCulture)}" : string.Empty;
         var next = hold.ForYou ? " Do it on the screen below, then answer in the conversation." : string.Empty;
-        return $"A bot asked {who} to take over this screen{when}. The bots that share this sandbox wait until it is handed back.{next}";
+        return $"A bot asked {who} to take over this screen{when}. Bots that share this sandbox will wait until the screen is handed back.{next}";
     }
 
     public static string LastUsed(DateTimeOffset? at, DateTimeOffset now)
@@ -81,7 +81,7 @@ public static class SandboxWords
     public static string? NoScreen(BotSandboxStatus status) => status switch
     {
         { Desktop: true } => null,
-        { DesktopOffered: false } => "This server does not offer sandboxes with a screen. Its operator decides that.",
+        { DesktopOffered: false } => "This server does not offer sandboxes with a screen.",
         _ => "This sandbox has no screen. Turn on Desktop in the Sandbox section of the bot's settings to give it one.",
     };
 

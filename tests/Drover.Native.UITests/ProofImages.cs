@@ -1,8 +1,7 @@
 namespace Drover.Native.UITests;
 
 /// <summary>
-/// The two pictures of the Android proof, drawn here so no file is checked in: the picture a person attaches, and
-/// the sandbox's screen with a window on it that a drag can take hold of. Both are real PNGs that an app decodes.
+/// Encodes Android proof images as PNG, including generated fixtures and captured device pixels.
 /// </summary>
 internal static class ProofImages
 {
@@ -20,6 +19,12 @@ internal static class ProofImages
         y is >= 150 and < 180 && x is >= 200 and < 700 ? ((byte)40, (byte)90, (byte)200)
         : y is >= 180 and < 500 && x is >= 200 and < 700 ? ((byte)235, (byte)235, (byte)235)
         : ((byte)(20 + (y / 8)), (byte)30, (byte)(40 + (x / 16))));
+
+    public static byte[] FromRgba(int width, int height, byte[] frame, int offset) => Png(width, height, (x, y) =>
+    {
+        var pixel = offset + (y * width + x) * 4;
+        return (frame[pixel], frame[pixel + 1], frame[pixel + 2]);
+    });
 
     #endregion
 

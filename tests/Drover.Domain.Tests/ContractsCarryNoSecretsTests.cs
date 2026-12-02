@@ -12,9 +12,9 @@ public sealed class ContractsCarryNoSecretsTests
     private static readonly string[] secretWords =
         ["password", "secret", "token", "apikey", "credential", "ciphertext", "passphrase", "privatekey", "code", "value"];
 
-    private static readonly string[] allowedWords = ["hasvalue", "requirescode"];
+    private static readonly string[] allowedWords = ["hasvalue", "requirescode", "usercode"];
 
-    private static readonly string[] inboundCredentialForms = ["SignInRequest", "SetupRequest", "RegisterRequest", "CreateModelConnectionRequest", "UpdateModelKeyRequest", "CreateToolConnectionRequest", "ConnectExtensionRequest", "ReplaceToolHeaderRequest", "ChangePasswordRequest", "ResetPasswordRequest", "PushDeviceRequest", "MovePushDeviceRequest", "FinishToolSignInRequest", "CreateSandboxSecretRequest", "RotateSandboxSecretRequest", "SetDecisionModelRequest", "ReplaceDecisionKeyRequest"];
+    private static readonly string[] inboundCredentialForms = ["SignInRequest", "SetupRequest", "RegisterRequest", "CreateModelConnectionRequest", "UpdateModelKeyRequest", "CreateToolConnectionRequest", "ConnectExtensionRequest", "ReplaceToolHeaderRequest", "ChangePasswordRequest", "ResetPasswordRequest", "PushDeviceRequest", "MovePushDeviceRequest", "FinishToolSignInRequest", "CreateSandboxSecretRequest", "RotateSandboxSecretRequest", "SetDecisionModelRequest", "ReplaceDecisionKeyRequest", "SetPhoneConnectionRequest", "ReplacePhoneKeyRequest", "CheckGitTokenRequest", "SecretInputRequest"];
 
     // A card's figure, row and answer values are the words shown on the card, not credentials. Their names are fixed
     // by the card contract; #880 refuses a field label that names a credential, and an answer is the person's message.
@@ -57,6 +57,9 @@ public sealed class ContractsCarryNoSecretsTests
         new Drover.Contracts.Decisions.SetDecisionModelRequest("typesafe", null, null, "jev-latest", "a-decision-key-value")
             .ToString().Should().NotContain("a-decision-key-value");
         new Drover.Contracts.Decisions.ReplaceDecisionKeyRequest("a-decision-key-value").ToString().Should().NotContain("a-decision-key-value");
+        new Drover.Contracts.Phone.SetPhoneConnectionRequest("bland", "a-phone-key-value").ToString().Should().NotContain("a-phone-key-value");
+        new Drover.Contracts.Phone.ReplacePhoneKeyRequest("a-phone-key-value").ToString().Should().NotContain("a-phone-key-value");
+        new Drover.Contracts.Git.CheckGitTokenRequest("github", "a-git-token-value").ToString().Should().NotContain("a-git-token-value");
         new Drover.Contracts.Tools.CreateToolConnectionRequest("T", "https://tools.example.test/", "header", "X-Api-Key", "a-header-value")
             .ToString().Should().NotContain("a-header-value");
         new Drover.Contracts.Tools.ReplaceToolHeaderRequest("X-Api-Key", "a-header-value").ToString().Should().NotContain("a-header-value");
@@ -74,6 +77,13 @@ public sealed class ContractsCarryNoSecretsTests
             .ToString().Should().NotContain("a-header-value").And.NotContain("a-setting-value");
         new Drover.Contracts.Tools.FinishToolSignInRequest("a-ticket-value").ToString().Should().NotContain("a-ticket-value");
         new Drover.Contracts.Models.FinishModelSignInRequest("code=a-one-time-code&state=s").ToString().Should().NotContain("a-one-time-code");
+        var screenValue = $"screen-{"x"}-{Guid.NewGuid():N}";
+        new Drover.Contracts.Sandboxes.SecretInputRequest(
+                Guid.CreateVersion7(),
+                screenValue,
+                10,
+                20)
+            .ToString().Should().NotContain(screenValue);
         new Drover.Contracts.Sandboxes.CreateSandboxSecretRequest("DEPLOY_TOKEN", null, "a-sandbox-secret-value", "brokered", ["api.example.test"], false, false, "space", null, null)
             .ToString().Should().NotContain("a-sandbox-secret-value");
         new Drover.Contracts.Sandboxes.RotateSandboxSecretRequest("a-sandbox-secret-value").ToString().Should().NotContain("a-sandbox-secret-value");

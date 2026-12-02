@@ -16,7 +16,7 @@ internal static class UpdateInstall
 {
     #region Public Methods
 
-    public const string InstallerProblem = "Drover could not open the downloaded installer.";
+    public const string InstallerProblem = "DroverHand could not open the downloaded installer.";
 
     /// <summary>
     /// Downloads the package, verifies its signature, and starts the installer only when the host allows it.

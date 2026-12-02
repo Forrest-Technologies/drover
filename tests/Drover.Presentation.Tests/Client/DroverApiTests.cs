@@ -40,7 +40,7 @@ public sealed class DroverApiTests : IDisposable
 
     [Theory]
     [InlineData(HttpStatusCode.TooManyRequests, "Too many attempts. Wait a minute and try again.")]
-    [InlineData(HttpStatusCode.InternalServerError, "The server failed to answer. Try again, and check the server log if it keeps happening.")]
+    [InlineData(HttpStatusCode.InternalServerError, "The server could not answer. Try again. If it keeps happening, check the server log.")]
     [InlineData(HttpStatusCode.Forbidden, "Your account is not allowed to do that.")]
     public async Task A_refusal_with_no_sentence_is_shown_with_one_for_its_status(HttpStatusCode status, string sentence)
     {
@@ -77,6 +77,34 @@ public sealed class DroverApiTests : IDisposable
         created.Id.Should().Be(connection.Id);
         tested.Succeeded.Should().BeTrue();
         tested.Message.Should().Be("Connected.");
+    }
+
+    [Fact]
+    public async Task Conversation_model_calls_request_all_connections_and_send_the_exact_connection()
+    {
+        var spaceId = Guid.NewGuid();
+        var threadId = Guid.NewGuid();
+        var connectionId = Guid.NewGuid();
+        var path = $"/api/spaces/{spaceId}/threads/{threadId}";
+        var choice = new ConversationModelChoice("sample-default", "Sample default", null, []);
+        server.Answer("GET", $"{path}/models", choice);
+        server.Answer("PUT", $"{path}/model", choice);
+        var api = server.CreateApi();
+
+        await api.GetConversationModelsAcrossConnections(spaceId, threadId, Xunit.TestContext.Current.CancellationToken);
+        await api.ChooseConversationModelAcrossConnections(
+            spaceId,
+            threadId,
+            "shared-model",
+            connectionId,
+            Xunit.TestContext.Current.CancellationToken);
+
+        server.Addresses.Should().Equal(
+            $"GET {path}/models?allConnections=true",
+            $"PUT {path}/model?allConnections=true");
+        var request = JsonElement.Parse(server.Requests.Last().Body);
+        request.GetProperty("model").GetString().Should().Be("shared-model");
+        request.GetProperty("connectionId").GetGuid().Should().Be(connectionId);
     }
 
     [Fact]
@@ -132,7 +160,7 @@ public sealed class DroverApiTests : IDisposable
         var settings = new SandboxSettingsBody("off", [], null, Desktop: true, new ScreenReaderBody(connectionId, "sample-eyes"));
         var detail = new BotDetail(
             botId, "Sample", "sample", new BotAvatarBody(null, null), string.Empty, string.Empty, Guid.NewGuid(), "sample-plain",
-            new ModelSettingsBody(null, null, null, "off", false), new MemorySettingsBody(false, "none", null, null), "private",
+            new ModelSettingsBody(null, null, null, "off", false), new MemorySettingsBody(false, "summarization", null, null), "private",
             settings, [], "active", null, 0, new BuildLimitsBody(null, null), new RunLimitsBody(null, null, null), null, null);
         server.Answer("PUT", at, detail);
         var request = new UpdateBotRequest(null, null, null, null, null, null, null, null, null, null, settings, null, null);

@@ -43,7 +43,7 @@ public sealed partial class MeetBotPage : Screen
     {
         if (Model.LoadProblem is { } problem)
         {
-            return new EmptyState { Title = "Drover could not load the models", Cause = problem, ActionLabel = "Try again", ActionCommand = Model.LoadCommand };
+            return new EmptyState { Title = "DroverHand could not load the models", Cause = problem, ActionLabel = "Try again", ActionCommand = Model.LoadCommand };
         }
 
         if (!Model.Loaded)

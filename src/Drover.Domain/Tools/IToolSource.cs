@@ -69,7 +69,7 @@ public sealed record ToolSignIn(Uri RedirectUrl, Func<CancellationToken, Task<st
     #region Properties
 
     /// <summary>The name a person sees on the consent page when this server registers itself.</summary>
-    public string ClientName { get; init; } = "Drover";
+    public string ClientName { get; init; } = "DroverHand";
 
     /// <summary>A client id an admin entered. It is used before any other way of naming this server to the tool server.</summary>
     public string? ClientId { get; init; }
@@ -135,8 +135,7 @@ public sealed record ToolServerLimits(int MaxResponseBytes, int MaxTools)
 public sealed record ToolListing(IReadOnlyList<ListedTool> Tools, string ProtocolVersion, bool IsStateless, TimeSpan? TimeToLive = null);
 
 /// <summary>
-/// One tool as its server defines it. The hints are the server's own claims about the tool; they set a starting
-/// sensitivity that a person can raise, and are never trusted to lower one.
+/// One tool as its server defines it. Drover honors read-only annotations when an admin trusts the connection.
 /// </summary>
 public sealed record ListedTool(string Name, string? Title, string Description, JsonElement InputSchema)
 {

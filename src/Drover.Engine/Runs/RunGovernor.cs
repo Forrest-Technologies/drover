@@ -131,13 +131,21 @@ public sealed class RunGovernor(
         await session.Writer.Append(
             session.RunId,
             RunEventTypes.DelegationCompleted,
-            new DelegationCompleted(toolCallId, child.RunId, child.BotId, report.Outcome.ToString().ToLowerInvariant(), session.Preview(outcome.Result)));
+            new DelegationCompleted(
+                toolCallId,
+                child.RunId,
+                child.BotId,
+                report.Outcome.ToString().ToLowerInvariant(),
+                session.Preview(outcome.Result),
+                report.HandoffMessageId));
         await session.CompleteTool(callId, outcome);
         return outcome;
     }
 
     public Task RecordUsage(ModelUsage usage, CancellationToken cancellationToken) =>
         Record(new ToolModelUsage(bot.ModelConnectionId, bot.Model, pricing, usage.InputTokens, usage.OutputTokens));
+
+    public Task Taint() => session.Taint();
 
     public JsonElement Redact(JsonElement value) => session.Redactor.Redact(value);
 
@@ -213,6 +221,51 @@ public sealed class RunGovernor(
         session.FindToolByModelName(modelName) is { } tool
         && await RuleFor(callId, tool, arguments, cancellationToken) is { Effect: RuleEffect.Block or RuleEffect.Stop };
 
+    /// <summary>Why the tool itself refuses a held call, or null when a person is asked. Reads only, with no tenant scope open.</summary>
+    public Task<string?> RefusesBeforeAsking(string callId, string toolName, JsonElement arguments, CancellationToken cancellationToken) =>
+        session.FindToolByModelName(toolName)?.Builtin is { RefuseBeforeAsking: { } refuse }
+            ? refuse(
+                BuiltinCall(
+                    new ToolCallRequest { RunId = session.RunId, CallId = callId, ToolName = toolName, Arguments = arguments },
+                    []),
+                cancellationToken)
+            : Task.FromResult<string?>(null);
+
+    /// <summary>
+    /// True when a held call may go on with no person. A rule must have reached the tool when it was offered.
+    /// The live grant must allow the call and the rules must ask nothing about these arguments.
+    /// The gate still refuses what a rule blocks.
+    /// </summary>
+    public async Task<bool> ClearsWithoutAPerson(string callId, string toolName, JsonElement arguments, CancellationToken cancellationToken)
+    {
+        if (session.FindToolByModelName(toolName) is not { } tool
+            || session.EffectNow(tool, tool.Effect) is not GrantEffect.Allow
+            || !(session.RuleAsks(tool) || session.JudgedRuleReaches(tool) || tool.Builtin is { RequiresApprovalForCall: not null }))
+        {
+            return false;
+        }
+
+        var (status, effect) = await session.Tenant.Transact(
+            async services => (
+                (await services.GetRequiredService<BotRepository>().FindBot(bot.Id, cancellationToken))?.Status,
+                await services.GetRequiredService<ToolRepository>().FindEffectiveGrant(bot.Id, tool.Tool.Id, cancellationToken)),
+            cancellationToken);
+
+        if (status is not BotStatus.Active || effect is not { } granted || session.EffectNow(tool, granted) is not GrantEffect.Allow)
+        {
+            return false;
+        }
+
+        if (tool.Builtin is { RequiresApprovalForCall: { } requiresApproval }
+            && await RequiresCallApproval(callId, toolName, arguments, requiresApproval, cancellationToken))
+        {
+            return false;
+        }
+
+        // A rule that blocks or stops the call needs no person either: the gate refuses the call, and says why.
+        return await RuleFor(callId, tool, arguments, cancellationToken) is not { Effect: RuleEffect.Ask };
+    }
+
     /// <summary>
     /// What the person asked about a call is shown beside its arguments, when the tool is a built-in one that says,
     /// redacted as the arguments are. Never throws for the tool: a call whose details cannot be read still waits, with
@@ -224,7 +277,8 @@ public sealed class RunGovernor(
         JsonElement arguments,
         CancellationToken cancellationToken)
     {
-        if (session.FindToolByModelName(modelName)?.Builtin is not { DescribeForApproval: { } describe })
+        if (session.FindToolByModelName(modelName)?.Builtin is not { } builtin
+            || builtin is { PrepareApproval: null, DescribeForApproval: null })
         {
             return null;
         }
@@ -232,7 +286,9 @@ public sealed class RunGovernor(
         try
         {
             var call = new ToolCallRequest { RunId = session.RunId, CallId = callId, ToolName = modelName, Arguments = arguments };
-            var details = await describe(BuiltinCall(call, []), cancellationToken);
+            var details = builtin.PrepareApproval is { } prepare
+                ? await PrepareApproval(call, prepare, cancellationToken)
+                : await builtin.DescribeForApproval!(BuiltinCall(call, []), cancellationToken);
             return [.. details.Select(detail => detail with { Text = session.Redactor.Redact(detail.Text) })];
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -253,6 +309,41 @@ public sealed class RunGovernor(
     #endregion
 
     #region Gate
+
+    private async Task<IReadOnlyList<ToolApprovalDetail>> PrepareApproval(
+        ToolCallRequest call,
+        Func<BuiltinToolCall, CancellationToken, Task<ToolApprovalPreparation>> prepare,
+        CancellationToken cancellationToken)
+    {
+        var arguments = await session.Tenant.Transact(
+            async services =>
+            {
+                var id = ToolCallIds.For(session.RunId, call.CallId);
+                var requested = await services.GetRequiredService<ToolCallRepository>()
+                    .GetToolCall(id, cancellationToken);
+                return requested?.Arguments ?? call.Arguments;
+            },
+            cancellationToken);
+        call = call with { Arguments = arguments };
+        var prepared = await prepare(BuiltinCall(call, []), cancellationToken);
+        await session.Tenant.Transact(
+            async services =>
+            {
+                var id = ToolCallIds.For(session.RunId, call.CallId);
+                var row = await services.GetRequiredService<ToolCallRepository>()
+                    .GetToolCallForUpdate(id, cancellationToken);
+
+                if (row is not { Status: ToolCallStatus.PendingApproval })
+                {
+                    throw new InvalidOperationException("The approval call changed before its arguments were bound.");
+                }
+
+                row.Arguments = prepared.Arguments;
+                return true;
+            },
+            cancellationToken);
+        return prepared.Details;
+    }
 
     private async Task<ToolGateDecision> DecideNow(ToolCallRequest toolCall, CancellationToken cancellationToken)
     {
@@ -289,8 +380,38 @@ public sealed class RunGovernor(
             _ => ToolGateDecision.Refuse($"This bot has no grant for the tool {toolCall.ToolName}."),
         };
 
+        if (granting.Verdict is ToolGateVerdict.Run
+            && tool.Builtin is { RequiresApprovalForCall: { } requiresApproval }
+            && await RequiresCallApproval(toolCall.CallId, toolCall.ToolName, toolCall.Arguments, requiresApproval, cancellationToken))
+        {
+            granting = ToolGateDecision.Ask;
+        }
+
         // Rules come after the grant and only narrow: what the grant refuses, no rule is asked about.
         return granting.Verdict is ToolGateVerdict.Refuse ? granting : await RuleOnCall(toolCall, tool, granting, cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs a built-in tool's per-call approval check. Fails closed (returns true) if the check throws, so an error
+    /// never silently skips approval.
+    /// </summary>
+    private async Task<bool> RequiresCallApproval(
+        string callId,
+        string modelName,
+        JsonElement arguments,
+        Func<BuiltinToolCall, CancellationToken, Task<bool>> check,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var call = new ToolCallRequest { RunId = session.RunId, CallId = callId, ToolName = modelName, Arguments = arguments };
+            return await check(BuiltinCall(call, []), cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning(exception, "The approval check of tool {ToolName} in run {RunId} failed; waiting for approval", modelName, session.RunId);
+            return true;
+        }
     }
 
     /// <summary>True when the call's row kept a definition hash and the catalog's hash for the tool now differs.</summary>
@@ -363,7 +484,7 @@ public sealed class RunGovernor(
     {
         Checkpoint = RuleCheckpoint.BeforeTool,
         ToolName = tool.Tool.Name,
-        ToolKind = tool.Tool.Sensitivity,
+        ToolKind = tool.Sensitivity,
         Json = arguments,
     };
 
@@ -378,7 +499,7 @@ public sealed class RunGovernor(
         {
             Checkpoint = RuleCheckpoint.AfterTool,
             ToolName = tool.Tool.Name,
-            ToolKind = tool.Tool.Sensitivity,
+            ToolKind = tool.Sensitivity,
             Json = result.Result,
         };
 
@@ -443,16 +564,22 @@ public sealed class RunGovernor(
             ToolCallIds.For(session.RunId, toolCall.CallId),
             session.Tenant,
             chunk => session.ToolOutput(toolCall.CallId, chunk),
-            session.Taint,
+            () => session.Taint(SourceName(toolCall)),
             images.Add)
         {
             ModelSeesImages = modelSeesImages,
             BeginModelCall = session.BeginToolModelCall,
             RecordModelUsage = Record,
             ThreadId = session.Thread.Id,
+            AudienceUserId = session.Thread.AudienceUserId,
             IsDelegated = session.RootRunId != session.RunId,
+            Approved = toolCall.Approved,
+            EarlierCallsOfSameTool = toolCall.EarlierCallsOfSameTool,
             Redact = session.Redactor.Redact,
+            RedactJson = session.Redactor.Redact,
+            RememberSecret = session.Redactor.Remember,
             IsTainted = () => session.Tainted,
+            TaintSource = () => session.TaintSource,
             AnnounceMessage = session.AnnounceChangedMessage,
         };
 
@@ -518,7 +645,7 @@ public sealed class RunGovernor(
 
         if (connection.Trust is TrustLevel.Untrusted)
         {
-            await session.Taint();
+            await session.Taint(tool.Tool.Name);
         }
 
         var scrubbed = new Redactor(resolved.Secrets).Redact(session.Redactor.Redact(outcome.Result));
@@ -634,6 +761,12 @@ public sealed class RunGovernor(
         { InputTokens: > 0, Pricing.InputPerMillion: null } or { OutputTokens: > 0, Pricing.OutputPerMillion: null } => null,
         _ => ((usage.InputTokens * (usage.Pricing.InputPerMillion ?? 0)) + (usage.OutputTokens * (usage.Pricing.OutputPerMillion ?? 0))) / 1_000_000m,
     };
+
+    /// <summary>The tool's own name, as a plan entry records the origin of what a run read.</summary>
+    private string SourceName(ToolCallRequest toolCall) =>
+        toolCall.ToolId is { } toolId && session.FindTool(toolId) is { } tool
+            ? tool.Tool.Name
+            : toolCall.ToolName;
 
     #endregion
 }

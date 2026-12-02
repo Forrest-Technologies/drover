@@ -26,14 +26,23 @@ public sealed record ToolRequested(Guid ToolCallId, string ToolName, string Titl
 /// Data of <c>tool.approval_requested</c>: the call waits for a person. The request id and the model's call id are
 /// what an answer must name. <see cref="Details"/> is what the server adds for the person to decide on that the call's
 /// arguments do not say, redacted like them; null when the tool adds nothing. <c>crew.add</c> adds
-/// <see cref="ModelDetail"/>, the model the new bot will use, and <see cref="BeneathDetail"/>, the name of the bot it
-/// will go beneath.
+/// <see cref="ModelDetail"/>, the model the new bot will use, <see cref="ToolsDetail"/>, the tools being granted, and
+/// <see cref="BeneathDetail"/>, the name of the bot it will go beneath. <c>crew.change</c> adds
+/// <see cref="BotDetail"/>, <see cref="ModelDetail"/>, and <see cref="ToolsDetail"/> when relevant.
 /// </summary>
 public sealed record ToolApprovalRequested(Guid ToolCallId, string RequestId, string CallId, IReadOnlyList<ToolApprovalDetail>? Details = null)
 {
     public const string ModelDetail = "model";
 
     public const string BeneathDetail = "beneath";
+
+    public const string ToolsDetail = "tools";
+
+    public const string BotDetail = "bot";
+
+    public const string SecretWindowTitleDetail = "secret_window_title";
+
+    public const string SecretOriginDetail = "secret_origin";
 }
 
 /// <summary>One thing a person is shown about a call that waits for them: a stable name a screen can find it by, and its text.</summary>
@@ -76,6 +85,13 @@ public sealed record RuleFired(Guid RuleId, string RuleName, string Checkpoint, 
 /// </summary>
 public sealed record RuleChecked(Guid RuleId, string Checkpoint, string Outcome, double? Probability, long ElapsedMs, Guid? ToolCallId);
 
+/// <summary>
+/// Data of <c>rule.suggested</c>: a decision model read a person's message as a standing instruction, and the
+/// author was offered the rule. Only the ids travel: the sentence, and everything the model was sent, stay out of
+/// the event log. Whoever can see the conversation sees that ids, and never what the sentence says.
+/// </summary>
+public sealed record RuleSuggested(Guid SuggestionId, Guid MessageId);
+
 /// <summary>Data of <c>usage.recorded</c>: what one model call used. <see cref="Cost"/> is null when its price is not known.</summary>
 public sealed record UsageRecorded(int Step, long Input, long Output, long Cached, decimal? Cost, string Currency);
 
@@ -87,6 +103,20 @@ public sealed record DelegationStarted(Guid ToolCallId, Guid ChildRunId, Guid Ch
 
 /// <summary>
 /// Data of <c>delegation.completed</c>: how the child run ended (<c>completed</c>, <c>failed</c>, or <c>cancelled</c>)
-/// and the start of the result its parent was given, redacted.
+/// and the start of the result its parent was given, redacted. <see cref="HandoffMessageId"/> is the note in the
+/// target bot's main conversation, when one was written.
 /// </summary>
-public sealed record DelegationCompleted(Guid ToolCallId, Guid ChildRunId, Guid ChildBotId, string Outcome, string Summary);
+public sealed record DelegationCompleted(
+    Guid ToolCallId,
+    Guid ChildRunId,
+    Guid ChildBotId,
+    string Outcome,
+    string Summary,
+    Guid? HandoffMessageId = null);
+
+
+/// <summary>
+/// Data of <c>memory_service_unavailable</c>: the configured provider kind and why recall failed, with no message
+/// text, fact, or secret.
+/// </summary>
+public sealed record MemoryServiceUnavailable(string Provider, string Reason);

@@ -17,12 +17,18 @@ public sealed class ConversationModelApiTests(PostgresServer postgres) : ServerT
 
     private ScriptedModelProvider? model;
 
+    private readonly FakeModelSignIn signIn = new(FakeModelSignIn.OpenKind, isPersonalPlan: false);
+
     #endregion
 
     #region Overrides
 
-    protected override void ConfigureServices(IServiceCollection services) =>
+    protected override void ConfigureServices(IServiceCollection services)
+    {
         services.AddSingleton<IModelClientProvider>(_ => model ??= new ScriptedModelProvider(script));
+        services.AddSingleton<IModelClientProvider>(_ => new ScriptedModelProvider(new ScriptedModel(), FakeModelSignIn.OpenKind));
+        services.AddSingleton<IModelSignIn>(signIn);
+    }
 
     #endregion
 
@@ -72,7 +78,130 @@ public sealed class ConversationModelApiTests(PostgresServer postgres) : ServerT
         var chosen = await PutFor<ConversationModelChoice>(client, $"{Space(alice.SpaceId)}/threads/{thread.Id}/model", new ChooseModelRequest($" {BotModel} "));
 
         chosen.Should().Match<ConversationModelChoice>(choice => choice.Chosen == null && choice.BotModelName == BotModel);
-        (await StoredChoice(alice, thread.Id)).Should().BeNull();
+        (await StoredChoice(alice, thread.Id)).Should().Be((null, null));
+    }
+
+    [Fact]
+    public async Task An_opted_in_picker_lists_every_connection_and_routes_a_duplicate_model_id_through_the_chosen_one()
+    {
+        script = new ScriptedModel([new TextOutput("Other answer.")]);
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        var other = await CreateConnection(client, alice.SpaceId, "Other provider");
+        await SeedModel(alice, bot.ModelConnectionId, "shared", "Shared on bot provider");
+        await SeedModel(alice, other.Id, "shared", "Shared on other provider");
+        var thread = await PostFor<ThreadSummary>(
+            client,
+            $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads",
+            new CreateThreadRequest(null),
+            HttpStatusCode.Created);
+        var path = $"{Space(alice.SpaceId)}/threads/{thread.Id}";
+
+        var legacy = await GetFor<ConversationModelChoice>(client, $"{path}/models");
+        var listed = await GetFor<ConversationModelChoice>(client, $"{path}/models?allConnections=true");
+        var chosen = await PutFor<ConversationModelChoice>(
+            client,
+            $"{path}/model?allConnections=true",
+            new ChooseModelRequest("shared", other.Id));
+        var sent = await PostFor<SendMessageResponse>(
+            client,
+            $"{path}/messages",
+            new SendMessageRequest("Use the other one."),
+            HttpStatusCode.Accepted);
+        (await WaitForRun(client, alice.SpaceId, sent.Run.Id)).Status.Should().Be("completed");
+
+        legacy.Models.Should().ContainSingle(option => option.Model == "shared");
+        legacy.Models.Should().OnlyContain(option => option.ConnectionId == null && option.Provider == null);
+        listed.BotModelConnectionId.Should().Be(bot.ModelConnectionId);
+        listed.Models.Where(option => option.Model == "shared").Select(option => option.ConnectionId)
+            .Should().BeEquivalentTo([bot.ModelConnectionId, other.Id]);
+        listed.Models.Single(option => option.ConnectionId == other.Id && option.Model == "shared").Provider
+            .Should().Be("Other provider");
+        chosen.Should().Match<ConversationModelChoice>(choice =>
+            choice.Chosen == "shared" && choice.ChosenConnectionId == other.Id);
+        (await StoredChoice(alice, thread.Id)).Should().Be(("shared", (Guid?)other.Id));
+        (await MeteredConnections(alice, sent.Run.Id)).Should().Equal((Guid?)other.Id);
+
+        var shownToLegacyClient = await GetFor<ConversationModelChoice>(client, $"{path}/models");
+        shownToLegacyClient.Chosen.Should().Be("shared");
+        shownToLegacyClient.Models.Should().ContainSingle(option => option.Model == "shared");
+        shownToLegacyClient.Models.Single(option => option.Model == "shared").Name
+            .Should().Be("Shared on other provider (Other provider)");
+
+        await PutFor<ConversationModelChoice>(client, $"{path}/model", new ChooseModelRequest(null));
+        (await StoredChoice(alice, thread.Id)).Should().Be((null, null));
+
+        await PutFor<ConversationModelChoice>(
+            client,
+            $"{path}/model?allConnections=true",
+            new ChooseModelRequest("shared", bot.ModelConnectionId));
+        (await StoredChoice(alice, thread.Id)).Should().Be(("shared", (Guid?)bot.ModelConnectionId));
+    }
+
+    [Fact]
+    public async Task A_legacy_picker_can_show_and_reset_a_cross_provider_choice_with_the_bots_default_model_id()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        var other = await CreateConnection(client, alice.SpaceId, "Other provider");
+        await SeedModel(alice, other.Id, BotModel, "Default id on other provider");
+        var thread = await PostFor<ThreadSummary>(
+            client,
+            $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads",
+            new CreateThreadRequest(null),
+            HttpStatusCode.Created);
+        var path = $"{Space(alice.SpaceId)}/threads/{thread.Id}";
+
+        await PutFor<ConversationModelChoice>(
+            client,
+            $"{path}/model?allConnections=true",
+            new ChooseModelRequest(BotModel, other.Id));
+        var sameIdShownToLegacyClient = await GetFor<ConversationModelChoice>(client, $"{path}/models");
+        var oldClientRows = sameIdShownToLegacyClient.Models
+            .Where(option => option.Model != sameIdShownToLegacyClient.BotModel)
+            .ToList();
+        sameIdShownToLegacyClient.Chosen.Should().NotBe(BotModel, "the old client filters the bot model id");
+        oldClientRows.Should().ContainSingle().Which.Name.Should().Be("Default id on other provider (Other provider)");
+        oldClientRows.Single().Model.Should().Be(sameIdShownToLegacyClient.Chosen);
+
+        await PutFor<ConversationModelChoice>(client, $"{path}/model", new ChooseModelRequest(null));
+        (await StoredChoice(alice, thread.Id)).Should().Be((null, null));
+    }
+
+    [Fact]
+    public async Task A_working_reply_keeps_its_provider_until_it_finishes()
+    {
+        script = new ScriptedModel([new TextOutput("Thinking"), new PauseOutput()]);
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        var other = await CreateConnection(client, alice.SpaceId, "Other");
+        await SeedModel(alice, other.Id, "other", "Other");
+        await SeedModel(alice, other.Id, "gone", "Gone", state: AvailabilityState.Missing);
+        var thread = await PostFor<ThreadSummary>(
+            client,
+            $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads",
+            new CreateThreadRequest(null),
+            HttpStatusCode.Created);
+        var path = $"{Space(alice.SpaceId)}/threads/{thread.Id}";
+        await SetStoredChoice(alice, thread.Id, "gone", other.Id);
+        var sent = await PostFor<SendMessageResponse>(
+            client,
+            $"{path}/messages",
+            new SendMessageRequest("Wait."),
+            HttpStatusCode.Accepted);
+        await script.Paused.WaitAsync(patience, Token);
+
+        var changed = await client.Put(
+            $"{path}/model?allConnections=true",
+            new ChooseModelRequest("other", other.Id));
+        await client.Post($"{Space(alice.SpaceId)}/runs/{sent.Run.Id}/cancel", null);
+
+        changed.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await changed.Content.ReadAsStringAsync(Token)).Should().Contain("finish before changing its model provider");
+        (await StoredChoice(alice, thread.Id)).Should().Be(("gone", (Guid?)other.Id));
     }
 
     #endregion
@@ -104,7 +233,186 @@ public sealed class ConversationModelApiTests(PostgresServer postgres) : ServerT
 
         (await unknown.Content.ReadAsStringAsync(Token)).Should().Contain("not one of the models on the bot's model connection");
         listed.Models.Should().BeEmpty("the other connection's model and the missing one are not the bot's to use");
-        (await StoredChoice(alice, thread.Id)).Should().BeNull();
+        (await StoredChoice(alice, thread.Id)).Should().Be((null, null));
+    }
+
+    [Fact]
+    public async Task An_all_connections_choice_still_refuses_another_spaces_connection_and_a_voice_only_model()
+    {
+        var alice = await SeedPerson("alice");
+        var outsider = await SeedPerson("outsider");
+        var client = await SignIn(alice);
+        var outsiderClient = await SignIn(outsider);
+        var bot = await CreateBot(client, alice.SpaceId);
+        var otherSpaceConnection = await CreateConnection(outsiderClient, outsider.SpaceId, "Outside");
+        var voice = await CreateConnection(client, alice.SpaceId, "Voice");
+        await SeedModel(alice, voice.Id, "spoken", "Spoken", traits: ["voice-only"]);
+        var thread = await PostFor<ThreadSummary>(
+            client,
+            $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads",
+            new CreateThreadRequest(null),
+            HttpStatusCode.Created);
+        var path = $"{Space(alice.SpaceId)}/threads/{thread.Id}";
+
+        var outside = await client.Put(
+            $"{path}/model?allConnections=true",
+            new ChooseModelRequest("scripted", otherSpaceConnection.Id));
+        var voiceOnly = await client.Put(
+            $"{path}/model?allConnections=true",
+            new ChooseModelRequest("spoken", voice.Id));
+        var listed = await GetFor<ConversationModelChoice>(client, $"{path}/models?allConnections=true");
+
+        outside.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        voiceOnly.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        listed.Models.Should().NotContain(option => option.ConnectionId == voice.Id && option.Model == "spoken");
+        (await StoredChoice(alice, thread.Id)).Should().Be((null, null));
+    }
+
+    [Fact]
+    public async Task A_personal_sign_in_connection_is_offered_only_to_the_person_signed_in_to_it()
+    {
+        var alice = await SeedPerson("alice");
+        var member = await SeedMember(alice.SpaceId, "member", MembershipRole.Member);
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        var personalConnectionId = await SeedPersonalConnection(alice);
+        List<ConversationModelCandidate> aliceModels = [];
+        List<ConversationModelCandidate> memberModels = [];
+        ConversationModelSelection? memberSelection = null;
+
+        await InSpace(alice, async services =>
+        {
+            var storedBot = (await services.GetRequiredService<BotRepository>().FindBot(bot.Id, Token))!;
+            aliceModels = await services.GetRequiredService<ConversationModels>()
+                .ListAllowedAcrossConnections(storedBot, Token);
+        });
+        await InSpace((member.Email, member.Password, member.UserId, alice.SpaceId), async services =>
+        {
+            var storedBot = (await services.GetRequiredService<BotRepository>().FindBot(bot.Id, Token))!;
+            var thread = new ChatThread { Model = "personal", ModelConnectionId = personalConnectionId };
+            var choices = services.GetRequiredService<ConversationModels>();
+            memberModels = await choices.ListAllowedAcrossConnections(storedBot, Token);
+            memberSelection = await choices.SelectionFor(thread, storedBot, Token);
+        });
+
+        aliceModels.Should().ContainSingle(candidate => candidate.Entry.ModelConnectionId == personalConnectionId);
+        memberModels.Should().NotContain(candidate => candidate.Entry.ModelConnectionId == personalConnectionId);
+        memberSelection.Should().Be(new ConversationModelSelection(bot.ModelConnectionId, bot.Model));
+    }
+
+    [Fact]
+    public async Task ListAllowedAcrossConnections_includes_other_connected_providers_when_bot_has_provider_specific_settings()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        await SetModelSettings(alice, bot.Id, new ModelSettings
+        {
+            MaxOutputTokens = 1_000,
+            ReasoningEffort = "high",
+            WebSearch = WebSearchMode.On,
+            StructuredOutput = true,
+        });
+        await SeedModel(alice, bot.ModelConnectionId, "home-model", "Home model");
+        var other = await CreateConnection(client, alice.SpaceId, "Other provider");
+        await SeedModel(alice, other.Id, "elsewhere", "Elsewhere");
+        var thread = await PostFor<ThreadSummary>(
+            client,
+            $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads",
+            new CreateThreadRequest(null),
+            HttpStatusCode.Created);
+        var path = $"{Space(alice.SpaceId)}/threads/{thread.Id}";
+
+        var listed = await GetFor<ConversationModelChoice>(client, $"{path}/models?allConnections=true");
+
+        listed.Models.Should().Contain(option => option.ConnectionId == bot.ModelConnectionId && option.Model == "home-model");
+        listed.Models.Should().Contain(option => option.ConnectionId == other.Id && option.Model == "elsewhere");
+    }
+
+    [Fact]
+    public async Task A_model_cross_provider_is_offered_and_the_bots_incompatible_settings_are_dropped_for_the_run()
+    {
+        script = new ScriptedModel([new TextOutput("{}")], [new TextOutput("{}")]);
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        await SetModelSettings(alice, bot.Id, new ModelSettings
+        {
+            MaxOutputTokens = 1_000,
+            ReasoningEffort = "high",
+            WebSearch = WebSearchMode.On,
+            StructuredOutput = true,
+        });
+        var other = await CreateConnection(client, alice.SpaceId, "Other");
+        await SeedModel(alice, other.Id, "incompatible", "Incompatible", capabilities: new ModelCapabilities
+        {
+            MaxOutputTokens = 500,
+        });
+        await SeedModel(alice, other.Id, "compatible", "Compatible", capabilities: new ModelCapabilities
+        {
+            MaxOutputTokens = 2_000,
+            Reasoning = true,
+            ReasoningEfforts = ["high"],
+            WebSearch = true,
+            StructuredOutput = true,
+        });
+        var thread = await PostFor<ThreadSummary>(
+            client,
+            $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads",
+            new CreateThreadRequest(null),
+            HttpStatusCode.Created);
+        var path = $"{Space(alice.SpaceId)}/threads/{thread.Id}";
+
+        var listed = await GetFor<ConversationModelChoice>(client, $"{path}/models?allConnections=true");
+        var incompatible = await PutFor<ConversationModelChoice>(
+            client,
+            $"{path}/model?allConnections=true",
+            new ChooseModelRequest("incompatible", other.Id));
+        var incompatibleRun = await PostFor<SendMessageResponse>(
+            client,
+            $"{path}/messages",
+            new SendMessageRequest("Use the incompatible model."),
+            HttpStatusCode.Accepted);
+        (await WaitForRun(client, alice.SpaceId, incompatibleRun.Run.Id)).Status.Should().Be("completed");
+
+        listed.Models.Should().Contain(option => option.ConnectionId == other.Id && option.Model == "incompatible");
+        listed.Models.Should().Contain(option => option.ConnectionId == other.Id && option.Model == "compatible");
+        incompatible.Chosen.Should().Be("incompatible");
+        (await MeteredConnections(alice, incompatibleRun.Run.Id)).Should().Equal((Guid?)other.Id);
+
+        var compatible = await PutFor<ConversationModelChoice>(
+            client,
+            $"{path}/model?allConnections=true",
+            new ChooseModelRequest("compatible", other.Id));
+        var compatibleRun = await PostFor<SendMessageResponse>(
+            client,
+            $"{path}/messages",
+            new SendMessageRequest("Use the compatible model."),
+            HttpStatusCode.Accepted);
+        (await WaitForRun(client, alice.SpaceId, compatibleRun.Run.Id)).Status.Should().Be("completed");
+
+        compatible.Should().Match<ConversationModelChoice>(choice =>
+            choice.Chosen == "compatible" && choice.ChosenConnectionId == other.Id);
+        (await MeteredConnections(alice, compatibleRun.Run.Id)).Should().Equal((Guid?)other.Id);
+        model!.SettingsUsed.Should().HaveCount(2);
+        model.SettingsUsed[0].MaxOutputTokens.Should().BeNull("the model cannot write that many tokens");
+        model.SettingsUsed[0].ReasoningEffort.Should().BeNull("the model offers no reasoning efforts");
+        model.SettingsUsed[0].WebSearch.Should().Be(WebSearchMode.Off, "the model has no built-in web search");
+        model.SettingsUsed[0].StructuredOutput.Should().BeFalse("the model has no structured output");
+        model.SettingsUsed[1].MaxOutputTokens.Should().Be(1_000);
+        model.SettingsUsed[1].ReasoningEffort.Should().Be("high");
+        model.SettingsUsed[1].WebSearch.Should().Be(WebSearchMode.On);
+        model.SettingsUsed[1].StructuredOutput.Should().BeTrue();
+
+        await InSpace(alice, async services =>
+        {
+            var stored = await services.GetRequiredService<DroverDbContext>().Bots
+                .SingleAsync(candidate => candidate.Id == bot.Id, Token);
+            stored.ModelSettings.MaxOutputTokens.Should().Be(1_000);
+            stored.ModelSettings.ReasoningEffort.Should().Be("high");
+            stored.ModelSettings.WebSearch.Should().Be(WebSearchMode.On);
+            stored.ModelSettings.StructuredOutput.Should().BeTrue();
+        });
     }
 
     [Fact]
@@ -177,12 +485,12 @@ public sealed class ConversationModelApiTests(PostgresServer postgres) : ServerT
         (await asMember.Put($"{path}/model", new ChooseModelRequest("stronger"))).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await asOutsider.Get($"{Space(outsider.SpaceId)}/threads/{thread.Id}/models")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await asOutsider.Put($"{Space(outsider.SpaceId)}/threads/{thread.Id}/model", new ChooseModelRequest("stronger"))).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await StoredChoice(alice, thread.Id)).Should().BeNull();
+        (await StoredChoice(alice, thread.Id)).Should().Be((null, null));
     }
 
     #endregion
 
-    #region Helpers
+    #region Protocol Fixtures
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 
@@ -212,7 +520,9 @@ public sealed class ConversationModelApiTests(PostgresServer postgres) : ServerT
         string modelId,
         string name,
         ModelPricing? pricing = null,
-        AvailabilityState state = AvailabilityState.Available) =>
+        AvailabilityState state = AvailabilityState.Available,
+        string[]? traits = null,
+        ModelCapabilities? capabilities = null) =>
         InSpace(person, services =>
         {
             services.GetRequiredService<DroverDbContext>().ModelCatalog.Add(new ModelCatalogEntry
@@ -221,11 +531,47 @@ public sealed class ConversationModelApiTests(PostgresServer postgres) : ServerT
                 Model = modelId,
                 DisplayName = name,
                 Pricing = pricing ?? new(),
+                Capabilities = capabilities ?? new(),
+                Traits = traits ?? [],
                 State = state,
                 LastSeenAt = Time.GetUtcNow(),
             });
             return Task.CompletedTask;
         });
+
+    private async Task<Guid> SeedPersonalConnection(
+        (string Email, string Password, Guid UserId, Guid SpaceId) person)
+    {
+        var connectionId = Guid.CreateVersion7();
+        await InSpace(person, services =>
+        {
+            var db = services.GetRequiredService<DroverDbContext>();
+            db.ModelConnections.Add(new ModelConnection
+            {
+                Id = connectionId,
+                Name = "Personal provider",
+                Kind = FakeModelSignIn.OpenKind,
+                CredentialScope = CredentialScope.PerUser,
+                Status = ConnectionStatus.Ready,
+            });
+            db.ModelCatalog.Add(new ModelCatalogEntry
+            {
+                ModelConnectionId = connectionId,
+                Model = "personal",
+                DisplayName = "Personal",
+                LastSeenAt = Time.GetUtcNow(),
+            });
+            db.ModelConnectionCredentials.Add(new ModelConnectionCredential
+            {
+                AudienceUserId = person.UserId,
+                ModelConnectionId = connectionId,
+                SecretId = Guid.CreateVersion7(),
+                Status = ModelSignInStatus.Active,
+            });
+            return Task.CompletedTask;
+        });
+        return connectionId;
+    }
 
     private Task SetSpaceSettings((string Email, string Password, Guid UserId, Guid SpaceId) person, SpaceSettings settings) =>
         InSpace(person, async services =>
@@ -241,12 +587,55 @@ public sealed class ConversationModelApiTests(PostgresServer postgres) : ServerT
             bot.RunLimits = limits;
         });
 
-    private async Task<string?> StoredChoice((string Email, string Password, Guid UserId, Guid SpaceId) person, Guid threadId)
+    private Task SetModelSettings(
+        (string Email, string Password, Guid UserId, Guid SpaceId) person,
+        Guid botId,
+        ModelSettings settings) =>
+        InSpace(person, async services =>
+        {
+            var bot = await services.GetRequiredService<DroverDbContext>().Bots.SingleAsync(row => row.Id == botId, Token);
+            bot.ModelSettings = settings;
+        });
+
+    private Task SetStoredChoice(
+        (string Email, string Password, Guid UserId, Guid SpaceId) person,
+        Guid threadId,
+        string model,
+        Guid connectionId) =>
+        InSpace(person, async services =>
+        {
+            var thread = await services.GetRequiredService<DroverDbContext>().Threads
+                .SingleAsync(row => row.Id == threadId, Token);
+            thread.Model = model;
+            thread.ModelConnectionId = connectionId;
+        });
+
+    private async Task<(string? Model, Guid? ConnectionId)> StoredChoice(
+        (string Email, string Password, Guid UserId, Guid SpaceId) person,
+        Guid threadId)
     {
-        string? stored = null;
+        (string?, Guid?) stored = default;
         await InSpace(person, async services =>
-            stored = (await services.GetRequiredService<DroverDbContext>().Threads.SingleAsync(row => row.Id == threadId, Token)).Model);
+        {
+            var thread = await services.GetRequiredService<DroverDbContext>().Threads
+                .SingleAsync(row => row.Id == threadId, Token);
+            stored = (thread.Model, thread.ModelConnectionId);
+        });
         return stored;
+    }
+
+    private async Task<List<Guid?>> MeteredConnections(
+        (string Email, string Password, Guid UserId, Guid SpaceId) person,
+        Guid runId)
+    {
+        List<Guid?> connections = [];
+        await InSpace(person, async services =>
+            connections = await services.GetRequiredService<DroverDbContext>().UsageRecords
+                .Where(row => row.RunId == runId)
+                .Select(row => row.ModelConnectionId)
+                .Distinct()
+                .ToListAsync(Token));
+        return connections;
     }
 
     private async Task<List<string>> MeteredModels((string Email, string Password, Guid UserId, Guid SpaceId) person, Guid runId)

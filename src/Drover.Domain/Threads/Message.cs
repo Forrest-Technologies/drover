@@ -45,6 +45,16 @@ public sealed class Message : ISpaceOwned, IAudienceScoped
     /// </summary>
     public DateTimeOffset? ShelvedAt { get; set; }
 
+    /// <summary>
+    /// When a person deleted the message. A deleted message is also shelved, at the same moment, so every query for
+    /// the conversation shown leaves it out. It is kept until the undo window passes, and stays a link in the chain
+    /// of its descendants. Null for a message that was never deleted.
+    /// </summary>
+    public DateTimeOffset? DeletedAt { get; set; }
+
+    /// <summary>When a person last rewrote the words of the message in place, without asking for another reply.</summary>
+    public DateTimeOffset? EditedAt { get; set; }
+
     public MessageRole Role { get; set; }
 
     public Guid? AuthorUserId { get; set; }

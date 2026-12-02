@@ -111,7 +111,7 @@ public sealed class ConnectModelViewModelTests : IDisposable
         model.ChooseProvider("sample-keyless");
 
         model.Named.ShowsKey.Should().BeFalse();
-        model.Named.ReachNote.Should().Be("Drover's server must be able to reach this address.");
+        model.Named.ReachNote.Should().Be("DroverHand's server must be able to reach this address.");
         model.Named.KeyLinkText.Should().BeNull();
     }
 
@@ -408,7 +408,7 @@ public sealed class ConnectModelViewModelTests : IDisposable
         model.Named.ShowsFailure.Should().BeTrue();
         model.Named.ShowsForm.Should().BeFalse();
         model.Named.FailureWords.Should().NotBeNullOrWhiteSpace("the failure sentence is drawn under the title");
-        NamedProviders.FailedTitle.Should().Be("Drover could not load the providers");
+        NamedProviders.FailedTitle.Should().Be("DroverHand could not load the providers");
         NamedProviders.RetryWords.Should().Be("Try again");
         model.Named.OnlyKindWords.Should().BeNull("a list that could not be read does not say the server has one kind");
 

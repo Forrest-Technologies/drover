@@ -6,11 +6,11 @@ public sealed class ToolsSectionViewModel(BotEditorViewModel editor, DroverApi a
     #region Properties
 
     public static string CannotCallTools =>
-        "The model this bot uses cannot call tools, so its tools are not used. Choose a model with tool calling in the Model section to set them.";
+        "This bot's model cannot call tools. Choose a model with tool calling in the Model section before setting up tools.";
 
-    public static string LoadingTools => "Loading the tools.";
+    public static string LoadingTools => "Loading tools.";
 
-    public static string Hint => "A change here applies at once, even to a run in progress. Ask means the bot waits for a person to approve each use.";
+    public static string Hint => "Changes apply immediately, including to runs already in progress. With Ask, the bot waits for a person to approve each use.";
 
     public static string AlwaysAsks => "Asks every time. A person approves each use, whatever this is set to.";
 
@@ -26,17 +26,17 @@ public sealed class ToolsSectionViewModel(BotEditorViewModel editor, DroverApi a
 
     public static string Accept => "Accept the change for every bot";
 
-    public static string NoConnectionsBefore => "This space has no tool connections.";
+    public static string NoConnectionsBefore => "This space has no connected tool servers.";
 
     public static string AddToolServer => "Add a tool server";
 
-    public static string NoConnectionsAfter => "and its tools are listed here.";
+    public static string NoConnectionsAfter => "to list its tools here.";
 
     public static string ToolServersAddress => Addresses.Tools;
 
     public static string QuickLabel => "All tools";
 
-    public static string NoReadingTools => "No tool here is known only to read. A tool server's own claim does not count.";
+    public static string NoReadingTools => "No tools in this group are marked read-only.";
 
     public bool ModelCallsTools => editor.ModelCallsTools;
 
@@ -79,7 +79,7 @@ public sealed class ToolsSectionViewModel(BotEditorViewModel editor, DroverApi a
         return waiting == 0 ? on : $"{on} · {waiting} to review";
     }
 
-    public static string Empty(ToolGroup group) => $"{group.Name} has listed no tools.{(group.Problem is null ? null : $" {group.Problem}")}";
+    public static string Empty(ToolGroup group) => $"{group.Name} lists no tools.{(group.Problem is null ? null : $" {group.Problem}")}";
 
     public static string Facts(BotToolEntry tool) => $"{tool.Name} · {Sensitivity(tool)}";
 
@@ -102,8 +102,9 @@ public sealed class ToolsSectionViewModel(BotEditorViewModel editor, DroverApi a
     public static IReadOnlyList<SegmentOption<string>> OptionsFor(BotToolEntry tool) =>
     [
         new("off", "Off"),
-        new("ask", "Ask", Disabled: tool.Ceiling is "off"),
-        new("allow", "Allow", Disabled: tool.Ceiling is not "allow" || tool.AlwaysAsks),
+        new("ask", tool.Name is "phone.call" ? "Ask me first" : "Ask", Disabled: tool.Ceiling is "off"),
+        new("allow", tool.Name is "phone.call" ? "Call without asking" : "Allow",
+            Disabled: tool.Ceiling is not "allow" || tool.AlwaysAsks),
     ];
 
     public string GrantLabel(BotToolEntry tool) => $"{tool.Title} for {editor.Saved!.Name}";
@@ -166,7 +167,7 @@ public sealed class ToolsSectionViewModel(BotEditorViewModel editor, DroverApi a
         }
     }
 
-    public string ReviewWords => $"The server changed what this tool says it does. Until a person accepts the change, {editor.Saved!.Name} asks before each use.";
+    public string ReviewWords => $"The server changed this tool's definition. {editor.Saved!.Name} will ask before each use until someone accepts the change.";
 
     public static string ReviewedWords(BotToolEntry tool, ToolDefinitionSnapshot reviewed) =>
         $"{(string.IsNullOrWhiteSpace(reviewed.Title) ? tool.Name : reviewed.Title)}\n{reviewed.Description}";

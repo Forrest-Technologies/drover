@@ -25,7 +25,7 @@ public sealed partial class ConnectViewModel(
 
     #region Properties
 
-    public static string Title => "Connect to Drover";
+    public static string Title => "Connect to DroverHand";
 
     public string SubmitLabel => Busy ? "Connecting" : "Connect";
 
@@ -56,13 +56,13 @@ public sealed partial class ConnectViewModel(
             }
             else
             {
-                Problem = "That address did not respond as a Drover server.";
+                Problem = "That address did not respond as a DroverHand server.";
             }
         }
         catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException)
         {
-            logger.LogWarning(exception, "Could not connect to the Drover server");
-            Problem = "Could not reach Drover. Check the address and try again.";
+            logger.LogWarning(exception, "Could not connect to the DroverHand server");
+            Problem = "Could not reach DroverHand. Check the address and try again.";
         }
         finally
         {

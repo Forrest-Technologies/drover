@@ -18,7 +18,21 @@ public sealed class ModelSignInReturnEndpointTests(PostgresServer postgres) : Se
     #region Properties
 
     protected override IReadOnlyDictionary<string, string?> Settings =>
-        new Dictionary<string, string?>(base.Settings) { ["Drover:PublicUrl"] = PublicAddress };
+        new Dictionary<string, string?>(base.Settings)
+        {
+            ["Drover:PublicUrl"] = PublicAddress,
+            [$"{PoeSignInOptions.Section}:ClientId"] = "poe-test-client",
+        };
+
+    #endregion
+
+    #region Overrides
+
+    protected override void ConfigureServices(IServiceCollection services)
+    {
+        services.AddSingleton<IModelClientProvider>(_ => new ScriptedModelProvider(new ScriptedModel(), FakeModelSignIn.OpenKind));
+        services.AddSingleton<IModelSignIn>(open);
+    }
 
     #endregion
 
@@ -131,14 +145,24 @@ public sealed class ModelSignInReturnEndpointTests(PostgresServer postgres) : Se
         ids.Distinct().Should().HaveCount(ids.Count);
     }
 
-    #endregion
-
-    #region Overrides
-
-    protected override void ConfigureServices(IServiceCollection services)
+    [Fact]
+    public async Task A_poe_sign_in_with_no_listener_is_refused_because_web_and_phone_return_is_not_offered()
     {
-        services.AddSingleton<IModelClientProvider>(_ => new ScriptedModelProvider(new ScriptedModel(), FakeModelSignIn.OpenKind));
-        services.AddSingleton<IModelSignIn>(open);
+        var owner = await SeedPerson("owner");
+        var client = await SignedIn(owner);
+
+        var headless = await client.Post($"{Path(owner.SpaceId)}/sign-in", new StartModelSignInRequest(PoeSignIn.ConnectionKind, null));
+        var desktop = await client.Post(
+            $"{Path(owner.SpaceId)}/sign-in",
+            new StartModelSignInRequest(PoeSignIn.ConnectionKind, FakeModelSignIn.RedirectUri.AbsoluteUri));
+
+        headless.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var refused = await headless.Content.ReadAsStringAsync(Token);
+        refused.Should().Contain("cannot receive").And.NotContain("/api/model-sign-in/return/");
+        desktop.StatusCode.Should().Be(HttpStatusCode.OK, await desktop.Content.ReadAsStringAsync(Token));
+        var started = (await desktop.Content.ReadFromJsonAsync<ModelSignInStarted>(Token))!;
+        Query(new Uri(started.Address))["redirect_uri"].Should().Be("http://localhost:1455/auth/callback");
+        started.Address.Should().NotContain("/api/model-sign-in/return/");
     }
 
     #endregion

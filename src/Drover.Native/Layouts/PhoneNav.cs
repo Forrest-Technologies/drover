@@ -27,7 +27,7 @@ public sealed class PhoneNav : Grid
 
     public PhoneNav()
     {
-        AutomationProperties.SetName(cells, "Drover");
+        AutomationProperties.SetName(cells, "DroverHand");
         AutomationProperties.SetLandmarkType(cells, AutomationLandmarkType.Navigation);
 
         foreach (var link in links)

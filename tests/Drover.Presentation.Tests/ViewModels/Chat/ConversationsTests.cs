@@ -266,6 +266,30 @@ public sealed class ConversationsTests
     }
 
     [Fact]
+    public void ConversationStatus_shows_tokens_for_finished_reply_without_text_and_when_cost_is_unknown()
+    {
+        var run = Guid.CreateVersion7();
+        var user = Guid.CreateVersion7();
+        var call = Guid.CreateVersion7();
+        var reply = Message(
+            "assistant",
+            false,
+            new PartView("tool_call", ToolCallId: call, ToolName: "conversation.show", Arguments: "{}")) with
+        {
+            RunId = run,
+            RunPrincipalUserId = user,
+        };
+
+        var shown = new[] { reply }.ToChatMessages(reader: new UsageReader(user, IsSpaceAdmin: false)).Single();
+
+        shown.Text.Should().BeEmpty();
+        shown.Tools.Should().ContainSingle();
+        shown.RunId.Should().Be(run);
+        shown.FinishesReply.Should().BeTrue();
+        shown.EndsReply.Should().BeTrue();
+    }
+
+    [Fact]
     public void A_messages_versions_are_switched_at_the_message_and_a_replys_at_its_last_words()
     {
         var earlier = Guid.CreateVersion7();
@@ -322,6 +346,93 @@ public sealed class ConversationsTests
         var shown = timeline.ToChatMessages().OfferingVersions(idle: true);
 
         shown.Single().Should().Match<ChatMessage>(message => message.MayEdit && !message.MayRegenerate);
+    }
+
+    #endregion
+
+    #region Message actions
+
+    [Fact]
+    public void Every_message_of_the_person_may_be_edited_and_sent_again_and_every_reply_written_again_while_the_conversation_is_free()
+    {
+        var mine = Guid.NewGuid();
+        MessageView[] timeline =
+        [
+            Message("user", false, new PartView("text", "First")) with { AuthorUserId = mine },
+            Message("assistant", false, new PartView("text", "First answer.")) with { RunId = Guid.NewGuid(), RunPrincipalUserId = mine },
+            Message("user", false, new PartView("text", "Second")) with { AuthorUserId = mine },
+            Message("assistant", false, new PartView("text", "Second answer.")) with { RunId = Guid.NewGuid(), RunPrincipalUserId = mine },
+        ];
+        var reader = new UsageReader(mine, false);
+
+        var free = timeline.ToChatMessages(reader: reader).OfferingVersions(idle: true);
+        var busy = timeline.ToChatMessages(reader: reader).OfferingVersions(idle: false);
+
+        free.Select(message => (message.MayResend, message.MayAnother)).Should().Equal((true, false), (false, true), (true, false), (false, true));
+        free.Should().OnlyContain(message => message.MayDelete);
+        free.Where(message => !message.FromPerson).Should().OnlyContain(message => message.MayChangeText);
+        free.Where(message => message.FromPerson).Should().OnlyContain(message => !message.MayChangeText, "a sent message is edited and sent again");
+        busy.Should().OnlyContain(message => !message.MayResend && !message.MayAnother && !message.MayDelete && !message.MayChangeText);
+    }
+
+    [Fact]
+    public void Another_members_message_and_the_reply_written_for_them_can_only_be_copied()
+    {
+        var mine = Guid.NewGuid();
+        MessageView[] timeline =
+        [
+            Message("user", false, new PartView("text", "Theirs")) with { AuthorUserId = Guid.NewGuid() },
+            Message("assistant", false, new PartView("text", "For them.")) with { RunId = Guid.NewGuid(), RunPrincipalUserId = Guid.NewGuid() },
+        ];
+
+        var shown = timeline.ToChatMessages(reader: new UsageReader(mine, false)).OfferingVersions(idle: true);
+
+        shown.Select(message => ChatRows.MessageActions(message, true, true, true, true))
+            .Should().OnlyContain(actions => actions.SequenceEqual(new[] { MessageAction.Copy }));
+    }
+
+    [Fact]
+    public void A_message_waiting_to_be_sent_may_be_unsent_or_rewritten_while_the_bot_works_and_nothing_else_may()
+    {
+        var mine = Guid.NewGuid();
+        MessageView[] timeline =
+        [
+            Message("user", false, new PartView("text", "Waiting")) with { IsPending = true, AuthorUserId = mine },
+        ];
+
+        var shown = timeline.ToChatMessages(reader: new UsageReader(mine, false)).OfferingVersions(idle: false).Single();
+
+        ChatRows.MessageActions(shown, true, true, true, true).Should().Equal(MessageAction.Copy, MessageAction.EditText, MessageAction.Delete);
+    }
+
+    [Fact]
+    public void A_reply_still_arriving_offers_copy_and_nothing_else_and_a_menu_never_lists_what_it_cannot_do()
+    {
+        var arriving = new ChatMessage(Guid.NewGuid().ToString(), false, "Half an answ", Streaming: true) with { MayDelete = true, MayChangeText = true };
+        var finished = new ChatMessage(Guid.NewGuid().ToString(), false, "An answer.") with { MayDelete = true, MayChangeText = true, MayAnother = true };
+
+        ChatRows.MessageActions(arriving, true, true, true, true).Should().Equal(MessageAction.Copy);
+        ChatRows.MessageActions(finished, true, true, true, true).Should().Equal(MessageAction.Copy, MessageAction.EditText, MessageAction.AnotherReply, MessageAction.Delete);
+        ChatRows.MessageActions(finished, false, false, false, false).Should().Equal([MessageAction.Copy], "the screen has no way to ask the server");
+    }
+
+    [Fact]
+    public void Only_the_last_words_of_a_reply_are_rewritten_in_place_and_the_menu_button_stands_where_a_row_does()
+    {
+        var mine = Guid.NewGuid();
+        var run = Guid.NewGuid();
+        MessageView[] timeline =
+        [
+            Message("user", false, new PartView("text", "Ask")) with { AuthorUserId = mine },
+            Message("assistant", false, new PartView("text", "Working on it.")) with { RunId = run, RunPrincipalUserId = mine },
+            Message("assistant", false, new PartView("text", "Done.")) with { RunId = run, RunPrincipalUserId = mine },
+        ];
+
+        var shown = timeline.ToChatMessages(reader: new UsageReader(mine, false)).OfferingVersions(idle: true);
+
+        shown.Select(message => message.MayChangeText).Should().Equal(false, false, true);
+        ChatRows.ShowsMoreButton(shown[0], ChatRows.MessageActions(shown[0], true, true, true, true)).Should().BeTrue("the last message of the person has its row");
+        ChatRows.ShowsMoreButton(shown[0] with { MayEdit = false }, ChatRows.MessageActions(shown[0], true, true, true, true)).Should().BeFalse("an older message opens its menu by gesture");
     }
 
     #endregion

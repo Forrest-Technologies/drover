@@ -55,6 +55,67 @@ public sealed class AgentFrameworkProofs(PostgresFixture postgres) : IAsyncLifet
 
     #endregion
 
+    #region Tool Result Completion
+
+    [Fact]
+    public async Task Unpersisted_gate_calls_are_counted_once_without_replacing_a_recorded_batch()
+    {
+        var execution = await world.NewRun(
+            "Look it up",
+            [new ToolSpec("lookup"), new ToolSpec("write", ToolSensitivity.Write)]);
+        var thread = await world.Read(db => db.Threads.SingleAsync(found => found.Id == execution.ThreadId));
+        var context = new RunContext(
+            execution,
+            new ScriptedGovernor(new ScriptedTools()),
+            Database(services),
+            thread);
+
+        context.EnsureRequestedCall("lookup", "fallback-1");
+        context.EnsureRequestedCall("lookup", "fallback-1");
+        context.EnsureRequestedCall("lookup", "fallback-2");
+        context.EnsureRequestedCall("write", "fallback-1");
+        context.EarlierCallsOfSameTool("lookup", "fallback-1").Should().Be(0);
+        context.EarlierCallsOfSameTool("lookup", "fallback-2").Should().Be(1);
+        context.EarlierCallsOfSameTool("write", "fallback-1").Should().Be(0);
+
+        var first = new FunctionCallContent("full-1", "lookup");
+        var second = new FunctionCallContent("full-2", "write");
+        context.NoteRequestedCalls([first, second]);
+        context.EnsureRequestedCall(first.Name, first.CallId);
+        context.EnsureRequestedCall(second.Name, second.CallId);
+
+        context.CallsRequestedBefore(second.Name, second.CallId)
+            .Should().ContainSingle()
+            .Which.CallId.Should().Be(first.CallId);
+        context.EarlierCallsOfSameTool(first.Name, first.CallId).Should().Be(2);
+        context.EarlierCallsOfSameTool(second.Name, second.CallId).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_framework_result_does_not_finish_a_replayable_catalog_call_before_replay()
+    {
+        var execution = await world.NewRun("Look it up", [new ToolSpec("lookup")]);
+        var thread = await world.Read(db => db.Threads.SingleAsync(found => found.Id == execution.ThreadId));
+        var context = new RunContext(
+            execution,
+            new ScriptedGovernor(new ScriptedTools()),
+            Database(services),
+            thread);
+        Dictionary<string, object?> arguments = [];
+        var call = new FunctionCallContent("c1", "lookup", arguments);
+        context.NoteRequestedCalls([call]);
+
+        var completion = context.Finished(call.Name, call.CallId);
+        context.MarkFinishedFromResult(call.CallId);
+
+        completion.IsCompleted.Should().BeFalse(
+            "the history provider must finish a replayable catalog call after replay");
+        context.MarkFinished(call.Name, call.CallId);
+        completion.IsCompleted.Should().BeTrue("the call is released after its actual completion");
+    }
+
+    #endregion
+
     #region Proof 4: A Workflow Resumes From A PostgreSQL Checkpoint
 
     [Fact]
@@ -312,6 +373,38 @@ public sealed class AgentFrameworkProofs(PostgresFixture postgres) : IAsyncLifet
         model.Requests[1].Should().Contain(new SeenMessage("tool", $"c1 = {expired}"));
         (await world.Read(db => db.ToolCalls.SingleAsync(call => call.RunId == run.RunId)))
             .Status.Should().Be(ToolCallStatus.Denied);
+    }
+
+    #endregion
+
+    #region Proof: An Approval Answered In The Same Execution
+
+    /// <summary>
+    /// Issue 1021: a pending approval request is answered inside the execution that raised it, by handing the
+    /// framework the response on the same session object, with nothing saved, reloaded or released between. The
+    /// wrapped tool runs once, after the answer, and the model is called for its next turn on the same session.
+    /// </summary>
+    [Fact]
+    public async Task A_pending_approval_can_be_answered_inside_the_same_execution()
+    {
+        var invoked = 0;
+        var send = new ApprovalRequiredAIFunction(AIFunctionFactory.Create(() => { invoked++; return "sent"; }, "send_email"));
+        var model = new ScriptedModel([new ToolCallOutput("c1", "send_email")], [new TextOutput("Sent.")]);
+        var agent = new ScriptedChatClient(model).AsAIAgent(new ChatClientAgentOptions { ChatOptions = new ChatOptions { Tools = [send] } });
+        var session = await agent.CreateSessionAsync(TestContext.Current.CancellationToken);
+
+        var first = await agent.RunAsync("Email the report", session, cancellationToken: TestContext.Current.CancellationToken);
+        var request = first.Messages.SelectMany(message => message.Contents).OfType<ToolApprovalRequestContent>().Should().ContainSingle().Subject;
+        var call = request.ToolCall.Should().BeOfType<FunctionCallContent>().Subject;
+        invoked.Should().Be(0, "nothing runs before the request is answered");
+
+        var answer = new ChatMessage(ChatRole.User, [new ToolApprovalResponseContent(request.RequestId, true, new FunctionCallContent(call.CallId, string.Empty))]);
+        var second = await agent.RunAsync(answer, session, cancellationToken: TestContext.Current.CancellationToken);
+
+        invoked.Should().Be(1, "the answered call runs once, in the same execution");
+        second.Text.Should().Be("Sent.");
+        model.Requests.Should().HaveCount(2, "one model call raised the request and one more follows the answer: no call is repeated");
+        model.Requests[1].Should().Contain(new SeenMessage("tool", "c1 = \"sent\""));
     }
 
     #endregion

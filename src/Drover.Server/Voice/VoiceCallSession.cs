@@ -29,6 +29,8 @@ public sealed class VoiceCallSession(
 
     public const string RunStarted = "The bot started working in this conversation, so the call ended.";
 
+    public const string ConversationGone = "This conversation is no longer available, so the call ended.";
+
     public const string ClientTooSlow = "The connection could not keep up with the call, so it ended.";
 
     public const string FrameTooLarge = "The call received something that is not microphone audio, so it ended.";
@@ -56,6 +58,8 @@ public sealed class VoiceCallSession(
     private long outputTokens;
 
     private int exchanges;
+
+    private int cardsInTurn;
 
     // The runs waited for on behalf of work the model handed over.
     private readonly List<Task> works = [];
@@ -194,8 +198,9 @@ public sealed class VoiceCallSession(
                 RealtimeBotSaying saying => Queue(new VoiceCallFrame(VoiceCallMessages.BotSaying) { Text = saying.Text }),
                 RealtimeBotSaid said => await BotSaid(said.Text, cancellationToken),
                 RealtimeWorkHandedOver work => HandedOver(work.WorkId, cancellationToken),
+                RealtimeToolRequested requested => await ToolRequested(requested, cancellationToken),
                 RealtimeTurnUsage usage => Count(usage),
-                RealtimeFailed failed => Queue(new VoiceCallFrame(VoiceCallMessages.Failed) { Message = failed.Message }),
+                RealtimeFailed failed => HandleProviderError(failed),
                 _ => true,
             };
 
@@ -251,8 +256,11 @@ public sealed class VoiceCallSession(
     /// A reply still waiting for the words it answered is written now: the person is speaking again, so those words
     /// are not coming.
     /// </summary>
-    private async Task<bool> PersonStarted(CancellationToken cancellationToken) =>
-        Queue(new VoiceCallFrame(VoiceCallMessages.PersonStarted)) && await Write(null, Take(ref botWaiting), cancellationToken);
+    private async Task<bool> PersonStarted(CancellationToken cancellationToken)
+    {
+        cardsInTurn = 0;
+        return Queue(new VoiceCallFrame(VoiceCallMessages.PersonStarted)) && await Write(null, Take(ref botWaiting), cancellationToken);
+    }
 
     /// <summary>
     /// Some providers write down what the person said only after the bot has answered it. A reply that is waiting
@@ -260,6 +268,8 @@ public sealed class VoiceCallSession(
     /// </summary>
     private async Task<bool> PersonSaid(string text, CancellationToken cancellationToken)
     {
+        cardsInTurn = 0;
+
         if (!Queue(new VoiceCallFrame(VoiceCallMessages.PersonSaid) { Text = text }))
         {
             return false;
@@ -352,6 +362,47 @@ public sealed class VoiceCallSession(
         }
     }
 
+    private async Task<bool> ToolRequested(RealtimeToolRequested requested, CancellationToken cancellationToken)
+    {
+        if (personWaiting is not null && !await Write(Take(ref personWaiting), null, cancellationToken))
+        {
+            return false;
+        }
+
+        var outcome = await voice.ShowCallCard(plan, requested.CallId, requested.Name, requested.Arguments, cardsInTurn, cancellationToken);
+
+        if (outcome.Write is not CallWrite.Written)
+        {
+            failure = outcome.Write switch
+            {
+                CallWrite.RunActive => RunStarted,
+                CallWrite.Gone => ConversationGone,
+                _ => null,
+            };
+            End(VoiceCallEndReasons.Server);
+            return false;
+        }
+
+        if (outcome.Shown)
+        {
+            cardsInTurn++;
+        }
+
+        await model.SendToolResult(requested.CallId, outcome.Output, cancellationToken);
+        return true;
+    }
+
+    private bool HandleProviderError(RealtimeFailed failed)
+    {
+        logger.LogWarning(
+            "The live call in thread {ThreadId} through connection {ConnectionId} received a provider error ({Failure}, code: {ErrorCode})",
+            plan.ThreadId,
+            plan.ConnectionId,
+            failed.Failure,
+            failed.Code ?? "unknown");
+        return Queue(new VoiceCallFrame(VoiceCallMessages.Failed) { Message = failed.Message });
+    }
+
     /// <summary>False when the conversation can no longer take the call's words, which ends the call.</summary>
     private async Task<bool> Write(string? person, string? bot, CancellationToken cancellationToken)
     {
@@ -374,7 +425,12 @@ public sealed class VoiceCallSession(
             return true;
         }
 
-        failure = written is CallWrite.RunActive ? RunStarted : null;
+        failure = written switch
+        {
+            CallWrite.RunActive => RunStarted,
+            CallWrite.Gone => ConversationGone,
+            _ => null,
+        };
         End(VoiceCallEndReasons.Server);
         return false;
     }

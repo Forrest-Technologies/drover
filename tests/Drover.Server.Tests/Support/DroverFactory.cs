@@ -15,22 +15,33 @@ public sealed class DroverFactory(
     Action<IServiceCollection>? configure = null,
     bool listsTestKinds = false) : WebApplicationFactory<Program>
 {
-    #region Public Methods
-
-    /// <summary>Where the server under test keeps stored files: beside its key ring, removed with it.</summary>
-    public static string FilesPath(string keyRing) => $"{keyRing}-files";
-
-    #endregion
-
     #region Constants
 
     public const string RemoteIpHeader = "X-Test-Remote-Ip";
 
     /// <summary>The kinds a hosted server under test offers when its test does not say.</summary>
     public static IReadOnlyList<string> HostedTestKinds { get; } =
-        ["scripted", "scripted_model", "openai_compatible", "venice", FakeModelSignIn.PlanKind, FakeModelSignIn.OpenKind, AnthropicPlanSignIn.ConnectionKind, OpenRouterSignIn.ConnectionKind];
+    [
+        "scripted",
+        "scripted_model",
+        "openai_compatible",
+        "venice",
+        FakeModelSignIn.PlanKind,
+        FakeModelSignIn.OpenKind,
+        AnthropicPlanSignIn.ConnectionKind,
+        OpenRouterSignIn.ConnectionKind,
+        PoeSignIn.ConnectionKind,
+        XaiPlanSignIn.ConnectionKind,
+    ];
 
     public const string AllowedKindsSetting = "Drover:Policy:Rules:AllowedModelProviderKinds";
+
+    #endregion
+
+    #region Public Methods
+
+    /// <summary>Where the server under test keeps stored files: beside its key ring, removed with it.</summary>
+    public static string FilesPath(string keyRing) => $"{keyRing}-files";
 
     #endregion
 

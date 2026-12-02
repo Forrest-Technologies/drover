@@ -11,7 +11,7 @@ public sealed class Disclosure : Grid
 
     private readonly Facet frame = new();
 
-    private readonly PlainButton toggle = new() { HoverFill = "DvBg2", RingInside = true, Radius = null };
+    private readonly DisclosureButton toggle;
 
     private readonly TextBlock title = Styles.Text(null);
 
@@ -22,8 +22,6 @@ public sealed class Disclosure : Grid
     private readonly Icon mark = new() { VerticalAlignment = VerticalAlignment.Center };
 
     private readonly ContentPresenter body = new();
-
-    private readonly TravelLine travel = new();
 
     #endregion
 
@@ -47,7 +45,7 @@ public sealed class Disclosure : Grid
         content.Children.Add(words);
         content.Children.Add(mark);
 
-        toggle.Content = content;
+        toggle = new(this) { HoverFill = "DvBg2", RingInside = true, Radius = null, Content = content };
         toggle.MinHeight = Targets.Minimum;
         toggle.HorizontalAlignment = HorizontalAlignment.Stretch;
         toggle.HorizontalContentAlignment = HorizontalAlignment.Stretch;
@@ -58,9 +56,6 @@ public sealed class Disclosure : Grid
         SetRow(body, 1);
         frame.Children.Add(toggle);
         frame.Children.Add(body);
-        SetRowSpan(travel, 2);
-        travel.Margin = TravelLine.Over(frame.Padding);
-        frame.Children.Add(travel);
         Children.Add(frame);
         Show();
         this.WhenShownOrRethemed(Show);
@@ -79,9 +74,10 @@ public sealed class Disclosure : Grid
     public static readonly DependencyProperty EdgeProperty = Dp.Register<Disclosure, string?>(nameof(Edge), null, section => section.Show());
 
     public static readonly DependencyProperty RunningProperty =
-        Dp.Register<Disclosure, bool>(nameof(Running), false, section => section.travel.IsRunning = section.Running);
+        Dp.Register<Disclosure, bool>(nameof(Running), false, section => section.Show());
 
-    public static readonly DependencyProperty OpenProperty = Dp.Register<Disclosure, bool>(nameof(Open), false, section => section.Show());
+    public static readonly DependencyProperty OpenProperty =
+        Dp.Register<Disclosure, bool>(nameof(Open), false, section => section.ShowOpenState());
 
     public static readonly DependencyProperty BodyProperty = Dp.Register<Disclosure, object?>(nameof(Body), null, section => section.Show());
 
@@ -89,6 +85,9 @@ public sealed class Disclosure : Grid
         Dp.Register<Disclosure, string>(nameof(TitleWeight), "DvWeightHeading", section => section.Show());
 
     public static readonly DependencyProperty SummaryWrapsProperty = Dp.Register<Disclosure, bool>(nameof(SummaryWraps), true, section => section.Show());
+
+    public static readonly DependencyProperty SummaryLinesProperty =
+        Dp.Register<Disclosure, int>(nameof(SummaryLines), 0, section => section.Show());
 
     public static readonly DependencyProperty InsetProperty = Dp.Register<Disclosure, string>(nameof(Inset), "DvSpace4", section => section.Show());
 
@@ -120,12 +119,15 @@ public sealed class Disclosure : Grid
         set => SetValue(EdgeProperty, value);
     }
 
-    /// <summary>True while a tool the section is about runs: the line of a running tool travels around its frame.</summary>
+    /// <summary>True while a tool the section is about runs: its frame's edge lies still in the theme's own color.</summary>
     public bool Running
     {
         get => (bool)GetValue(RunningProperty);
         set => SetValue(RunningProperty, value);
     }
+
+    // The edge's color when nothing marks it.
+    private string Resting => Open ? "DvText3" : "DvLine";
 
     /// <summary>Whether the section is open. It can be bound both ways.</summary>
     public bool Open
@@ -155,11 +157,36 @@ public sealed class Disclosure : Grid
         set => SetValue(SummaryWrapsProperty, value);
     }
 
+    /// <summary>The number of summary lines shown while closed, or zero for all of them.</summary>
+    public int SummaryLines
+    {
+        get => (int)GetValue(SummaryLinesProperty);
+        set => SetValue(SummaryLinesProperty, value);
+    }
+
     /// <summary>The space between the frame's sides and what is in it, as a token name. A card set inside another keeps less on a phone.</summary>
     public string Inset
     {
         get => (string)GetValue(InsetProperty);
         set => SetValue(InsetProperty, value);
+    }
+
+    #endregion
+
+    #region Public Methods
+
+    /// <summary>Puts the focus on the control that opens the section.</summary>
+    public void TakeFocus() => toggle.TakeFocus();
+
+    /// <summary>
+    /// Marks the edge with a color for a moment, then lets it settle back to the edge at rest: how a tool ended, seen as
+    /// it happens. Any later change to the section draws the edge at rest at once.
+    /// </summary>
+    public void Settle(string colorKey)
+    {
+        var brush = new SolidColorBrush(Tokens.Color(this, colorKey));
+        frame.Edge = brush;
+        Motion.Settle(brush, Tokens.Color(this, Resting));
     }
 
     #endregion
@@ -171,7 +198,8 @@ public sealed class Disclosure : Grid
         title.Text = Title;
         title.FontWeight = (Windows.UI.Text.FontWeight)Tokens.Dictionary[TitleWeight];
         summary.TextWrapping = SummaryWraps ? TextWrapping.Wrap : TextWrapping.NoWrap;
-        summary.TextTrimming = SummaryWraps ? TextTrimming.None : TextTrimming.CharacterEllipsis;
+        summary.TextTrimming = SummaryWraps && SummaryLines == 0 ? TextTrimming.None : TextTrimming.CharacterEllipsis;
+        summary.MaxLines = SummaryLines;
         toggle.Padding = Tokens.Space(Inset, "DvSpace3");
         body.Padding = new(Tokens.Number(Inset), Tokens.Number("DvSpace2"), Tokens.Number(Inset), Tokens.Number("DvSpace5"));
         status.Content = Status;
@@ -182,11 +210,59 @@ public sealed class Disclosure : Grid
         body.Content = Open ? Body : null;
         body.Visibility = Open ? Visibility.Visible : Visibility.Collapsed;
         frame.Role = FacetRole.Frame;
-        frame.Edge = Tokens.Brush(this, Edge ?? (Open ? "DvText3" : "DvLine"));
+        frame.Edge = Tokens.Brush(this, Running ? "DvEmber" : Edge ?? Resting);
 
-        // Read out as one control: the title, then the summary, and whether it is open.
         AutomationProperties.SetName(toggle, !Open && Summary is not null ? $"{Title}, {Summary}" : Title);
-        AutomationProperties.SetItemStatus(toggle, Open ? "Expanded" : "Collapsed");
+    }
+
+    private void ShowOpenState()
+    {
+        Show();
+        (FrameworkElementAutomationPeer.FromElement(toggle) as DisclosureButtonPeer)?.TellOpenChanged();
+    }
+
+    #endregion
+
+    #region Nested Types
+
+    private sealed class DisclosureButton(Disclosure owner) : PlainButton
+    {
+        protected override AutomationPeer OnCreateAutomationPeer() => new DisclosureButtonPeer(this, owner);
+    }
+
+    private sealed class DisclosureButtonPeer(DisclosureButton button, Disclosure owner)
+        : ButtonAutomationPeer(button), IExpandCollapseProvider
+    {
+        #region Properties
+
+        public ExpandCollapseState ExpandCollapseState =>
+            owner.Open ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed;
+
+        #endregion
+
+        #region Interface Implementations
+
+        public void Expand() => owner.Open = true;
+
+        public void Collapse() => owner.Open = false;
+
+        #endregion
+
+        #region Public Methods
+
+        public void TellOpenChanged() => RaisePropertyChangedEvent(
+            ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,
+            owner.Open ? ExpandCollapseState.Collapsed : ExpandCollapseState.Expanded,
+            ExpandCollapseState);
+
+        #endregion
+
+        #region Private Methods
+
+        protected override object? GetPatternCore(PatternInterface patternInterface) =>
+            patternInterface is PatternInterface.ExpandCollapse ? this : base.GetPatternCore(patternInterface);
+
+        #endregion
     }
 
     #endregion

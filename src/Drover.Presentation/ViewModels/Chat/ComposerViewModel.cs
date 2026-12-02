@@ -2,8 +2,7 @@ namespace Drover.Presentation.ViewModels.Chat;
 
 /// <summary>
 /// The field a person writes to a bot in, and what stands beside it: Send, Stop while the bot works, the files
-/// chosen for the message, and the row of options behind the plus button. The row offers the model the
-/// conversation answers with when the bot may use more than one. The conversation around it says what is going on
+/// chosen for the message, and the models the conversation may answer with. The conversation around it says what is going on
 /// and hears what the person does.
 /// </summary>
 public sealed partial class ComposerViewModel : ObservableObject
@@ -15,12 +14,8 @@ public sealed partial class ComposerViewModel : ObservableObject
     private string botName = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsSend), nameof(HasTwoActions), nameof(IsWorking))]
+    [NotifyPropertyChangedFor(nameof(ShowsSend), nameof(HasTwoActions))]
     private bool running;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsWorking))]
-    private bool waiting;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSend))]
@@ -47,14 +42,15 @@ public sealed partial class ComposerViewModel : ObservableObject
     private string text = string.Empty;
 
     [ObservableProperty]
-    private bool optionsOpen;
-
-    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasModelChoice))]
     private IReadOnlyList<ModelOption> modelOptions = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasModelChoice))]
     private string chosenModel = BotsOwnModel;
+
+    [ObservableProperty]
+    private bool choosingModel;
 
     #endregion
 
@@ -75,8 +71,8 @@ public sealed partial class ComposerViewModel : ObservableObject
     /// <summary>A chosen file taken off before sending.</summary>
     public Func<Guid, Task>? OnRemoveFile { get; set; }
 
-    /// <summary>The model the person chose for the conversation's next replies, or null for the bot's own.</summary>
-    public Func<string?, Task>? OnModelChosen { get; set; }
+    /// <summary>The model and connection chosen for the conversation's next replies, or nulls for the bot's own.</summary>
+    public Func<string?, Guid?, Task>? OnModelChosen { get; set; }
 
     /// <summary>Stops the whole run, including work it handed to other bots.</summary>
     public Func<Task>? OnCancel { get; set; }
@@ -100,16 +96,21 @@ public sealed partial class ComposerViewModel : ObservableObject
     /// <summary>True while Stop and Send stand side by side, which a narrow window lays out on two rows.</summary>
     public bool HasTwoActions => Running && HasSomething;
 
-    /// <summary>True while the bot works and does not wait for a person: the line travels around the composer then.</summary>
-    public bool IsWorking => Running && !Waiting;
-
     /// <summary>The value of the option that answers with the bot's own model.</summary>
     public static string BotsOwnModel => string.Empty;
 
+    public string? ActiveModelName { get; private set; }
+
+    public Guid? ChosenModelConnectionId { get; private set; }
+
+    public string? ModelConnectionName { get; set; }
+
+    public Func<IReadOnlyList<ModelOption>>? RecentModels { get; set; }
+
     public static string ModelLabel => "Model for this conversation";
 
-    /// <summary>The choice is offered only when there is one to make.</summary>
-    public bool HasModelChoice => ModelOptions.Count > 1;
+    /// <summary>The picker can change an offered model or reset a saved choice to the bot's default.</summary>
+    public bool HasModelChoice => ModelOptions.Count > 0 && (ModelOptions.Count > 1 || ChosenModel != BotsOwnModel);
 
     /// <summary>Whether the conversation takes files now. Attach, a paste of files and a drop all follow it.</summary>
     public bool TakesFiles
@@ -129,9 +130,6 @@ public sealed partial class ComposerViewModel : ObservableObject
 
     /// <summary>Raised to put the cursor in the message field.</summary>
     public event Action? FocusRequested;
-
-    /// <summary>Raised when the row of options opened, to put the focus on its first option.</summary>
-    public event Action? OptionsFocusRequested;
 
     #endregion
 
@@ -157,17 +155,6 @@ public sealed partial class ComposerViewModel : ObservableObject
     /// <summary>Puts the cursor back in the message field.</summary>
     public void Focus() => FocusRequested?.Invoke();
 
-    /// <summary>Opening the row by keyboard puts focus on its first option, since the row comes before the plus button.</summary>
-    [RelayCommand]
-    public void ToggleOptions()
-    {
-        OptionsOpen = !OptionsOpen;
-        if (OptionsOpen)
-        {
-            OptionsFocusRequested?.Invoke();
-        }
-    }
-
     /// <summary>
     /// Shows what the server said the conversation may answer with: the bot's own model first, then the others it may
     /// choose. Nothing is offered while that is not known.
@@ -178,22 +165,45 @@ public sealed partial class ComposerViewModel : ObservableObject
             ? []
             :
             [
-                new(BotsOwnModel, $"{choice.BotModelName} (the bot's own)"),
-                .. choice.Models.Where(option => option.Model != choice.BotModel).Select(option => new ModelOption(option.Model, option.Name)),
+                new(BotsOwnModel, "Use the bot's default"),
+                .. choice.Models
+                    .Where(option => option.Model != choice.BotModel
+                        || option.ConnectionId != choice.BotModelConnectionId)
+                    .Select(option => new ModelOption(option.Model, option.Name, option.ConnectionId, option.Provider)),
             ];
         ChosenModel = choice?.Chosen ?? BotsOwnModel;
+        ChosenModelConnectionId = choice?.ChosenConnectionId;
+        ActiveModelName = choice is null ? null
+            : ChosenModel == BotsOwnModel ? choice.BotModelName
+            : ModelOptions.FirstOrDefault(option => IsChosen(option))?.Label ?? ChosenModel;
+        OnPropertyChanged(nameof(ActiveModelName));
     }
 
     /// <summary>The person picked a model. The conversation asks the server, which may refuse it.</summary>
-    public Task ChooseModel(string value)
+    public Task ChooseModel(string value) =>
+        ChooseModel(ModelOptions.First(option => option.Value == value));
+
+    /// <summary>The person picked an exact model and connection pair.</summary>
+    public async Task ChooseModel(ModelOption option)
     {
-        if (value == ChosenModel)
+        if (ChoosingModel || IsChosen(option))
         {
-            return Task.CompletedTask;
+            return;
         }
 
-        ChosenModel = value;
-        return OnModelChosen?.Invoke(value == BotsOwnModel ? null : value) ?? Task.CompletedTask;
+        ChoosingModel = true;
+        try
+        {
+            ChosenModel = option.Value;
+            ChosenModelConnectionId = option.ConnectionId;
+            await (OnModelChosen?.Invoke(
+                option.Value == BotsOwnModel ? null : option.Value,
+                option.Value == BotsOwnModel ? null : option.ConnectionId) ?? Task.CompletedTask);
+        }
+        finally
+        {
+            ChoosingModel = false;
+        }
     }
 
     /// <summary>Tells the person something about the files they handed over, in one sentence.</summary>
@@ -319,6 +329,9 @@ public sealed partial class ComposerViewModel : ObservableObject
     #endregion
 
     #region Private Methods
+
+    private bool IsChosen(ModelOption option) =>
+        option.Value == ChosenModel && option.ConnectionId == ChosenModelConnectionId;
 
     // Reading what was handed over can take a while. A conversation that stops taking files meanwhile (it was left,
     // or could not be read) gets none of them.

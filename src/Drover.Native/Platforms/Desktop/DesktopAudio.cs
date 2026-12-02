@@ -161,7 +161,7 @@ internal sealed class DesktopAudio(ILogger<DesktopAudio> logger, IReadOnlyList<M
 
         #region Properties
 
-        public override string Name { get; set; } = "Drover voice";
+        public override string Name { get; set; } = "DroverHand voice";
 
         public int PlayedMilliseconds => (int)(Interlocked.Read(ref playedFrames) * 1000 / Format.SampleRate);
 

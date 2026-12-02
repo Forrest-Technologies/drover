@@ -246,8 +246,8 @@ public sealed class CallViewModelTests : VoiceTest
     }
 
     [Theory]
-    [InlineData(AudioCaptureFailure.PermissionRefused, "Drover is not allowed to use the microphone. Allow it for this site in the browser's site settings, then try again.")]
-    [InlineData(AudioCaptureFailure.NoMicrophone, "This device has no microphone Drover can use. Connect one and try again.")]
+    [InlineData(AudioCaptureFailure.PermissionRefused, "DroverHand is not allowed to use the microphone. Allow it for this site in the browser's site settings, then try again.")]
+    [InlineData(AudioCaptureFailure.NoMicrophone, "This device has no microphone DroverHand can use. Connect one and try again.")]
     public async Task A_microphone_that_cannot_be_used_ends_the_call_before_it_starts(AudioCaptureFailure failure, string sentence)
     {
         Capture.Refuses = failure;
@@ -286,6 +286,26 @@ public sealed class CallViewModelTests : VoiceTest
 
         model.Problem.Should().Be("The sample provider dropped a reply.");
         model.InCall.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_failure_banner_clears_once_the_call_carries_on()
+    {
+        var model = await Ready();
+
+        line.Say(new(VoiceCallMessages.Failed) { Message = "The provider refused part of the call." });
+        await Until(() => model.Problem is not null);
+
+        line.Say(new(VoiceCallMessages.PersonSaid) { Text = "Can you hear me?" });
+        await Until(() => model.Problem is null);
+        model.State.Should().Be(CallState.Thinking);
+
+        line.Say(new(VoiceCallMessages.Failed) { Message = "The provider refused part of the call." });
+        await Until(() => model.Problem is not null);
+
+        line.Say(new(VoiceCallMessages.BotSaying) { Text = "Yes." });
+        await Until(() => model.Problem is null);
+        model.State.Should().Be(CallState.Speaking);
     }
 
     [Fact]

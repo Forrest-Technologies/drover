@@ -64,7 +64,7 @@ public sealed class ExtensionPackagesTests
         var reading = ExtensionPackages.Read(text);
 
         reading.Package.Should().BeNull();
-        reading.Problem.Should().StartWith("This is not an extension file Drover can read.");
+        reading.Problem.Should().StartWith("This is not an extension file DroverHand can read.");
     }
 
     [Theory]
@@ -80,7 +80,7 @@ public sealed class ExtensionPackagesTests
         var reading = ExtensionPackages.Read(text);
 
         reading.Package.Should().BeNull("a file has no field for a grant, for trust, for a credential, for a bot to apply a rule to, or for a default theme");
-        reading.Problem.Should().StartWith("This is not an extension file Drover can read.");
+        reading.Problem.Should().StartWith("This is not an extension file DroverHand can read.");
     }
 
     [Fact]
@@ -96,7 +96,7 @@ public sealed class ExtensionPackagesTests
     [Fact]
     public void A_part_with_no_kind_is_refused() =>
         ExtensionPackages.Read(File("""{"name":"Helpdesk","url":"https://tools.example.test/mcp"}"""))
-            .Problem.Should().Be("This is not an extension file Drover can read. The trouble is at $.contents[0].");
+            .Problem.Should().Be("This is not an extension file DroverHand can read. The trouble is at $.contents[0].");
 
     [Theory]
     [InlineData("""{"version":1,"id":"sample.one","name":"Sample","contents":[{"kind":"mcp_connection","name":"Helpdesk","url":"https://tools.example.test/mcp"}]}""", "This extension is written in version 1 of the format. This server reads version 2.")]
@@ -115,7 +115,7 @@ public sealed class ExtensionPackagesTests
     {
         var deep = $"{string.Concat(Enumerable.Repeat("{\"a\":", 40))}1{new string('}', 40)}";
 
-        ExtensionPackages.Read(deep).Problem.Should().StartWith("This is not an extension file Drover can read.");
+        ExtensionPackages.Read(deep).Problem.Should().StartWith("This is not an extension file DroverHand can read.");
     }
 
     #endregion
@@ -141,7 +141,7 @@ public sealed class ExtensionPackagesTests
     [InlineData("""{"kind":"mcp_connection","name":"Helpdesk","url":"https://user:pass@tools.example.test/mcp"}""", "The tool server in this extension needs a name")]
     [InlineData("""{"kind":"mcp_connection","name":"Helpdesk","url":"https://tools.example.test/mcp?key=sample"}""", "The tool server in this extension needs a name")]
     [InlineData("""{"kind":"mcp_connection","name":" ","url":"https://tools.example.test/mcp"}""", "The tool server in this extension needs a name")]
-    [InlineData("""{"kind":"mcp_connection","name":"Helpdesk","url":"https://tools.example.test/mcp","auth":"basic"}""", "The tool server in this extension must say how Drover proves who is calling")]
+    [InlineData("""{"kind":"mcp_connection","name":"Helpdesk","url":"https://tools.example.test/mcp","auth":"basic"}""", "The tool server in this extension must say how DroverHand proves who is calling")]
     [InlineData("""{"kind":"mcp_connection","name":"Helpdesk","url":"https://tools.example.test/mcp","auth":"header"}""", "The tool server in this extension must name its header")]
     [InlineData("""{"kind":"mcp_connection","name":"Helpdesk","url":"https://tools.example.test/mcp","auth":"none","headerName":"X-Api-Key"}""", "The tool server in this extension must name its header")]
     [InlineData("""{"kind":"mcp_connection","name":"Helpdesk","url":"https://tools.example.test/mcp","auth":"header","headerName":"Host"}""", "The tool server in this extension must name its header")]
@@ -246,7 +246,7 @@ public sealed class ExtensionPackagesTests
     [Fact]
     public void A_theme_may_not_take_one_of_drovers_own_ids() =>
         ExtensionPackages.Read(File(Theme("night-yard")))
-            .Problem.Should().Be("The theme id \"night-yard\" is one of Drover's own. A theme in an extension needs another id.");
+            .Problem.Should().Be("The theme id \"night-yard\" is one of DroverHand's own. A theme in an extension needs another id.");
 
     [Fact]
     public void A_theme_is_held_once_and_must_be_a_theme_file()
@@ -300,7 +300,7 @@ public sealed class ExtensionPackagesTests
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static string File(string contents) => $$"""{"version":2,"id":"sample.one","name":"Sample","contents":[{{contents}}]}""";
 

@@ -7,6 +7,18 @@ public abstract class ImageGeneratorConformance
 
     protected abstract ImageGeneratorUnderTest Start();
 
+    protected virtual void AssertGenerationRequest(WireRequest sent, ModelImageRequest request)
+    {
+        sent.Method.Should().Be("POST");
+        sent.Uri.AbsolutePath.Should().EndWith("/images/generations");
+        sent.Json.GetProperty("prompt").GetString().Should().Be(request.Prompt);
+        sent.Json.GetProperty("model").GetString().Should().Be(request.Model);
+        sent.Json.GetProperty("size").GetString().Should().Be(request.Size);
+        sent.Json.GetProperty("n").GetInt32().Should().Be(1);
+        sent.Json.GetProperty("output_format").GetString().Should().Be("png");
+        sent.Json.TryGetProperty("response_format", out _).Should().BeFalse();
+    }
+
     #endregion
 
     #region Generation
@@ -33,14 +45,7 @@ public abstract class ImageGeneratorConformance
         result.Usage.Should().Be(subject.ExpectedUsage);
 
         var sent = subject.SentRequests().Where(wire => wire.Method == "POST").Should().ContainSingle().Which;
-        sent.Method.Should().Be("POST");
-        sent.Uri.AbsolutePath.Should().EndWith("/images/generations");
-        sent.Json.GetProperty("prompt").GetString().Should().Be(request.Prompt);
-        sent.Json.GetProperty("model").GetString().Should().Be(request.Model);
-        sent.Json.GetProperty("size").GetString().Should().Be(request.Size);
-        sent.Json.GetProperty("n").GetInt32().Should().Be(1);
-        sent.Json.GetProperty("output_format").GetString().Should().Be("png");
-        sent.Json.TryGetProperty("response_format", out _).Should().BeFalse();
+        AssertGenerationRequest(sent, request);
     }
 
     #endregion

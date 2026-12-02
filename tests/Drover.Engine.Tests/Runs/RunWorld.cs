@@ -86,8 +86,17 @@ public sealed class RunWorld : IAsyncDisposable
         Action<IServiceCollection>? everyHost = null)
     {
         var world = new RunWorld(await postgres.CreateDatabase(), script, tools ?? new TestTools(), modelKey, everyHost);
-        await world.Seed();
-        return world;
+
+        try
+        {
+            await world.Seed();
+            return world;
+        }
+        catch
+        {
+            await world.DisposeAsync();
+            throw;
+        }
     }
 
     /// <summary>A new server process that executes runs.</summary>
@@ -113,13 +122,7 @@ public sealed class RunWorld : IAsyncDisposable
         Transact(services => query(services.GetRequiredService<DroverDbContext>()));
 
     /// <summary>Gives the bot a grant for a tool, as a person would in the bot editor.</summary>
-    public Task Grant(string toolName, GrantEffect effect) =>
-        Read(async db =>
-        {
-            var tool = await db.Tools.SingleAsync(found => found.Name == toolName, Token);
-            db.ToolGrants.Add(new ToolGrant { BotId = BotId, ToolId = tool.Id, Effect = effect, GrantedByUserId = UserId });
-            return true;
-        });
+    public Task Grant(string toolName, GrantEffect effect) => GrantTo(BotId, toolName, effect);
 
     /// <summary>Gives any bot of the world a grant for a tool, as its own row, whatever the bots above it hold.</summary>
     public Task GrantTo(Guid botId, string toolName, GrantEffect effect) =>
@@ -166,8 +169,8 @@ public sealed class RunWorld : IAsyncDisposable
             return await db.ToolGrants.Where(grant => grant.BotId == BotId && grant.ToolId == tool.Id).ExecuteDeleteAsync(Token);
         });
 
-    public async Task<Guid> NewThread() =>
-        (await Transact(services => services.GetRequiredService<ThreadService>().Create(BotId, null, UserId, Token)))!.Id;
+    public async Task<Guid> NewThread(string? title = null) =>
+        (await Transact(services => services.GetRequiredService<ThreadService>().Create(BotId, title, UserId, Token)))!.Id;
 
     /// <summary>The person's main thread with the bot, opened through the engine as the API opens it.</summary>
     public async Task<Guid> NewMainThread() =>
@@ -184,6 +187,40 @@ public sealed class RunWorld : IAsyncDisposable
         return post.Run!.Id;
     }
 
+    /// <summary>Posts a message with a bot mention or a conversation reference, as the API does, on any host.</summary>
+    public async Task<Guid> PostReferenced(
+        Guid threadId,
+        string text,
+        IReadOnlyList<MessageReferenceRequest> references,
+        EngineHost? through = null)
+    {
+        var post = await PostRaw(threadId, text, through, references: references);
+        post.Problem.Should().Be(PostProblem.None, post.Detail);
+        return post.Run!.Id;
+    }
+
+    /// <summary>Stores messages in a thread directly, as a conversation a later reference reads.</summary>
+    public Task<IReadOnlyList<Guid>> SeedConversation(
+        Guid threadId,
+        params (MessageRole Role, string Text)[] messages) =>
+        Transact(async services =>
+        {
+            var thread = await services.GetRequiredService<ThreadRepository>().GetThreadForUpdate(threadId, Token)
+                ?? throw new InvalidOperationException($"Thread {threadId} was not found.");
+            List<Message> stored =
+            [
+                .. messages.Select(message => new Message
+                {
+                    Role = message.Role,
+                    Parts = [new TextPart(message.Text)],
+                    CreatedAt = DateTimeOffset.UtcNow,
+                }),
+            ];
+            await services.GetRequiredService<MessageRepository>().AppendMessages(thread, stored, Token);
+            IReadOnlyList<Guid> ids = [.. stored.Select(message => message.Id)];
+            return ids;
+        });
+
     /// <summary>Posts as the world's person, or as <paramref name="asUser"/>. <paramref name="steer"/> is what the sender asked for if the bot is busy.</summary>
     public async Task<MessagePost> PostRaw(
         Guid threadId,
@@ -191,11 +228,13 @@ public sealed class RunWorld : IAsyncDisposable
         EngineHost? through = null,
         bool steer = true,
         Guid? asUser = null,
-        IReadOnlyList<Guid>? fileIds = null)
+        IReadOnlyList<Guid>? fileIds = null,
+        IReadOnlyList<MessageReferenceRequest>? references = null)
     {
         await using var scope = (through ?? seeder).Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<TenantContext>().Set(SpaceId, asUser ?? UserId);
-        return await scope.ServiceProvider.GetRequiredService<RunService>().PostMessage(threadId, text, fileIds ?? [], steer, asUser ?? UserId, Token);
+        return await scope.ServiceProvider.GetRequiredService<RunService>()
+            .PostMessage(threadId, text, fileIds ?? [], steer, asUser ?? UserId, Token, references: references);
     }
 
     /// <summary>Uploads a file to a thread through the engine, as the API does, as the world's person or <paramref name="asUser"/>.</summary>

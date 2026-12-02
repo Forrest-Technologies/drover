@@ -9,6 +9,9 @@ public enum RoutineFocus
     /// <summary>The area with the button that adds a routine.</summary>
     Add,
 
+    /// <summary>The button that adds a daily review.</summary>
+    AddReview,
+
     /// <summary>A row's link to the conversation a run started.</summary>
     Started,
 

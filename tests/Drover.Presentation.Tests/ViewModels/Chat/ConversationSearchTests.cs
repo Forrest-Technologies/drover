@@ -342,7 +342,7 @@ public sealed class ConversationSearchTests : IDisposable
 
         model.State.Should().Be(ConversationSearchState.Failed);
         model.Problem.Should().NotBeNullOrWhiteSpace();
-        ConversationSearchViewModel.FailedTitle.Should().Be("Drover could not search your conversations");
+        ConversationSearchViewModel.FailedTitle.Should().Be("DroverHand could not search your conversations");
         ConversationSearchScreen.For(model.State, model.IsActive).Should().Be(new ConversationSearchScreen(true, true, false, false));
 
         bench.Server.Answer("POST", search, SearchPages.Page(
@@ -391,7 +391,7 @@ public sealed class ConversationSearchTests : IDisposable
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private ConversationSearchViewModel Make() => bench.Make<ConversationSearchViewModel>();
 
@@ -491,7 +491,7 @@ public sealed class ConversationSearchNavigationTests : WorkspaceTest
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     // The same offset MessageList applies when a link names a message. Rows are a fixed height, so a long
     // conversation's foot hides the first message and the moment offset brings it back into the viewport.

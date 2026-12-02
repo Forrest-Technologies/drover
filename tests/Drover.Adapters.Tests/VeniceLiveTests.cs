@@ -122,7 +122,7 @@ public sealed class VeniceLiveTests
 
     #endregion
 
-    #region Helpers
+    #region Protocol Fixtures
 
     private static VeniceProvider BuildProvider()
     {

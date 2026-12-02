@@ -1,14 +1,76 @@
 namespace Drover.Engine.Tests.Files;
 
-/// <summary>Removal and durable storage cleanup for conversation uploads that were never sent.</summary>
+/// <summary>Expiry and durable storage cleanup for deleted conversation files.</summary>
 public sealed class UploadCleanupTests(PostgresServer postgres)
 {
+    #region Private Fields
+
+    private static readonly TimeSpan retention = TimeSpan.FromDays(FilesOptions.DefaultUnsentUploadDays);
+
+    #endregion
+
     #region Public Methods
+
+    [Fact]
+    public async Task An_unsent_upload_younger_than_the_default_stays_and_one_past_it_goes()
+    {
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel());
+        var keptThread = await world.NewThread();
+        var sweptThread = await world.NewThread();
+        var kept = (await world.Upload(keptThread, "kept.txt", "kept"u8.ToArray())).File!;
+        var swept = (await world.Upload(sweptThread, "swept.txt", "swept"u8.ToArray())).File!;
+        await MakeOld(world, TimeSpan.FromDays(6), kept.Id);
+        await MakeOld(world, TimeSpan.FromDays(8), swept.Id);
+
+        var removed = await world.Hosts[0].Services.GetRequiredService<UploadCleanup>().Sweep(RunWorld.Token);
+
+        removed.Should().Be(1);
+        (await world.Read(db => db.Files.AsNoTracking().Select(file => file.Id).ToListAsync(RunWorld.Token)))
+            .Should().BeEquivalentTo([kept.Id]);
+    }
+
+    [Fact]
+    public async Task Unsent_uploads_are_kept_forever_when_the_operator_sets_no_limit()
+    {
+        await using var world = await RunWorld.Create(
+            postgres,
+            new ScriptedModel(),
+            everyHost: services => services.Configure<FilesOptions>(options => options.UnsentUploadDays = 0));
+        var threadId = await world.NewThread();
+        var uploaded = (await world.Upload(threadId, "kept.txt", "kept"u8.ToArray())).File!;
+        await MakeOld(world, TimeSpan.FromDays(400), uploaded.Id);
+
+        var removed = await world.Hosts[0].Services.GetRequiredService<UploadCleanup>().Sweep(RunWorld.Token);
+
+        removed.Should().Be(0);
+        (await world.Read(db => db.Files.CountAsync(RunWorld.Token))).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task The_age_limit_is_the_operators_setting()
+    {
+        await using var world = await RunWorld.Create(
+            postgres,
+            new ScriptedModel(),
+            everyHost: services => services.Configure<FilesOptions>(options => options.UnsentUploadDays = 3));
+        var keptThread = await world.NewThread();
+        var sweptThread = await world.NewThread();
+        var kept = (await world.Upload(keptThread, "kept.txt", "kept"u8.ToArray())).File!;
+        var swept = (await world.Upload(sweptThread, "swept.txt", "swept"u8.ToArray())).File!;
+        await MakeOld(world, TimeSpan.FromDays(2), kept.Id);
+        await MakeOld(world, TimeSpan.FromDays(4), swept.Id);
+
+        var removed = await world.Hosts[0].Services.GetRequiredService<UploadCleanup>().Sweep(RunWorld.Token);
+
+        removed.Should().Be(1);
+        (await world.Read(db => db.Files.AsNoTracking().Select(file => file.Id).ToListAsync(RunWorld.Token)))
+            .Should().BeEquivalentTo([kept.Id]);
+    }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task An_unsent_upload_older_than_one_day_loses_its_row_bytes_and_quota(bool shared)
+    public async Task An_unsent_upload_past_the_age_limit_loses_its_row_bytes_and_quota(bool shared)
     {
         await using var world = await RunWorld.Create(postgres, new ScriptedModel());
         var threadId = shared ? await world.NewSharedThread() : await world.NewThread();
@@ -76,6 +138,49 @@ public sealed class UploadCleanupTests(PostgresServer postgres)
 
         var restarted = world.IdleHost();
         (await restarted.Services.GetRequiredService<UploadCleanup>().Sweep(RunWorld.Token)).Should().Be(0);
+        store.Count.Should().Be(0);
+        (await world.Read(db => db.PendingUploadDeletions.CountAsync(RunWorld.Token))).Should().Be(0);
+        (await StoredBytes(world)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Side_chat_deletion_keeps_a_sent_attachment_receipt_until_storage_recovers()
+    {
+        var store = new InterruptingStore();
+        await using var world = await RunWorld.Create(postgres,
+            new ScriptedModel([new TextOutput("Done.")]),
+            everyHost: services => services.AddSingleton<IFileStore>(store));
+        world.StartHost();
+        var threadId = await world.NewThread();
+        var uploaded = (await world.Upload(threadId, "sent.txt", "sent"u8.ToArray())).File!;
+        var post = await world.PostRaw(threadId, "Send the attachment", fileIds: [uploaded.Id]);
+        post.Problem.Should().Be(PostProblem.None, post.Detail);
+        var run = await world.WaitForStatus(post.Run!.Id, RunStatus.Completed, RunStatus.Failed);
+        run.Status.Should().Be(RunStatus.Completed);
+        (await world.Read(db => db.Files.SingleAsync(file => file.Id == uploaded.Id, RunWorld.Token)))
+            .MessageId.Should().Be(post.Message!.Id);
+
+        store.CancellationsRemaining = 1;
+        await using var scope = world.Hosts[0].Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantContext>().Set(world.SpaceId, world.UserId);
+        var deleted = await scope.ServiceProvider.GetRequiredService<ThreadService>()
+            .DeleteSideChat(threadId, world.UserId, RunWorld.Token);
+
+        deleted.Should().Be(ThreadDeletionOutcome.Deleted);
+        (await world.Read(db => db.Files.AnyAsync(file => file.Id == uploaded.Id, RunWorld.Token))).Should().BeFalse();
+        var receipt = await world.Read(db => db.PendingUploadDeletions.SingleAsync(RunWorld.Token));
+        receipt.Id.Should().Be(uploaded.Id);
+        receipt.AudienceUserId.Should().Be(world.UserId);
+        (await StoredBytes(world)).Should().Be(0);
+        store.Count.Should().Be(1);
+
+        await world.Read(db => db.PendingUploadDeletions.ExecuteUpdateAsync(
+            set => set.SetProperty(
+                pending => pending.CleanupClaimUntil, DateTimeOffset.UtcNow - TimeSpan.FromMinutes(1)),
+            RunWorld.Token));
+        var restarted = world.IdleHost();
+        await restarted.Services.GetRequiredService<UploadCleanup>().Sweep(RunWorld.Token);
+
         store.Count.Should().Be(0);
         (await world.Read(db => db.PendingUploadDeletions.CountAsync(RunWorld.Token))).Should().Be(0);
         (await StoredBytes(world)).Should().Be(0);
@@ -183,9 +288,54 @@ public sealed class UploadCleanupTests(PostgresServer postgres)
         await held.Commit(RunWorld.Token);
     }
 
+    [Fact]
+    public async Task An_upload_waits_for_a_side_chat_delete_before_reserving_quota()
+    {
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel());
+        var threadId = await world.NewThread();
+        var existing = (await world.Upload(threadId, "existing.txt", "existing"u8.ToArray())).File!;
+        await using var heldScope = world.Hosts[0].Services.CreateAsyncScope();
+        var services = heldScope.ServiceProvider;
+        services.GetRequiredService<TenantContext>().Set(world.SpaceId, world.UserId);
+        await using var held = await services.GetRequiredService<TenantScope>().Begin(RunWorld.Token);
+        var threads = services.GetRequiredService<ThreadRepository>();
+        (await threads.GetThreadForUpdate(threadId, RunWorld.Token)).Should().NotBeNull();
+        var blocker = await services.GetRequiredService<DroverDbContext>().Database
+            .SqlQuery<int>($"SELECT pg_backend_pid() AS \"Value\"")
+            .SingleAsync(RunWorld.Token);
+
+        var upload = world.Upload(threadId, "racing.txt", "racing"u8.ToArray());
+        await WaitForThreadLockWaiter(world, blocker);
+
+        var removed = await threads.Delete(threadId, keepUsage: true, RunWorld.Token);
+        removed.Should().ContainSingle().Which.Id.Should().Be(existing.Id);
+        await services.GetRequiredService<FileRepository>().ReleaseBytes(world.SpaceId, existing.Size, RunWorld.Token);
+        await held.Commit(RunWorld.Token);
+
+        (await upload).Problem.Should().Be(FileProblem.NotFound);
+        (await StoredBytes(world)).Should().Be(0);
+    }
+
     #endregion
 
     #region Private Methods
+
+    private static async Task WaitForThreadLockWaiter(RunWorld world, int blocker)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!await world.Read(db => db.Database.SqlQuery<bool>(
+            $"""
+            SELECT EXISTS (
+                SELECT 1
+                FROM pg_stat_activity
+                WHERE {blocker} = ANY(pg_blocking_pids(pid))
+            ) AS "Value"
+            """).SingleAsync(RunWorld.Token)))
+        {
+            watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10), "the upload should wait on the held thread");
+            await Task.Delay(25, RunWorld.Token);
+        }
+    }
 
     private static Task<long> StoredBytes(RunWorld world) =>
         world.Read(db => db.Spaces
@@ -194,12 +344,15 @@ public sealed class UploadCleanupTests(PostgresServer postgres)
             .SingleAsync(RunWorld.Token));
 
     private static Task<int> MakeOld(RunWorld world, params Guid[] fileIds) =>
+        MakeOld(world, retention + TimeSpan.FromMinutes(1), fileIds);
+
+    private static Task<int> MakeOld(RunWorld world, TimeSpan age, params Guid[] fileIds) =>
         world.Read(db => db.Files
             .Where(file => fileIds.Contains(file.Id))
             .ExecuteUpdateAsync(
                 set => set.SetProperty(
                     file => file.CreatedAt,
-                    DateTimeOffset.UtcNow - UploadCleanup.Retention - TimeSpan.FromMinutes(1)),
+                    DateTimeOffset.UtcNow - age),
                 RunWorld.Token));
 
     private static Task<int> MakeOldAs(
@@ -215,7 +368,7 @@ public sealed class UploadCleanupTests(PostgresServer postgres)
                 .ExecuteUpdateAsync(
                     set => set.SetProperty(
                         file => file.CreatedAt,
-                        DateTimeOffset.UtcNow - UploadCleanup.Retention - TimeSpan.FromMinutes(1)),
+                        DateTimeOffset.UtcNow - retention - TimeSpan.FromMinutes(1)),
                     RunWorld.Token));
 
     private static async Task<(Guid SpaceId, Guid UserId, Guid ThreadId)> SeedPrivateSpace(RunWorld world)

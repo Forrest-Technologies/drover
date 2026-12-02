@@ -14,6 +14,8 @@ public sealed partial class BotEditorViewModel : ObservableObject
 
     public const string ModelSection = "Model";
 
+    public const string LookSection = "Look";
+
     public const string ToolsSection = "Tools";
 
     public const string RulesSection = "Rules";
@@ -75,8 +77,9 @@ public sealed partial class BotEditorViewModel : ObservableObject
     {
         (this.api, this.session, this.navigator, this.toasts, this.logger) = (api, session, navigator, toasts, logger);
         ModelPart = new(this);
+        LookPart = new(this, api, logger);
         ToolsPart = new(this, api, logger);
-        RulesPart = new(this, api, logger);
+        RulesPart = new(this, api, session, logger);
         RoutinesPart = new(this, api, session, logger);
         SandboxPart = new(this);
     }
@@ -86,7 +89,17 @@ public sealed partial class BotEditorViewModel : ObservableObject
     #region Properties
 
     public static string[] Sections { get; } =
-        [ModelSection, ToolsSection, RulesSection, MemorySection, RoutinesSection, SandboxSection, TeamSection, LimitsSection];
+        [
+            ModelSection,
+            LookSection,
+            ToolsSection,
+            RulesSection,
+            MemorySection,
+            RoutinesSection,
+            SandboxSection,
+            TeamSection,
+            LimitsSection,
+        ];
 
     public Guid BotId { get; private set; }
 
@@ -94,6 +107,9 @@ public sealed partial class BotEditorViewModel : ObservableObject
 
     /// <summary>What the person is typing. Null until the bot is read.</summary>
     public BotDraft? Draft { get; private set; }
+
+    public string? PictureAddress =>
+        Draft?.Avatar.FileId is { } fileId ? api.FileAddress(SpaceId, fileId) : null;
 
     public IReadOnlyList<ModelConnectionSummary> Connections { get; private set; } = [];
 
@@ -115,11 +131,17 @@ public sealed partial class BotEditorViewModel : ObservableObject
 
     public bool WrittenPatterns { get; private set; } = true;
 
+    /// <summary>Whether a rule can be written as one sentence: available, no decision model, or turned off.</summary>
+    public string SentenceRules { get; private set; } = SentenceRuleOffer.TurnedOff;
+
     public BotSandboxOptions SandboxOptions { get; private set; } = new(Available: true, OpenNetwork: true, MaxIdleMinutes: 0, Desktop: true);
 
     public BotRunLimitOptions? RunLimitOptions { get; private set; }
 
     public BotSandboxStatus? SandboxStatus { get; private set; }
+
+    /// <summary>The git accounts this bot may use, for the Sandbox section. Empty when it has none or they could not be read.</summary>
+    public IReadOnlyList<BotGitAccessResponse> GitAccess { get; private set; } = [];
 
     public IReadOnlyList<BotSummary> OtherBots { get; private set; } = [];
 
@@ -148,10 +170,15 @@ public sealed partial class BotEditorViewModel : ObservableObject
     /// <summary>Whether the dialog that asks about removing the bot is open.</summary>
     public bool Removing { get; private set; }
 
+    /// <summary>Whether the dialog that offers the bots this one may go beneath is open.</summary>
+    public bool ChoosingParent { get; private set; }
+
     /// <summary>Whether the dialog that asks about leaving without saving is open.</summary>
     public bool Leaving { get; private set; }
 
     public ModelSectionViewModel ModelPart { get; }
+
+    public LookSectionViewModel LookPart { get; }
 
     public ToolsSectionViewModel ToolsPart { get; }
 
@@ -172,9 +199,9 @@ public sealed partial class BotEditorViewModel : ObservableObject
 
     public string Title => (Saved, IsNew) switch
     {
-        (null, _) => "Bot · Drover",
-        (_, true) => "New bot · Drover",
-        _ => $"{Saved.Name} · Drover",
+        (null, _) => "Bot · DroverHand",
+        (_, true) => "New bot · DroverHand",
+        _ => $"{Saved.Name} · DroverHand",
     };
 
     public static string Back => "Back to bots";
@@ -185,7 +212,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
 
     public static string NoModelCause => "A bot needs a model, and this space has none yet. Connect a model first.";
 
-    public static string LoadFailedTitle => "Drover could not load this bot";
+    public static string LoadFailedTitle => "DroverHand could not load this bot";
 
     public static string TryAgain => "Try again";
 
@@ -222,6 +249,14 @@ public sealed partial class BotEditorViewModel : ObservableObject
     public static string DuplicateLabel => "Duplicate";
 
     public static string SaveAsFileLabel => "Save as a file";
+
+    public static string SelectParentLabel => "Select parent";
+
+    public static string NoParentLabel => "No parent";
+
+    public static string SelectParentCause => "The bot moves with everything beneath it.";
+
+    public static string CloseLabel => "Close";
 
     public static string PauseLabel => "Pause";
 
@@ -262,7 +297,9 @@ public sealed partial class BotEditorViewModel : ObservableObject
 
     // A number field holding something that is not a number counts as a change, so it is said and not dropped.
     // A bot that is not made yet is always something to save: leaving it drops it.
-    public bool Dirty => Draft is not null && baseline is not null && (IsNew || Draft.DiffersFrom(baseline) || Draft.FindProblem() is not null);
+    public bool Dirty => Draft is not null
+        && baseline is not null
+        && (IsNew || Draft.DiffersFrom(baseline) || Draft.FindProblem() is not null || LookPart.Dirty);
 
     public string SaveWords => (Dirty, JustSaved) switch
     {
@@ -304,7 +341,22 @@ public sealed partial class BotEditorViewModel : ObservableObject
 
     public string RemoveTitle => $"Remove {Saved?.Name}";
 
-    public static string RemoveCause => "Its conversations are kept. It stops answering and leaves the list of bots.";
+    /// <summary>The bot at the top, then every bot it may go beneath: not itself and not a bot beneath it.</summary>
+    public IReadOnlyList<ParentChoice> ParentChoices
+    {
+        get
+        {
+            var below = Beneath.Select(bot => bot.Id).ToHashSet();
+            var current = Saved?.ParentBotId;
+            return
+            [
+                new(null, NoParentLabel, current is null),
+                .. OtherBots.Where(bot => !below.Contains(bot.Id)).Select(bot => new ParentChoice(bot.Id, bot.Name, current == bot.Id)),
+            ];
+        }
+    }
+
+    public static string RemoveCause => "DroverHand keeps its conversations, but the bot stops answering and disappears from the bot list.";
 
     public string BeneathWords => Beneath switch
     {
@@ -421,6 +473,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
     public string Summary(string section) => section switch
     {
         ModelSection => BotSummaries.Model(Draft!, ConnectionName),
+        LookSection => LookPart.Summary,
         ToolsSection => BotSummaries.Tools(Tools, ModelCallsTools),
         RulesSection => RuleWords.Summary(Rules),
         MemorySection => BotSummaries.Memory(Draft!),
@@ -502,7 +555,9 @@ public sealed partial class BotEditorViewModel : ObservableObject
             ToolConnections = await api.ListToolConnections(SpaceId);
             Tools = await api.ListBotTools(SpaceId, BotId);
             Schedules = await api.ListBotSchedules(SpaceId, BotId);
-            WrittenPatterns = (await api.GetBotRuleOptions(SpaceId, BotId)).WrittenPatterns;
+            var ruleOptions = await api.GetBotRuleOptions(SpaceId, BotId);
+            WrittenPatterns = ruleOptions.WrittenPatterns;
+            SentenceRules = ruleOptions.SentenceRules;
             SandboxOptions = await api.GetBotSandboxOptions(SpaceId, BotId);
             RunLimitOptions = await api.GetBotRunLimitOptions(SpaceId, BotId);
             if (!RunLimitOptions.CanRemoveUsageLimit && Draft!.UnlimitedTokens)
@@ -516,6 +571,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
             Rules = await api.ListBotRules(SpaceId, BotId);
             ExtensionStarters = await ReadExtensionStarters();
             SandboxStatus = await ReadSandbox();
+            GitAccess = await ListGitAccess();
             Readers = await ListReaders();
         }
         catch (DroverApiException refused) when (refused.StatusCode is HttpStatusCode.Forbidden)
@@ -564,13 +620,23 @@ public sealed partial class BotEditorViewModel : ObservableObject
         await Try(
             async () =>
             {
-                var staged = Draft.StagedGrants;
-                // The server stores whether the handle was chosen, and the answer carries it back.
-                Show(await api.UpdateBotDefinition(SpaceId, BotId, Draft.ToRequest()));
-                await ApplyGrants(staged);
-                JustSaved = true;
-                EditingHandle = false;
-                toasts.Show($"Settings saved for {Saved!.Name}.", ToastKind.Success);
+                try
+                {
+                    await LookPart.PrepareSave();
+                    var staged = Draft.StagedGrants;
+                    // The server stores whether the handle was chosen, and the answer carries it back.
+                    Show(await api.UpdateBotDefinition(SpaceId, BotId, Draft.ToRequest()));
+                    LookPart.Keep();
+                    await ApplyGrants(staged);
+                    JustSaved = true;
+                    EditingHandle = false;
+                    toasts.Show($"Settings saved for {Saved!.Name}.", ToastKind.Success);
+                }
+                catch
+                {
+                    await LookPart.RollBack();
+                    throw;
+                }
             },
             problem => SaveProblem = problem);
         Saving = false;
@@ -584,6 +650,9 @@ public sealed partial class BotEditorViewModel : ObservableObject
         EditingHandle = false;
         Notify();
     }
+
+    /// <summary>Opens the signed-in person's initiative settings and game plan for this bot.</summary>
+    public void OpenInitiative() => navigator.NavigateTo(Addresses.Initiative(BotId));
 
     public Task Duplicate() =>
         Try(
@@ -625,6 +694,45 @@ public sealed partial class BotEditorViewModel : ObservableObject
     public Task Pause() => SetStatus(() => api.PauseBot(SpaceId, BotId), "is paused. It starts no run until it is resumed.");
 
     public Task Resume() => SetStatus(() => api.ResumeBot(SpaceId, BotId), "is running again.");
+
+    /// <summary>Whether this person may move bots: owners and admins. The server decides every request as well.</summary>
+    public bool CanMove => SpaceRole is "owner" or "admin";
+
+    public void AskToChooseParent() => SetChoosingParent(true);
+
+    public void SetChoosingParent(bool value)
+    {
+        ChoosingParent = value && CanMove;
+        Notify();
+    }
+
+    /// <summary>
+    /// Moves the bot, with everything beneath it, to beneath <paramref name="parentBotId"/>, or to the top. The server
+    /// checks the move; a refusal is shown and the bot stays where it was. Its tools are read again, since a move
+    /// can lower them.
+    /// </summary>
+    public async Task MoveTo(Guid? parentBotId)
+    {
+        ChoosingParent = false;
+        Notify();
+
+        if (!CanMove)
+        {
+            return;
+        }
+
+        await Try(
+            async () =>
+            {
+                var moved = await api.MoveBot(SpaceId, BotId, parentBotId);
+                Saved = Saved! with { ParentBotId = moved.ParentBotId };
+                Tools = await api.ListBotTools(SpaceId, BotId);
+                toasts.Show(moved.ParentBotId is { } parent && OtherBots.FirstOrDefault(bot => bot.Id == parent) is { } above
+                    ? $"{Saved.Name} now works under {above.Name}."
+                    : $"{Saved.Name} is now at the top of the crew.");
+            },
+            problem => ActionProblem = problem);
+    }
 
     public void AskToRemove() => SetRemoving(true);
 
@@ -715,7 +823,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
             async () =>
             {
                 Models = await api.ListModels(SpaceId, connectionId);
-                Draft!.Model = connection.DefaultModel ?? Models.FirstOrDefault(entry => entry.State is "available")?.Model ?? string.Empty;
+                Draft!.Model = connection.DefaultModel ?? Models.FirstOrDefault(ConnectionChoice.IsChatModel)?.Model ?? string.Empty;
                 Draft.KeepWhatModelSupports(Models.FirstOrDefault(entry => entry.Model == Draft.Model)?.Capabilities);
             },
             problem => SaveProblem = problem);
@@ -784,7 +892,12 @@ public sealed partial class BotEditorViewModel : ObservableObject
 
     private void OpenNamedSection(string? section)
     {
-        if (string.Equals(section, MemorySection, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(section, LookSection, StringComparison.OrdinalIgnoreCase))
+        {
+            open.Add(LookSection);
+            openedSection = LookSection;
+        }
+        else if (string.Equals(section, MemorySection, StringComparison.OrdinalIgnoreCase))
         {
             open.Add(MemorySection);
             openedSection = MemorySection;
@@ -793,6 +906,11 @@ public sealed partial class BotEditorViewModel : ObservableObject
         {
             open.Add(LimitsSection);
             openedSection = LimitsSection;
+        }
+        else if (string.Equals(section, RulesSection, StringComparison.OrdinalIgnoreCase))
+        {
+            open.Add(RulesSection);
+            openedSection = RulesSection;
         }
     }
 
@@ -810,6 +928,20 @@ public sealed partial class BotEditorViewModel : ObservableObject
         }
     }
 
+    /// <summary>The git accounts the bot may use. The editor works without them, so a failure only leaves the line out.</summary>
+    private async Task<IReadOnlyList<BotGitAccessResponse>> ListGitAccess()
+    {
+        try
+        {
+            return await api.ListBotGitAccess(SpaceId, BotId);
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogInformation(exception, "The git accounts are left out of the {Screen} screen", nameof(BotEditorViewModel));
+            return [];
+        }
+    }
+
     /// <summary>
     /// The space's models that can read a bot's screen: those the catalog of each connection lists as reading images.
     /// The editor works without them, so a failure only leaves the choice out.
@@ -824,7 +956,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
             {
                 var listed = connection.Id == Saved!.ModelConnectionId && Models is not null ? Models : await api.ListModels(SpaceId, connection.Id);
                 found.AddRange(listed
-                    .Where(entry => entry.State is "available" && entry.Capabilities.Vision)
+                    .Where(entry => ConnectionChoice.IsChatModel(entry) && entry.Capabilities.Vision)
                     .OrderBy(entry => entry.DisplayName, StringComparer.OrdinalIgnoreCase)
                     .Select(entry => new ScreenReaderChoice(connection.Id, connection.Name, entry.Model, entry.DisplayName)));
             }
@@ -877,7 +1009,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
             Models = await api.ListModels(SpaceId, connection.Id);
             var model = connection.DefaultModel
                 ?? bots.FirstOrDefault(bot => bot.ModelConnectionId == connection.Id)?.Model
-                ?? Models.FirstOrDefault(entry => entry.State is "available")?.Model
+                ?? Models.FirstOrDefault(ConnectionChoice.IsChatModel)?.Model
                 ?? string.Empty;
             Saved = NewBotDetail(connection.Id, model) with { ParentBotId = newParentId };
             Draft = BotDraft.From(Saved);
@@ -972,7 +1104,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
         connectionId,
         model,
         new ModelSettingsBody(null, null, null, "off", false),
-        new MemorySettingsBody(false, "none", null, null),
+        new MemorySettingsBody(false, "summarization", null, null),
         "none",
         new SandboxSettingsBody("off", [], null),
         [],
@@ -989,6 +1121,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
         Saved = bot;
         Draft = BotDraft.From(bot);
         baseline = BotDraft.From(bot);
+        LookPart.Reset();
     }
 
     /// <summary>

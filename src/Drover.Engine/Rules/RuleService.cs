@@ -31,6 +31,7 @@ public sealed class RuleService(
     BotRepository bots,
     BotRuleRepository rules,
     ToolRepository tools,
+    ToolConnectionRepository toolConnections,
     PolicyService policy,
     AuditLog audit,
     TenantScope scope,
@@ -83,7 +84,14 @@ public sealed class RuleService(
         return [.. found.Select(rule => rule.ToResponse() with { Notes = Notes(rule.Rule, known, AllowsWrittenPatterns, AllowsJudgedRules, decisionModel is not null) })];
     }
 
-    public async Task<RuleChange> Create(Guid botId, BotRuleBody body, Guid actorUserId, CancellationToken cancellationToken)
+    public Task<RuleChange> Create(Guid botId, BotRuleBody body, Guid actorUserId, CancellationToken cancellationToken) =>
+        Create(botId, body, AuditActor.Person(actorUserId), cancellationToken);
+
+    /// <summary>Creates a rule the person just asked for from a suggested one; the audit entry names the suggestion it came from.</summary>
+    public Task<RuleChange> CreateFromSuggestion(Guid botId, BotRuleBody body, Guid actorUserId, Guid suggestionId, CancellationToken cancellationToken) =>
+        Create(botId, body, AuditActor.Person(actorUserId), cancellationToken, suggestionId);
+
+    internal async Task<RuleChange> Create(Guid botId, BotRuleBody body, AuditActor actor, CancellationToken cancellationToken, Guid? suggestionId = null)
     {
         // Rule writes share the tree lock with a remove that copies rules up. Without it a rule saved while a bot
         // is removed can land on a bot that no longer binds anyone, or be lost from the copies the move makes.
@@ -94,16 +102,19 @@ public sealed class RuleService(
             return RuleChange.NotFound;
         }
 
-        if (Read(body) is not { Rule: { } read })
+        var (read, problem) = Read(body, requireToolScope: actor.BotId is not null);
+
+        if (read is null)
         {
-            return new RuleChange(null, Read(body).Problem);
+            return new RuleChange(null, problem);
         }
 
         var own = await rules.GetRules(botId, cancellationToken);
 
-        if (own.Count >= RuleValidator.MaxRulesPerBot)
+        var maxRules = policy.Deployment.MaxRulesPerBot;
+        if (own.Count >= maxRules)
         {
-            return new RuleChange(null, $"A bot has at most {RuleValidator.MaxRulesPerBot} rules of its own. Remove one first.");
+            return new RuleChange(null, $"A bot has at most {maxRules} rules of its own. Remove one first.");
         }
 
         var rule = new BotRule
@@ -114,17 +125,21 @@ public sealed class RuleService(
             Checkpoint = read.Checkpoint,
             Effect = read.Effect,
             Conditions = [.. read.Conditions],
-            CreatedByUserId = actorUserId,
+            CreatedByUserId = actor.UserId,
+            ManagingBotId = actor.BotId,
         };
         rules.Add(rule);
         Place(own, rule, body.Position ?? own.Count);
-        audit.Record(actorUserId, "rule.added", AuditTargets.Bot, botId, null, Snapshot(rule), About(rule));
+        audit.Record(actor, "rule.added", AuditTargets.Bot, botId, null, Snapshot(rule), About(rule, suggestionId));
 
         logger.LogInformation("Rule {RuleId} added to bot {BotId}", rule.Id, botId);
         return new RuleChange(new InheritedRule(rule, bot.Name, 0), null);
     }
 
-    public async Task<RuleChange> Update(Guid botId, Guid ruleId, BotRuleBody body, Guid actorUserId, CancellationToken cancellationToken)
+    public Task<RuleChange> Update(Guid botId, Guid ruleId, BotRuleBody body, Guid actorUserId, CancellationToken cancellationToken) =>
+        Update(botId, ruleId, body, AuditActor.Person(actorUserId), cancellationToken);
+
+    internal async Task<RuleChange> Update(Guid botId, Guid ruleId, BotRuleBody body, AuditActor actor, CancellationToken cancellationToken)
     {
         await bots.LockTree(cancellationToken);
 
@@ -136,17 +151,21 @@ public sealed class RuleService(
         var own = await rules.GetRules(botId, cancellationToken);
 
         // Only the bot's own rules are found here, so a rule inherited from a bot above cannot be changed through this bot.
-        if (own.Find(candidate => candidate.Id == ruleId) is not { } rule)
+        if (own.Find(candidate => candidate.Id == ruleId) is not { } rule
+            || !await MayChange(rule, actor, cancellationToken))
         {
             return RuleChange.NotFound;
         }
 
-        if (Read(body) is not { Rule: { } read })
+        var (read, problem) = Read(body, requireToolScope: actor.BotId is not null);
+
+        if (read is null)
         {
-            return new RuleChange(null, Read(body).Problem);
+            return new RuleChange(null, problem);
         }
 
         var before = Snapshot(rule);
+        rule.ManagingBotId = actor.BotId;
         rule.Name = read.Name;
         rule.Enabled = body.Enabled;
         rule.Checkpoint = read.Checkpoint;
@@ -155,7 +174,7 @@ public sealed class RuleService(
         own.Remove(rule);
         Place(own, rule, body.Position ?? rule.Position);
 
-        if (audit.Record(actorUserId, "rule.changed", AuditTargets.Bot, botId, before, Snapshot(rule), About(rule)))
+        if (audit.Record(actor, "rule.changed", AuditTargets.Bot, botId, before, Snapshot(rule), About(rule)))
         {
             logger.LogInformation("Rule {RuleId} of bot {BotId} changed", rule.Id, botId);
         }
@@ -164,7 +183,10 @@ public sealed class RuleService(
     }
 
     /// <summary>Removes one of the bot's own rules. False when there is no such bot or rule.</summary>
-    public async Task<bool> Remove(Guid botId, Guid ruleId, Guid actorUserId, CancellationToken cancellationToken)
+    public Task<bool> Remove(Guid botId, Guid ruleId, Guid actorUserId, CancellationToken cancellationToken) =>
+        Remove(botId, ruleId, AuditActor.Person(actorUserId), cancellationToken);
+
+    internal async Task<bool> Remove(Guid botId, Guid ruleId, AuditActor actor, CancellationToken cancellationToken)
     {
         await bots.LockTree(cancellationToken);
 
@@ -175,7 +197,8 @@ public sealed class RuleService(
 
         var own = await rules.GetRules(botId, cancellationToken);
 
-        if (own.Find(candidate => candidate.Id == ruleId) is not { } rule)
+        if (own.Find(candidate => candidate.Id == ruleId) is not { } rule
+            || !await MayChange(rule, actor, cancellationToken))
         {
             return false;
         }
@@ -183,7 +206,7 @@ public sealed class RuleService(
         own.Remove(rule);
         rules.Remove(rule);
         Renumber(own);
-        audit.Record(actorUserId, "rule.removed", AuditTargets.Bot, botId, Snapshot(rule), null, About(rule));
+        audit.Record(actor, "rule.removed", AuditTargets.Bot, botId, Snapshot(rule), null, About(rule));
 
         logger.LogInformation("Rule {RuleId} removed from bot {BotId}", rule.Id, botId);
         return true;
@@ -225,6 +248,74 @@ public sealed class RuleService(
     }
 
     /// <summary>
+    /// Whether the editor can take a rule as one sentence. The answer is the server's and the space's, the same for
+    /// every bot: turned off, no decision model, or available. A model is looked up only when this server judges
+    /// sentences, and the lookup opens a scope of its own.
+    /// </summary>
+    public async Task<string> SentenceOffer(Guid spaceId, Guid userId, CancellationToken cancellationToken)
+    {
+        if (!AllowsJudgedRules)
+        {
+            return SentenceRuleOffer.TurnedOff;
+        }
+
+        var model = await findDecisionModel(spaceId, userId, cancellationToken);
+        return model is null ? SentenceRuleOffer.NoDecisionModel : SentenceRuleOffer.Available;
+    }
+
+    /// <summary>
+    /// Reads one sentence as a draft rule and stores nothing. The bot is confirmed in a short scope, then the space's
+    /// decision model is asked with no scope open. A sentence that is not one line is refused before that. When the
+    /// model cannot answer, the draft is the default and the note says so.
+    /// </summary>
+    public async Task<SentenceReadingOutcome> ReadSentence(Guid botId, string? sentence, CancellationToken cancellationToken)
+    {
+        if (SentenceReadings.FindProblem(sentence) is { } problem)
+        {
+            return SentenceReadingOutcome.Invalid(problem);
+        }
+
+        var trimmed = sentence!.Trim();
+
+        await using (var work = await scope.Begin(cancellationToken))
+        {
+            var found = await FindBot(botId, cancellationToken);
+            await work.Commit(cancellationToken);
+
+            if (found is null)
+            {
+                return SentenceReadingOutcome.Missing;
+            }
+        }
+
+        if (!AllowsJudgedRules)
+        {
+            return SentenceReadingOutcome.Invalid(JudgedRules.TurnedOff);
+        }
+
+        var model = tenant is { SpaceId: { } spaceId, UserId: { } userId }
+            ? await findDecisionModel(spaceId, userId, cancellationToken)
+            : null;
+
+        if (model is null)
+        {
+            return SentenceReadingOutcome.Unread(SentenceReadings.Default(trimmed));
+        }
+
+        var answer = await SentenceReadings.AskModel(
+            model.Client,
+            SentenceReadings.Request(trimmed),
+            policy.Deployment.MaxJudgedRuleSeconds,
+            time,
+            logger,
+            cancellationToken);
+        var read = answer is null ? null : SentenceReadings.Read(answer);
+        return read is { } choices
+            ? new SentenceReadingOutcome(SentenceReadings.Draft(trimmed, choices.When, choices.Then, choices.Applies), null, null)
+            : SentenceReadingOutcome.Unread(SentenceReadings.Default(trimmed));
+    }
+
+    /// <summary>
     /// What is wrong with a rule as it is written, or null. Whether this server takes a written pattern is not
     /// asked here: that is decided when the rule is added to a bot.
     /// </summary>
@@ -240,6 +331,7 @@ public sealed class RuleService(
             rule.Checkpoint,
             rule.Effect,
             rule.Conditions,
+            rule.ManagingBotId,
         });
 
     /// <summary>
@@ -255,6 +347,12 @@ public sealed class RuleService(
     #endregion
 
     #region Private Methods
+
+    // A bot may change a rule its own branch controls. An edit by a person or an ancestor transfers control
+    // to that actor, so a bot farther down cannot undo their change in a later run.
+    internal async Task<bool> MayChange(BotRule rule, AuditActor actor, CancellationToken cancellationToken) =>
+        actor.BotId is not { } caller
+        || (rule.ManagingBotId is { } author && (author == caller || await bots.IsBeneath(author, caller, cancellationToken)));
 
     // The sample as the evaluator takes it, with the rules the bot follows and the draft, or why it cannot be tried.
     private async Task<(RuleSample? Sample, RuleTrial? Problem)> ReadSample(Guid botId, TryRulesRequest request, CancellationToken cancellationToken)
@@ -274,7 +372,8 @@ public sealed class RuleService(
             return (null, new RuleTrial(null, "Choose the moment to try: before_tool, after_tool, before_reply, or message_arrives."));
         }
 
-        var active = Active(await rules.ListRulesAlongPath(botId, cancellationToken), policy.Deployment).ToList();
+        var followed = await rules.ListRulesAlongPath(botId, cancellationToken);
+        var active = Active(followed, policy.Deployment).ToList();
         ActiveRule? drafted = null;
 
         if (request.Draft is { } draft)
@@ -289,7 +388,27 @@ public sealed class RuleService(
                 WrittenPatternsOff = !AllowsWrittenPatterns,
                 JudgedOff = !AllowsJudgedRules,
             };
-            active.Add(drafted);
+            if (request.DraftRuleId is { } id)
+            {
+                var earlier = followed.TakeWhile(found => found.Rule.Id != id || found.Distance != 0).ToList();
+
+                if (earlier.Count == followed.Count)
+                {
+                    return (null, new RuleTrial(null, "The rule you are editing no longer belongs to this bot."));
+                }
+
+                var index = earlier.Count(found => found.Rule.Enabled);
+                if (followed[earlier.Count].Rule.Enabled)
+                {
+                    active.RemoveAt(index);
+                }
+
+                active.Insert(index, drafted);
+            }
+            else
+            {
+                active.Add(drafted);
+            }
         }
 
         var atATool = checkpoint is RuleCheckpoint.BeforeTool or RuleCheckpoint.AfterTool;
@@ -301,11 +420,14 @@ public sealed class RuleService(
         }
 
         var tool = atATool && !string.IsNullOrWhiteSpace(request.Tool) ? await tools.FindToolByName(request.Tool.Trim(), cancellationToken) : null;
+        var connection = tool?.ToolConnectionId is { } connectionId
+            ? await toolConnections.FindConnection(connectionId, cancellationToken)
+            : null;
         var subject = new RuleSubject
         {
             Checkpoint = checkpoint,
             ToolName = atATool ? request.Tool?.Trim() : null,
-            ToolKind = tool?.Sensitivity,
+            ToolKind = tool?.SensitivityOn(connection),
             Json = json,
             Text = atATool ? null : request.Text ?? string.Empty,
             Now = time.GetUtcNow(),
@@ -346,6 +468,11 @@ public sealed class RuleService(
         if (rule.Conditions.Any(condition => condition.IsJudged))
         {
             notes.Add(JudgedNote(judgedRules, hasDecisionModel));
+
+            if (rule.Checkpoint is RuleCheckpoint.BeforeTool && !HasToolScope(rule.Conditions))
+            {
+                notes.Add("Applies to every tool. Limit it to writes or pick specific tools.");
+            }
         }
 
         foreach (var condition in rule.Conditions.Where(condition => condition.Kind is RuleConditionKind.TextMatches))
@@ -371,12 +498,22 @@ public sealed class RuleService(
     private static string JudgedNote(bool judgedRules, bool hasDecisionModel) =>
         (judgedRules, hasDecisionModel) switch
         {
-            (false, _) => $"{JudgedRules.TurnedOff} Until that changes, this rule is never checked: before a tool a person is asked, and before a reply the reply is held back.",
-            (_, false) => "No decision model is connected, so this rule cannot be checked: before a tool a person is asked, and before a reply the reply is held back.",
-            _ => "A decision model checks this rule. It is judged, not guaranteed: never let it be the only thing between a bot and a tool that cannot be undone.",
+            (false, _) => $"{JudgedRules.TurnedOff} Calls in scope need approval. Replies may be held.",
+            (_, false) => "No decision model is connected. Calls in scope need approval. Replies may be held.",
+            _ => "Model checks can miss. Require approval for irreversible actions.",
         };
 
-    private static JsonObject About(BotRule rule) => new() { ["rule_id"] = rule.Id };
+    private static JsonObject About(BotRule rule, Guid? suggestionId = null)
+    {
+        var about = new JsonObject { ["rule_id"] = rule.Id };
+
+        if (suggestionId is { } id)
+        {
+            about["suggestion_id"] = id;
+        }
+
+        return about;
+    }
 
     // The sample's JSON, or why it cannot be read. Nothing is an empty object: a tool called with no arguments.
     private static (JsonElement? Json, string? Problem) ReadJson(string? text)
@@ -396,7 +533,7 @@ public sealed class RuleService(
         }
     }
 
-    private (ReadRule? Rule, string? Problem) Read(BotRuleBody body)
+    private (ReadRule? Rule, string? Problem) Read(BotRuleBody body, bool requireToolScope = false)
     {
         var (rule, problem) = ReadWords(body);
 
@@ -405,10 +542,19 @@ public sealed class RuleService(
             return (null, JudgedRules.TurnedOff);
         }
 
+        if (requireToolScope && body.Enabled && rule is { Checkpoint: RuleCheckpoint.BeforeTool }
+            && rule.Conditions.Any(condition => condition.IsJudged) && !HasToolScope(rule.Conditions))
+        {
+            return (null, "Choose which tools this sentence applies to. Use tool_is for named tools or tool_kind for reads, writes, and critical tools. To ask before writes without a decision model, use tool_kind with write and critical and omit the sentence.");
+        }
+
         return rule is not null && !AllowsWrittenPatterns && rule.Conditions.Any(condition => condition.Kind is RuleConditionKind.TextMatches)
             ? (null, WrittenPatternsOff)
             : (rule, problem);
     }
+
+    private static bool HasToolScope(IEnumerable<RuleCondition> conditions) =>
+        conditions.Any(condition => condition.Kind is RuleConditionKind.ToolIs or RuleConditionKind.ToolKind);
 
     private static (ReadRule? Rule, string? Problem) ReadWords(BotRuleBody body)
     {

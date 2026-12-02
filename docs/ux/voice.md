@@ -34,10 +34,10 @@ A recording that came to nothing is said once, in a toast (`Error`), the way a f
 
 | What happened | Sentence |
 | --- | --- |
-| The microphone was refused, in a browser | `Drover is not allowed to use the microphone. Allow it for this site in the browser's site settings, then try again.` |
-| The same on Android | `Drover is not allowed to use the microphone. Allow it for Drover in Android's settings, under Apps and Permissions, then try again.` |
-| The same on a desktop | `Drover is not allowed to use the microphone. Allow it for Drover in the system's privacy settings, then try again.` |
-| No microphone | `This device has no microphone Drover can use. Connect one and try again.` |
+| The microphone was refused, in a browser | `DroverHand is not allowed to use the microphone. Allow it for this site in the browser's site settings, then try again.` |
+| The same on Android | `DroverHand is not allowed to use the microphone. Allow it for DroverHand in Android's settings, under Apps and Permissions, then try again.` |
+| The same on a desktop | `DroverHand is not allowed to use the microphone. Allow it for DroverHand in the system's privacy settings, then try again.` |
+| No microphone | `This device has no microphone DroverHand can use. Connect one and try again.` |
 | The microphone failed | `The microphone stopped working. Check it and try again.` |
 | The recording is larger than the server takes | `This recording is too long. This server takes recordings up to {n} MB.` |
 | The provider failed | The server's own sentence |
@@ -78,7 +78,11 @@ A call that does not start shows the reason where the word would be: the server'
 
 Talking over the bot: when the server says the person started speaking, the bot's voice stops in the same turn and the server is told how many milliseconds of the answer had been played. On a device that cancels no echo (a desktop), the microphone is ignored for 600 ms after the bot's voice starts. On Android the call is played as a conversation, not as media: the system then takes the bot's voice out of what the microphone hears, so the bot does not hear and answer itself. The voice goes to a headset where one is connected and to the loudspeaker otherwise, and the volume keys set the call volume while the call lasts.
 
-With a live model that hands its work over, the call surface is the same and the bot's work shows where it always does: the person's request and the bot's reply appear in the conversation behind the call as a run, with its tool cards and any approval. The voice says when the bot is waiting for an approval. There is no talking over such a model from the client: it stops by itself, and what was already sent plays out.
+With a live model that hands its work over, the call surface is the same and the bot's work shows where it always does: the person's request and the bot's reply appear in the conversation behind the call as a run, with its tool cards and any approval. The voice says when the bot is waiting for an approval, and summarizes completed inline cards when the run posts a card in the conversation. Direct live calls granted `conversation.show` can also post validated inline cards into the conversation alongside the spoken reply. There is no talking over a model that hands work over from the client: it stops by itself, and what was already sent plays out.
+
+A non-fatal failure from the speech provider during a call is shown on the call surface with a plain sentence (and the safe provider error code when unrecognized) and clears once the call carries on.
+
+When a live call starts, the server gives the speech model the newest visible messages from the conversation that fit within an 8,000-character budget (up to 20 messages, whole turns only, clipping a single newest message that alone fills the budget so it stays in context). If a live call still runs past the speech model's context limit, the call surface shows `The call ran past the speech model's context limit. Start a new call to go on.`
 
 ## The Voice page
 
@@ -99,7 +103,7 @@ A member sees the rows disabled and `An owner or admin of the space can change t
 | State | What shows |
 | --- | --- |
 | Loading | `Loading the voice settings.` |
-| Failed | `Drover could not load the voice settings`, the cause, `Try again` |
+| Failed | `DroverHand could not load the voice settings`, the cause, `Try again` |
 | Nothing connected | `Voice needs a speech model.` and the link `Connect one` |
 | A save refused | The server's sentence in a `StatusNote` (`Danger`); the row goes back |
 | No sound in this build | `Voice is not available in this app on this device yet. These settings still apply to the space.` above the rows |

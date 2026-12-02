@@ -14,6 +14,10 @@ public sealed partial class DroverApi
     public Task<BotDetail> UpdateBotDefinition(Guid spaceId, Guid botId, UpdateBotRequest request, CancellationToken cancellationToken = default) =>
         Send<BotDetail>(HttpMethod.Put, $"{Space(spaceId)}/bots/{botId}/definition", request, cancellationToken);
 
+    /// <summary>Moves a bot, with everything beneath it, to beneath <paramref name="parentBotId"/>, or to the top when it is null.</summary>
+    public Task<BotDetail> MoveBot(Guid spaceId, Guid botId, Guid? parentBotId, CancellationToken cancellationToken = default) =>
+        Send<BotDetail>(HttpMethod.Put, $"{Space(spaceId)}/bots/{botId}/parent", new MoveBotRequest(parentBotId), cancellationToken);
+
     public Task<BotDetail> DuplicateBot(Guid spaceId, Guid botId, CancellationToken cancellationToken = default) =>
         Post<BotDetail>($"{Space(spaceId)}/bots/{botId}/duplicate", null, cancellationToken);
 
@@ -157,6 +161,27 @@ public sealed partial class DroverApi
     public Task SendBotSandboxInput(Guid spaceId, Guid botId, SandboxInputRequest input, CancellationToken cancellationToken = default) =>
         SendForNothing(HttpMethod.Post, $"{Space(spaceId)}/bots/{botId}/sandbox/input", input, cancellationToken);
 
+    public Task<SecretInputCard> GetBotSandboxSecretInput(
+        Guid spaceId,
+        Guid botId,
+        Guid toolCallId,
+        CancellationToken cancellationToken = default) =>
+        Post<SecretInputCard>(
+            $"{Space(spaceId)}/bots/{botId}/sandbox/secret-input/card",
+            new SecretInputCardRequest(toolCallId),
+            cancellationToken);
+
+    public Task SendBotSandboxSecretInput(
+        Guid spaceId,
+        Guid botId,
+        SecretInputRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendForNothing(
+            HttpMethod.Post,
+            $"{Space(spaceId)}/bots/{botId}/sandbox/secret-input",
+            request,
+            cancellationToken);
+
     /// <summary>
     /// Holds a mouse button (left, right or middle) down at a point on the sandbox's screen. The server lets go of it
     /// when the sandbox is paused and after ten seconds with no move or release, so send a move now and then while it
@@ -227,6 +252,10 @@ public sealed partial class DroverApi
     /// <summary>What the bot's rules would do with a sample. The server decides, with the evaluator a run uses.</summary>
     public Task<TryRulesResponse> TryBotRules(Guid spaceId, Guid botId, TryRulesRequest sample, CancellationToken cancellationToken = default) =>
         Post<TryRulesResponse>($"{Space(spaceId)}/bots/{botId}/rules/try", sample, cancellationToken);
+
+    /// <summary>A draft read from one sentence. Nothing is stored until the draft is saved as a rule.</summary>
+    public Task<SentenceReading> ReadBotRuleSentence(Guid spaceId, Guid botId, string sentence, CancellationToken cancellationToken = default) =>
+        Post<SentenceReading>($"{Space(spaceId)}/bots/{botId}/rules/read-sentence", new ReadSentenceRequest(sentence), cancellationToken);
 
     #endregion
 

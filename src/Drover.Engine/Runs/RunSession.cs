@@ -19,14 +19,16 @@ public sealed class RunLimitException(string reason, string message, string kind
 /// <summary>A catalog tool as one run sees it: the row, the effective grant at the start, and the name the model uses.</summary>
 public sealed record RunTool(Tool Tool, GrantEffect Effect, string ModelName, BuiltinTool? Builtin, ToolConnection? Connection = null)
 {
-    /// <summary>Drover knows this tool only reads: it is built in and marked so. A server's word for it is not enough.</summary>
+    /// <summary>DroverHand knows this tool only reads: it is built in and marked so. A server's word for it is not enough.</summary>
+    public ToolSensitivity Sensitivity => Tool.SensitivityOn(Connection);
+
     public bool IsKnownToOnlyRead => Builtin is not null && Tool.Sensitivity is ToolSensitivity.Read;
 
     /// <summary>The built-in <c>delegate</c> tool, whose calls run a bot beneath this one as a child run.</summary>
     public bool IsDelegation => Builtin?.Name is DelegateTool.Name or DelegateTool.MessageBotName;
 
     /// <summary>
-    /// A call cut off by a restart is asked again: it only reads, it resolves to the same child run, or Drover knows
+    /// A call cut off by a restart is asked again: it only reads, it resolves to the same child run, or DroverHand knows
     /// running it twice does what running it once did.
     /// </summary>
     public bool MayRunAgain => IsKnownToOnlyRead || IsDelegation || Builtin is { IsIdempotent: true };
@@ -128,6 +130,9 @@ public sealed class RunSession(
 
     public ChatThread Thread => thread;
 
+    public bool IsQuietRoutine => run.Trigger is RunTrigger.Schedule
+        && thread.Origin is ThreadOrigin.RoutineCheck or ThreadOrigin.DailyReview;
+
     public RunTenant Tenant => tenant;
 
     public RunEventWriter Writer => writer;
@@ -171,6 +176,9 @@ public sealed class RunSession(
     /// </summary>
     public bool Tainted { get; private set; } = run.Tainted;
 
+    /// <summary>The first tool whose untrusted text tainted this execution, for provenance kept with later writes.</summary>
+    public string? TaintSource { get; private set; }
+
     #endregion
 
     #region Interface Implementations
@@ -193,21 +201,28 @@ public sealed class RunSession(
     }
 
     /// <summary>
-    /// True when a rule asks a person before this tool is used, going by the rule's conditions about the tool alone.
-    /// The framework can stop for approval only on tools marked for it when the agent is built, before any argument
-    /// is known, so a rule that asks only for some arguments makes every call of the tools it could apply to ask. A rule
-    /// written as a sentence marks no tool yet: until it can pause a tool, a person it would ask is asked by refusing
-    /// the call and saying approval is needed.
+    /// True when a rule decided by code asks a person before this tool is used, going by the rule's conditions about
+    /// the tool alone. The framework can stop for approval only on tools marked for it when the agent is built, before
+    /// any argument is known. The governor then decides whether the rule asks about each held call.
     /// </summary>
     public bool RuleAsks(RunTool tool) =>
-        RulesAtBuild.Any(rule =>
-            rule is { Checkpoint: RuleCheckpoint.BeforeTool, Effect: RuleEffect.Ask, Judged: null }
-            && rule.Conditions.All(condition => condition.Kind switch
-            {
-                RuleConditionKind.ToolIs => condition.Tools.Contains(tool.Tool.Name, StringComparer.Ordinal),
-                RuleConditionKind.ToolKind => condition.ToolKinds.Contains(tool.Tool.Sensitivity),
-                _ => true,
-            }));
+        RulesAtBuild.Any(rule => rule is { Checkpoint: RuleCheckpoint.BeforeTool, Effect: RuleEffect.Ask, Judged: null } && Reaches(rule, tool));
+
+    /// <summary>
+    /// True when a rule written as a sentence, of this bot or one above it, is about calls of this tool, going by its
+    /// conditions about the tool alone (every tool, when it has none). Such a tool is held for approval at each call, and
+    /// the rule check then decides whether a person is asked: see <see cref="RunGovernor.ClearsWithoutAPerson"/>.
+    /// </summary>
+    public bool JudgedRuleReaches(RunTool tool) =>
+        RulesAtBuild.Any(rule => rule is { Checkpoint: RuleCheckpoint.BeforeTool, Judged: not null } && Reaches(rule, tool));
+
+    private static bool Reaches(ActiveRule rule, RunTool tool) =>
+        rule.Conditions.All(condition => condition.Kind switch
+        {
+            RuleConditionKind.ToolIs => condition.Tools.Contains(tool.Tool.Name, StringComparer.Ordinal),
+            RuleConditionKind.ToolKind => condition.ToolKinds.Contains(tool.Sensitivity),
+            _ => true,
+        });
 
     /// <summary>
     /// A child run of this one waits for a person. This run stops where it is and waits too: its call to the child
@@ -226,10 +241,63 @@ public sealed class RunSession(
     /// </summary>
     public void NoteWaitFor(string modelName)
     {
-        if (FindToolByModelName(modelName)?.Builtin?.Name is ComputerTools.HandoverName)
+        if (FindToolByModelName(modelName)?.Builtin?.Name is { } name && ComputerTools.HoldsScreen(name))
         {
             WaitsForAPersonAtTheScreen = true;
         }
+    }
+
+    /// <summary>
+    /// Why a secret request is refused before it is shown, when the same model response mixes screen work.
+    /// </summary>
+    public async Task<string?> SecretOfferProblem(string modelName, string callId)
+    {
+        var tool = FindToolByModelName(modelName)?.Builtin;
+        if (tool?.Name is not ComputerTools.AskSecretName)
+        {
+            return null;
+        }
+
+        var computer = calls.Where(pair => pair.Value.Step == step && pair.Value.ModelName is { } name
+            && FindToolByModelName(name)?.Builtin?.Name is { } builtin
+            && ComputerTools.IsComputerTool(builtin)).ToList();
+        if (computer.Count > 1)
+        {
+            return "A secret request cannot be made with other computer calls in the same step.";
+        }
+
+        return await tenant.Transact(
+            async services =>
+            {
+                var another = await services.GetRequiredService<ToolCallRepository>().HasOtherPendingSecret(
+                    RunId,
+                    ToolCallIds.For(RunId, callId),
+                    CancellationToken.None);
+                return another
+                    ? "A secret request is already open in this run. Finish or cancel it before asking for another."
+                    : null;
+            },
+            CancellationToken.None);
+    }
+
+    public async Task RefuseSecret(string callId, string reason)
+    {
+        await tenant.Transact(
+            async services =>
+            {
+                var calls = services.GetRequiredService<ToolCallRepository>();
+                if (await calls.GetToolCallForUpdate(ToolCallIds.For(RunId, callId), CancellationToken.None) is
+                    { Status: ToolCallStatus.PendingApproval } row)
+                {
+                    row.Status = ToolCallStatus.Denied;
+                    row.Result = JsonSerializer.SerializeToElement(new { typed = false, note = reason });
+                    row.IsError = false;
+                    row.FinishedAt = time.GetUtcNow();
+                }
+
+                await services.GetRequiredService<RunRepository>().SignalWorkers(CancellationToken.None);
+            },
+            CancellationToken.None);
     }
 
     public void CancelByUser()
@@ -344,8 +412,9 @@ public sealed class RunSession(
         openStep = null;
     }
 
+    // Quiet routines publish complete replies so the control response never streams into chat.
     public Task Delta(string kind, string text) =>
-        lastStep is { } current ? writer.Delta(RunId, current.MessageId, kind, text) : Task.CompletedTask;
+        !IsQuietRoutine && lastStep is { } current ? writer.Delta(RunId, current.MessageId, kind, text) : Task.CompletedTask;
 
     /// <summary>
     /// Emits <c>message.completed</c> for the last model call's message, once it is in the thread. The runtime stores
@@ -376,7 +445,7 @@ public sealed class RunSession(
 
             // A model call that produced nothing to store has no message; its step is closed as discarded instead.
             // Messages that steered the call were stored just before its reply, so they are announced before it.
-            var closed = stored is null
+            var closed = stored is null || IsQuietRoutine && QuietRoutine.IsSilentReply(stored)
                 ? RunEventWriter.Event(RunId, RunEventTypes.StepDiscarded, pending)
                 : RunEventWriter.Event(RunId, RunEventTypes.MessageCompleted, new MessageCompleted(stored.ToResponse(runPrincipalUserId: Tenant.UserId)));
             await writer.Write(null, [.. Delivered(taken), closed]);
@@ -427,9 +496,13 @@ public sealed class RunSession(
     public GrantEffect EffectNow(RunTool tool, GrantEffect granted) =>
         granted is GrantEffect.Allow && tool.Builtin is { AlwaysAsks: true } ? GrantEffect.Ask : granted;
 
-    /// <summary>Records that the run read untrusted text, on the row as well, so a later execution of the run still shows it.</summary>
-    public async Task Taint()
+    /// <summary>
+    /// Records that the run read untrusted text, on the row as well, so a later execution of the run still shows it.
+    /// The first source is kept for plan entries, which name the tool whose text tainted the run.
+    /// </summary>
+    public async Task Taint(string? source = null)
     {
+        TaintSource ??= source;
         if (Tainted)
         {
             return;
@@ -479,6 +552,8 @@ public sealed class RunSession(
     public async Task RequestTool(string callId, string modelName, JsonElement arguments)
     {
         var call = Call(callId);
+        call.ModelName = modelName;
+        call.Step = step;
 
         if (!call.TryMarkRequested() || requestedBefore.ContainsKey(ToolCallIds.For(RunId, callId)))
         {
@@ -533,13 +608,18 @@ public sealed class RunSession(
         await writer.Append(
             RunId,
             RunEventTypes.ToolCompleted,
-            new ToolCompleted(ToolCallIds.For(RunId, callId), name, outcome.IsError, Preview(outcome.Result), duration));
+            new ToolCompleted(ToolCallIds.For(RunId, callId), name, outcome.IsError, Preview(outcome.Result, call.ModelName), duration));
     }
 
-    public string Preview(JsonElement result)
+    /// <summary>
+    /// The start of a tool's result for the live conversation. A card is sent whole: it is already validated and
+    /// bounded, and a client cannot draw a card from half of its JSON.
+    /// </summary>
+    public string Preview(JsonElement result, string? modelName = null)
     {
         var text = redactor.Redact(result.ValueKind is JsonValueKind.String ? result.GetString() ?? string.Empty : result.GetRawText());
-        return text.Length <= PreviewLength ? text : text[..PreviewLength];
+        var card = string.Equals(modelName, BuiltinTool.ModelName(ConversationCards.ShowName), StringComparison.Ordinal);
+        return card || text.Length <= PreviewLength ? text : text[..PreviewLength];
     }
 
     #endregion
@@ -671,6 +751,10 @@ public sealed class RunSession(
         #region Properties
 
         public bool Refused { get; set; }
+
+        public string? ModelName { get; set; }
+
+        public int Step { get; set; }
 
         public long? StartedAt { get; set; }
 
