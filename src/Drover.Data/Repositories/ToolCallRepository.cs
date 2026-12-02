@@ -12,6 +12,15 @@ public sealed class ToolCallRepository(DroverDbContext db)
     public async Task<ToolCall?> GetToolCallForUpdate(Guid id, CancellationToken cancellationToken) =>
         (await db.ToolCalls.FromSql($"SELECT * FROM tool_calls WHERE id = {id} FOR UPDATE").ToListAsync(cancellationToken)).SingleOrDefault();
 
+    /// <summary>Fences recovery against a live secret submission, without waiting while run rows are locked.</summary>
+    public async Task<bool> TryRecoverSecret(Guid runId, CancellationToken cancellationToken) =>
+        await db.Database.SqlQuery<bool>(
+            $"""
+            SELECT pg_try_advisory_xact_lock(
+                hashtextextended({runId.ToString()}, {SecretInputLocks.SubmitLockSeed})) AS "Value"
+            """)
+            .SingleAsync(cancellationToken);
+
     public async Task<IReadOnlyList<ToolCall>> ListToolCalls(
         IReadOnlyCollection<Guid> ids,
         CancellationToken cancellationToken) =>
