@@ -1,6 +1,6 @@
 namespace Drover.Ui.Components;
 
-/// <summary>Names and state colors shared by a bot's character and picture.</summary>
+/// <summary>Names and state colors shared by a bot's character, picture and animation.</summary>
 public static class BotLookState
 {
     #region Public Methods
@@ -31,7 +31,15 @@ public static class BotLookState
         AvatarState.Thinking => ", thinking",
         AvatarState.Writing => ", writing",
         AvatarState.Tool => ", running a tool",
+        AvatarState.Waiting => ", waiting",
+        AvatarState.Idle => ", idle",
         AvatarState.Failed => ", failed",
+        AvatarState.Talking => ", talking",
+        AvatarState.Yes => ", nodding",
+        AvatarState.No => ", shaking its head",
+        AvatarState.Excited => ", excited",
+        AvatarState.Curious => ", curious",
+        AvatarState.Sorry => ", sorry",
         _ => string.Empty,
     };
 

@@ -112,6 +112,14 @@ public sealed record DeploymentPolicy
 
     public const int HostedMaxGeneratedLookOptions = 4;
 
+    public const int SelfHostedMaxLookFramesPerState = 24;
+
+    public const int HostedMaxLookFramesPerState = 12;
+
+    public const int SelfHostedMaxLookFrameEdgePixels = 512;
+
+    public const int HostedMaxLookFrameEdgePixels = 256;
+
     public const int DelegationDepth = 5;
 
     /// <summary>No limit on the runs of one tree: a self-hosted tree is bounded by its cost and its depth.</summary>
@@ -674,6 +682,12 @@ public sealed record DeploymentPolicy
     /// <summary>The most picture options one request may ask the bot look generator to make.</summary>
     public int MaxGeneratedLookOptions { get; init; } = SelfHostedMaxGeneratedLookOptions;
 
+    /// <summary>The most frames one state of an animated bot look may hold.</summary>
+    public int MaxLookFramesPerState { get; init; } = SelfHostedMaxLookFramesPerState;
+
+    /// <summary>The largest edge in pixels one frame of an animated bot look may have.</summary>
+    public int MaxLookFrameEdgePixels { get; init; } = SelfHostedMaxLookFrameEdgePixels;
+
     /// <summary>
     /// How many test notifications one signed-in person may ask for in a minute. Each is a signed request the server
     /// makes to an address the person registered, so a shared server bounds how many strangers can have it make.
@@ -1084,6 +1098,16 @@ public sealed record DeploymentPolicy
             policy => policy.MaxGeneratedLookOptions,
             HostedMaxGeneratedLookOptions,
             Enforcement.Now("Bot look generation, before the first image request")),
+        PolicyRule.Limit(
+            nameof(MaxLookFramesPerState),
+            policy => policy.MaxLookFramesPerState,
+            HostedMaxLookFramesPerState,
+            Enforcement.Now("Bot look sheets and animation generation, before a state is made")),
+        PolicyRule.Limit(
+            nameof(MaxLookFrameEdgePixels),
+            policy => policy.MaxLookFrameEdgePixels,
+            HostedMaxLookFrameEdgePixels,
+            Enforcement.Now("Bot look sheets and animation generation, when a frame is written")),
         PolicyRule.Limit(
             nameof(MaxPushTestsPerMinute),
             policy => policy.MaxPushTestsPerMinute,
