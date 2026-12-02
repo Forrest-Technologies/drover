@@ -1606,12 +1606,16 @@ try {
                     await checkCardDisplay(page, name, width, theme);
                 }
                 if (name === 'conversation-picker-answered-elsewhere') {
-                    const messagesPath = `/api/spaces/${spaceId}/threads/${thread.id}/messages`;
-                    const refreshed = page.waitForResponse(response => response.ok()
-                        && response.request().method() === 'GET' && new URL(response.url()).pathname === messagesPath);
-                    await page.getByRole('radio', { name: firstPickerChoice, exact: true }).press('Enter');
-                    await page.getByRole('button', { name: 'Send answer', exact: true }).press('Enter');
-                    await refreshed;
+                    const choice = page.getByRole('radio', { name: firstPickerChoice, exact: true });
+                    await focusWhenSettled(page, choice, firstPickerChoice);
+                    await page.keyboard.press('Enter');
+                    const send = page.getByRole('button', { name: 'Send answer', exact: true });
+                    await focusWhenSettled(page, send, 'Send answer');
+                    const posted = page.waitForRequest(request => request.method() === 'POST'
+                        && new URL(request.url()).pathname === `/api/spaces/${spaceId}/threads/${thread.id}/messages`);
+                    await page.keyboard.press('Enter');
+                    assert.deepEqual((await posted).postDataJSON().answer.choices, [0],
+                        'The answer names the first choice.');
                     await waitForShown(page, 'Answered on another device.');
                     await waitForShown(page, `You chose ${pickerCard.choices[1]}.`);
                 }
@@ -2661,6 +2665,21 @@ async function focusSettled(page) {
     }, null, { polling: 50 });
 }
 
+// Focus lands a frame or two after a screen opens, and the list can move it again. A person acts once focus settles,
+// so a check does too: only the exact control that owns keyboard focus receives the key.
+async function focusWhenSettled(page, target, what) {
+    const deadline = Date.now() + 10000;
+    while (true) {
+        await target.focus();
+        await focusSettled(page);
+        if (await target.evaluate(element => element === document.activeElement)) {
+            return;
+        }
+
+        assert(Date.now() < deadline, `${what} did not keep keyboard focus.`);
+    }
+}
+
 async function openBeside(page, name) {
     await focusSettled(page);
     await page.getByRole('button', { name: 'More about Sample bot' }).dispatchEvent('click');
@@ -2956,16 +2975,7 @@ async function checkCardResponse(page, width, theme, picker) {
         const firstChoice = page.getByRole('radio', { name: firstPickerChoice, exact: true });
         await firstChoice.waitFor({ state: 'attached' });
         assert.ok(await page.getByRole('radio').count() <= 30, 'Only the first window of choices is drawn.');
-        const focusDeadline = Date.now() + 10000;
-        while (true) {
-            await firstChoice.focus();
-            await focusSettled(page);
-            if (await firstChoice.evaluate(option => option === document.activeElement)) {
-                break;
-            }
-
-            assert(Date.now() < focusDeadline, 'The first picker choice did not keep keyboard focus.');
-        }
+        await focusWhenSettled(page, firstChoice, 'The first picker choice');
         await page.keyboard.press('End');
         const otherChoice = page.getByRole('radio', { name: 'Something else', exact: true });
         await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Something else');
@@ -3048,17 +3058,7 @@ async function checkCardForm(page, width, theme) {
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Day');
 
     async function enter(field, text) {
-        const focusDeadline = Date.now() + 10000;
-        while (true) {
-            await field.focus();
-            await focusSettled(page);
-            if (await field.evaluate(element => element === document.activeElement)) {
-                break;
-            }
-
-            assert(Date.now() < focusDeadline, `${await field.getAttribute('aria-label')} did not keep keyboard focus.`);
-        }
-
+        await focusWhenSettled(page, field, await field.getAttribute('aria-label'));
         await page.keyboard.type(text);
         const inputDeadline = Date.now() + 5000;
         while (await field.inputValue() !== text) {
