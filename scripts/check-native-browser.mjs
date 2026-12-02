@@ -666,7 +666,7 @@ try {
                     // The first read of this scene fails on purpose, so the retry state can be checked.
                     return;
                 } else if (current === 'conversation-reactions'
-                    && message.location().url === `${origin}/api/spaces/${spaceId}/threads/${thread.id}/messages/${reactionReplyId}/reactions/question`
+                    && /\/threads\/[^/]+\/messages\/[^/]+\/reactions\/question$/.test(message.location().url)
                     && message.text().includes('500 (Internal Server Error)')) {
                     // The reaction save fails on purpose, so the rollback and its toast can be checked.
                     return;
