@@ -3052,9 +3052,15 @@ async function checkCardAnswerQuote(page, width) {
     });
     const cardTitle = page.getByRole('heading', { name: pickerTitle, exact: true });
     await cardTitle.waitFor({ state: 'attached', timeout: 10000 });
+    await page.waitForFunction(title => {
+        const heading = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"]')]
+            .find(node => (node.getAttribute('aria-label') ?? node.textContent) === title);
+        const bounds = heading?.getBoundingClientRect();
+        return bounds && bounds.height > 0 && bounds.top >= 0 && bounds.bottom <= window.innerHeight;
+    }, pickerTitle, { timeout: 10000 });
     const bounds = await cardTitle.boundingBox();
     assert(bounds && bounds.y >= 0 && bounds.y + bounds.height <= page.viewportSize().height,
-        'Pressing the quote brings the picker card into view.');
+        `Pressing the quote brings the picker card into view: ${JSON.stringify(bounds)}.`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
         'Card-answer quotes must not make the conversation scroll sideways.');
 }

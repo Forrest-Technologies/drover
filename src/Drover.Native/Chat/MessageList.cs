@@ -676,13 +676,21 @@ public sealed class MessageList : Grid
         column.UpdateLayout();
         foreach (var entry in column.Children.OfType<ChatEntry>())
         {
-            if (entry.FocusAnsweredCall(callId))
+            if (entry.FocusAnsweredCall(callId, restoreReadingPosition is null ? ShowCard : null))
             {
                 break;
             }
         }
 
         restoreReadingPosition?.Invoke();
+    }
+
+    private void ShowCard(FrameworkElement card)
+    {
+        atFoot = false;
+        column.UpdateLayout();
+        var offset = MomentViewport.Offset(Top(card), card.ActualHeight, scroller.ViewportHeight, scroller.ScrollableHeight);
+        scroller.ChangeView(null, offset, null, disableAnimation: true);
     }
 
     private static bool ContainsCall(IReadOnlyList<LedgerStep>? steps, Guid callId) =>

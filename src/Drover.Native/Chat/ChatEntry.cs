@@ -378,7 +378,7 @@ public sealed class ChatEntry : ContentControl
     /// <summary>Puts the focus on the message a link named, so a keyboard or a screen reader lands there too.</summary>
     public void Land() => Focus(FocusState.Programmatic);
 
-    internal bool FocusAnsweredCall(Guid callId)
+    internal bool FocusAnsweredCall(Guid callId, Action<FrameworkElement>? showCard = null)
     {
         if (Visibility is not Visibility.Visible)
         {
@@ -392,8 +392,14 @@ public sealed class ChatEntry : ContentControl
 
         var card = tools.Children.OfType<CardCall>()
             .FirstOrDefault(entry => entry.CallId == callId);
-        card?.TakeFocus();
-        return card is not null;
+        if (card is null)
+        {
+            return false;
+        }
+
+        card.TakeFocus();
+        showCard?.Invoke(card);
+        return true;
     }
 
     /// <summary>Raised when a press showed this older reply's actions: the list then hides another's.</summary>
