@@ -173,8 +173,8 @@ public sealed partial class DroverApi
         string text,
         string? whenBusy = null,
         IReadOnlyList<Guid>? fileIds = null,
-        CancellationToken cancellationToken = default,
-        QuoteRequest? quote = null) =>
+        QuoteRequest? quote = null,
+        CancellationToken cancellationToken = default) =>
         Post<SendMessageResponse>(
             $"{Space(spaceId)}/threads/{threadId}/messages",
             new SendMessageRequest(text, whenBusy, fileIds is { Count: > 0 } ? fileIds : null, Quote: quote),

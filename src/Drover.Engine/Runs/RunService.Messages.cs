@@ -309,9 +309,10 @@ public sealed partial class RunService
     /// <summary>Reads a reply's visible source and snapshots it inside the locked thread transaction.</summary>
     private async Task<QuotePart?> ReadQuote(ChatThread thread, QuoteRequest quote, CancellationToken cancellationToken)
     {
-        if (quote.ThreadId != thread.Id
-            || await messages.FindMessage(quote.MessageId, cancellationToken) is not
-                { Position: not null, ShelvedAt: null, DeletedAt: null, Withheld: false } source
+        var source = quote.ThreadId == thread.Id
+            ? await messages.FindMessage(quote.MessageId, cancellationToken)
+            : null;
+        if (source is not { Position: not null, ShelvedAt: null, DeletedAt: null, Withheld: false }
             || source.ThreadId != thread.Id
             || source.Role is not (MessageRole.User or MessageRole.Assistant))
         {
