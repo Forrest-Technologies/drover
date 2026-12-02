@@ -300,13 +300,10 @@ public sealed class RunGovernor(
         var arguments = await session.Tenant.Transact(
             async services =>
             {
-                var requestedId = ToolCallIds.For(session.RunId, call.CallId);
-                var requested = await services.GetRequiredService<RunEventRepository>()
-                    .ListEventsOfRun(session.RunId, [RunEventTypes.ToolRequested], cancellationToken);
-                var latest = requested
-                    .Select(stored => RunEventTypes.Read<ToolRequested>(stored.Data.GetRawText()))
-                    .LastOrDefault(found => found.ToolCallId == requestedId);
-                return latest is null ? call.Arguments : JsonElement.Parse(latest.Arguments);
+                var id = ToolCallIds.For(session.RunId, call.CallId);
+                var requested = await services.GetRequiredService<ToolCallRepository>()
+                    .GetToolCall(id, cancellationToken);
+                return requested?.Arguments ?? call.Arguments;
             },
             cancellationToken);
         call = call with { Arguments = arguments };
