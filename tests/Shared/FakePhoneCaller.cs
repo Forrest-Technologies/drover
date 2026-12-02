@@ -35,10 +35,10 @@ public sealed class FakePhoneCallerProvider(
 
     #region Interface Implementations
 
-    public IPhoneCaller CreateClient(string key) => new FakePhoneCaller(this, key);
+    public IPhoneCaller CreateClient(string apiKey) => new FakePhoneCaller(this, apiKey);
 
-    public Task<ConnectionTestResult> TestConnection(string key, CancellationToken cancellationToken) =>
-        Task.FromResult(key == apiKey
+    public Task<ConnectionTestResult> TestConnection(string apiKey, CancellationToken cancellationToken) =>
+        Task.FromResult(apiKey == this.apiKey
             ? ConnectionTestResult.Ok("The fake phone provider answered.")
             : ConnectionTestResult.Failed(ModelFailure.InvalidKey, "The provider rejected the key."));
 
@@ -62,7 +62,7 @@ public sealed class FakePhoneCallerProvider(
 
         PhoneNumberRules.EnsureCallable(request.PhoneNumber);
         var placed = new PlacedPhoneCall($"fake-call-{Interlocked.Increment(ref nextCall)}", PhoneCallStatus.Queued);
-        calls.Enqueue(new(request, TenantScope.IsOpenInCurrentFlow, placed.Id));
+        calls.Enqueue(new(request, TenantScope.IsOpenInCurrentFlow, placed.CallId));
         return placed;
     }
 
