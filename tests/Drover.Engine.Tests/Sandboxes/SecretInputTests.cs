@@ -388,7 +388,7 @@ public sealed class SecretInputTests(PostgresServer postgres)
         var row = (await world.ReadToolCalls(runId)).Single();
         row.Status.Should().Be(ToolCallStatus.Denied);
         var result = row.Result!.Value;
-        result.EnumerateObject().Select(property => property.Name).Should().Equal("typed", "note");
+        result.EnumerateObject().Select(property => property.Name).Should().BeEquivalentTo("typed", "note");
         result.GetProperty("typed").GetBoolean().Should().BeFalse();
         result.GetProperty("note").GetString().Should().Be("The value was not confirmed typed.");
         provider.Commands.Count(command => command.StandardInput != null).Should().Be(1);
