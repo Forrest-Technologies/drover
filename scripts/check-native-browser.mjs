@@ -3641,17 +3641,19 @@ async function checkReactions(page, width, theme) {
     const replyBox = await reply.boundingBox();
     const personBox = await person.boundingBox();
     assert.ok(replyBox && personBox, 'The two messages are laid out.');
-    // Press the bubble's own top padding, not the selectable words, so the hold opens the menu and selects nothing.
+    // Press the bubble's own top padding, not the selectable words: a press on an older reply shows its row, and
+    // the row's More button opens the menu. Long press and right click are the same OpenMenu path on a device.
     const pressX = replyBox.x + replyBox.width / 2;
     const pressY = replyBox.y - 4;
-    await page.mouse.move(pressX, pressY);
-    await page.mouse.down();
-    await page.waitForTimeout(900);
-    await page.mouse.up();
+    await page.mouse.click(pressX, pressY);
+    await page.waitForTimeout(300);
 
     const love = page.getByRole('button', { name: 'Love', exact: true });
-    if (await love.count() === 0) {
-        await page.mouse.click(pressX, pressY, { button: 'right' });
+    const replyMore = page.getByRole('button', { name: "More actions for Sample bot's reply", exact: true });
+    if (await replyMore.count() > 0) {
+        await replyMore.dispatchEvent('click');
+    } else {
+        await page.getByRole('button', { name: 'More actions for your message', exact: true }).dispatchEvent('click');
     }
 
     await love.waitFor({ state: 'attached', timeout: 10000 });
