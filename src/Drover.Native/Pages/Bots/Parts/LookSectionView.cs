@@ -128,6 +128,7 @@ public sealed class LookSectionView : EditorPart
         keptPicture.ImageUrl = Editor.PictureAddress;
         keptPicture.Visibility = Shown(part.IsPicture && hasKept && !part.HasPendingPicture);
         pendingPicture.Show(part.PendingPicture);
+        AutomationProperties.SetName(pendingPicture, BotLookState.PictureName(Editor.ShownName));
         pendingPicture.Visibility = Shown(part.IsPicture && part.HasPendingPicture);
         noPicture.Visibility = Shown(part.IsPicture && !hasKept && !part.HasPendingPicture);
         replace.Visibility = Shown(part.IsPicture && (hasKept || part.HasPendingPicture));

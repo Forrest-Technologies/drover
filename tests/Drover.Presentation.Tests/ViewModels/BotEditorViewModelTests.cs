@@ -207,7 +207,7 @@ public sealed class BotEditorViewModelTests : ViewModelTest
     }
 
     [Fact]
-    public async Task The_editor_shows_who_the_bot_is_and_eight_closed_sections_each_with_its_summary_in_its_name()
+    public async Task The_editor_shows_who_the_bot_is_and_nine_closed_sections_each_with_its_summary_in_its_name()
     {
         var editor = await OpenEditor();
 
@@ -219,6 +219,7 @@ public sealed class BotEditorViewModelTests : ViewModelTest
         BotEditorViewModel.Sections.Should().OnlyContain(section => !editor.IsOpen(section));
         BotEditorViewModel.Sections.Select(section => $"{section}, {editor.Summary(section)}").Should().Equal(
             "Model, Sample connection · sample-large",
+            "Look, Character",
             "Tools, 1 allowed",
             "Rules, No rules",
             "Memory, Does not remember · summarizes older messages",
