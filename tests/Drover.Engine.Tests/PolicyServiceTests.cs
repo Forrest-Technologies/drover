@@ -149,6 +149,34 @@ public sealed class PolicyServiceTests(PostgresServer postgres) : IAsyncLifetime
         lowered.NarrowedBy(new RunLimits()).MaxUnmeteredModelCalls.Should().Be(20, "a bot has no setting for this bound");
     }
 
+    [Fact]
+    public async Task Sandbox_retention_keeps_the_default_unless_the_deployment_caps_it_lower()
+    {
+        await using (var provider = Build(DeploymentPolicy.SelfHosted))
+        {
+            var policies = provider.GetRequiredService<PolicyService>();
+            policies.SandboxRetention().Should().Be(TimeSpan.FromDays(PolicyService.DefaultSandboxRetentionDays));
+        }
+
+        await using (var tightened = Build(DeploymentPolicy.SelfHosted with { MaxSandboxRetentionDays = 3 }))
+        {
+            var policies = tightened.GetRequiredService<PolicyService>();
+            policies.SandboxRetention().Should().Be(TimeSpan.FromDays(3));
+        }
+
+        await using (var hosted = Build(DeploymentPolicy.Hosted))
+        {
+            var policies = hosted.GetRequiredService<PolicyService>();
+            policies.SandboxRetention().Should().Be(TimeSpan.FromDays(PolicyService.DefaultSandboxRetentionDays), "the hosted cap of fourteen days is above the default");
+        }
+
+        await using (var capped = Build(DeploymentPolicy.Hosted with { MaxSandboxRetentionDays = 2 }))
+        {
+            var policies = capped.GetRequiredService<PolicyService>();
+            policies.SandboxRetention().Should().Be(TimeSpan.FromDays(2));
+        }
+    }
+
     #endregion
 
     #region Private Methods

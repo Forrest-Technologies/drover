@@ -86,8 +86,17 @@ public sealed class RunWorld : IAsyncDisposable
         Action<IServiceCollection>? everyHost = null)
     {
         var world = new RunWorld(await postgres.CreateDatabase(), script, tools ?? new TestTools(), modelKey, everyHost);
-        await world.Seed();
-        return world;
+
+        try
+        {
+            await world.Seed();
+            return world;
+        }
+        catch
+        {
+            await world.DisposeAsync();
+            throw;
+        }
     }
 
     /// <summary>A new server process that executes runs.</summary>

@@ -20,6 +20,7 @@ public static class DeploymentPolicyExtensions
             .WithBoundedGitAccounts()
             .WithPersonalGitTokens()
             .WithBoundedBotsPerSpace()
+            .WithBoundedRules()
             .WithBoundedSchedules()
             .WithBoundedFiles()
             .WithBoundedDelegation()
@@ -40,7 +41,8 @@ public static class DeploymentPolicyExtensions
             .WithoutWebTools()
             .WithoutImageGeneration()
             .WithBoundedPushTests()
-            .WithBoundedVoice();
+            .WithBoundedVoice()
+            .WithoutPhoneCalls();
 
     public static DeploymentPolicy WithBoundedVoice(this DeploymentPolicy policy) =>
         policy with
@@ -48,6 +50,13 @@ public static class DeploymentPolicyExtensions
             MaxVoiceRecordingBytes = DeploymentPolicy.HostedMaxVoiceRecordingBytes,
             MaxReadAloudCharacters = DeploymentPolicy.HostedMaxReadAloudCharacters,
             MaxCallMinutes = DeploymentPolicy.HostedMaxCallMinutes,
+        };
+
+    public static DeploymentPolicy WithoutPhoneCalls(this DeploymentPolicy policy) =>
+        policy with
+        {
+            AllowPhoneCalls = false,
+            MaxPhoneCallMinutes = DeploymentPolicy.HostedMaxPhoneCallMinutes,
         };
 
     public static DeploymentPolicy WithBoundedPushTests(this DeploymentPolicy policy) =>
@@ -81,6 +90,7 @@ public static class DeploymentPolicyExtensions
             MaxSandboxCommandSeconds = DeploymentPolicy.HostedMaxSandboxCommandSeconds,
             MaxSandboxFileBytes = DeploymentPolicy.HostedMaxSandboxFileBytes,
             MaxSandboxIdleMinutes = DeploymentPolicy.HostedMaxSandboxIdleMinutes,
+            MaxSandboxRetentionDays = DeploymentPolicy.HostedMaxSandboxRetentionDays,
             AllowOpenSandboxNetwork = false,
             AllowDesktopSandboxes = false,
         };
@@ -102,6 +112,9 @@ public static class DeploymentPolicyExtensions
 
     public static DeploymentPolicy WithBoundedBotsPerSpace(this DeploymentPolicy policy) =>
         policy with { MaxBotsPerSpace = DeploymentPolicy.HostedMaxBotsPerSpace };
+
+    public static DeploymentPolicy WithBoundedRules(this DeploymentPolicy policy) =>
+        policy with { MaxRulesPerBot = DeploymentPolicy.HostedMaxRulesPerBot };
 
     public static DeploymentPolicy WithBoundedSandboxSecrets(this DeploymentPolicy policy) =>
         policy with { MaxSandboxSecretsPerSpace = DeploymentPolicy.HostedMaxSandboxSecretsPerSpace };

@@ -35,6 +35,12 @@ public sealed record BuiltinTool(
     /// </summary>
     public Func<BuiltinToolCall, CancellationToken, Task<IReadOnlyList<ToolApprovalDetail>>>? DescribeForApproval { get; init; }
 
+    /// <summary>
+    /// Optional per-call check that returns true when this specific call must wait for a person's approval even when
+    /// the tool's grant is allow. Must only read. Null when the grant and <see cref="AlwaysAsks"/> decide alone.
+    /// </summary>
+    public Func<BuiltinToolCall, CancellationToken, Task<bool>>? RequiresApprovalForCall { get; init; }
+
     /// <summary>A hash of what the model is told about the tool. A change to it is a change to the definition.</summary>
     public string DefinitionHash { get; } = Convert.ToHexString(
         SHA256.HashData(Encoding.UTF8.GetBytes($"{Name}\n{Description}\n{InputSchema.GetRawText()}")));

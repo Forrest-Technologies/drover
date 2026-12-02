@@ -11,6 +11,12 @@ internal sealed class VoiceSocket(ClientWebSocket socket) : IDisposable
 
     private const int MaxEventBytes = 4 * 1024 * 1024;
 
+    private const int MaxErrorCodeLength = 64;
+
+    private const int MaxErrorCodeDigits = 8;
+
+    private static readonly string[] unsafeCodePrefixes = ["sk-", "key-", "bearer", "ghp_", "gho_", "xai-", "aiza"];
+
     private readonly SemaphoreSlim sending = new(1, 1);
 
     #endregion
@@ -126,21 +132,58 @@ internal sealed class VoiceSocket(ClientWebSocket socket) : IDisposable
     /// <summary>The provider's error code decides the sentence. Its message is the provider's text and is dropped.</summary>
     public static RealtimeFailed DescribeError(JsonElement root)
     {
-        var code = root.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object
-            ? ReadString(error, "code") ?? ReadString(error, "type")
+        var rawCode = root.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object
+            ? FirstNonEmpty(ReadString(error, "code"), ReadString(error, "type"))
             : null;
+        var code = SanitizeErrorCode(rawCode);
 
         return code switch
         {
             "invalid_api_key" or "authentication_error" => new RealtimeFailed(
                 ModelFailure.InvalidKey,
-                "The provider rejected the API key. Check the key on the connection and save it again."),
+                "The provider rejected the API key. Check the key on the connection and save it again.",
+                code),
             "rate_limit_exceeded" or "rate_limit_error" => new RealtimeFailed(
                 ModelFailure.RetryLater,
-                "The provider is limiting requests right now. Try again in a moment."),
-            "insufficient_quota" => new RealtimeFailed(ModelFailure.OutOfCredit, "The provider says the account is out of credit."),
-            "server_error" => new RealtimeFailed(ModelFailure.Unreachable, "The provider failed on its side. Try again shortly."),
-            _ => new RealtimeFailed(ModelFailure.Rejected, "The provider refused part of the call."),
+                "The provider is limiting requests right now. Try again in a moment.",
+                code),
+            "insufficient_quota" or "billing_hard_limit_reached" => new RealtimeFailed(
+                ModelFailure.OutOfCredit,
+                "The provider says the account is out of credit.",
+                code),
+            "server_error" or "internal_error" or "service_unavailable" => new RealtimeFailed(
+                ModelFailure.Unreachable,
+                "The provider failed on its side. Try again shortly.",
+                code),
+            "session_expired" => new RealtimeFailed(
+                ModelFailure.Rejected,
+                "The speech provider ended the session because its time limit was reached. Call again to go on.",
+                code),
+            "model_not_found" or "invalid_model" => new RealtimeFailed(
+                ModelFailure.Rejected,
+                "The speech provider did not recognize the live voice model. Check Voice settings.",
+                code),
+            "permission_denied" or "access_denied" => new RealtimeFailed(
+                ModelFailure.Rejected,
+                "The speech provider does not allow this account to use this live voice model.",
+                code),
+            "content_filter" or "content_policy_violation" or "policy_violation" => new RealtimeFailed(
+                ModelFailure.Rejected,
+                "The provider blocked that part of the call under its content policy.",
+                code),
+            "conversation_already_has_active_response" => new RealtimeFailed(
+                ModelFailure.Rejected,
+                "The provider was still finishing an earlier reply. Speak again to go on.",
+                code),
+            "context_length_exceeded" => new RealtimeFailed(
+                ModelFailure.Rejected,
+                "The call ran past the speech model's context limit. Start a new call to go on.",
+                code),
+            { } safeCode => new RealtimeFailed(
+                ModelFailure.Rejected,
+                $"The provider refused part of the call ({safeCode}).",
+                safeCode),
+            null => new RealtimeFailed(ModelFailure.Rejected, "The provider refused part of the call."),
         };
     }
 
@@ -180,6 +223,59 @@ internal sealed class VoiceSocket(ClientWebSocket socket) : IDisposable
     #endregion
 
     #region Private Methods
+
+    private static string? FirstNonEmpty(string? first, string? second) =>
+        !string.IsNullOrWhiteSpace(first) ? first : !string.IsNullOrWhiteSpace(second) ? second : null;
+
+    /// <summary>
+    /// Keeps only short, plain provider error codes so free-form text or secret-like values never reach a sentence or
+    /// server log.
+    /// </summary>
+    private static string? SanitizeErrorCode(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var trimmed = raw.Trim();
+
+        if (trimmed.Length > MaxErrorCodeLength || !char.IsAsciiLetter(trimmed[0]))
+        {
+            return null;
+        }
+
+        var lower = trimmed.ToLowerInvariant();
+
+        if (unsafeCodePrefixes.Any(prefix => lower.StartsWith(prefix, StringComparison.Ordinal)))
+        {
+            return null;
+        }
+
+        var digits = 0;
+
+        foreach (var character in lower)
+        {
+            if (char.IsAsciiDigit(character))
+            {
+                digits++;
+
+                if (digits > MaxErrorCodeDigits)
+                {
+                    return null;
+                }
+
+                continue;
+            }
+
+            if (!char.IsAsciiLetter(character) && character is not ('_' or '.' or '-'))
+            {
+                return null;
+            }
+        }
+
+        return lower;
+    }
 
     private static bool TryParse(MemoryStream message, out JsonDocument document)
     {

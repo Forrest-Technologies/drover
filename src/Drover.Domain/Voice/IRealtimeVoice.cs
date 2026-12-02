@@ -55,6 +55,9 @@ public interface IRealtimeVoiceSession : IAsyncDisposable
     /// </summary>
     ValueTask Report(string workId, string text, CancellationToken cancellationToken);
 
+    /// <summary>Returns a tool call's JSON result to a direct live call and asks the model to continue speaking.</summary>
+    ValueTask SendToolResult(string callId, string output, CancellationToken cancellationToken) => ValueTask.CompletedTask;
+
     /// <summary>What the provider sends until the call ends. Ends without an error when either side hangs up.</summary>
     IAsyncEnumerable<RealtimeVoiceEvent> Read(CancellationToken cancellationToken);
 }

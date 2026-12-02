@@ -22,6 +22,7 @@ global using Drover.Domain.Files;
 global using Drover.Domain.Git;
 global using Drover.Domain.Models;
 global using Drover.Domain.Permissions;
+global using Drover.Domain.Phone;
 global using Drover.Domain.Policy;
 global using Drover.Domain.Rules;
 global using Drover.Domain.Sandboxes;

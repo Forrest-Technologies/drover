@@ -24,38 +24,92 @@ public sealed class ToolCatalog(ToolRepository tools, ToolConnectionRepository c
 
     private const int MaxNameLength = 200;
 
+    private readonly BuiltinTool[] registered = [.. builtins];
+
+    private string? builtinCatalogVersion;
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>A hash of every registered built-in tool's name, description, and input schema.</summary>
+    public string BuiltinCatalogVersion => builtinCatalogVersion ??= HashBuiltinVersion(registered);
+
     #endregion
 
     #region Public Methods
 
-    /// <summary>Adds the rows that are missing, refreshes the ones whose definition changed, and returns all of them.</summary>
+    /// <summary>
+    /// Syncs the space's built-in catalog rows only when the stored built-ins differ from this server's catalog
+    /// version. Returns true when a sync ran, and false when no catalog lock or write was needed.
+    /// </summary>
+    public async Task<bool> SyncBuiltinsIfChanged(CancellationToken cancellationToken)
+    {
+        if (IsBuiltinsCurrent(await tools.ListBuiltinStates(cancellationToken)))
+        {
+            return false;
+        }
+
+        await EnsureBuiltins(cancellationToken);
+        await tools.SaveChanges(cancellationToken);
+        return true;
+    }
+
+    /// <summary>
+    /// Adds the rows that are missing, refreshes the ones whose definition changed, and returns all of them. When any
+    /// built-in is added, flushes pending changes in the open transaction (including anything else the caller has
+    /// tracked) so queries that follow see the new rows.
+    /// </summary>
     public async Task<IReadOnlyList<Tool>> EnsureBuiltins(CancellationToken cancellationToken)
     {
         await tools.LockCatalog(cancellationToken);
         var existing = (await tools.ListBuiltinTools(cancellationToken)).ToDictionary(tool => tool.Name, StringComparer.Ordinal);
         var now = time.GetUtcNow();
         List<Tool> rows = [];
+        var added = false;
 
-        foreach (var builtin in builtins)
+        foreach (var builtin in registered)
         {
             if (!existing.TryGetValue(builtin.Name, out var row))
             {
-                row = new Tool { SourceKind = ToolSourceKind.Builtin, Name = builtin.Name, DefinitionHash = builtin.DefinitionHash, FirstSeenAt = now };
+                row = new Tool
+                {
+                    SourceKind = ToolSourceKind.Builtin,
+                    Name = builtin.Name,
+                    Title = builtin.Title,
+                    Description = builtin.Description,
+                    InputSchema = builtin.InputSchema,
+                    DefinitionHash = builtin.DefinitionHash,
+                    Sensitivity = builtin.Sensitivity,
+                    State = AvailabilityState.Available,
+                    FirstSeenAt = now,
+                    LastSeenAt = now,
+                };
                 tools.Add(row);
-                if (builtin.Name == ConversationCards.ShowName)
+                added = true;
+
+                if (IsBackfilledToExistingBots(builtin))
                 {
                     await tools.AddGrantToBotsWithout(row.Id, GrantEffect.Allow, cancellationToken);
                 }
             }
+            else if (NeedsRefresh(row, builtin))
+            {
+                row.Title = builtin.Title;
+                row.Description = builtin.Description;
+                row.InputSchema = builtin.InputSchema;
+                row.DefinitionHash = builtin.DefinitionHash;
+                row.Sensitivity = builtin.Sensitivity;
+                row.State = AvailabilityState.Available;
+                row.LastSeenAt = now;
+            }
 
-            row.Title = builtin.Title;
-            row.Description = builtin.Description;
-            row.InputSchema = builtin.InputSchema;
-            row.DefinitionHash = builtin.DefinitionHash;
-            row.Sensitivity = builtin.Sensitivity;
-            row.State = AvailabilityState.Available;
-            row.LastSeenAt = now;
             rows.Add(row);
+        }
+
+        if (added)
+        {
+            await tools.SaveChanges(cancellationToken);
         }
 
         return rows;
@@ -63,7 +117,7 @@ public sealed class ToolCatalog(ToolRepository tools, ToolConnectionRepository c
 
     /// <summary>Whether the tool is a built-in one of this server that waits for a person before every use, whatever its grant.</summary>
     public bool AlwaysAsks(Tool tool) =>
-        tool.SourceKind is ToolSourceKind.Builtin && builtins.Any(builtin => builtin.AlwaysAsks && builtin.Name == tool.Name);
+        tool.SourceKind is ToolSourceKind.Builtin && registered.Any(builtin => builtin.AlwaysAsks && builtin.Name == tool.Name);
 
     /// <summary>
     /// Folds what a tool server listed into the connection's catalog rows.
@@ -177,6 +231,53 @@ public sealed class ToolCatalog(ToolRepository tools, ToolConnectionRepository c
 
     private static string? Shorten(string? text, int length) =>
         text is null || text.Length <= length ? text : text[..length];
+
+    private bool IsBuiltinsCurrent(IReadOnlyList<BuiltinToolState> stored)
+    {
+        var byName = stored.ToDictionary(tool => tool.Name, StringComparer.Ordinal);
+        List<(string Name, string DefinitionHash)> matched = [];
+
+        foreach (var builtin in registered)
+        {
+            if (!byName.TryGetValue(builtin.Name, out var row)
+                || row.State is not AvailabilityState.Available
+                || row.Title != builtin.Title
+                || row.Sensitivity != builtin.Sensitivity)
+            {
+                return false;
+            }
+
+            matched.Add((row.Name, row.DefinitionHash));
+        }
+
+        return string.Equals(HashBuiltinVersion(matched), BuiltinCatalogVersion, StringComparison.Ordinal);
+    }
+
+    private static bool IsBackfilledToExistingBots(BuiltinTool builtin) =>
+        !builtin.AlwaysAsks
+        && builtin.Sensitivity is ToolSensitivity.Read
+        && BuiltinTools.GrantedToNewBots.Contains(builtin.Name, StringComparer.Ordinal);
+
+    private static bool NeedsRefresh(Tool row, BuiltinTool builtin) =>
+        row.DefinitionHash != builtin.DefinitionHash
+        || row.Title != builtin.Title
+        || row.Description != builtin.Description
+        || row.Sensitivity != builtin.Sensitivity
+        || row.State is not AvailabilityState.Available;
+
+    private static string HashBuiltinVersion(IEnumerable<BuiltinTool> items) =>
+        HashBuiltinVersion(items.Select(item => (item.Name, item.DefinitionHash)));
+
+    private static string HashBuiltinVersion(IEnumerable<(string Name, string DefinitionHash)> items)
+    {
+        string[] ordered =
+        [
+            .. items
+                .OrderBy(item => item.Name, StringComparer.Ordinal)
+                .Select(item => $"{item.Name}:{item.DefinitionHash}"),
+        ];
+        return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(ordered)));
+    }
 
     #endregion
 }

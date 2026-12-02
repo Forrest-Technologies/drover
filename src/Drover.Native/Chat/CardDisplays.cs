@@ -58,7 +58,7 @@ internal static class CardDisplays
 
         Pieces.WhenPhoneOrNot(board, Fit);
         board.SizeChanged += (_, _) => Fit();
-        if (card.States.Count > 0)
+        if (card.States is { Count: > 0 })
         {
             var states = new FlowPanel { Gap = Tokens.Number("DvSpace3") };
             foreach (var state in card.States)
@@ -73,7 +73,7 @@ internal static class CardDisplays
             board.Children.Add(states);
         }
 
-        foreach (var row in card.Rows)
+        foreach (var row in card.Rows ?? [])
         {
             board.Children.Add(BoardRow(row));
         }

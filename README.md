@@ -51,7 +51,7 @@ See the [roadmap](#roadmap) for planned work.
 
 Pick a bot in the crew list to open its main conversation. A bot can hand work to a bot below it and wait for an answer. You can open the handoff and read it. People can read handoff conversations. Posting, editing, regenerating, switching versions, and retrying are disabled there.
 
-If you grant the crew tools, a bot can list, create, edit, and remove bots below it. Creating a bot always needs a person's approval.
+If you grant the crew tools, a bot can list, create, edit, and remove bots below it, including picking any usable model and connection in the space and granting tools within its own effective grants. Creating a bot or granting gated tools always waits for a person's approval.
 
 Each run has a token cap. The hosted preset also limits a run to 50 model calls. Without a model-call limit, the run still stops after 200 calls that report no token use. Self-hosted operators can raise or remove that safeguard. Handoffs stop at five levels or when they reach their cost budget. The hosted preset caps a delegation tree at 50 runs. On your own server, you can raise these defaults. If a run or handoff hits a limit, the conversation card names the limit and shows the usage and cap. Editors can open that bot's Limits settings from the card.
 
@@ -252,7 +252,7 @@ More detail: [solution layout](docs/architecture/01-solution-layout.md), [run li
 
 The plan is in [docs/roadmap.md](docs/roadmap.md). Each piece of work is an issue under the [roadmap label](https://github.com/Forrest-Technologies/droverhand/issues?q=label%3Aroadmap), and the issue holds its status. [ROADMAP.md](ROADMAP.md) has the larger phases.
 
-`conversation.show` checks each reply against policy limits. People answer using the words shown on the card, and the app displays the stored card in the conversation ([design](docs/ux/agent-cards.md), [#880](https://github.com/Forrest-Technologies/droverhand/issues/880)). Board links must use an absolute `https` address with an ASCII authority and are normalized before storage.
+`conversation.show` checks each reply against policy limits, syncs to existing spaces on upgrade when the built-in catalog changes without overriding denials or removals, is offered during both ordinary runs and live voice calls when granted, and guides bots to render board snapshots for live or refreshing asks instead of sandbox HTML or screenshots unless a file or web page is explicitly requested. People answer using the words shown on the card, and the app displays the stored card in the conversation ([design](docs/ux/agent-cards.md), [#880](https://github.com/Forrest-Technologies/droverhand/issues/880)). Board links must use an absolute `https` address with an ASCII authority and are normalized before storage.
 
 Planned features include:
 

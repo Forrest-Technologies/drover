@@ -101,6 +101,12 @@ If you need more than that one line, these settings go beside it on the `drover`
 
 The server stops at start, naming the setting, when a key does not start with `e2b_`, when both key settings are set, or when the key file is not readable. No key means no sandboxes, which is not an error.
 
+One setting tunes how long a person's command may run in a bot's sandbox:
+
+| Setting | What it does |
+| --- | --- |
+| `Drover__Sandbox__PersonCommandSeconds` | How long one command a person runs in a bot's sandbox may take, in seconds. Default `300`, no fixed ceiling; the deployment rule `MaxSandboxCommandSeconds` still stops it first, and you can raise that one too |
+
 ### Other providers
 
 Daytona ([#660](https://github.com/Forrest-Technologies/droverhand/issues/660)) and Novita ([#141](https://github.com/Forrest-Technologies/droverhand/issues/141)) each add their own subsection when they land.
@@ -108,6 +114,10 @@ Daytona ([#660](https://github.com/Forrest-Technologies/droverhand/issues/660)) 
 ### After it is on
 
 Turn Sandbox on in the bot's editor, then grant the sandbox tools the bot may use. The bot's sandbox page is at `/bots/{botId}/sandbox`. Self-hosted limits are `MaxSandboxCommandSeconds` (3600), `MaxSandboxFileBytes` (50 MB) and `MaxSandboxIdleMinutes` (60); what they bound is in [deployment policies](architecture/16-deployment-policies.md). To turn sandboxes off again, remove `E2B_API_KEY` from `.env` and run `docker compose up -d`; an empty value means no provider is registered. Nothing then clears sandboxes that already exist: with no key the server registers no sandbox provider, no sandbox tools and no sweep, so the rows stay in DroverHand and the sandboxes stay at the provider with their files until someone removes them in the provider's own console; check the provider's pricing for paused sandboxes. Leave the key in until they have been cleared if you want the server's sweep to handle them. [Issue 649](https://github.com/Forrest-Technologies/droverhand/issues/649) covers sandboxes left at a previous provider.
+
+## Uploads
+
+A file someone uploads and never attaches to a message is kept for seven days and then removed by the server's sweeper. Set `Files__UnsentUploadDays` on the `drover` service to change that: a number of days, or `0` to keep unsent uploads forever. A value above 100,000, or below 0, stops the server at start and says why; the setting never reaches the sweeper as a smaller cutoff than a day, whatever it is set to.
 
 ## Git hosts
 

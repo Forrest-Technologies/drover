@@ -3,6 +3,9 @@ namespace Drover.Data.Repositories;
 /// <summary>One tool a bot may use, with the effective grant: the minimum along the bot's path to the nearest direct grant or the root.</summary>
 public sealed record GrantedTool(Tool Tool, GrantEffect Effect);
 
+/// <summary>The stored state of one built-in tool row, read without tracking to decide whether a space's built-ins need syncing.</summary>
+public sealed record BuiltinToolState(string Name, string? Title, string DefinitionHash, ToolSensitivity Sensitivity, AvailabilityState State);
+
 /// <summary>
 /// The tool catalog and grants. Access is always decided through <see cref="ListGrantedTools"/> or
 /// <see cref="FindEffectiveGrant"/>, which ask the database's <c>effective_grants</c> function; a grant row alone
@@ -23,6 +26,37 @@ public sealed class ToolRepository(DroverDbContext db)
     public void Add(ToolGrant grant) => db.ToolGrants.Add(grant);
 
     /// <summary>
+    /// Tracks a default grant for a new bot. If this context already tracks a grant for the same bot and tool, updates
+    /// that tracked row instead of attaching a second copy with the same key.
+    /// </summary>
+    public ToolGrant AddOrUpdateDefaultGrant(ToolGrant grant)
+    {
+        var entry = db.ChangeTracker.Entries<ToolGrant>()
+            .FirstOrDefault(candidate =>
+                candidate.Entity.BotId == grant.BotId && candidate.Entity.ToolId == grant.ToolId);
+
+        if (entry is not null)
+        {
+            var tracked = entry.Entity;
+            tracked.Effect = grant.Effect;
+            tracked.ReviewState = grant.ReviewState;
+            tracked.IsDirect = grant.IsDirect;
+            tracked.GrantedByUserId = grant.GrantedByUserId;
+            tracked.GrantedByBotId = grant.GrantedByBotId;
+
+            if (entry.State is EntityState.Deleted)
+            {
+                entry.State = EntityState.Modified;
+            }
+
+            return tracked;
+        }
+
+        db.ToolGrants.Add(grant);
+        return grant;
+    }
+
+    /// <summary>
     /// Makes two changes to one space's catalog take turns until the transaction ends, so both cannot add the same
     /// tool. The lock is keyed by the space, so spaces never wait on each other.
     /// </summary>
@@ -39,7 +73,14 @@ public sealed class ToolRepository(DroverDbContext db)
             .Select(bot => bot.Id)
             .ToListAsync(cancellationToken);
 
-        db.ToolGrants.AddRange(bots.Select(botId => new ToolGrant { BotId = botId, ToolId = toolId, Effect = effect }));
+        var granted = db.ChangeTracker.Entries<ToolGrant>()
+            .Where(entry => entry.Entity.ToolId == toolId)
+            .Select(entry => entry.Entity.BotId)
+            .ToHashSet();
+
+        db.ToolGrants.AddRange(bots
+            .Where(botId => !granted.Contains(botId))
+            .Select(botId => new ToolGrant { BotId = botId, ToolId = toolId, Effect = effect }));
     }
 
     /// <summary>The space's built-in tool rows, tracked, so the caller can refresh them.</summary>
@@ -103,6 +144,16 @@ public sealed class ToolRepository(DroverDbContext db)
             .ToListAsync(cancellationToken);
         return rows.ToDictionary(row => row.ToolId, row => Enum.Parse<GrantEffect>(row.Effect, ignoreCase: true));
     }
+
+    /// <summary>The space's built-in tool states, read without tracking and without taking a catalog lock.</summary>
+    public Task<List<BuiltinToolState>> ListBuiltinStates(CancellationToken cancellationToken) =>
+        db.Tools.AsNoTracking()
+            .Where(tool => tool.SourceKind == ToolSourceKind.Builtin)
+            .Select(tool => new BuiltinToolState(tool.Name, tool.Title, tool.DefinitionHash, tool.Sensitivity, tool.State))
+            .ToListAsync(cancellationToken);
+
+    /// <summary>Writes pending catalog changes inside the caller's open tenant transaction so SQL grant queries see them.</summary>
+    public Task SaveChanges(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
 
     #endregion
 

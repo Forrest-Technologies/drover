@@ -301,7 +301,36 @@ public sealed class ConversationModelApiTests(PostgresServer postgres) : ServerT
     }
 
     [Fact]
-    public async Task Cross_provider_models_must_honor_the_bots_model_settings()
+    public async Task ListAllowedAcrossConnections_includes_other_connected_providers_when_bot_has_provider_specific_settings()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        await SetModelSettings(alice, bot.Id, new ModelSettings
+        {
+            MaxOutputTokens = 1_000,
+            ReasoningEffort = "high",
+            WebSearch = WebSearchMode.On,
+            StructuredOutput = true,
+        });
+        await SeedModel(alice, bot.ModelConnectionId, "home-model", "Home model");
+        var other = await CreateConnection(client, alice.SpaceId, "Other provider");
+        await SeedModel(alice, other.Id, "elsewhere", "Elsewhere");
+        var thread = await PostFor<ThreadSummary>(
+            client,
+            $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads",
+            new CreateThreadRequest(null),
+            HttpStatusCode.Created);
+        var path = $"{Space(alice.SpaceId)}/threads/{thread.Id}";
+
+        var listed = await GetFor<ConversationModelChoice>(client, $"{path}/models?allConnections=true");
+
+        listed.Models.Should().Contain(option => option.ConnectionId == bot.ModelConnectionId && option.Model == "home-model");
+        listed.Models.Should().Contain(option => option.ConnectionId == other.Id && option.Model == "elsewhere");
+    }
+
+    [Fact]
+    public async Task A_model_cross_provider_is_offered_and_the_bots_incompatible_settings_are_dropped_for_the_run()
     {
         script = new ScriptedModel([new TextOutput("{}")], [new TextOutput("{}")]);
         var alice = await SeedPerson("alice");
@@ -335,17 +364,23 @@ public sealed class ConversationModelApiTests(PostgresServer postgres) : ServerT
         var path = $"{Space(alice.SpaceId)}/threads/{thread.Id}";
 
         var listed = await GetFor<ConversationModelChoice>(client, $"{path}/models?allConnections=true");
-        var refused = await client.Put(
+        var incompatible = await PutFor<ConversationModelChoice>(
+            client,
             $"{path}/model?allConnections=true",
             new ChooseModelRequest("incompatible", other.Id));
-        await SetStoredChoice(alice, thread.Id, "incompatible", other.Id);
-        var fallbackRun = await PostFor<SendMessageResponse>(
+        var incompatibleRun = await PostFor<SendMessageResponse>(
             client,
             $"{path}/messages",
-            new SendMessageRequest("Use the safe default."),
+            new SendMessageRequest("Use the incompatible model."),
             HttpStatusCode.Accepted);
-        (await WaitForRun(client, alice.SpaceId, fallbackRun.Run.Id)).Status.Should().Be("completed");
-        var chosen = await PutFor<ConversationModelChoice>(
+        (await WaitForRun(client, alice.SpaceId, incompatibleRun.Run.Id)).Status.Should().Be("completed");
+
+        listed.Models.Should().Contain(option => option.ConnectionId == other.Id && option.Model == "incompatible");
+        listed.Models.Should().Contain(option => option.ConnectionId == other.Id && option.Model == "compatible");
+        incompatible.Chosen.Should().Be("incompatible");
+        (await MeteredConnections(alice, incompatibleRun.Run.Id)).Should().Equal((Guid?)other.Id);
+
+        var compatible = await PutFor<ConversationModelChoice>(
             client,
             $"{path}/model?allConnections=true",
             new ChooseModelRequest("compatible", other.Id));
@@ -356,14 +391,28 @@ public sealed class ConversationModelApiTests(PostgresServer postgres) : ServerT
             HttpStatusCode.Accepted);
         (await WaitForRun(client, alice.SpaceId, compatibleRun.Run.Id)).Status.Should().Be("completed");
 
-        listed.Models.Should().Contain(option => option.ConnectionId == other.Id && option.Model == "compatible");
-        listed.Models.Should().NotContain(option => option.ConnectionId == other.Id && option.Model == "incompatible");
-        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await refused.Content.ReadAsStringAsync(Token)).Should().Contain("writes at most 500 tokens");
-        (await MeteredConnections(alice, fallbackRun.Run.Id)).Should().Equal((Guid?)bot.ModelConnectionId);
-        chosen.Should().Match<ConversationModelChoice>(choice =>
+        compatible.Should().Match<ConversationModelChoice>(choice =>
             choice.Chosen == "compatible" && choice.ChosenConnectionId == other.Id);
         (await MeteredConnections(alice, compatibleRun.Run.Id)).Should().Equal((Guid?)other.Id);
+        model!.SettingsUsed.Should().HaveCount(2);
+        model.SettingsUsed[0].MaxOutputTokens.Should().BeNull("the model cannot write that many tokens");
+        model.SettingsUsed[0].ReasoningEffort.Should().BeNull("the model offers no reasoning efforts");
+        model.SettingsUsed[0].WebSearch.Should().Be(WebSearchMode.Off, "the model has no built-in web search");
+        model.SettingsUsed[0].StructuredOutput.Should().BeFalse("the model has no structured output");
+        model.SettingsUsed[1].MaxOutputTokens.Should().Be(1_000);
+        model.SettingsUsed[1].ReasoningEffort.Should().Be("high");
+        model.SettingsUsed[1].WebSearch.Should().Be(WebSearchMode.On);
+        model.SettingsUsed[1].StructuredOutput.Should().BeTrue();
+
+        await InSpace(alice, async services =>
+        {
+            var stored = await services.GetRequiredService<DroverDbContext>().Bots
+                .SingleAsync(candidate => candidate.Id == bot.Id, Token);
+            stored.ModelSettings.MaxOutputTokens.Should().Be(1_000);
+            stored.ModelSettings.ReasoningEffort.Should().Be("high");
+            stored.ModelSettings.WebSearch.Should().Be(WebSearchMode.On);
+            stored.ModelSettings.StructuredOutput.Should().BeTrue();
+        });
     }
 
     [Fact]

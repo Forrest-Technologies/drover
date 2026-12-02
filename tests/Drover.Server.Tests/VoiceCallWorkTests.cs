@@ -131,6 +131,40 @@ public sealed class VoiceCallWorkTests(PostgresServer postgres) : VoiceTestBase(
         messages.Should().BeEmpty("the run is the conversation's one writer");
     }
 
+    [Fact]
+    public async Task Handed_over_work_that_shows_a_card_reports_the_card_instead_of_no_reply()
+    {
+        var cardToolName = BuiltinTool.ModelName(ConversationCards.ShowName);
+        script = new ScriptedModel(
+            [
+                new ToolCallOutput(
+                    "call_msft_1",
+                    cardToolName,
+                    """{"kind":"board","title":"MSFT snapshot","figures":[{"label":"Price","value":"$420.50"}],"states":[],"rows":[]}"""),
+            ],
+            []);
+        var (client, alice, _, thread) = await SeedCall();
+
+        using var socket = await Call(client, alice.SpaceId, thread.Id);
+        await NextFrame(socket);
+        var call = Speech.Calls.Single();
+        call.Does(
+            new RealtimePersonSaid("Show MSFT stock as a widget."),
+            new RealtimeWorkHandedOver("work_card_1"),
+            new RealtimeBotSaid("One moment."));
+        var report = await call.Reports.ReadAsync(Token).AsTask().WaitAsync(Patience, Token);
+        await Send(socket, new VoiceCallFrame(VoiceCallMessages.Hangup));
+        await FramesUntilEnded(socket);
+
+        report.WorkId.Should().Be("work_card_1");
+        report.Text.Should().NotBe(VoiceService.NoReply);
+        report.Text.Should().Contain("MSFT snapshot")
+            .And.Contain("420.50")
+            .And.Contain(VoiceService.CardShownInConversation);
+        model!.ToolsOffered[0].Should().Contain(cardToolName);
+        model.Requests[0].Options.Instructions.Should().Contain(ConversationCards.RunGuidance);
+    }
+
     #endregion
 
     #region Private Methods

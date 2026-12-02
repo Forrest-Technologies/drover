@@ -186,6 +186,66 @@ public sealed class VeniceRequestTests
         }
     }
 
+    [Fact]
+    public async Task Conversation_show_tool_definition_and_schema_are_sent_intact_on_wire_request()
+    {
+        const string Description = "Renders an inline UI card in the conversation instead of standalone HTML files or sandbox screenshots.";
+        var schema = JsonElement.Parse(
+            """
+            {
+              "type": "object",
+              "properties": {
+                "kind": { "type": "string", "enum": ["replies", "choices", "form", "checklist", "table", "board"] },
+                "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+                "rows": {
+                  "anyOf": [
+                    { "type": "array", "items": { "type": "array", "items": { "type": "string" } }, "minItems": 1 },
+                    { "type": "array", "items": { "type": "object", "properties": { "label": { "type": "string" }, "value": { "type": "string" } }, "required": ["label"], "additionalProperties": false }, "minItems": 0 }
+                  ]
+                },
+                "figures": {
+                  "type": "array",
+                  "items": { "type": "object", "properties": { "value": { "type": "string" }, "label": { "type": "string" } }, "required": ["value", "label"], "additionalProperties": false },
+                  "minItems": 1
+                }
+              },
+              "required": ["kind", "title"],
+              "oneOf": [
+                { "properties": { "kind": { "const": "replies" } }, "required": ["replies"] },
+                { "properties": { "kind": { "const": "choices" } }, "required": ["choices"] },
+                { "properties": { "kind": { "const": "form" } }, "required": ["fields"] },
+                { "properties": { "kind": { "const": "checklist" } }, "required": ["items"] },
+                { "properties": { "kind": { "const": "table" } }, "required": ["columns", "rows"] },
+                { "properties": { "kind": { "const": "board" } }, "required": ["figures"] }
+              ],
+              "additionalProperties": false
+            }
+            """);
+        var options = new ChatOptions { Tools = [new CardToolDeclaration("conversation_show", Description, schema)] };
+
+        Rig[] rigs =
+        [
+            VeniceRig.Start(ConformanceScenarios.PlainReply),
+            CompatibleRig.Start(ConformanceScenarios.PlainReply),
+        ];
+
+        foreach (var rig in rigs)
+        {
+            await rig.Subject.CreateChatClient().Ask("Show the MSFT stock quote.", options);
+
+            var body = rig.Handler.Requests.Single(IsChat).Json;
+            var tool = body.GetProperty("tools").EnumerateArray().Single();
+            tool.GetProperty("type").GetString().Should().Be("function");
+            var function = tool.GetProperty("function");
+            function.GetProperty("name").GetString().Should().Be("conversation_show");
+            function.GetProperty("description").GetString().Should().Be(Description);
+
+            var parameters = function.GetProperty("parameters");
+            JsonNode.DeepEquals(JsonNode.Parse(parameters.GetRawText()), JsonNode.Parse(schema.GetRawText()))
+                .Should().BeTrue("the full card schema including anyOf and oneOf must reach the provider intact");
+        }
+    }
+
     #endregion
 
     #region Keys
@@ -242,6 +302,15 @@ public sealed class VeniceRequestTests
     #region Helpers
 
     private static bool IsChat(SentRequest request) => request.Uri.AbsolutePath.EndsWith("/chat/completions");
+
+    private sealed class CardToolDeclaration(string name, string description, JsonElement schema) : AIFunctionDeclaration
+    {
+        public override string Name => name;
+
+        public override string Description => description;
+
+        public override JsonElement JsonSchema => schema;
+    }
 
     #endregion
 }

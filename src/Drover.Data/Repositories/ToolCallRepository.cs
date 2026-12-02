@@ -80,6 +80,25 @@ public sealed class ToolCallRepository(DroverDbContext db)
                     call.ToolName == cardName || call.ToolName == modelCardName ? call.Result : null))
                 .ToListAsync(cancellationToken);
 
+    /// <summary>Completed, non-error inline card results produced during <paramref name="runId"/>, oldest first.</summary>
+    public async Task<IReadOnlyList<JsonElement>> ListCompletedCards(
+        Guid runId,
+        string cardName,
+        string modelCardName,
+        CancellationToken cancellationToken)
+    {
+        var results = await db.ToolCalls.AsNoTracking()
+            .Where(call => call.RunId == runId
+                && call.Status == ToolCallStatus.Completed
+                && !call.IsError
+                && (call.ToolName == cardName || call.ToolName == modelCardName))
+            .OrderBy(call => call.FinishedAt)
+            .ThenBy(call => call.Id)
+            .Select(call => call.Result)
+            .ToListAsync(cancellationToken);
+        return [.. results.OfType<JsonElement>()];
+    }
+
     #endregion
 }
 

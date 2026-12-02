@@ -75,6 +75,7 @@ public sealed partial class NativeInterfaceRuleTests
     private static readonly (string Path, string Bound)[] keyedLists =
     [
         ("Chat/MessageList.cs", "the page of a ListWindow: MessageListViewModel.Shown"),
+        ("Chat/ConversationModelPicker.cs", "the page of a ListWindow: ModelPickerRows.Shown"),
         ("Chat/ChatEntry.cs", "one message's tool cards and files, and the work of one delegation"),
         ("Chat/WorkLedger.cs", "the steps of one turn"),
         ("Chat/CardCall.cs", "the current ListWindow of quick replies"),

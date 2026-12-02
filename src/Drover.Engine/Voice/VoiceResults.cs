@@ -120,7 +120,14 @@ public sealed class CallPlan
     /// <summary>True when the model only holds the conversation, and what it is asked is answered by the bot in a run.</summary>
     public bool HandsWorkOver { get; init; }
 
+    /// <summary>True when a direct live call offers the inline card tool (<c>conversation.show</c>).</summary>
+    public bool OffersCardTool { get; init; }
+
     public required RealtimeVoiceOptions Options { get; init; }
 
     #endregion
 }
+
+
+/// <summary>What running a direct live call's tool request came to, and the JSON text to return to the speech model.</summary>
+public sealed record CallToolOutcome(CallWrite Write, string Output, bool Shown);

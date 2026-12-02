@@ -7,6 +7,21 @@ public static class ConversationCards
 
     public const string ShowName = "conversation.show";
 
+    public const string RunGuidance =
+        """
+        Inline UI: you have the conversation_show tool to render native UI cards directly in the conversation.
+        Use conversation_show with kind "board" for stock quotes, metrics, status, and figures, "table" for
+        comparisons, and "checklist", "form", "choices", or "replies" for progress and interactive input.
+        A board card is a snapshot of current figures, not an auto-refreshing widget. When asked for a live or
+        refreshing quote, widget, or dashboard, fetch the current figures and show them now with conversation_show
+        (kind "board"), and say it is a snapshot that can be refreshed on request.
+        Never build a sandbox HTML page or take screenshots to show a UI unless the person explicitly asks for a file
+        or a web page.
+        """;
+
+    public const string VoiceCallGuidance =
+        "During a voice call, calling conversation_show posts the card in chat while you speak a short summary.";
+
     #endregion
 
     #region Public Methods
@@ -19,9 +34,15 @@ public static class ConversationCards
             ShowName,
             "Show a card",
             """
-            Shows a card at the end of your reply: quick replies, choices, a short form, a checklist, a table, or a
-            board of figures. DroverHand adds "Something else" to choices so the person can answer in their own words.
-            Their answer becomes their next message. Do not use a card to ask for a password or key.
+            Renders an inline UI card in the conversation at the end of your reply. Use this tool whenever the person
+            asks for a UI, quote, live or refreshing widget, figures, or structured display. Never build a sandbox
+            HTML page or take screenshots to show a UI unless the person explicitly asks for a file or a web page.
+            Kinds: board (snapshot of current figures, stock quotes, metrics, and status; for live or refreshing asks,
+            show current figures as a board now and say it is a snapshot that can be refreshed on request), table
+            (structured comparisons), checklist (step progress), form (short structured input), choices (pick from
+            options), and replies (quick reply buttons). DroverHand adds "Something else" to choices so the person can
+            answer in their own words. Their answer becomes their next message. Do not use a card to ask for a
+            password or key.
             """,
             ConversationCardSchema.Build(limits),
             ToolSensitivity.Read,

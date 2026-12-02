@@ -84,6 +84,28 @@ public static class ModelSettingsRules
     }
 
     /// <summary>
+    /// The bot's settings with the members the model cannot honor turned off: the ones
+    /// <see cref="FindProblem(ModelSettings, ModelCatalogEntry)"/> refuses, cleared instead of refused. Used when a
+    /// conversation answers on another connection, so one member a model lacks never rules the model out.
+    /// </summary>
+    public static ModelSettings WithoutUnsupported(ModelSettings settings, ModelCatalogEntry known)
+    {
+        var can = known.EffectiveCapabilities;
+        var maxOutputIn = settings.MaxOutputTokens;
+        var overflow = maxOutputIn is { } wanted && can.MaxOutputTokens is { } limit && wanted > limit;
+        var effortFits = settings.ReasoningEffort is not { } effort
+            || can.ReasoningEfforts.Contains(effort, StringComparer.OrdinalIgnoreCase);
+        var webSearch = settings.WebSearch is not WebSearchMode.Off && !can.WebSearch ? WebSearchMode.Off : settings.WebSearch;
+        return settings with
+        {
+            MaxOutputTokens = overflow ? null : maxOutputIn,
+            ReasoningEffort = effortFits ? settings.ReasoningEffort : null,
+            WebSearch = webSearch,
+            StructuredOutput = settings.StructuredOutput && !can.StructuredOutput ? false : settings.StructuredOutput,
+        };
+    }
+
+    /// <summary>
     /// The abilities as they are stored: efforts in lower case, an empty list meaning none set, and null when no
     /// member is set at all.
     /// </summary>
