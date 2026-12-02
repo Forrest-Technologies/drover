@@ -457,6 +457,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 **Issues.**
 
 - #361 feat: emoji reactions both ways, as bot events with safe approve, cancel and per-bot commands
+- #1275 feat: reaction bar in the message menu, stored reactions, chips under a message and a sync signal
 - #362 feat: message actions: copy, quote reply, edit earlier messages, another model, send again, side chat
 - #561 feat: jump to latest, and a sign that the reply continued below
 - #564 fix: links too small to tap, number fields that open a text keyboard, and reduced motion read only at startup

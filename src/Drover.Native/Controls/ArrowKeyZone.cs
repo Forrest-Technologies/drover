@@ -50,6 +50,12 @@ public sealed class ArrowKeyZone : Grid
         set => SetValue(ItemsProperty, value);
     }
 
+    /// <summary>
+    /// True when Up and Down move through the items as Left and Right do. False for a row that leaves those keys to
+    /// what surrounds it, as the reaction bar leaves Down to the menu's actions.
+    /// </summary>
+    public bool MovesVertically { get; set; } = true;
+
     #endregion
 
     #region Public Methods
@@ -75,8 +81,10 @@ public sealed class ArrowKeyZone : Grid
         var current = items.IndexOf(from);
         var motion = key.Key switch
         {
-            VirtualKey.Down or VirtualKey.Right => ArrowMotionKey.Next,
-            VirtualKey.Up or VirtualKey.Left => ArrowMotionKey.Previous,
+            VirtualKey.Right => ArrowMotionKey.Next,
+            VirtualKey.Left => ArrowMotionKey.Previous,
+            VirtualKey.Down when MovesVertically => ArrowMotionKey.Next,
+            VirtualKey.Up when MovesVertically => ArrowMotionKey.Previous,
             VirtualKey.Home => ArrowMotionKey.First,
             VirtualKey.End => ArrowMotionKey.Last,
             _ => (ArrowMotionKey?)null,

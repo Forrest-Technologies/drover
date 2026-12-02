@@ -138,6 +138,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         List.OnEdit = (messageId, text) => Rendered(Edit(messageId, text));
         List.OnDelete = messageId => Rendered(Delete(messageId));
         List.OnChangeText = (messageId, text) => Rendered(ChangeText(messageId, text));
+        List.OnReact = (messageId, key) => Rendered(React(messageId, key));
         List.Decide = Decide;
         List.SendCard = SendCard;
         List.Forget = Forget;
@@ -1157,6 +1158,119 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
     #endregion
 
+    #region Reactions
+
+    /// <summary>
+    /// Adds or removes the person's reaction with <paramref name="key"/> on a message. The message changes at once,
+    /// including dropping the opposite of good or bad; the server's list then takes its place. On failure the message
+    /// goes back and a toast says so. Nothing is queued for later.
+    /// </summary>
+    public async Task React(Guid messageId, string key)
+    {
+        if (thread is not { } current || ReadOnly || gone || loading || missing || LoadFailed)
+        {
+            return;
+        }
+
+        var message = stored.FirstOrDefault(found => found.Id == messageId);
+
+        if (message is not { Position: not null, Withheld: false })
+        {
+            return;
+        }
+
+        var before = message.Reactions ?? [];
+        var mine = before.Any(summary => summary.Key == key && summary.Mine);
+        stored = [.. stored.Select(found => found.Id == messageId ? found with { Reactions = WithReaction(before, key) } : found)];
+        Changed();
+
+        try
+        {
+            var answer = mine
+                ? await api.Unreact(SpaceId, current.Id, messageId, key, left)
+                : await api.React(SpaceId, current.Id, messageId, key, left);
+            stored = [.. stored.Select(found => found.Id == messageId ? found with { Reactions = answer } : found)];
+        }
+        catch (OperationCanceledException) when (left.IsCancellationRequested)
+        {
+            logger.LogDebug("Stopped saving a reaction on message {MessageId}", messageId);
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(exception, "A reaction on message {MessageId} could not be saved", messageId);
+            stored = [.. stored.Select(found => found.Id == messageId ? found with { Reactions = before } : found)];
+            toasts.Show($"DroverHand could not save that reaction. {Failures.Sentence(exception)}", ToastKind.Error);
+        }
+        finally
+        {
+            Changed();
+        }
+    }
+
+    /// <summary>
+    /// Reads one message's reactions again when a signal says they changed, and puts them on the message. Nothing
+    /// else about the conversation is read.
+    /// </summary>
+    public async Task ReadReactions(Guid messageId)
+    {
+        if (thread is not { } current || gone || loading || missing || LoadFailed || stored.All(found => found.Id != messageId))
+        {
+            return;
+        }
+
+        try
+        {
+            var answer = await api.ListReactions(SpaceId, current.Id, messageId, left);
+            stored = [.. stored.Select(found => found.Id == messageId ? found with { Reactions = answer } : found)];
+            Changed();
+        }
+        catch (OperationCanceledException) when (left.IsCancellationRequested)
+        {
+            logger.LogDebug("Stopped reading the reactions of message {MessageId}", messageId);
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(exception, "The reactions of message {MessageId} could not be read", messageId);
+        }
+    }
+
+    // The message with the person's reaction toggled, the opposite of good or bad dropped, and the keys in bar order.
+    private static IReadOnlyList<ReactionSummary> WithReaction(IReadOnlyList<ReactionSummary> before, string key)
+    {
+        var opposite = key switch
+        {
+            "good" => "bad",
+            "bad" => "good",
+            _ => null,
+        };
+        List<ReactionSummary> next = [.. before.Where(summary => summary.Key != opposite)];
+        var index = next.FindIndex(summary => summary.Key == key);
+
+        if (index < 0)
+        {
+            next.Add(new(key, 1, true));
+        }
+        else if (next[index].Mine)
+        {
+            if (next[index].Count > 1)
+            {
+                next[index] = next[index] with { Count = next[index].Count - 1, Mine = false };
+            }
+            else
+            {
+                next.RemoveAt(index);
+            }
+        }
+        else
+        {
+            next[index] = next[index] with { Count = next[index].Count + 1, Mine = true };
+        }
+
+        return [.. next.OrderBy(summary => ChatRows.ReactionPlace(summary.Key))];
+    }
+
+    #endregion
+
     #region Attaching Files
 
     private Task<FileText> ReadWhole(SharedFile file) => api.ReadFileText(SpaceId, file.Id, FileWords.MaxShownCharacters);
@@ -1660,6 +1774,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         List.Failure = Failure;
         List.Retrying = retrying;
         List.Changing = changing;
+        List.CanReact = !ReadOnly && !gone && !loading && !LoadFailed && !missing;
         List.Moment = parameters.Moment;
         List.Takeovers = Takeovers;
         List.RunAddress = Main ? runId => Addresses.Activity(Bot.Id, runId) : null;

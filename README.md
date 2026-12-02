@@ -267,7 +267,7 @@ The plan is in [docs/roadmap.md](docs/roadmap.md). Each piece of work is an issu
 Planned features include:
 
 - Animated bot looks made from any face, even a realistic one, with a loop for thinking, running a tool, waiting, and getting bored ([#878](https://github.com/Forrest-Technologies/droverhand/issues/878)).
-- Emoji reactions in both directions, so a thumbs up or a check mark reaches the bot ([#361](https://github.com/Forrest-Technologies/droverhand/issues/361), [#730](https://github.com/Forrest-Technologies/droverhand/issues/730)).
+- Reactions that reach the bot as feedback, approve and cancel, and free emoji with a picker; the reaction bar, stored reactions, and the chips under a message are in ([#1275](https://github.com/Forrest-Technologies/droverhand/issues/1275), [#361](https://github.com/Forrest-Technologies/droverhand/issues/361), [#730](https://github.com/Forrest-Technologies/droverhand/issues/730)).
 - An output pane next to the conversation that keeps the draft or code a bot is working on in view ([#879](https://github.com/Forrest-Technologies/droverhand/issues/879)).
 - A tool server's answer as an interactive card in the conversation ([#510](https://github.com/Forrest-Technologies/droverhand/issues/510)).
 - Code and output that read the same everywhere they show: one block with copy, wrap, save and collapse, folding JSON, whole commands, and before and after as one difference ([design](docs/ux/pretty-display.md), [#595](https://github.com/Forrest-Technologies/droverhand/issues/595)).

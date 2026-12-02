@@ -215,6 +215,13 @@ public sealed class ThreadRepository(DroverDbContext db)
             .Take(limit)
             .ToListAsync(cancellationToken);
 
+    /// <summary>The people in a space, in no order. Runs inside its tenant scope, where every membership is readable.</summary>
+    public Task<List<Guid>> ListMemberUserIds(Guid spaceId, CancellationToken cancellationToken) =>
+        db.Memberships.AsNoTracking()
+            .Where(membership => membership.SpaceId == spaceId)
+            .Select(membership => membership.UserId)
+            .ToListAsync(cancellationToken);
+
     /// <summary>
     /// Private source conversations a bot may recall for its person, newest activity first. A handoff note is in a
     /// normal main conversation here; the delegated child conversation itself stays excluded.

@@ -52,7 +52,7 @@ CREATE POLICY space_isolation ON threads FOR ALL
 
 `FORCE` makes the policy apply to the table owner too. `USING` filters what can be read, updated, or deleted. `WITH CHECK` rejects inserting a row for another space or moving a row into one.
 
-Tables with an audience (`threads`, `messages`, `run_events`, `tool_calls`, `files`, `secrets`, `tool_connection_credentials`, `model_connection_credentials`, `oauth_flows`, `memories`, `rule_suggestions`) add a restrictive policy, which is combined with the first using AND. `sys.everyone()` returns the all-zero UUID.
+Tables with an audience (`threads`, `messages`, `message_reactions`, `run_events`, `tool_calls`, `files`, `secrets`, `tool_connection_credentials`, `model_connection_credentials`, `oauth_flows`, `memories`, `rule_suggestions`) add a restrictive policy, which is combined with the first using AND. `sys.everyone()` returns the all-zero UUID.
 
 ```sql
 CREATE POLICY audience ON threads AS RESTRICTIVE FOR ALL
@@ -99,6 +99,7 @@ User-owned tables (`user_sessions`, `push_subscriptions`, `user_appearance`) use
 | `user_claims`, `user_logins`, `user_tokens` | The rest of the ASP.NET Core Identity tables, renamed. `IsolateByUser`: `user_id = sys.current_user_id()`. No passkey table until passkeys are offered (Phase 2). |
 
 | `audit_log` | Space match; `drover_app` has no `UPDATE` or `DELETE` privilege |
+| `message_reactions` | Space and audience match (`IsolateBySpace(audience: true)`), and the app role has `SELECT`, `INSERT`, and `DELETE` only. A reaction is added or removed, never rewritten. |
 | `files` | The space and audience policies. A project file is shared, so audience alone would let every member write it. Trigger `trg_files_project_insert / trg_files_project_update / trg_files_project_delete` allows a project-file insert, update, or delete only for an owner or admin, and on delete it returns the file's quota and inserts `pending_file_deletions`. |
 | `pending_file_deletions` | Space match (`IsolateBySpace`) with `UPDATE` limited to `(id, cleanup_claim_until)`. Trigger `trg_pending_file_deletions_access` restricts inserts, updates, and deletes to owners, admins, and `drover_system`, requires `storage_key` on insert to match `{space_id}/{id}`, and forbids modifying anything except `cleanup_claim_until`. |
 | `pending_upload_deletions` | Space and audience match (`IsolateBySpace(audience: true)`), no app `INSERT`, and `UPDATE` limited to `(id, cleanup_claim_until)`. Only the guarded delete trigger on the real `public.files` table inserts a receipt. Another trigger permits a self-update of `id` for the generic isolation control but rejects any actual identity change. The app may claim and delete only a receipt visible in its current space and audience. |

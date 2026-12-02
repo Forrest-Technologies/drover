@@ -145,6 +145,35 @@ const messages = [{
     id: '0196f1a0-0000-7000-8000-000000000006', threadId: thread.id, position: 1, role: 'assistant',
     parts: [{ kind: 'text', text: 'Sample reply from the conversation history.' }], createdAt: thread.lastActivityAt,
 }];
+const reactionReplyId = '0196f1a0-0000-7000-8000-0000000000e1';
+const reactionPersonId = '0196f1a0-0000-7000-8000-0000000000e2';
+const reactionMessages = [
+    {
+        id: reactionReplyId, threadId: thread.id, position: 1, role: 'assistant',
+        parts: [{ kind: 'text', text: 'Here is the sample plan.' }], createdAt: thread.lastActivityAt,
+        runPrincipalUserId: person.userId, reactions: [],
+    },
+    {
+        id: reactionPersonId, threadId: thread.id, position: 2, role: 'user',
+        parts: [{ kind: 'text', text: 'Show me the plan.' }], createdAt: thread.lastActivityAt,
+        authorUserId: person.userId, reactions: [],
+    },
+];
+const reactionOrder = ['love', 'good', 'bad', 'laugh', 'emphasis', 'question'];
+const withReaction = (reactions, key) => {
+    const opposite = key === 'good' ? 'bad' : key === 'bad' ? 'good' : null;
+    const next = reactions.filter(reaction => reaction.key !== opposite && reaction.key !== key)
+        .map(reaction => ({ ...reaction }));
+    next.push({ key, count: 1, mine: true });
+    return next.sort((left, right) => reactionOrder.indexOf(left.key) - reactionOrder.indexOf(right.key));
+};
+const withoutReaction = (reactions, key) => {
+    const found = reactions.find(reaction => reaction.key === key);
+    if (!found || !found.mine) { return reactions; }
+    return found.count > 1
+        ? reactions.map(reaction => reaction.key === key ? { ...reaction, count: reaction.count - 1, mine: false } : reaction)
+        : reactions.filter(reaction => reaction.key !== key);
+};
 // A run the sample bot holds in progress once a message is sent, so the composer shows Stop. Its events never end.
 const heldRun = {
     id: '0196f1a0-0000-7000-8000-000000000009', threadId: thread.id, botId, rootRunId: '0196f1a0-0000-7000-8000-000000000009',
@@ -442,6 +471,7 @@ const screens = [
     ...Object.keys(displayCalls).map(name => [name, `/talk/${botId}`, 'Sample bot']),
     ['conversation-picker-answered-elsewhere', `/talk/${botId}`, 'Sample bot'],
     ['conversation-quick-replies', `/talk/${botId}`, 'Sample bot'],
+    ['conversation-reactions', `/talk/${botId}`, 'Sample bot'],
     ['conversation-load-failed', `/talk/${botId}`, 'Sample bot'],
     ['share-empty', '/share', 'Share to DroverHand'],
     ['models', '/models', 'Model connections'],
@@ -598,6 +628,11 @@ try {
                     && message.text().includes('500 (Internal Server Error)')) {
                     // The first read of this scene fails on purpose, so the retry state can be checked.
                     return;
+                } else if (current === 'conversation-reactions'
+                    && message.location().url === `${origin}/api/spaces/${spaceId}/threads/${thread.id}/messages/${reactionReplyId}/reactions/question`
+                    && message.text().includes('500 (Internal Server Error)')) {
+                    // The reaction save fails on purpose, so the rollback and its toast can be checked.
+                    return;
                 } else if (current === 'conversation-picker-answered-elsewhere'
                     && message.location().url === `${origin}/api/spaces/${spaceId}/threads/${thread.id}/messages`
                     && message.text().includes('409 (Conflict)')) {
@@ -608,6 +643,8 @@ try {
             let accountAppearance = { themeId: 'front-office', mode: theme, accent: 'theme' };
             let current;
             let cardAnsweredElsewhere = false;
+            let reactionState = new Map();
+            let reactionFailed = false;
             let heldRoute;
             let botCreates = 0;
             let acceptsBotRequests;
@@ -1015,6 +1052,27 @@ try {
                     });
                     return;
                 }
+                else if (current === 'conversation-reactions' && /\/messages\/[0-9a-f-]+\/reactions(?:\/[a-z]+)?$/.test(address)) {
+                    const match = address.match(/\/messages\/([0-9a-f-]+)\/reactions(?:\/([a-z]+))?$/);
+                    const messageId = match[1];
+                    const key = match[2];
+
+                    if (method === 'GET') {
+                        body = reactionState.get(messageId) ?? [];
+                    } else if (method === 'PUT') {
+                        if (key === 'question' && !reactionFailed) {
+                            reactionFailed = true;
+                            await route.fulfill({ status: 500, json: { title: 'Sample: the server is unavailable.', status: 500 } });
+                            return;
+                        }
+
+                        reactionState.set(messageId, withReaction(reactionState.get(messageId) ?? [], key));
+                        body = reactionState.get(messageId);
+                    } else {
+                        reactionState.set(messageId, withoutReaction(reactionState.get(messageId) ?? [], key));
+                        body = reactionState.get(messageId);
+                    }
+                }
                 else if (address.endsWith('/messages') && route.request().method() === 'GET') {
                     if (current === 'conversation-load-failed' && ++conversationLoadRequests === 1) {
                         await route.fulfill({ status: 500, json: { title: 'Sample: the server is unavailable.', status: 500 } });
@@ -1057,7 +1115,10 @@ try {
                         : current === 'conversation-unusable-tool-request'
                             ? (unusableRegenerateRequests > 0 ? unusableMessages.slice(0, 3) : unusableMessages)
                             : current === 'conversation-search' ? searchMessages
-                                : current === 'conversation-approval' ? approvalMessages : messages;
+                                : current === 'conversation-approval' ? approvalMessages
+                                : current === 'conversation-reactions'
+                                    ? reactionMessages.map(message => ({ ...message, reactions: reactionState.get(message.id) ?? [] }))
+                                    : messages;
                 }
                 else if (address.endsWith('/messages')) { body = current === 'conversation-search' ? searchMessages : messages; }
                 else if (address.endsWith(`/bots/${botId}/files`)) { body = exchangedFiles; }
@@ -1253,6 +1314,10 @@ try {
                 const titleBefore = await page.title();
                 if (name === 'project' || name === 'project-member') { projectMoved = false; }
                 if (name === 'conversation-load-failed') { conversationLoadRequests = 0; }
+                if (name === 'conversation-reactions') {
+                    reactionState = new Map();
+                    reactionFailed = false;
+                }
                 if (name === 'conversation-approval') {
                     approvalDecisions = [];
                     approvalAnswerEvents = [];
@@ -1269,6 +1334,7 @@ try {
                     || name === 'sentence-rule-reply'
                     || name === 'conversation-load-failed'
                     || name === 'conversation-picker' || name === 'conversation-quick-replies'
+                    || name === 'conversation-reactions'
                     || name === 'conversation-picker-answered-elsewhere' || name === 'conversation-approval' || name === 'conversation-form'
                     || Object.hasOwn(displayCalls, name)) {
                     // A fresh runtime, so the conversation reads from the start and meets the failed answer.
@@ -1616,6 +1682,9 @@ try {
                 }
                 if (name === 'conversation-approval') {
                     await checkApprovalKeepsPosition(page, width, theme);
+                }
+                if (name === 'conversation-reactions') {
+                    await checkReactions(page, width, theme);
                 }
                 if (name === 'conversation') {
                     const preview = page.getByRole('button', { name: 'Preview sample-preview.md', exact: true });
@@ -3329,6 +3398,78 @@ async function checkApprovalKeepsPosition(page, width, theme) {
     approvalStreams.forEach(stream => stream.end());
     process.stdout.write(`approval position ${width} ${theme}: passed\n`);
     progress(`approval position ${width} ${theme}`);
+}
+
+/**
+ * The reaction bar in the message menu and the chips under a message: opening by a long press and by Shift+F10,
+ * moving along the bar, good replacing bad, a chip removing a reaction, a failed save rolling back, and a reload.
+ */
+async function checkReactions(page, width, theme) {
+    const reply = page.getByText('Here is the sample plan.', { exact: true }).first();
+    const person = page.getByText('Show me the plan.', { exact: true }).first();
+    await reply.waitFor({ state: 'visible', timeout: 20000 });
+    await person.waitFor({ state: 'visible', timeout: 20000 });
+
+    const replyBox = await reply.boundingBox();
+    assert.ok(replyBox, 'The bot reply is laid out.');
+    await page.mouse.move(replyBox.x + replyBox.width / 2, replyBox.y + replyBox.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(900);
+    await page.mouse.up();
+
+    const love = page.getByRole('button', { name: 'Love', exact: true });
+    if (await love.count() === 0) {
+        await reply.click({ button: 'right' });
+    }
+
+    await love.waitFor({ state: 'attached', timeout: 10000 });
+    await page.screenshot({ path: path.join(pictures, `conversation-reactions-menu-${width}-${theme}.png`) });
+    await love.click();
+    await page.getByRole('button', { name: 'Love, you', exact: true }).waitFor({ state: 'attached', timeout: 10000 });
+    await page.screenshot({ path: path.join(pictures, `conversation-reactions-chips-${width}-${theme}.png`) });
+
+    // The person's own message opens the same menu by Shift+F10, and the arrow keys move along the bar.
+    await person.click();
+    await page.keyboard.press('Shift+F10');
+    if (await love.count() === 0) {
+        await page.getByRole('button', { name: 'More actions for your message', exact: true }).click();
+    }
+    await love.waitFor({ state: 'attached', timeout: 5000 });
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: 'Good, you', exact: true }).waitFor({ state: 'attached', timeout: 10000 });
+
+    await person.click();
+    await page.keyboard.press('Shift+F10');
+    if (await love.count() === 0) {
+        await page.getByRole('button', { name: 'More actions for your message', exact: true }).click();
+    }
+    await love.waitFor({ state: 'attached', timeout: 5000 });
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: 'Bad, you', exact: true }).waitFor({ state: 'attached', timeout: 10000 });
+    assert.equal(await page.getByRole('button', { name: 'Good, you', exact: true }).count(), 0,
+        'Choosing bad removed good');
+    await page.screenshot({ path: path.join(pictures, `conversation-reactions-pressed-${width}-${theme}.png`) });
+    await page.getByRole('button', { name: 'Bad, you', exact: true }).click();
+    await page.getByRole('button', { name: 'Bad, you', exact: true }).waitFor({ state: 'detached', timeout: 10000 });
+
+    // A save the server refuses puts the chip back, and a toast says why.
+    await reply.click({ button: 'right' });
+    await love.waitFor({ state: 'attached', timeout: 5000 });
+    await page.getByRole('button', { name: 'Question', exact: true }).click();
+    await page.locator('[aria-label^="DroverHand could not save that reaction"]').first()
+        .waitFor({ state: 'visible', timeout: 10000 });
+    assert.equal(await page.getByRole('button', { name: /Question, / }).count(), 0, 'A failed reaction leaves no chip');
+
+    // Reload: the reactions the server kept come back.
+    await page.reload();
+    await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+    await page.getByRole('button', { name: 'Love, you', exact: true }).waitFor({ state: 'attached', timeout: 15000 });
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    assert.equal(overflow, false, `Reactions must not scroll sideways at ${width}px in ${theme}.`);
 }
 
 /**

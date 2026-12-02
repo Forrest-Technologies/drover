@@ -93,6 +93,12 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
     /// <summary>The person who wrote a stored message of a person's.</summary>
     public Guid? AuthorUserId { get; init; }
 
+    /// <summary>True when a rule kept the message from the bot. It is shown, but it takes no reaction.</summary>
+    public bool Withheld { get; init; }
+
+    /// <summary>How each reaction key stands on the message, in reaction key order.</summary>
+    public IReadOnlyList<ReactionSummary> Reactions { get; init; } = [];
+
     /// <summary>
     /// Every version of the message's place, oldest first, this one among them, when there is more than one: the
     /// person edited it, or asked for another reply.
@@ -128,6 +134,8 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
             Model = stored.Model,
             Edited = stored.Edited,
             AuthorUserId = stored.AuthorUserId,
+            Withheld = stored.Withheld,
+            Reactions = stored.Reactions ?? [],
             Versions = stored.Versions,
         };
 }

@@ -280,6 +280,54 @@ public static class ChatRows
 
     #endregion
 
+    #region Reactions
+
+    // The bar's keys, in the order it offers them. The server accepts this set and no other.
+    private static readonly string[] reactionKeys = ["love", "good", "bad", "laugh", "emphasis", "question"];
+
+    /// <summary>The six keys, in the order the bar and the chips offer them.</summary>
+    internal static IReadOnlyList<string> ReactionOrder => reactionKeys;
+
+    /// <summary>
+    /// The six reaction keys, in the order the bar offers them, for a shown message that takes reactions: not one
+    /// still arriving, waiting to be sent, kept from the bot by a rule, or not stored yet. Empty otherwise.
+    /// </summary>
+    public static IReadOnlyList<string> ReactionKeys(ChatMessage message) =>
+        message is { Streaming: false, Pending: false, Withheld: false } && StoredId(message) is not null
+            ? reactionKeys
+            : [];
+
+    /// <summary>What a reaction key is called in the bar, in the menu, and in a chip.</summary>
+    public static string ReactionName(string key) => key switch
+    {
+        "love" => "Love",
+        "good" => "Good",
+        "bad" => "Bad",
+        "laugh" => "Laugh",
+        "emphasis" => "Emphasize",
+        "question" => "Question",
+        _ => key,
+    };
+
+    /// <summary>
+    /// What a chip says aloud: the reaction and how many people reacted with it, and that the reader is one of them.
+    /// A count of one that includes the reader is "Love, you".
+    /// </summary>
+    public static string ChipName(ReactionSummary summary) => summary switch
+    {
+        { Mine: true, Count: 1 } => $"{ReactionName(summary.Key)}, you",
+        { Mine: true } => $"{ReactionName(summary.Key)}, {Words.Count(summary.Count, "person", "people")} including you",
+        _ => $"{ReactionName(summary.Key)}, {Words.Count(summary.Count, "person", "people")}",
+    };
+
+    /// <summary>What the row of chips is called to assistive technology.</summary>
+    public const string ReactionsLabel = "Reactions";
+
+    /// <summary>Where a key stands in the bar's order, for putting summaries back in that order.</summary>
+    internal static int ReactionPlace(string key) => Array.IndexOf(reactionKeys, key);
+
+    #endregion
+
     #region Versions
 
     /// <summary>What an older reply's actions are called where their being shown or hidden is said.</summary>
@@ -386,12 +434,19 @@ public static class ChatRows
     }
 
     /// <summary>
+    /// True when the message's menu has something in it: an action, or the reaction bar. The menu opens by its button,
+    /// a right-click, a long press or Shift+F10 wherever this is true.
+    /// </summary>
+    public static bool OpensMenu(ChatMessage message, IReadOnlyList<MessageAction> actions) =>
+        actions.Count > 0 || ReactionKeys(message).Count > 0;
+
+    /// <summary>
     /// The button that opens the menu stands in the line under a message only where the message shows that line:
     /// under a person's message that is the last one, one with versions, or one still waiting to be sent. Any other
     /// message opens its menu by a right-click, a long press or Shift+F10.
     /// </summary>
     public static bool ShowsMoreButton(ChatMessage message, IReadOnlyList<MessageAction> actions) =>
-        actions.Any(action => action is not MessageAction.Copy)
+        (actions.Any(action => action is not MessageAction.Copy) || ReactionKeys(message).Count > 0)
         && (!message.FromPerson || message.MayEdit || message.Versions is not null || message.Pending);
 
     /// <summary>The field an edit is written in, named for whose message it changes.</summary>
