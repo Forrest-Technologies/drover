@@ -242,9 +242,17 @@ public sealed class MemoryFeed(
         }
     }
 
-    /// <summary>Only spoken text parts. Tool calls, tool results, files, pictures, reasoning, and citations are excluded.</summary>
+    /// <summary>
+    /// Only spoken text parts, with a bot mention as the words a person would say. Tool calls, tool results, files,
+    /// pictures, reasoning, citations, and a referenced conversation's quoted excerpt are excluded.
+    /// </summary>
     public static string SpokenText(Message message) =>
-        string.Join("\n", message.Parts.OfType<TextPart>().Select(part => part.Text)).Trim();
+        string.Join("\n", message.Parts.Select(part => part switch
+        {
+            TextPart text => text.Text,
+            BotMentionPart mention => $"@{mention.BotName}",
+            _ => string.Empty,
+        }).Where(part => part.Length > 0)).Trim();
 
     #endregion
 

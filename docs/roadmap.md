@@ -682,7 +682,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 18 Shared spaces and channels
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/18) · 28 issues
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/18) · 29 issues
 
 **Goal.** Share conversations and set space limits, with rooms, chat channels, mentions, read state, pins and passkeys, and export and deletion of a person's data.
 
@@ -716,6 +716,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #731 feat: push is held only while the conversation is on a visible screen, on any server
 - #732 feat: clients report which conversation is on a visible screen
 - #733 feat: pinned messages enter the bot's context as quoted reference data with a size cap
+- #1237 feat: @bot and @#conversation from any chat bring a bot or a conversation in as context
 
 ### 19 Voice and memory
 

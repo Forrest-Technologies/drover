@@ -32,6 +32,12 @@ public interface IRunGovernor
     Task RecordUsage(ModelUsage usage, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Records that the run read text from outside its own conversation, so the run row carries it. A thread
+    /// reference marks the run tainted before the model reads the quoted excerpt.
+    /// </summary>
+    Task Taint() => Task.CompletedTask;
+
+    /// <summary>
     /// The value as it may be stored or shown: every secret the run has revealed is replaced. The runtime passes
     /// tool arguments through it before it writes them to a <c>tool_calls</c> row.
     /// </summary>

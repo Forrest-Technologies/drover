@@ -50,7 +50,7 @@ public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) 
         InvokingContext context,
         CancellationToken cancellationToken = default)
     {
-        var (request, history, cutOff, settledCalls, steers, summary, projectFiles) = await run.Database.Transact(
+        var (request, history, cutOff, settledCalls, steers, summary, projectFiles, readableReferences) = await run.Database.Transact(
             async services =>
             {
                 var repository = services.GetRequiredService<MessageRepository>();
@@ -74,7 +74,8 @@ public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) 
                     settled,
                     waiting,
                     await ReadSummary(repository, cancellationToken),
-                    await ReadProjectFiles(services, cancellationToken));
+                    await ReadProjectFiles(services, cancellationToken),
+                    await FindReadableReferences(services, [.. messages, .. waiting], cancellationToken));
             },
             cancellationToken);
 
@@ -91,6 +92,13 @@ public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) 
         var ordered = MessageOrder.ResultsAfterCalls(complete);
         var shown = summary is null ? ordered : MessageOrder.After(ordered, summary.ThroughPosition);
 
+        // A referenced conversation is text from outside this conversation, so the turn that reads it is tainted
+        // before the model sees it. A message that waits and starts a later run is caught when that run reads it.
+        if (shown.Concat(steers).Any(message => message.Parts.Any(part => part is ThreadReferencePart)))
+        {
+            await run.Governor.Taint();
+        }
+
         // Attached files and the project's bounded files are opened with no transaction open: copying an attachment
         // into a sandbox waits on the network, while project files are read directly and never copied into a sandbox.
         var attachmentIds = shown.Concat(steers).FileIds();
@@ -101,11 +109,11 @@ public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) 
                 projectFiles?.FileIds ?? [],
                 cancellationToken)
             : new Dictionary<Guid, FileForModel>();
-        List<ChatMessage> steered = [.. steers.Select(message => message.ToChatMessage(files))];
+        List<ChatMessage> steered = [.. steers.Select(message => message.ToChatMessage(files, readableReferences))];
         steering = [.. steered.Select(message => message.MessageId!)];
         context.RequestMessages = [.. request, .. steered];
 
-        List<ChatMessage> given = [.. shown.Select(message => message.ToChatMessage(files))];
+        List<ChatMessage> given = [.. shown.Select(message => message.ToChatMessage(files, readableReferences))];
 
         given = await Compact(given, cancellationToken);
 
@@ -258,6 +266,37 @@ public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) 
 
             {summary.Text}
             """);
+
+    #endregion
+
+    #region Thread References
+
+    /// <summary>
+    /// The referenced conversations the run's principal can still see, read under the run's tenant and audience
+    /// policies. A reference in a shared thread is quoted only for a person who could open that conversation.
+    /// </summary>
+    private static async Task<IReadOnlySet<Guid>> FindReadableReferences(
+        IServiceProvider services,
+        IReadOnlyList<Message> messages,
+        CancellationToken cancellationToken)
+    {
+        List<Guid> ids =
+        [
+            .. messages
+                .SelectMany(message => message.Parts)
+                .OfType<ThreadReferencePart>()
+                .Select(part => part.ThreadId)
+                .Distinct(),
+        ];
+
+        if (ids.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
+        return await services.GetRequiredService<ThreadRepository>()
+            .ListReadableThreadIds(ids, cancellationToken);
+    }
 
     #endregion
 

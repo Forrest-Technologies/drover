@@ -128,6 +128,11 @@ public static class RunViews
                 handoff.Answer,
                 handoff.AnswerCut),
         },
+        BotMentionPart mention => new("bot_mention") { BotMention = new(mention.BotId, mention.BotName) },
+        ThreadReferencePart reference => new("thread_reference")
+        {
+            ThreadReference = new(reference.ThreadId, reference.Title, reference.Cut),
+        },
         ImagePart image => new("image")
         {
             FileId = image.FileId,

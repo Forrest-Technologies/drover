@@ -76,6 +76,14 @@ with the receiving bot, and the note message inherits that audience through the 
 conversation can still keep the root thread's wider audience, but no reader of that conversation gains access to the
 target bot's private main conversation.
 
+A conversation reference is resolved at send time under the sender's own tenant and audience policies. A thread the
+sender cannot see is not found, and the message is refused; the stored excerpt stays server-side and is not returned by
+the message API. The part keeps the conversation id and its title at the time, so a later reader who cannot see the
+conversation sees the title and no link, and the conversation itself stays unreadable. A later run on a shared
+conversation gives its model no excerpt unless the run's own person can see the referenced conversation; the reference
+says only that the conversation is not available. A bot mention is resolved in the sender's space and never grants the
+mentioned bot anything.
+
 | Action | Result |
 | --- | --- |
 | User 2 lists threads and messages | Sees the shared thread only. User 1's private thread and its message do not exist for them. |

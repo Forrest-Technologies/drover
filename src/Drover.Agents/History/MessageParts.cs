@@ -3,8 +3,9 @@ namespace Drover.Agents.History;
 /// <summary>
 /// Translates between the framework's messages and Drover's message parts. Conversation content is Drover's data, so
 /// only what Drover's part schema can hold is stored: text, reasoning, the sources a reply cites, tool calls, tool
-/// results, and handoff notes. Sources are shown to people and not given back to a model. Approval
-/// requests and responses are working state; they live in the session and in <c>tool_calls</c>, not in messages.
+/// results, bot mentions, thread references, and handoff notes. Sources are shown to people and not given back to a
+/// model. A thread reference's excerpt is quoted reference data, never instructions. Approval requests and responses
+/// are working state; they live in the session and in <c>tool_calls</c>, not in messages.
 /// </summary>
 public static class MessageParts
 {
@@ -13,15 +14,20 @@ public static class MessageParts
     /// <summary>
     /// The message as the model reads it. A file part a person sent becomes what <paramref name="files"/> holds for
     /// it, and a line saying it could not be opened when it holds nothing. A file part in a bot's reply is a file the
-    /// bot shared: the call that shared it and its result already say so, and its content is not given back.
+    /// bot shared: the call that shared it and its result already say so, and its content is not given back. A thread
+    /// reference is quoted only when <paramref name="readableThreads"/> names it, so a later reader of a shared thread
+    /// never receives a conversation it cannot see.
     /// </summary>
-    public static ChatMessage ToChatMessage(this Message message, IReadOnlyDictionary<Guid, FileForModel>? files = null) =>
+    public static ChatMessage ToChatMessage(
+        this Message message,
+        IReadOnlyDictionary<Guid, FileForModel>? files = null,
+        IReadOnlySet<Guid>? readableThreads = null) =>
         new(
             ToChatRole(message.Role),
             [
                 .. message.Parts
                     .Where(part => message.Role is not MessageRole.Assistant || !IsFile(part))
-                    .SelectMany(part => ToContents(part, files)),
+                    .SelectMany(part => ToContents(part, files, readableThreads)),
             ])
         {
             MessageId = message.Id.ToString("N"),
@@ -89,11 +95,14 @@ public static class MessageParts
 
     private static bool IsFile(MessagePart part) => part is ImagePart or FilePart;
 
-    private static IEnumerable<AIContent> ToContents(MessagePart part, IReadOnlyDictionary<Guid, FileForModel>? files) => part switch
+    private static IEnumerable<AIContent> ToContents(
+        MessagePart part,
+        IReadOnlyDictionary<Guid, FileForModel>? files,
+        IReadOnlySet<Guid>? readableThreads) => part switch
     {
         ImagePart image => ToContents(image.FileId, image.Name ?? "a picture", files),
         FilePart file => ToContents(file.FileId, file.Name, files),
-        _ => ToContent(part) is { } content ? [content] : [],
+        _ => ToContent(part, readableThreads) is { } content ? [content] : [],
     };
 
     private static IEnumerable<AIContent> ToContents(Guid fileId, string name, IReadOnlyDictionary<Guid, FileForModel>? files)
@@ -112,13 +121,16 @@ public static class MessageParts
         }
     }
 
-    private static AIContent? ToContent(MessagePart part) => part switch
+    private static AIContent? ToContent(MessagePart part, IReadOnlySet<Guid>? readableThreads) => part switch
     {
         TextPart text => new TextContent(text.Text),
         ReasoningPart reasoning => new TextReasoningContent(reasoning.Text),
         ToolCallPart call => new FunctionCallContent(call.CallId, call.ToolName, ToArguments(call.Arguments)),
         ToolResultPart result => ToolResult(result.CallId, result.Result, result.IsError),
         HandoffPart handoff => new TextContent(HandoffReference.Text(handoff)),
+        BotMentionPart mention => new TextContent($"@{mention.BotName}"),
+        ThreadReferencePart reference => new TextContent(
+            ThreadReference.DescribeForModel(reference, readableThreads?.Contains(reference.ThreadId) ?? false)),
         _ => null,
     };
 

@@ -121,6 +121,21 @@ public sealed class ThreadRepository(DroverDbContext db)
         db.Threads.AsNoTracking().SingleOrDefaultAsync(thread => thread.Id == id, cancellationToken);
 
     /// <summary>
+    /// The ids among these that name a conversation the caller may read now. Row-level security decides, so another
+    /// space and another person's private conversation are simply absent.
+    /// </summary>
+    public async Task<HashSet<Guid>> ListReadableThreadIds(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken)
+    {
+        List<Guid> found = await db.Threads.AsNoTracking()
+            .Where(thread => ids.Contains(thread.Id))
+            .Select(thread => thread.Id)
+            .ToListAsync(cancellationToken);
+        return [.. found];
+    }
+
+    /// <summary>
     /// The tracked row, locked until the transaction ends. Posting a message takes this lock first, so two posts to
     /// one thread take turns: positions stay in order and a thread never gets two active runs.
     /// </summary>
