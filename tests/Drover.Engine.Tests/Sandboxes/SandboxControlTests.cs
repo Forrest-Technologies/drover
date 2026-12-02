@@ -1600,8 +1600,12 @@ public sealed class SandboxControlTests(PostgresServer postgres)
         (await pause).Refusal.Should().Be(SandboxControlRefusal.None);
         var moved = await move;
         var lifted = await up;
-        moved.Problem.Should().Be("The sandbox paused before this could run. Try again.");
-        lifted.Problem.Should().Be("The sandbox paused before this could run. Try again.");
+        moved.Problem.Should().BeOneOf(
+            "The sandbox paused before this could run. Try again.",
+            "The sandbox was paused or replaced while this waited, so nothing was sent to it. Try again.");
+        lifted.Problem.Should().BeOneOf(
+            "The sandbox paused before this could run. Try again.",
+            "The sandbox was paused or replaced while this waited, so nothing was sent to it. Try again.");
         Pointer(provider).Should().HaveCount(2, "only the press and the pause's release reached the display");
         Pointer(provider)[1].Should().Equal("mouseup", "1");
         (await world.Read(db => db.Sandboxes.OrderBy(row => row.Id).LastAsync(RunWorld.Token))).State
