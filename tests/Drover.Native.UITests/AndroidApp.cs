@@ -211,7 +211,12 @@ internal sealed class AndroidApp : IAppUnderCheck
 
         var output = adb.StandardOutput.ReadToEndAsync();
         var exited = adb.WaitForExitAsync();
-        var answered = await Task.WhenAny(exited, Task.Delay(limit)) == exited;
+        using var patience = new CancellationTokenSource();
+        var answered = await Task.WhenAny(exited, Task.Delay(limit, patience.Token)) == exited;
+
+        // The timer goes whether the device answered or ran out of time, so nothing keeps ticking behind the wait.
+        await patience.CancelAsync();
+
         if (!answered)
         {
             // The device did not answer in the limit, so the wait adb started is ended here rather than left behind.
