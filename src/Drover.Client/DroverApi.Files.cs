@@ -12,6 +12,42 @@ public sealed partial class DroverApi
     public Task<FileRules> GetFileRules(Guid spaceId, CancellationToken cancellationToken = default) =>
         Get<FileRules>($"{Space(spaceId)}/files/rules", cancellationToken);
 
+    public Task<BotLookOffer> GetBotLookOptions(
+        Guid spaceId,
+        Guid botId,
+        CancellationToken cancellationToken = default) =>
+        Get<BotLookOffer>($"{Space(spaceId)}/bots/{botId}/look/options", cancellationToken);
+
+    public Task<GeneratedBotLookOptions> GenerateBotLookOptions(
+        Guid spaceId,
+        Guid botId,
+        GenerateBotLookRequest request,
+        CancellationToken cancellationToken = default) =>
+        Post<GeneratedBotLookOptions>($"{Space(spaceId)}/bots/{botId}/look/generate", request, cancellationToken);
+
+    public Task<FileResponse> UploadBotPicture(
+        Guid spaceId,
+        Guid botId,
+        string name,
+        Stream content,
+        long size,
+        IProgress<long>? progress = null,
+        CancellationToken cancellationToken = default) =>
+        SendFile<FileResponse>(
+            $"{Space(spaceId)}/bots/{botId}/look/picture?name={Uri.EscapeDataString(name)}",
+            new ProgressContent(content, size, progress),
+            cancellationToken);
+
+    public Task RemoveBotPicture(Guid spaceId, Guid botId, CancellationToken cancellationToken = default) =>
+        SendForNothing(HttpMethod.Delete, $"{Space(spaceId)}/bots/{botId}/look", cancellationToken);
+
+    public Task RemoveUnkeptBotPicture(
+        Guid spaceId,
+        Guid botId,
+        Guid fileId,
+        CancellationToken cancellationToken = default) =>
+        SendForNothing(HttpMethod.Delete, $"{Space(spaceId)}/bots/{botId}/look/files/{fileId}", cancellationToken);
+
     /// <summary>Opens a conversation or shared project file as a stream; the caller disposes the response.</summary>
     public async Task<HttpResponseMessage> OpenConversationFile(string address, CancellationToken cancellationToken = default)
     {

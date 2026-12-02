@@ -409,6 +409,7 @@ public static class Conversations
         {
             RefusalLimit = refusalLimit,
             LimitsHref = limitsHref,
+            ChildPicture = handover.PictureOf(child),
         };
         return card with { Delegation = Answered(item with { Work = WorkOf(call.Delegation, handover.Below(childName, child)) }) };
     }

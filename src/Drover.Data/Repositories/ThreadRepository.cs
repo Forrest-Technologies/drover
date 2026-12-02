@@ -74,7 +74,9 @@ public sealed class ThreadRepository(DroverDbContext db)
         if (!keepUsage && runIds.Length > 0)
         {
             await db.UsageRecords
-                .Where(record => runIds.Contains(record.RunId) || runIds.Contains(record.RootRunId))
+                .Where(record =>
+                    record.RunId.HasValue && runIds.Contains(record.RunId.Value)
+                    || record.RootRunId.HasValue && runIds.Contains(record.RootRunId.Value))
                 .ExecuteDeleteAsync(cancellationToken);
         }
 

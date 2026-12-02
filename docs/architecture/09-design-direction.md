@@ -122,7 +122,8 @@ No theme may change these. They are not tokens, so a theme file has no way to sa
 - The dark and the light mode ship, and they and the black mode pass every check.
 - Everything in "What DroverHand's interface never does" in `DESIGN.md`, including no drop shadows, no blur panels and no decorative gradients: depth is surface and line only.
 - Every screen works at 360 px and at 200 percent text; reduced motion leaves nothing animating.
-- The character parts and a bot's stored look never change with the theme, only how they are drawn. A bot is always a head with a visor.
+- The character parts and a bot's stored look never change with the theme, only how they are drawn. A bot is a
+  character or a square picture.
 
 A look that needs to break one is not a theme. It is a change to `DESIGN.md` with an ADR.
 
@@ -266,6 +267,9 @@ A new theme is a new file in that folder that passes the checks. A theme that sh
 3. **Nothing blocks.** No animation delays input or hides content that has arrived. Durations stay under half a second.
 4. **Reduced motion is respected.** Under `prefers-reduced-motion: reduce`, sweep, pulse and typing animations are replaced by an instant state change plus a static indicator: a lit visor and live edge for thinking, a "running" label and a lit tick for tools, a highlighted connector for delegation. No information is lost.
 5. **Layout does not jump.** Streaming text grows downward in a container that keeps the scroll position pinned only while the user is at the bottom.
+
+A bot with a picture has no visor. While it works, the picture has a static ring in the state color and the state
+remains in words; at rest there is no ring. If the picture fails to load, the seeded character takes its place.
 
 ## Key screens
 

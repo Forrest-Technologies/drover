@@ -576,6 +576,7 @@ internal sealed class TalkWorkspace : Grid
         if (ready)
         {
             crew.Crew = model.Crew;
+            crew.PictureOf = model.PictureOf;
             crew.SelectedId = model.Shown?.Id;
             crew.Working = model.WorkingBots;
             crew.ForYou = model.ForYou;
@@ -611,7 +612,8 @@ internal sealed class TalkWorkspace : Grid
 
         head.BotName = shown.Name;
         head.Hue = BotIdentity.Hue(shown.Id);
-        head.State = model.MainBusy ? AvatarState.Thinking : AvatarState.Rest;
+        head.ImageUrl = model.PictureOf(shown);
+        head.State = model.MainPane?.LookState ?? AvatarState.Rest;
         title.Text = shown.Name;
         AutomationProperties.SetName(botSettings, $"Open {shown.Name} settings");
         AutomationProperties.SetHeadingLevel(title, model.At is "main" ? AutomationHeadingLevel.Level1 : AutomationHeadingLevel.Level2);

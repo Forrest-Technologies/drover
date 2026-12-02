@@ -268,6 +268,9 @@ public sealed class TalkViewModel(
 
     public BotSummary? WorkBot => bots?.FirstOrDefault(bot => bot.Id == address.WorkBotId);
 
+    public string? PictureOf(BotSummary bot) =>
+        bot.Avatar?.FileId is { } fileId ? api.FileAddress(SpaceId, fileId) : null;
+
     public string WorkName => WorkBot?.Name ?? Handover.Unknown;
 
     /// <summary>

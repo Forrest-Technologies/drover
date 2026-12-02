@@ -156,6 +156,16 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     /// <summary>The bot this conversation is with.</summary>
     public BotSummary Bot => parameters.Bot;
 
+    public AvatarState LookState => Failure is not null
+        ? AvatarState.Failed
+        : List.Live.Edge switch
+        {
+            LiveEdge.Tool => AvatarState.Tool,
+            LiveEdge.Writing => AvatarState.Writing,
+            LiveEdge.Thinking => AvatarState.Thinking,
+            _ => AvatarState.Rest,
+        };
+
     public bool Main => parameters.Main;
 
     public bool ReadOnly => parameters.ReadOnly;
@@ -1541,7 +1551,10 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
                 parameters.Crew.ToDictionary(bot => bot.Id, bot => bot.Name),
                 parameters.WorkAddress,
                 BotId: Bot.Id,
-                LimitsAddress: CanEditBot ? Addresses.BotLimits : null),
+                LimitsAddress: CanEditBot ? Addresses.BotLimits : null,
+                Pictures: parameters.Crew
+                    .Where(bot => bot.Avatar?.FileId is not null)
+                    .ToDictionary(bot => bot.Id, bot => api.FileAddress(SpaceId, bot.Avatar!.FileId!.Value))),
             Reader,
             session.Current is { } person ? new CardReader(person.UserId, ReadOnly, thread?.IsShared is true) : null)
         .OfferingVersions(idle: !ReadOnly && !loading && !LoadFailed && !sending && !changing && !Working && thread is not null)
@@ -1594,6 +1607,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         List.Loading = loading;
         List.BotName = Bot.Name;
         List.BotHue = BotIdentity.Hue(Bot.Id);
+        List.BotPicture = Bot.Avatar?.FileId is { } picture ? api.FileAddress(SpaceId, picture) : null;
         List.Thinking = Thinking;
         List.Working = Working;
         List.Waiting = Waiting;

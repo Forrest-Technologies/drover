@@ -184,6 +184,10 @@ public sealed record DeploymentPolicy
 
     public const int HostedMaxDocumentPages = 100;
 
+    public const int SelfHostedMaxGeneratedLookOptions = 4;
+
+    public const int HostedMaxGeneratedLookOptions = 4;
+
     public const int DelegationDepth = 5;
 
     /// <summary>No limit on the runs of one tree: a self-hosted tree is bounded by its cost and its depth.</summary>
@@ -664,6 +668,9 @@ public sealed record DeploymentPolicy
     /// </summary>
     public bool AllowImageGeneration { get; init; } = true;
 
+    /// <summary>The most picture options one request may ask the bot look generator to make.</summary>
+    public int MaxGeneratedLookOptions { get; init; } = SelfHostedMaxGeneratedLookOptions;
+
     /// <summary>
     /// How many test notifications one signed-in person may ask for in a minute. Each is a signed request the server
     /// makes to an address the person registered, so a shared server bounds how many strangers can have it make.
@@ -1064,6 +1071,11 @@ public sealed record DeploymentPolicy
             nameof(AllowImageGeneration),
             policy => policy.AllowImageGeneration,
             Enforcement.Now("RunExecutor, which offers no image.create tool, and every image.create call")),
+        PolicyRule.Limit(
+            nameof(MaxGeneratedLookOptions),
+            policy => policy.MaxGeneratedLookOptions,
+            HostedMaxGeneratedLookOptions,
+            Enforcement.Now("Bot look generation, before the first image request")),
         PolicyRule.Limit(
             nameof(MaxPushTestsPerMinute),
             policy => policy.MaxPushTestsPerMinute,

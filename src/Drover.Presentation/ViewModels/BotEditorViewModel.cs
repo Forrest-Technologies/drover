@@ -14,6 +14,8 @@ public sealed partial class BotEditorViewModel : ObservableObject
 
     public const string ModelSection = "Model";
 
+    public const string LookSection = "Look";
+
     public const string ToolsSection = "Tools";
 
     public const string RulesSection = "Rules";
@@ -75,6 +77,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
     {
         (this.api, this.session, this.navigator, this.toasts, this.logger) = (api, session, navigator, toasts, logger);
         ModelPart = new(this);
+        LookPart = new(this, api);
         ToolsPart = new(this, api, logger);
         RulesPart = new(this, api, session, logger);
         RoutinesPart = new(this, api, session, logger);
@@ -86,7 +89,17 @@ public sealed partial class BotEditorViewModel : ObservableObject
     #region Properties
 
     public static string[] Sections { get; } =
-        [ModelSection, ToolsSection, RulesSection, MemorySection, RoutinesSection, SandboxSection, TeamSection, LimitsSection];
+        [
+            ModelSection,
+            LookSection,
+            ToolsSection,
+            RulesSection,
+            MemorySection,
+            RoutinesSection,
+            SandboxSection,
+            TeamSection,
+            LimitsSection,
+        ];
 
     public Guid BotId { get; private set; }
 
@@ -94,6 +107,9 @@ public sealed partial class BotEditorViewModel : ObservableObject
 
     /// <summary>What the person is typing. Null until the bot is read.</summary>
     public BotDraft? Draft { get; private set; }
+
+    public string? PictureAddress =>
+        Draft?.Avatar.FileId is { } fileId ? api.FileAddress(SpaceId, fileId) : null;
 
     public IReadOnlyList<ModelConnectionSummary> Connections { get; private set; } = [];
 
@@ -161,6 +177,8 @@ public sealed partial class BotEditorViewModel : ObservableObject
     public bool Leaving { get; private set; }
 
     public ModelSectionViewModel ModelPart { get; }
+
+    public LookSectionViewModel LookPart { get; }
 
     public ToolsSectionViewModel ToolsPart { get; }
 
@@ -279,7 +297,9 @@ public sealed partial class BotEditorViewModel : ObservableObject
 
     // A number field holding something that is not a number counts as a change, so it is said and not dropped.
     // A bot that is not made yet is always something to save: leaving it drops it.
-    public bool Dirty => Draft is not null && baseline is not null && (IsNew || Draft.DiffersFrom(baseline) || Draft.FindProblem() is not null);
+    public bool Dirty => Draft is not null
+        && baseline is not null
+        && (IsNew || Draft.DiffersFrom(baseline) || Draft.FindProblem() is not null || LookPart.Dirty);
 
     public string SaveWords => (Dirty, JustSaved) switch
     {
@@ -453,6 +473,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
     public string Summary(string section) => section switch
     {
         ModelSection => BotSummaries.Model(Draft!, ConnectionName),
+        LookSection => LookPart.Summary,
         ToolsSection => BotSummaries.Tools(Tools, ModelCallsTools),
         RulesSection => RuleWords.Summary(Rules),
         MemorySection => BotSummaries.Memory(Draft!),
@@ -599,13 +620,23 @@ public sealed partial class BotEditorViewModel : ObservableObject
         await Try(
             async () =>
             {
-                var staged = Draft.StagedGrants;
-                // The server stores whether the handle was chosen, and the answer carries it back.
-                Show(await api.UpdateBotDefinition(SpaceId, BotId, Draft.ToRequest()));
-                await ApplyGrants(staged);
-                JustSaved = true;
-                EditingHandle = false;
-                toasts.Show($"Settings saved for {Saved!.Name}.", ToastKind.Success);
+                try
+                {
+                    await LookPart.PrepareSave();
+                    var staged = Draft.StagedGrants;
+                    // The server stores whether the handle was chosen, and the answer carries it back.
+                    Show(await api.UpdateBotDefinition(SpaceId, BotId, Draft.ToRequest()));
+                    LookPart.Keep();
+                    await ApplyGrants(staged);
+                    JustSaved = true;
+                    EditingHandle = false;
+                    toasts.Show($"Settings saved for {Saved!.Name}.", ToastKind.Success);
+                }
+                catch
+                {
+                    await LookPart.RollBack();
+                    throw;
+                }
             },
             problem => SaveProblem = problem);
         Saving = false;
@@ -1082,6 +1113,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
         Saved = bot;
         Draft = BotDraft.From(bot);
         baseline = BotDraft.From(bot);
+        LookPart.Reset();
     }
 
     /// <summary>

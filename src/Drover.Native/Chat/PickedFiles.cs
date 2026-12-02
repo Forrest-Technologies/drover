@@ -40,6 +40,16 @@ internal static class PickedFiles
         return files;
     }
 
+    public static async Task<IPickedFile?> ChoosePicture()
+    {
+        var chooser = new Windows.Storage.Pickers.FileOpenPicker();
+        chooser.FileTypeFilter.Add(".png");
+        chooser.FileTypeFilter.Add(".jpg");
+        chooser.FileTypeFilter.Add(".jpeg");
+        chooser.FileTypeFilter.Add(".webp");
+        return await chooser.PickSingleFileAsync() is { } picked ? await Described(picked) : null;
+    }
+
     /// <summary>
     /// What the clipboard holds for a paste into the message field. Text wins: a copy from an office program carries
     /// its text and a picture of it, and then the text is what was meant.
