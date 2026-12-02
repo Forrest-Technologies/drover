@@ -593,7 +593,7 @@ public sealed class HostedBotAvatarTests(PostgresServer postgres) : ServerTestBa
             {
                 for (var x = 0; x < width; x += tile.Width)
                 {
-                    canvas.DrawBitmap(tile, x, y);
+                    canvas.DrawBitmap(tile, x, y, new SKSamplingOptions(SKFilterMode.Nearest, SKMipmapMode.None));
                 }
             }
 
