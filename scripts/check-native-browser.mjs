@@ -445,8 +445,8 @@ const screens = [
     ['connect-model-kinds-failed', '/setup/model', 'Connect a model'],
     ['meet-bot-empty', '/setup/bot', 'Create your first bot'],
     ['bots', '/bots', 'Bots'],
-    ['bot-editor', `/bots/${botId}`, 'Sample bot'],
     ['bot-initiative', `/bots/${botId}/initiative`, 'Initiative for Sample bot'],
+    ['bot-editor', `/bots/${botId}`, 'Sample bot'],
     ['bot-editor-limits', `/bots/${botId}?section=limits`, 'Sample bot'],
     ['sentence-rule', `/bots/${botId}?section=rules`, 'Sample bot'],
     ['sentence-rule-preview', `/bots/${botId}?section=rules`, 'Sample bot'],
@@ -1292,7 +1292,6 @@ try {
                     : null;
                 const target = address;
                 if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'rule-checks-member'
-                    || name === 'bot-editor-limits'
                     || name === 'rule-checks-off' || name === 'sentence-rule-no-model' || name === 'sentence-rule-off'
                     || name === 'sentence-rule-reply'
                     || name === 'conversation-load-failed'
