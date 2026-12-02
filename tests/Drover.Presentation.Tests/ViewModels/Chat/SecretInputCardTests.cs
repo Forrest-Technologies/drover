@@ -38,10 +38,12 @@ public sealed class SecretInputCardTests
         var presentation = Repository.PresentationFiles(".cs")
             .Single(file => file.Path == "ViewModels/Chat/SecretInputCallViewModel.cs").Text;
 
-        native.Should().ContainInOrder(
-            "var value = ReadInput();",
-            "ClearInput();",
-            "await model.Send(value, targetX, targetY);");
+        var read = native.IndexOf("var value = ReadInput();", StringComparison.Ordinal);
+        var clear = native.IndexOf("ClearInput();", StringComparison.Ordinal);
+        var send = native.IndexOf("await model.Send(value, targetX, targetY);", StringComparison.Ordinal);
+        read.Should().BeGreaterThanOrEqualTo(0);
+        clear.Should().BeGreaterThan(read);
+        send.Should().BeGreaterThan(clear);
         native.Should().NotContain("Value = value");
         presentation.Should().NotContain("string Value");
         presentation.Should().NotContain("Password");

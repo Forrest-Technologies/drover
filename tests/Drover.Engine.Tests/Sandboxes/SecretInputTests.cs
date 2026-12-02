@@ -37,7 +37,7 @@ public sealed class SecretInputTests(PostgresServer postgres)
             .Should().OnlyContain(text => !text.Contains(value));
         calls.Select(callRow => JsonSerializer.Serialize(callRow)).Should().OnlyContain(text => !text.Contains(value));
         events.Select(stored => stored.Data.GetRawText()).Should().OnlyContain(text => !text.Contains(value));
-        audit.Select(entry => entry.Data.GetRawText()).Should().OnlyContain(text => !text.Contains(value));
+        audit.Select(entry => entry.Data).Should().OnlyContain(text => !text.Contains(value));
         host.Log.Tail().Should().NotContain(value);
     }
 
@@ -69,7 +69,7 @@ public sealed class SecretInputTests(PostgresServer postgres)
 
         await Submit(host, world, call.Id, value);
 
-        var typed = provider.Commands.Single(command => command.StandardInput is not null);
+        var typed = provider.Commands.Single(command => command.StandardInput != null);
         typed.Arguments.Should().OnlyContain(argument => !argument.Contains(value));
         Encoding.UTF8.GetString(typed.StandardInput!.Value.ToArray()).Should().Be(value);
     }
@@ -142,7 +142,7 @@ public sealed class SecretInputTests(PostgresServer postgres)
         if (replaced)
         {
             result.Refusal.Should().Be(SandboxControlRefusal.Refused);
-            provider.Commands.Should().NotContain(command => command.StandardInput is not null);
+            provider.Commands.Should().NotContain(command => command.StandardInput != null);
         }
         else
         {
@@ -152,7 +152,7 @@ public sealed class SecretInputTests(PostgresServer postgres)
                 && command.Arguments.Contains("click")
                 && command.Arguments.Contains("120")
                 && command.Arguments.Contains("240"));
-            provider.Commands.Should().ContainSingle(command => command.StandardInput is not null);
+            provider.Commands.Should().ContainSingle(command => command.StandardInput != null);
         }
     }
 
@@ -175,7 +175,7 @@ public sealed class SecretInputTests(PostgresServer postgres)
             RunWorld.Token);
 
         result.Refusal.Should().NotBe(SandboxControlRefusal.None);
-        provider.Commands.Should().NotContain(command => command.StandardInput is not null);
+        provider.Commands.Should().NotContain(command => command.StandardInput != null);
     }
 
     [Fact]
@@ -191,7 +191,7 @@ public sealed class SecretInputTests(PostgresServer postgres)
         (await Submit(host, world, call.Id, $"value-{Guid.NewGuid():N}")).Refusal
             .Should().NotBe(SandboxControlRefusal.None);
 
-        provider.Commands.Count(command => command.StandardInput is not null).Should().Be(1);
+        provider.Commands.Count(command => command.StandardInput != null).Should().Be(1);
     }
 
     [Fact]
@@ -208,7 +208,7 @@ public sealed class SecretInputTests(PostgresServer postgres)
 
         (await Submit(host, world, call.Id, $"value-{Guid.NewGuid():N}")).Refusal
             .Should().NotBe(SandboxControlRefusal.None);
-        provider.Commands.Should().NotContain(command => command.StandardInput is not null);
+        provider.Commands.Should().NotContain(command => command.StandardInput != null);
     }
 
     [Fact]
@@ -232,7 +232,7 @@ public sealed class SecretInputTests(PostgresServer postgres)
         var row = (await world.ReadToolCalls(call.RunId)).Single();
         row.Result!.Value.GetProperty("typed").GetBoolean().Should().BeFalse();
         row.Result.Value.GetProperty("note").GetString().Should().Contain("window changed");
-        provider.Commands.Should().NotContain(command => command.StandardInput is not null);
+        provider.Commands.Should().NotContain(command => command.StandardInput != null);
     }
 
     #endregion
@@ -254,7 +254,7 @@ public sealed class SecretInputTests(PostgresServer postgres)
         var result = (await world.ReadToolCalls(runId)).Single().Result!.Value;
         result.GetProperty("typed").GetBoolean().Should().BeFalse();
         result.GetProperty("note").GetString().Should().Be("The person cancelled.");
-        provider.Commands.Should().NotContain(command => command.StandardInput is not null);
+        provider.Commands.Should().NotContain(command => command.StandardInput != null);
     }
 
     [Fact]
@@ -268,7 +268,7 @@ public sealed class SecretInputTests(PostgresServer postgres)
 
         (await world.Decide(call.Id, approved: true)).Outcome.Should().Be(DecisionOutcome.WrongKind);
         (await world.ReadToolCalls(call.RunId)).Single().Status.Should().Be(ToolCallStatus.PendingApproval);
-        provider.Commands.Should().NotContain(command => command.StandardInput is not null);
+        provider.Commands.Should().NotContain(command => command.StandardInput != null);
     }
 
     [Fact]
@@ -294,7 +294,7 @@ public sealed class SecretInputTests(PostgresServer postgres)
         (await Submit(host, world, call.Id, $"value-{Guid.NewGuid():N}")).Refusal
             .Should().NotBe(SandboxControlRefusal.None);
 
-        provider.Commands.Count(command => command.StandardInput is not null).Should().Be(1);
+        provider.Commands.Count(command => command.StandardInput != null).Should().Be(1);
     }
 
     [Fact]
@@ -314,7 +314,7 @@ public sealed class SecretInputTests(PostgresServer postgres)
         var other = await world.NewSharedThread();
         provider.Commands.Clear();
 
-        var during = await PostAs(world, other.Id, member);
+        var during = await PostAs(world, other, member);
         await world.WaitForStatus(during, RunStatus.Completed, RunStatus.Failed);
 
         var row = (await world.ReadToolCalls(during)).Single();
@@ -340,7 +340,7 @@ public sealed class SecretInputTests(PostgresServer postgres)
         var calls = await world.ReadToolCalls(runId);
         calls.Count(call => call.Status == ToolCallStatus.PendingApproval).Should().BeLessThanOrEqualTo(1);
         calls.Should().OnlyContain(call => call.Status == ToolCallStatus.Denied
-            && call.Result!.Value.GetProperty("typed").GetBoolean() is false);
+            && call.Result!.Value.GetProperty("typed").GetBoolean() == false);
     }
 
     #endregion
