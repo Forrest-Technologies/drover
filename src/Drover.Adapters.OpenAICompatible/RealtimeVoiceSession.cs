@@ -143,6 +143,7 @@ internal sealed class RealtimeVoiceSession(VoiceSocket socket, RealtimeDialect d
         {
             session["type"] = "realtime";
             session["output_modalities"] = new[] { "audio" };
+            session["truncation"] = "auto";
             input["turn_detection"] = turns;
             output["voice"] = options.Voice;
         }

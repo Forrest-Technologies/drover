@@ -372,6 +372,129 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
             .And.NotContain("sk-test-speech-key");
     }
 
+    [Fact]
+    public async Task PrepareCall_history_stays_within_the_budget_for_a_long_conversation()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var seeded = await SeedBotWithSpeech(client, alice.SpaceId, alice.UserId);
+        var padding = new string('x', 3_993);
+        var messages = Enumerable.Range(1, 20).Select(index => new Message
+        {
+            Role = index % 2 == 1 ? MessageRole.User : MessageRole.Assistant,
+            AuthorUserId = index % 2 == 1 ? alice.UserId : null,
+            AuthorBotId = index % 2 == 0 ? seeded.Bot.Id : null,
+            Parts = [new TextPart($"msg-{index:D2} {padding}")],
+            CreatedAt = Time.GetUtcNow(),
+        });
+        await SeedMessages(alice.SpaceId, alice.UserId, seeded.Thread.Id, [.. messages]);
+
+        var prepared = await Services.GetRequiredService<VoiceService>()
+            .PrepareCall(alice.SpaceId, alice.UserId, seeded.Thread.Id, Token);
+
+        prepared.Problem.Should().BeNull();
+        var history = prepared.Value!.Options.History;
+        history.Sum(turn => turn.Text.Length).Should().BeLessThanOrEqualTo(8_000);
+        history.Should().HaveCount(2);
+        history[0].FromBot.Should().BeFalse();
+        history[0].Text.Should().StartWith("msg-19 ");
+        history[1].FromBot.Should().BeTrue();
+        history[1].Text.Should().StartWith("msg-20 ");
+    }
+
+    [Fact]
+    public async Task PrepareCall_keeps_the_newest_person_message_when_it_alone_fills_the_budget()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var seeded = await SeedBotWithSpeech(client, alice.SpaceId, alice.UserId);
+        var longPrompt = $"latest-ask {new string('a', 9_000)}";
+        await SeedMessages(
+            alice.SpaceId,
+            alice.UserId,
+            seeded.Thread.Id,
+            new Message
+            {
+                Role = MessageRole.User,
+                AuthorUserId = alice.UserId,
+                Parts = [new TextPart("Earlier question.")],
+                CreatedAt = Time.GetUtcNow(),
+            },
+            new Message
+            {
+                Role = MessageRole.Assistant,
+                AuthorBotId = seeded.Bot.Id,
+                Parts = [new TextPart("Earlier answer.")],
+                CreatedAt = Time.GetUtcNow(),
+            },
+            new Message
+            {
+                Role = MessageRole.User,
+                AuthorUserId = alice.UserId,
+                Parts = [new TextPart(longPrompt)],
+                CreatedAt = Time.GetUtcNow(),
+            });
+
+        var prepared = await Services.GetRequiredService<VoiceService>()
+            .PrepareCall(alice.SpaceId, alice.UserId, seeded.Thread.Id, Token);
+
+        prepared.Problem.Should().BeNull();
+        var history = prepared.Value!.Options.History;
+        history.Should().ContainSingle();
+        history[0].FromBot.Should().BeFalse();
+        history[0].Text.Should().HaveLength(8_000).And.StartWith("latest-ask ");
+    }
+
+    [Fact]
+    public async Task PrepareCall_short_conversation_is_sent_whole()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var seeded = await SeedBotWithSpeech(client, alice.SpaceId, alice.UserId);
+        await SeedMessages(
+            alice.SpaceId,
+            alice.UserId,
+            seeded.Thread.Id,
+            new Message
+            {
+                Role = MessageRole.User,
+                AuthorUserId = alice.UserId,
+                Parts = [new TextPart("First question.")],
+                CreatedAt = Time.GetUtcNow(),
+            },
+            new Message
+            {
+                Role = MessageRole.Assistant,
+                AuthorBotId = seeded.Bot.Id,
+                Parts = [new TextPart("First answer.")],
+                CreatedAt = Time.GetUtcNow(),
+            },
+            new Message
+            {
+                Role = MessageRole.User,
+                AuthorUserId = alice.UserId,
+                Parts = [new TextPart("Follow-up question.")],
+                CreatedAt = Time.GetUtcNow(),
+            },
+            new Message
+            {
+                Role = MessageRole.Assistant,
+                AuthorBotId = seeded.Bot.Id,
+                Parts = [new TextPart("Follow-up answer.")],
+                CreatedAt = Time.GetUtcNow(),
+            });
+
+        var prepared = await Services.GetRequiredService<VoiceService>()
+            .PrepareCall(alice.SpaceId, alice.UserId, seeded.Thread.Id, Token);
+
+        prepared.Problem.Should().BeNull();
+        prepared.Value!.Options.History.Should().Equal(
+            new RealtimeTurn(false, "First question."),
+            new RealtimeTurn(true, "First answer."),
+            new RealtimeTurn(false, "Follow-up question."),
+            new RealtimeTurn(true, "Follow-up answer."));
+    }
+
     #endregion
 
     #region Refusals
