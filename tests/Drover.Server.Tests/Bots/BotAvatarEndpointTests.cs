@@ -40,7 +40,7 @@ public sealed class BotAvatarServiceTests(PostgresServer postgres) : ServerTestB
         [
             "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"u8.ToArray(),
             [1, 2, 3, 4],
-            Enumerable.Repeat((byte)1, 4097).ToArray(),
+            [.. Enumerable.Repeat((byte)1, 4097)],
         ];
 
         foreach (var bytes in attempts)
@@ -147,13 +147,6 @@ public sealed class BotAvatarEndpointTests(PostgresServer postgres) : ServerTest
     {
         ["Drover:Policy:Rules:MaxFileBytes"] = "4096",
     };
-
-    #endregion
-
-    #region Overrides
-
-    protected override void ConfigureServices(IServiceCollection services) =>
-        services.AddSingleton<IModelImageGenerator>(generator);
 
     #endregion
 
@@ -294,6 +287,13 @@ public sealed class BotAvatarEndpointTests(PostgresServer postgres) : ServerTest
         (await bob.Get($"{Space(bobSpace)}/bots/{bot.Id}/look/options")).StatusCode
             .Should().Be(HttpStatusCode.NotFound);
     }
+
+    #endregion
+
+    #region Overrides
+
+    protected override void ConfigureServices(IServiceCollection services) =>
+        services.AddSingleton<IModelImageGenerator>(generator);
 
     #endregion
 
