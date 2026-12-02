@@ -920,7 +920,7 @@ public sealed record DeploymentPolicy
         PolicyRule.Permission(
             nameof(AllowPhoneCalls),
             policy => policy.AllowPhoneCalls,
-            Enforcement.Later("the phone.call built-in tool and the phone adapters")),
+            Enforcement.Now("PhoneConnectionService, on every phone connection route; later the phone.call built-in tool")),
         PolicyRule.Limit(
             nameof(MaxPhoneCallMinutes),
             policy => policy.MaxPhoneCallMinutes,

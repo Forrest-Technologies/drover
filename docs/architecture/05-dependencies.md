@@ -109,6 +109,8 @@ No library is used for E2B or for Apple's push service. Neither has an official 
 
 `Drover.Adapters.SystemOne` adds no package. It uses `System.Net.Http`, `System.Text.Json`, and the client factory that arrives with `Microsoft.Extensions.Http.Resilience`, and it is the only project that knows the state-and-questions API's request and answer shapes and each provider's address, header and envelope. The API is small: one POST with a JSON body, and no provider ships a .NET client for it.
 
+`Drover.Adapters.Bland` adds no package. It uses `System.Net.Http`, `System.Text.Json`, and the client factory that arrives with `Microsoft.Extensions.Http.Resilience`, and it is the only project that knows Bland's calls API. Bland ships no .NET client.
+
 `Drover.Adapters.E2B` adds no package. It uses `System.Net.Http`, `System.Text.Json`, and `Microsoft.Extensions.Http.Resilience`, which is already central, and it is the only project that talks to E2B: its control plane, its in-sandbox daemon, and their JSON shapes are internal to it.
 
 ## Test and build dependencies
