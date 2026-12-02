@@ -2956,6 +2956,8 @@ async function checkCardResponse(page, width, theme, picker) {
         const firstChoice = page.getByRole('radio', { name: firstPickerChoice, exact: true });
         await firstChoice.waitFor({ state: 'attached' });
         assert.ok(await page.getByRole('radio').count() <= 30, 'Only the first window of choices is drawn.');
+        await firstChoice.focus();
+        await focusSettled(page);
         await firstChoice.press('End');
         const otherChoice = page.getByRole('radio', { name: 'Something else', exact: true });
         await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Something else');
