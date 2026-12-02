@@ -128,7 +128,7 @@ public sealed class ThreadRepository(DroverDbContext db)
         IReadOnlyCollection<Guid> ids,
         CancellationToken cancellationToken)
     {
-        List<Guid> found = await db.Threads.AsNoTracking()
+        var found = await db.Threads.AsNoTracking()
             .Where(thread => ids.Contains(thread.Id))
             .Select(thread => thread.Id)
             .ToListAsync(cancellationToken);
