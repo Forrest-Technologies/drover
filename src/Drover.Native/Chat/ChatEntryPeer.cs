@@ -30,6 +30,12 @@ internal sealed class ChatEntryPeer(ChatEntry owner) : FrameworkElementAutomatio
 
     #region Private Methods
 
+    protected override bool IsKeyboardFocusableCore() => owner.IsTabStop;
+
+    protected override bool HasKeyboardFocusCore() => owner.FocusState is not FocusState.Unfocused;
+
+    protected override void SetFocusCore() => owner.Focus(FocusState.Keyboard);
+
     protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Group;
 
     protected override object? GetPatternCore(PatternInterface patternInterface) =>
