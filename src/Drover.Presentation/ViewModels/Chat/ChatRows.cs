@@ -111,16 +111,28 @@ public static class ChatRows
     };
 
     /// <summary>What a message is, read out before its words: who said it, or a bot's activity or reasoning.</summary>
-    public static string EntryName(ChatMessage message, string botName, string? asker) => message switch
+    public static string EntryName(ChatMessage message, string botName, string? asker)
     {
-        { FromPerson: true } => asker is null ? message.SentBy ?? "You said" : $"{asker} asked",
-        { Tools: [{ Delegation: { IsNote: true } note }] } =>
-            $"{note.ParentName} asked {note.ChildName}",
-        { UnusableToolRequest: true } => UnusableToolRequests.EntryName(botName),
-        { Text.Length: 0, Ledger: not null } or { Text.Length: 0, Reasoning: null } => $"{botName}'s activity",
-        { Text.Length: 0 } => $"{botName}'s reasoning",
-        _ => $"{botName} said",
-    };
+        var name = message switch
+        {
+            { FromPerson: true } => asker is null ? message.SentBy ?? "You said" : $"{asker} asked",
+            { Tools: [{ Delegation: { IsNote: true } note }] } =>
+                $"{note.ParentName} asked {note.ChildName}",
+            { UnusableToolRequest: true } => UnusableToolRequests.EntryName(botName),
+            { Text.Length: 0, Ledger: not null } or { Text.Length: 0, Reasoning: null } => $"{botName}'s activity",
+            { Text.Length: 0 } => $"{botName}'s reasoning",
+            _ => $"{botName} said",
+        };
+        return message.Quote is { } quote ? $"{QuoteName(quote, botName)} {name}" : name;
+    }
+
+    /// <summary>The quote before the words of a message, as assistive technology reads it.</summary>
+    public static string QuoteName(QuoteView quote, string botName)
+    {
+        var text = quote.Text ?? $"{botName}'s question";
+        var name = quote.Author is { } author ? $"Replying to {author}: {text}." : $"Answer to {text}.";
+        return quote.Note is { } note ? $"{name} {note}." : name;
+    }
 
     /// <summary>What a reply used is offered once, at the last words of a finished run, where there is a way to read it.</summary>
     public static bool OffersUsage(ChatMessage message, bool canRead) => canRead && message is { EndsReply: true, RunId: not null };

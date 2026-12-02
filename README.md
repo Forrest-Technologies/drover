@@ -62,7 +62,7 @@ readers and for anyone who turns motion off.
 
 ### Conversations
 
-Replies stream into the conversation. Each turn lists what the bot did. Open a row to see a tool call's arguments, output, and result. When you answer an approval request, focus moves to that card without scrolling away from the other requests. You can edit a message, regenerate a reply, open a side chat, or read the running summary.
+Replies stream into the conversation. Each turn lists what the bot did. Open a row to see a tool call's arguments, output, and result. When you answer an approval request, focus moves to that card without scrolling away from the other requests. An answer to a bot card keeps the card's question above your message, including after a reload. You can edit a message, regenerate a reply, open a side chat, or read the running summary.
 
 Front Office is the default theme, with rounded message bubbles for both you and the bot. Night Yard is the original theme. Both have dark, light, and black modes, and you can choose an accent color. Themes also set typography, density, shapes, character styling, and motion. Your choices sync across devices when you're signed in. Offline changes sync once the server is reachable. The build checks contrast, colors, layout bounds, touch targets, and ink.
 
@@ -76,12 +76,18 @@ If a conversation fails to load, choose **Try again**. The message field stays d
 
 Sometimes a model replies with raw tool-call markup. DroverHand shows an unusable tool request in the conversation or handoff answer without running a command, even when the markup ends mid-request. Expand the original reply to inspect or copy it. It stays available in exports and activity. Choose **Try again** when the reply can be regenerated.
 
+A bot's Look section can generate picture options through an existing image-capable connection. It chooses a model
+from the bot's connection first, then the lowest known price, then catalog order. Tap the quiet **Made with** line
+to choose another image model in place. If none is available, provider links open **Add connection** with that
+provider selected. Key-based OpenAI, Google Gemini, Venice, and compatible image endpoints are supported; plan
+sign-in does not provide image generation.
+
 ### Tools
 
 You can connect an MCP server without authentication or use a header or sign-in. DroverHand encrypts stored headers. If a server changes a tool's definition, DroverHand marks that tool's grants for review.
 
 Built-in tools include time, web page reading, memory notes, a private game plan, handoffs, crew management, and
-outbound phone calls. Web search uses the search service you configure. Image creation uses the bot's model.
+outbound phone calls. Web search uses the search service you configure. Image creation uses an image-capable model from any connection in the space.
 
 To enable sandboxes, add the provider key to `.env` and restart. The status page confirms setup or tells you which setting is missing. A bot with a sandbox can run commands, read and write files, and send files back to you.
 

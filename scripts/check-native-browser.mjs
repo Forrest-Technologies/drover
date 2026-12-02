@@ -385,6 +385,13 @@ const editorTools = [
     editorTool('04', 'sample_update', 'Sample update', 'write', 'off', true),
 ];
 const cardFixture = JSON.parse(await fs.readFile(path.join(repository, 'tests/Drover.Presentation.Tests/Fixtures/agent-cards.messages.json'), 'utf8'));
+// Reopened answers keep their original choices; the interaction scenes expand their own card fixtures below.
+const quoteFixture = JSON.parse(await fs.readFile(path.join(repository,
+    'tests/Drover.Presentation.Tests/Fixtures/card-answer-quotes.messages.json'), 'utf8')).map(message => ({
+    ...message,
+    threadId: thread.id,
+    runPrincipalUserId: message.runPrincipalUserId ? person.userId : null,
+}));
 const pickerCall = cardFixture[0].parts[2].toolCallId;
 const quickReplyCall = cardFixture[0].parts[1].toolCallId;
 const formCall = cardFixture[0].parts[3].toolCallId;
@@ -461,6 +468,9 @@ const screens = [
     ['sentence-rule-no-model', `/bots/${botId}?section=rules`, 'Sample bot'],
     ['sentence-rule-off', `/bots/${botId}?section=rules`, 'Sample bot'],
     ['sentence-rule-reply', `/bots/${botId}?section=rules`, 'Sample bot'],
+    ...['ready', 'chooser', 'missing', 'blocked'].map(state => [
+        `bot-look-${state}`, `/bots/${botId}?section=look`, 'Sample bot',
+    ]),
     ['bot-editor-tools', `/bots/${botId}`, 'Sample bot'],
     ['bot-new', '/bots/new', 'New bot'],
     ['sandbox-terminal', `/bots/${botId}/sandbox?tab=terminal`, "Sample bot's sandbox"],
@@ -472,6 +482,7 @@ const screens = [
     ['conversation-picker-answered-elsewhere', `/talk/${botId}`, 'Sample bot'],
     ['conversation-quick-replies', `/talk/${botId}`, 'Sample bot'],
     ['conversation-reactions', `/talk/${botId}`, 'Sample bot'],
+    ['conversation-card-answer-quote', `/talk/${botId}`, 'Sample bot'],
     ['conversation-load-failed', `/talk/${botId}`, 'Sample bot'],
     ['share-empty', '/share', 'Share to DroverHand'],
     ['models', '/models', 'Model connections'],
@@ -773,6 +784,18 @@ try {
                 }
                 else if (address.endsWith('/bots')) { body = current === 'meet-bot-empty' ? [] : current === 'conversation-unusable-tool-request' ? [bot, helperBot] : [bot]; }
                 else if (address.endsWith(`/bots/${botId}`)) { body = bot; }
+                else if (address.endsWith('/look/options')) {
+                    const hasImageModel = current !== 'bot-look-missing' && current !== 'bot-look-blocked';
+                    body = {
+                        generationAllowed: current !== 'bot-look-blocked', hasImageModel,
+                        maxOptions: 4, maxFileBytes: 25 * 1024 * 1024,
+                        imageModels: hasImageModel ? [
+                            { connectionId, model: 'sample-picture-one', displayName: 'Sample picture one', connectionName: 'Sample connection' },
+                            { connectionId, model: 'sample-picture-two', displayName: 'Sample picture two', connectionName: 'Sample connection' },
+                        ] : [],
+                        providers: [{ kind: 'venice', displayName: 'Venice' }],
+                    };
+                }
                 else if (address.endsWith(`/bots/${botId}/definition`)) {
                     if (method === 'PUT') {
                         acceptsBotRequests = route.request().postDataJSON().acceptsBotRequests;
@@ -1080,7 +1103,8 @@ try {
                     }
 
                     const sideChat = address.endsWith(`/threads/${sideLinkThread.id}/messages`);
-                    body = current === 'conversation-picker' ? cardConversation(pickerCall)
+                    body = current === 'conversation-card-answer-quote' ? quoteFixture
+                        : current === 'conversation-picker' ? cardConversation(pickerCall)
                         : current === 'conversation-form' ? cardConversation(formCall)
                         : Object.hasOwn(displayCalls, current)
                             ? cardConversation(displayCalls[current], current === 'conversation-unknown-card' ? unknownCard : null)
@@ -1331,10 +1355,10 @@ try {
                 const target = address;
                 if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'rule-checks-member'
                     || name === 'rule-checks-off' || name === 'sentence-rule-no-model' || name === 'sentence-rule-off'
-                    || name === 'sentence-rule-reply'
+                    || name === 'sentence-rule-reply' || name.startsWith('bot-look-')
                     || name === 'conversation-load-failed'
                     || name === 'conversation-picker' || name === 'conversation-quick-replies'
-                    || name === 'conversation-reactions'
+                    || name === 'conversation-reactions' || name === 'conversation-card-answer-quote'
                     || name === 'conversation-picker-answered-elsewhere' || name === 'conversation-approval' || name === 'conversation-form'
                     || Object.hasOwn(displayCalls, name)) {
                     // A fresh runtime, so the conversation reads from the start and meets the failed answer.
@@ -1370,6 +1394,33 @@ try {
                     assert(await serverTools.getByRole('radio', { name: 'Ask', exact: true }).isEnabled());
                     assert(await serverTools.getByRole('radio', { name: 'Allow', exact: true }).isEnabled());
                     await serverTools.scrollIntoViewIfNeeded();
+                }
+                if (name.startsWith('bot-look-')) {
+                    try {
+                        await focusSettled(page);
+                        // Segmented controls have one tab stop, on the chosen option, and move with arrow keys.
+                        await page.getByRole('radio', { name: 'Character', exact: true }).press('ArrowRight');
+                        await page.getByRole('button', { name: 'Choose a picture', exact: true }).waitFor({ state: 'attached' });
+                        await page.getByRole('radio', { name: 'Picture', exact: true }).press('ArrowRight');
+                        if (name === 'bot-look-missing') {
+                            await page.getByRole('link', { name: 'Venice', exact: true }).waitFor({ state: 'attached' });
+                        } else if (name === 'bot-look-blocked') {
+                            await page.getByText('This server does not allow generating pictures.', { exact: true }).waitFor({ state: 'attached' });
+                        } else {
+                            await page.getByRole('textbox', { name: 'Description', exact: true }).waitFor({ state: 'attached' });
+                            const madeWith = page.getByRole('button', { name: 'Made with Sample picture one', exact: true });
+                            await madeWith.waitFor({ state: 'attached' });
+                            if (name === 'bot-look-chooser') {
+                                await madeWith.press('Enter');
+                                await page.getByRole('combobox', { name: 'Model', exact: true }).waitFor({ state: 'attached' });
+                            }
+                        }
+                    } catch (cause) {
+                        await page.screenshot({ path: path.join(pictures, `${name}-failed-${width}-${theme}.png`) });
+                        await fs.writeFile(path.join(pictures, `${name}-failed-${width}-${theme}.txt`),
+                            await page.locator('body').ariaSnapshot());
+                        throw new Error(`${name}: ${errors.join('\n')}`, { cause });
+                    }
                 }
                 if (name === 'sandbox-terminal') {
                     await page.getByRole('textbox', { name: 'Shell command', exact: true }).waitFor({ state: 'attached' });
@@ -1659,6 +1710,9 @@ try {
                 if (name === 'conversation-picker' || name === 'conversation-quick-replies') {
                     await checkCardResponse(page, width, theme, name === 'conversation-picker');
                 }
+                if (name === 'conversation-card-answer-quote') {
+                    await checkCardAnswerQuote(page, width);
+                }
                 if (name === 'conversation-form') {
                     await checkCardForm(page, width, theme);
                 }
@@ -1666,12 +1720,16 @@ try {
                     await checkCardDisplay(page, name, width, theme);
                 }
                 if (name === 'conversation-picker-answered-elsewhere') {
-                    const messagesPath = `/api/spaces/${spaceId}/threads/${thread.id}/messages`;
-                    const refreshed = page.waitForResponse(response => response.ok()
-                        && response.request().method() === 'GET' && new URL(response.url()).pathname === messagesPath);
-                    await page.getByRole('radio', { name: firstPickerChoice, exact: true }).press('Enter');
-                    await page.getByRole('button', { name: 'Send answer', exact: true }).press('Enter');
-                    await refreshed;
+                    const choice = page.getByRole('radio', { name: firstPickerChoice, exact: true });
+                    await focusWhenSettled(page, choice, firstPickerChoice);
+                    await page.keyboard.press('Enter');
+                    const send = page.getByRole('button', { name: 'Send answer', exact: true });
+                    await focusWhenSettled(page, send, 'Send answer');
+                    const posted = page.waitForRequest(request => request.method() === 'POST'
+                        && new URL(request.url()).pathname === `/api/spaces/${spaceId}/threads/${thread.id}/messages`);
+                    await page.keyboard.press('Enter');
+                    assert.deepEqual((await posted).postDataJSON().answer.choices, [0],
+                        'The answer names the first choice.');
                     await waitForShown(page, 'Answered on another device.');
                     await waitForShown(page, `You chose ${pickerCard.choices[1]}.`);
                 }
@@ -2724,6 +2782,21 @@ async function focusSettled(page) {
     }, null, { polling: 50 });
 }
 
+// Focus lands a frame or two after a screen opens, and the list can move it again. A person acts once focus settles,
+// so a check does too: only the exact control that owns keyboard focus receives the key.
+async function focusWhenSettled(page, target, what) {
+    const deadline = Date.now() + 10000;
+    while (true) {
+        await target.focus();
+        await focusSettled(page);
+        if (await target.evaluate(element => element === document.activeElement)) {
+            return;
+        }
+
+        assert(Date.now() < deadline, `${what} did not keep keyboard focus.`);
+    }
+}
+
 async function openBeside(page, name) {
     await focusSettled(page);
     await page.getByRole('button', { name: 'More about Sample bot' }).dispatchEvent('click');
@@ -3019,9 +3092,11 @@ async function checkCardResponse(page, width, theme, picker) {
         const firstChoice = page.getByRole('radio', { name: firstPickerChoice, exact: true });
         await firstChoice.waitFor({ state: 'attached' });
         assert.ok(await page.getByRole('radio').count() <= 30, 'Only the first window of choices is drawn.');
-        await firstChoice.press('End');
         const otherChoice = page.getByRole('radio', { name: 'Something else', exact: true });
-        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Something else');
+        await firstChoice.press('End');
+        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Something else',
+            null, { timeout: 10000 });
+
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         assert.equal(await otherChoice.evaluate(option => option === document.activeElement), true, 'Focus stays on the newly drawn option.');
         assert.ok(await page.getByRole('radio').count() <= 30, 'The final window of choices is also bounded.');
@@ -3053,6 +3128,54 @@ async function checkCardResponse(page, width, theme, picker) {
     }
 }
 
+async function checkCardAnswerQuote(page, width) {
+    const quickTitle = page.getByText('Next', { exact: true });
+    const quickAnswer = page.getByText('Continue', { exact: true });
+    const pickerTitle = pickerCard.title;
+    const pickerQuote = page.getByRole('button', { name: `Show the question: ${pickerTitle}`, exact: true });
+    const pickerAnswer = page.getByRole('group', { name: `Answer to ${pickerTitle}. You said`, exact: true })
+        .getByText('Returns', { exact: true });
+
+    await quickTitle.waitFor({ state: 'attached', timeout: 10000 });
+    await quickAnswer.waitFor({ state: 'attached', timeout: 10000 });
+    await pickerQuote.waitFor({ state: 'attached', timeout: 10000 });
+    await pickerAnswer.waitFor({ state: 'attached', timeout: 10000 });
+    assert.equal(await page.getByRole('button', { name: 'Show the question: Next', exact: true }).count(), 0,
+        'A quick-replies quote is plain text after the card is gone.');
+
+    for (const [title, answer] of [[quickTitle, quickAnswer], [pickerQuote, pickerAnswer]]) {
+        const titleBox = await title.boundingBox();
+        const answerBox = await answer.boundingBox();
+        assert(titleBox && answerBox, 'The quote and its answer must both have bounds.');
+        assert(titleBox.y + titleBox.height <= answerBox.y + 1, 'The question must stand above the answer bubble.');
+        assert(titleBox.x >= 0 && titleBox.x + titleBox.width <= width + 1,
+            'The quote must fit inside the conversation.');
+        assert(answerBox.x >= 0 && answerBox.x + answerBox.width <= width + 1,
+            'The answer must fit inside the conversation.');
+    }
+
+    await pickerQuote.press('Enter');
+    await page.waitForFunction(() =>
+        document.activeElement?.getAttribute('aria-label') === 'You chose Returns.',
+    null, { timeout: 10000 }).catch(async error => {
+        throw new Error(`The quote did not focus its answered card; focus is ${await page.evaluate(() =>
+            document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName)}.`, { cause: error });
+    });
+    const cardTitle = page.getByRole('heading', { name: pickerTitle, exact: true });
+    await cardTitle.waitFor({ state: 'attached', timeout: 10000 });
+    await page.waitForFunction(title => {
+        const heading = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"]')]
+            .find(node => (node.getAttribute('aria-label') ?? node.textContent) === title);
+        const bounds = heading?.getBoundingClientRect();
+        return bounds && bounds.height > 0 && bounds.top >= 0 && bounds.bottom <= window.innerHeight;
+    }, pickerTitle, { timeout: 10000 });
+    const bounds = await cardTitle.boundingBox();
+    assert(bounds && bounds.y >= 0 && bounds.y + bounds.height <= page.viewportSize().height,
+        `Pressing the quote brings the picker card into view: ${JSON.stringify(bounds)}.`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
+        'Card-answer quotes must not make the conversation scroll sideways.');
+}
+
 async function checkCardForm(page, width, theme) {
     const field = name => page.getByRole('textbox', { name, exact: true });
     const send = page.getByRole('button', { name: 'Send answer', exact: true });
@@ -3062,8 +3185,13 @@ async function checkCardForm(page, width, theme) {
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Day');
 
     async function enter(field, text) {
-        await field.focus();
+        await focusWhenSettled(page, field, await field.getAttribute('aria-label'));
         await page.keyboard.type(text);
+        const inputDeadline = Date.now() + 5000;
+        while (await field.inputValue() !== text) {
+            assert(Date.now() < inputDeadline, `${await field.getAttribute('aria-label')} did not retain "${text}".`);
+            await page.waitForTimeout(50);
+        }
     }
 
     await enter(day, '2026-12-12');
@@ -3093,6 +3221,7 @@ async function checkCardForm(page, width, theme) {
     const remarks = field('Remarks (optional)');
     await remarks.focus();
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Remarks (optional)');
+    await focusSettled(page);
     await page.keyboard.press('Enter');
     const answer = (await posted).postDataJSON().answer;
     assert.equal(answer.toolCallId, formCall);
@@ -3311,29 +3440,64 @@ async function checkApprovalKeepsPosition(page, width, theme) {
     const approves = page.getByRole('button', { name: 'Approve', exact: true });
     await approves.nth(2).waitFor({ state: 'attached', timeout: 20000 });
     const click = async button => {
-        const bounds = await button.boundingBox();
+        let bounds = await button.boundingBox();
         assert.ok(bounds, 'The approval button has pointer bounds.');
-        await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+        for (let attempt = 0; attempt < 10; attempt++) {
+            await page.waitForTimeout(100);
+            const next = await button.boundingBox().catch(() => null);
+            if (next && Math.abs(next.x - bounds.x) < 0.5 && Math.abs(next.y - bounds.y) < 0.5) {
+                bounds = next;
+                break;
+            }
+
+            bounds = next ?? bounds;
+        }
+
+        await page.screenshot({ path: path.join(pictures, `approval-before-pointer-${width}-${theme}.png`) });
+        process.stdout.write(`approval pointer ${width} ${theme}: ${JSON.stringify(bounds)}\n`);
+        await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, { delay: 100 });
     };
 
-    await approves.first().focus();
-    await page.waitForTimeout(600);
-    const scrollArea = await page.getByRole('region', { name: 'Conversation with Sample bot' }).boundingBox();
-    assert.ok(scrollArea, 'The conversation is laid out.');
+    // Pointer input scrolls the canvas itself. Focusing its semantic DOM button first can scroll the browser's
+    // accessibility layer independently, leaving its bounds out of step with the painted control.
+    const scrollArea = await approves.first().evaluate(button => {
+        const port = button.closest('.uno-semantic-scroll-port');
+        const bounds = port?.getBoundingClientRect();
+        return bounds ? { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height } : null;
+    });
+    assert.ok(scrollArea?.width > 0 && scrollArea?.height > 0,
+        `The conversation is laid out: ${JSON.stringify(scrollArea)}.`);
     const x = scrollArea.x + scrollArea.width / 2;
     const y = scrollArea.y + scrollArea.height / 2;
     await page.mouse.move(x, y);
-    for (let attempt = 0; attempt < 12; attempt++) {
-        const firstButton = await approves.first().boundingBox();
-        assert.ok(firstButton, 'The first approval is laid out.');
-        const distance = firstButton.y - (scrollArea.y + scrollArea.height * 0.6);
-        if (Math.abs(distance) <= 90) {
+    const buttonBox = () => approves.first().boundingBox().catch(() => null);
+    const inside = box => box
+        && box.y >= scrollArea.y - 1
+        && box.y + box.height <= scrollArea.y + scrollArea.height + 1;
+    const middle = scrollArea.y + scrollArea.height / 2;
+    let firstButton = await buttonBox();
+    for (let attempt = 0; attempt < 16; attempt++) {
+        if (!firstButton) {
+            await page.waitForTimeout(100);
+            firstButton = await buttonBox();
+            continue;
+        }
+
+        const distance = firstButton.y + firstButton.height / 2 - middle;
+        if (Math.abs(distance) <= 20) {
             break;
         }
 
         await page.mouse.wheel(0, Math.max(-260, Math.min(260, distance)));
         await page.waitForTimeout(350);
+        firstButton = await buttonBox();
     }
+    assert.ok(inside(firstButton),
+        `The first approval is inside the conversation: ${JSON.stringify({ firstButton, scrollArea })}.`);
+    // Leave room below the current offset before a waiting card shrinks into its answered row. At the foot,
+    // the new scroll range can clamp the old offset even when the reader's position is restored correctly.
+    await page.mouse.wheel(0, -scrollArea.height / 6);
+    await page.waitForTimeout(400);
     const anchor = await page.evaluate(() => {
         const inView = [...document.querySelectorAll('[role="group"]')].find(node => {
             const box = node.getBoundingClientRect();
@@ -3345,34 +3509,57 @@ async function checkApprovalKeepsPosition(page, width, theme) {
     });
     assert.ok(anchor, 'a message of the conversation is in view above the waiting requests.');
 
-    const visible = await approves.first().boundingBox();
-    assert.ok(visible && visible.y >= scrollArea.y && visible.y + visible.height <= scrollArea.y + scrollArea.height,
-        'The first approval is visible in the conversation.');
+    let visible = await buttonBox();
+    for (let attempt = 0; attempt < 10 && !inside(visible); attempt++) {
+        await page.waitForTimeout(100);
+        visible = await buttonBox();
+    }
+    assert.ok(inside(visible),
+        `The first approval is visible in the conversation: ${JSON.stringify({ visible, scrollArea })}.`);
 
+    const decisionRequest = () => page.waitForRequest(request => request.method() === 'POST'
+        && /\/tool-calls\/[^/]+\/decision$/.test(new URL(request.url()).pathname), { timeout: 5000 })
+        .catch(() => null);
     const decided = () => page.waitForResponse(response => response.request().method() === 'POST'
-        && /\/tool-calls\/[^/]+\/decision$/.test(new URL(response.url()).pathname)
-        && response.ok(), { timeout: 15000 });
+        && /\/tool-calls\/[^/]+\/decision$/.test(new URL(response.url()).pathname), { timeout: 15000 })
+        .catch(() => null);
 
     const answeredCard = command => page.getByRole('button', { name: new RegExp(command) });
     const first = decided();
+    const requested = decisionRequest();
     await click(approves.first());
-    await first;
+    assert.ok(await requested, 'The approval click sends a decision request.');
+    const firstResponse = await first;
+    assert.ok(firstResponse?.ok(), `The decision was answered with ${firstResponse?.status() ?? 'no response'}.`);
     await answeredCard('sample check 1').waitFor({ state: 'attached' });
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.includes('sample check 1'));
     assert.equal(await approves.count(), 2, 'the other two requests still wait below the answered one.');
 
+    // Focus and the queued reading-position restoration can reach the semantic tree on separate frames.
+    await page.waitForFunction(anchor => {
+        const top = document.getElementById(anchor.id)?.getBoundingClientRect().top;
+        return top !== undefined && Math.abs(top - anchor.top) <= 4;
+    }, anchor, { timeout: 5000 });
     const afterPointer = await page.evaluate(id => document.getElementById(id)?.getBoundingClientRect().top ?? null, anchor.id);
     assert.ok(afterPointer !== null, 'the message being read is still on the page after the card changed.');
     assert.ok(Math.abs(afterPointer - anchor.top) <= 4,
         `the message being read moved ${Math.abs(afterPointer - anchor.top)}px when the approval was sent.`);
 
     const second = decided();
+    const secondRequested = decisionRequest();
     await approves.first().press('Enter');
-    await second;
+    assert.ok(await secondRequested, 'The keyboard press sends a decision request.');
+    const secondResponse = await second;
+    assert.ok(secondResponse?.ok(), `The decision was answered with ${secondResponse?.status() ?? 'no response'}.`);
     await answeredCard('sample check 2').waitFor({ state: 'attached' });
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.includes('sample check 2'));
     assert.equal(await approves.count(), 1, 'one request is still waiting below the two answered ones.');
 
+    // Focus and the queued reading-position restoration can reach the semantic tree on separate frames.
+    await page.waitForFunction(anchor => {
+        const top = document.getElementById(anchor.id)?.getBoundingClientRect().top;
+        return top !== undefined && Math.abs(top - anchor.top) <= 4;
+    }, anchor, { timeout: 5000 });
     const afterKeyboard = await page.evaluate(id => document.getElementById(id)?.getBoundingClientRect().top ?? null, anchor.id);
     assert.ok(afterKeyboard !== null, 'the message being read is still on the page after the run events arrived.');
     assert.ok(Math.abs(afterKeyboard - anchor.top) <= 4,

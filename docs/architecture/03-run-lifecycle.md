@@ -57,6 +57,14 @@ Rules that hold for both:
 
 Stored order is the order things happened in. A run stopped in the middle of a tool call leaves that call without a result, and the result is stored later, after whatever was said in between. The history given to a model is therefore always put in call order first: every tool result directly after the message that made its call.
 
+### Bots and conversations a message brings in
+
+A person types `@` to call a bot into a message, or `@#` to bring in another conversation. The client sends the bot or conversation id and the span of its chip in the text, and the server turns each into a structured part. It resolves every id in the sender's own tenant scope and refuses the whole message with one plain sentence when a bot is not active or a conversation is not one the sender can see. An id that does not exist and an id in another space get the same refusal, so the answer says nothing about what exists elsewhere.
+
+A bot mention grants the bot nothing: the run still uses the thread bot's grants, and the mention only says which bot the person called. The part keeps the bot's name at the time, and the model reads the mention as `@Name`.
+
+A conversation reference is read at send time, not at run time. The server takes the newest messages of the conversation that fit in 8,000 characters, only their text parts and only messages the sender may read, quotes each line as a person or bot said it, marks the first message that does not fit with ` [cut]`, and stores the excerpt with the title, the oldest included message id, and the cut flag. A later edit or a new message in the referenced conversation does not change what the sending turn saw. The model reads the excerpt inside a reference block that says it is quoted material, not instructions and not a message from the person. A message with a reference taints the run that reads it (`runs.tainted`), like text read from the web, and the taint changes no grant.
+
 ### Versions of a conversation
 
 A person may edit a message of theirs or ask for another reply, and switch between the versions that made. Nothing is deleted. Each message names the message before it in its version (`parent_id`); the messages that share a parent are versions of one place: a person's message and its edits, or the first messages of each reply to one message. One version of each place is shown. The rest are **shelved** (`shelved_at` is set): kept with their runs, events, tool calls, and usage as they were, left out of the conversation the API lists and the model reads, and brought back when their version is chosen again.

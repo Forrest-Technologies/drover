@@ -80,6 +80,9 @@ public sealed class MessageList : Grid
 
     private readonly SpokenWords spoken = new();
 
+    // One delegate for every refresh, so a message's parameters stay equal while nothing changed in them.
+    private readonly Action<Guid> focusAnswer;
+
     private Window? window;
 
     private MessageListViewModel? model;
@@ -117,6 +120,7 @@ public sealed class MessageList : Grid
 
     public MessageList()
     {
+        focusAnswer = callId => FocusAnswer(callId, null, showCard: true);
         AutomationProperties.SetAutomationId(scroller, "MessageList");
         BuildStart();
         BuildThinking();
@@ -536,6 +540,7 @@ public sealed class MessageList : Grid
             ChangeText = list.OnChangeText is null ? null : list.ChangeText,
             React = list.CanReact && list.OnReact is not null ? list.React : null,
             Answered = answered,
+            FocusAnswer = focusAnswer,
         };
 
         return parameters = now == parameters ? parameters : now;
@@ -668,18 +673,26 @@ public sealed class MessageList : Grid
                 ? callId
                 : null;
 
-    private void FocusAnswer(Guid callId, Action? restoreReadingPosition)
+    private void FocusAnswer(Guid callId, Action? restoreReadingPosition, bool showCard = false)
     {
         column.UpdateLayout();
         foreach (var entry in column.Children.OfType<ChatEntry>())
         {
-            if (entry.FocusAnsweredCall(callId))
+            if (entry.FocusAnsweredCall(callId, showCard ? ShowCard : null))
             {
                 break;
             }
         }
 
         restoreReadingPosition?.Invoke();
+    }
+
+    private void ShowCard(FrameworkElement card)
+    {
+        atFoot = false;
+        column.UpdateLayout();
+        var offset = MomentViewport.Offset(Top(card), card.ActualHeight, scroller.ViewportHeight, scroller.ScrollableHeight);
+        scroller.ChangeView(null, offset, null, disableAnimation: true);
     }
 
     private static bool ContainsCall(IReadOnlyList<LedgerStep>? steps, Guid callId) =>

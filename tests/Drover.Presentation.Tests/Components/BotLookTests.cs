@@ -28,6 +28,68 @@ public sealed class BotLookTests : WorkspaceTest
     #region Public Methods
 
     [Fact]
+    public async Task Look_card_lists_only_image_capable_models_when_choosing()
+    {
+        BotLookModel[] models =
+        [
+            new(connectionId, "picture-one", "Sample picture one", "Sample connection"),
+            new(Guid.Parse("0196f1a0-0000-7000-8000-000000000006"),
+                "picture-two", "Sample picture two", "Other connection"),
+        ];
+        Server.Answer("GET", $"{space}/bots/{botId}/look/options", new BotLookOffer(true, true, 4, 1024)
+        {
+            ImageModels = models,
+        });
+        var editor = NewEditor(Server.CreateApi(), Bot(null));
+        await editor.Open(botId, "look");
+        editor.IsOpen(BotEditorViewModel.LookSection).Should().BeTrue();
+        await editor.LookPart.Load();
+        editor.LookPart.ChooseMode(LookSectionViewModel.Generate);
+
+        editor.LookPart.ImageModels.Should().Equal(models);
+        editor.LookPart.CanChooseImageModel.Should().BeTrue();
+        editor.LookPart.MadeWith.Should().Be("Made with Sample picture one");
+        editor.LookPart.ChooseImageModel(models[1]);
+        editor.LookPart.ImageModel.Should().Be(models[1]);
+        editor.LookPart.MadeWith.Should().Be("Made with Sample picture two");
+        editor.LookPart.ChooseImageModel(new(connectionId, "sample-chat", "Sample chat", "Sample connection"));
+        editor.LookPart.ImageModel.Should().Be(models[1], "a chat model is not in the server's image offer");
+
+        Server.Answer("POST", $"{space}/bots/{botId}/look/generate", new GeneratedBotLookOptions([]));
+        editor.LookPart.Description = "A made-up robot";
+        await editor.LookPart.GenerateOptions();
+        var sent = Server.Requests.Last(request => request.Method == "POST");
+        JsonSerializer.Deserialize<GenerateBotLookRequest>(sent.Body, JsonSerializerOptions.Web)!.Should().BeEquivalentTo(
+            new GenerateBotLookRequest("A made-up robot", 4)
+            {
+                ConnectionId = models[1].ConnectionId,
+                Model = models[1].Model,
+            });
+    }
+
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]
+    public async Task Look_card_names_providers_to_add_only_when_no_connection_makes_images(
+        bool allowed, bool hasImages, bool showsProviders)
+    {
+        BotLookProvider[] providers = [new("openai", "OpenAI"), new("gemini", "Google Gemini"), new("venice", "Venice")];
+        Server.Answer("GET", $"{space}/bots/{botId}/look/options", new BotLookOffer(allowed, hasImages, 4, 1024)
+        {
+            Providers = providers,
+        });
+        var editor = NewEditor(Server.CreateApi(), Bot(null));
+        await editor.Open(botId, null);
+        await editor.LookPart.Load();
+        editor.LookPart.ChooseMode(LookSectionViewModel.Generate);
+
+        editor.LookPart.ProvidersToAdd.Should().Equal(showsProviders ? providers : []);
+        editor.LookPart.ProvidersToAdd.Should().NotContain(provider => provider.Kind == "openai_signin");
+        Addresses.AddModelConnection("gemini").Should().Be("/models?add=gemini");
+    }
+
+    [Fact]
     public async Task An_uploaded_picture_becomes_the_bots_look_everywhere_it_is_drawn()
     {
         var fileId = Guid.CreateVersion7();

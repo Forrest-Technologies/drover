@@ -66,6 +66,9 @@ public sealed record ChatEntryParameters(string BotName, int BotHue)
     /// <summary>The calls a person answered here. Their ledger rows open to take the answer's place, and stay open.</summary>
     public IReadOnlySet<Guid> Answered { get; init; } = ImmutableHashSet<Guid>.Empty;
 
+    /// <summary>Brings a card quoted above a person's answer into view and opens it.</summary>
+    public Action<Guid>? FocusAnswer { get; init; }
+
     #endregion
 }
 
@@ -121,6 +124,8 @@ public sealed class ChatEntry : ContentControl
     private readonly StackPanel files = new() { Spacing = Tokens.Number("DvSpace2") };
 
     private readonly Facet bubble = new();
+
+    private readonly QuoteAbove quoteAbove = new();
 
     // A bot's words, where the theme sets both sides of a conversation in bubbles.
     private readonly Facet reply = new();
@@ -269,6 +274,7 @@ public sealed class ChatEntry : ContentControl
         timestampDetail.Placement = FlyoutPlacementMode.Top;
         Loaded += (_, _) => RefreshTimestamp();
         footer.UsageClosed += () => DispatcherQueue.TryEnqueue(ShowFocus);
+        quoteAbove.Pressed += QuotePressed;
         Tapped += Pressed;
         KeyDown += KeyPressed;
         RightTapped += RightPressed;
@@ -382,8 +388,29 @@ public sealed class ChatEntry : ContentControl
     /// <summary>Puts the focus on the message a link named, so a keyboard or a screen reader lands there too.</summary>
     public void Land() => Focus(FocusState.Programmatic);
 
-    internal bool FocusAnsweredCall(Guid callId) =>
-        Visibility is Visibility.Visible && (ledger.FocusCall(callId) || ledgerAfter.FocusCall(callId));
+    internal bool FocusAnsweredCall(Guid callId, Action<FrameworkElement>? showCard = null)
+    {
+        if (Visibility is not Visibility.Visible)
+        {
+            return false;
+        }
+
+        if (ledger.FocusCall(callId) || ledgerAfter.FocusCall(callId))
+        {
+            return true;
+        }
+
+        var card = tools.Children.OfType<CardCall>()
+            .FirstOrDefault(entry => entry.CallId == callId);
+        if (card is null)
+        {
+            return false;
+        }
+
+        card.TakeFocus();
+        showCard?.Invoke(card);
+        return true;
+    }
 
     /// <summary>Raised when a press showed this older reply's actions: the list then hides another's.</summary>
     public event Action<ChatEntry>? Pinned;
@@ -414,7 +441,7 @@ public sealed class ChatEntry : ContentControl
 
     private FrameworkElement Lay(ChatEntryShape wanted, bool bubbles)
     {
-        Detach(words, unusableReply, reasoning, ledger, ledgerAfter, sources, tools, files, reactions, footer, versions, editor);
+        Detach(words, unusableReply, reasoning, ledger, ledgerAfter, sources, tools, files, reactions, footer, versions, editor, quoteAbove);
         Detach(bubble, reply, sentBy, pending, plate, head, name, run, timestamp, messageLine, said);
         fromRow = null;
         words.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -437,7 +464,9 @@ public sealed class ChatEntry : ContentControl
     {
         versions.HoldMore(more);
         bubble.Children.Add(WithTime(said));
-        return Column(HorizontalAlignment.Right, bubble, reactions, editor, sentBy, files, pending, versions);
+        var answer = Column(HorizontalAlignment.Right, quoteAbove, bubble, editor);
+        answer.Spacing = 0;
+        return Column(HorizontalAlignment.Right, answer, reactions, sentBy, files, pending, versions);
     }
 
     // Words further on in a turn hang under its head, in line with its words: the work done since the words before,
@@ -570,7 +599,7 @@ public sealed class ChatEntry : ContentControl
         var most = Math.Floor(ActualWidth * BubbleShare);
         if (bubble.MaxWidth != most)
         {
-            bubble.MaxWidth = sentBy.MaxWidth = reply.MaxWidth = most;
+            quoteAbove.MaxWidth = bubble.MaxWidth = sentBy.MaxWidth = reply.MaxWidth = most;
         }
 
         if (reactions.MaxWidth != most)
@@ -614,6 +643,7 @@ public sealed class ChatEntry : ContentControl
     private void Describe(ChatMessage message, ChatEntryParameters parameters)
     {
         said.Text = message.Text;
+        quoteAbove.Show(message.Quote, parameters.BotName);
         editing = editing switch
         {
             Editing.Resend when message.MayResend || message.MayEdit => Editing.Resend,
@@ -1028,6 +1058,14 @@ public sealed class ChatEntry : ContentControl
                 plain.Forgotten = tool.NoteId is { } noteId && parameters.ForgottenNotes.Contains(noteId);
                 plain.MemoryHref = parameters.MemoryHref;
                 break;
+        }
+    }
+
+    private void QuotePressed(QuoteView quote)
+    {
+        if (quote.CardCallId is { } callId)
+        {
+            with?.FocusAnswer?.Invoke(callId);
         }
     }
 

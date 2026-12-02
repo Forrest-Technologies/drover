@@ -36,10 +36,11 @@ public sealed record MessageResponse(
 
 /// <summary>
 /// One part of a message. <see cref="Kind"/> names it (text, reasoning, source, tool_call, tool_result, handoff,
-/// image, file, answer) and says which of the other members are set. A source part is a source the reply cites:
-/// <see cref="Url"/> is its web address and <see cref="Text"/> its title, when it has one. Both came from outside
-/// Drover and are untrusted text. <see cref="Arguments"/> and <see cref="Result"/> are JSON text, already redacted:
-/// a tool defines their shape, so the contract carries them as written.
+/// bot_mention, thread_reference, image, file, answer) and says which of the other members are set. A source part is
+/// a source the reply cites: <see cref="Url"/> is its web address and <see cref="Text"/> its title, when it has one.
+/// Both came from outside Drover and are untrusted text. <see cref="Arguments"/> and <see cref="Result"/> are JSON
+/// text, already redacted: a tool defines their shape, so the contract carries them as written. A thread reference
+/// carries no excerpt: that text reaches the model as quoted reference data and is not shown to other readers.
 /// </summary>
 public sealed record MessagePartResponse(string Kind)
 {
@@ -75,6 +76,12 @@ public sealed record MessagePartResponse(string Kind)
     /// <summary>A bounded note in the target bot's main conversation about work another bot handed it.</summary>
     public HandoffPartResponse? Handoff { get; init; }
 
+    /// <summary>A bot the person called in with <c>@</c> in their message.</summary>
+    public BotMentionPartResponse? BotMention { get; init; }
+
+    /// <summary>Another conversation the person brought into their message with <c>@#</c>.</summary>
+    public ThreadReferencePartResponse? ThreadReference { get; init; }
+
     #endregion
 }
 
@@ -89,3 +96,12 @@ public sealed record HandoffPartResponse(
     string Outcome,
     string? Answer,
     bool AnswerCut);
+
+/// <summary>A bot mention's bot and the name it had when the message was sent.</summary>
+public sealed record BotMentionPartResponse(Guid BotId, string BotName);
+
+/// <summary>
+/// A conversation reference's conversation, the title it had when the message was sent, and whether the excerpt was
+/// cut. The excerpt itself stays on the server; this is what the conversation shows and links.
+/// </summary>
+public sealed record ThreadReferencePartResponse(Guid ThreadId, string Title, bool Cut);

@@ -5,17 +5,16 @@ public sealed class BotLookGenerationService(
     TenantScope scope,
     TenantContext tenant,
     BotRepository bots,
-    ModelConnectionRepository connections,
+    ImageModelLookup images,
     ModelConnectionCredentialRepository signIns,
     ISecretVault vault,
     ModelCredentials credentials,
     PolicyService policies,
     IOptions<DeploymentPolicyOptions> deployment,
-    IEnumerable<IModelImageGenerator> generators,
     RunRepository runs,
     ILogger<BotLookGenerationService> logger)
 {
-    #region Private Fields
+    #region Constants
 
     private const int MaxDescriptionCharacters = 1500;
 
@@ -25,8 +24,13 @@ public sealed class BotLookGenerationService(
 
     public async Task<BotLookOffer?> GetOffer(Guid botId, CancellationToken cancellationToken)
     {
+        if (deployment.Value.Rules.AllowImageGeneration)
+        {
+            await images.RefreshMissingModels(botId, cancellationToken);
+        }
+
         await using var work = await scope.Begin(cancellationToken);
-        if (await bots.FindBot(botId, cancellationToken) is null)
+        if (await bots.FindBot(botId, cancellationToken) is not { } bot)
         {
             return null;
         }
@@ -34,14 +38,20 @@ public sealed class BotLookGenerationService(
         var maximum = await policies.GetMaxGeneratedLookOptions(
             tenant.SpaceId ?? throw new InvalidOperationException("Bot look generation needs a space."),
             cancellationToken);
-        var hasImageModel = deployment.Value.Rules.AllowImageGeneration
-            && await FindImageModel(cancellationToken) is not null;
+        var choices = deployment.Value.Rules.AllowImageGeneration
+            ? await images.List(bot.ModelConnectionId, cancellationToken)
+            : [];
         await work.Commit(cancellationToken);
         return new BotLookOffer(
             deployment.Value.Rules.AllowImageGeneration,
-            hasImageModel,
+            choices.Count > 0,
             maximum,
-            deployment.Value.Rules.MaxFileBytes);
+            deployment.Value.Rules.MaxFileBytes)
+        {
+            ImageModels = [.. choices.Select(choice => new BotLookModel(
+                choice.Connection.Id, choice.Entry.Model, choice.Entry.DisplayName, choice.Connection.Name))],
+            Providers = deployment.Value.Rules.AllowImageGeneration ? images.ListProviders() : [],
+        };
     }
 
     public async Task<(GeneratedBotLookOptions? Result, string? Problem)> Generate(
@@ -73,7 +83,8 @@ public sealed class BotLookGenerationService(
                     ]));
         }
 
-        var prepared = await Prepare(botId, request.Count, cancellationToken);
+        await images.RefreshMissingModels(botId, cancellationToken);
+        var prepared = await Prepare(botId, request, cancellationToken);
         if (prepared.Problem is { } problem)
         {
             return (null, problem);
@@ -141,30 +152,37 @@ public sealed class BotLookGenerationService(
 
     private async Task<Prepared> Prepare(
         Guid botId,
-        int count,
+        GenerateBotLookRequest request,
         CancellationToken cancellationToken)
     {
         await using var work = await scope.Begin(cancellationToken);
-        if (await bots.FindBot(botId, cancellationToken) is null)
+        if (await bots.FindBot(botId, cancellationToken) is not { } bot)
         {
             return new Prepared("Bot not found.");
         }
 
         var spaceId = tenant.SpaceId ?? throw new InvalidOperationException("Bot look generation needs a space.");
         var maximum = await policies.GetMaxGeneratedLookOptions(spaceId, cancellationToken);
-        if (count <= 0)
+        if (request.Count <= 0)
         {
             return new Prepared("Generate at least one option.");
         }
 
-        if (count > maximum)
+        if (request.Count > maximum)
         {
             return new Prepared($"This server allows at most {Count(maximum)} in one request.");
         }
 
-        if (await FindImageModel(cancellationToken) is not { } found)
+        var choices = await images.List(bot.ModelConnectionId, cancellationToken);
+        var found = request.ConnectionId is null && request.Model is null
+            ? (choices.Count > 0 ? choices[0] : null)
+            : choices.FirstOrDefault(choice =>
+                choice.Connection.Id == request.ConnectionId && choice.Entry.Model == request.Model);
+        if (found is null)
         {
-            return new Prepared("Generating a picture needs a model that makes images.");
+            return new Prepared(choices.Count == 0
+                ? "Generating a picture needs a model that makes images."
+                : "Choose an available image model.");
         }
 
         var credential = await credentials.Read(tenant, signIns, vault, found.Connection, cancellationToken);
@@ -188,32 +206,6 @@ public sealed class BotLookGenerationService(
             Generator = found.Generator,
             Address = imageAddress,
         };
-    }
-
-    private async Task<(
-        ModelConnection Connection,
-        ModelCatalogEntry Entry,
-        IModelImageGenerator Generator)?> FindImageModel(CancellationToken cancellationToken)
-    {
-        foreach (var connection in await connections.ListConnections(cancellationToken))
-        {
-            if (!deployment.Value.Rules.OffersModelProvider(connection.Kind)
-                || generators.FirstOrDefault(generator => generator.Kind == connection.Kind) is not { } generator)
-            {
-                continue;
-            }
-
-            var image = (await connections.ListCatalog(connection.Id, cancellationToken))
-                .FirstOrDefault(entry =>
-                    entry.State == AvailabilityState.Available
-                    && entry.EffectiveCapabilities.ImageGeneration);
-            if (image is not null)
-            {
-                return (connection, image, generator);
-            }
-        }
-
-        return null;
     }
 
     private async Task RecordUsage(
