@@ -283,7 +283,22 @@ public sealed class PhoneCallToolTests(PostgresServer postgres)
         calls.Should().HaveCount(2);
         var secondCall = calls.Single(call => call.Id != firstCall.Id);
         secondCall.Status.Should().Be(ToolCallStatus.PendingApproval);
-        secondCall.Arguments.GetProperty("phone_number").GetString().Should().Be("+15555550101");
+        var requested = string.Join(
+            " | ",
+            (await world.ReadEvents(runId))
+                .Where(stored => stored.Type == RunEventTypes.ToolRequested)
+                .Select(stored => RunWorld.Data<ToolRequested>(stored))
+                .Select(entry => $"{entry.ToolCallId:N} {entry.Arguments}"));
+        var storedCallParts = string.Join(
+            " | ",
+            (await world.ReadMessages(firstCall.ThreadId))
+                .SelectMany(message => message.Parts.OfType<ToolCallPart>())
+                .Select(part => $"{part.CallId} {part.Arguments.GetRawText()}"));
+        var rowDump = string.Join(
+            " | ",
+            calls.Select(call => $"{call.Id:N} {call.Status} {call.Arguments.GetRawText()}"));
+        var diagnostics = $"requested: {requested}; parts: {storedCallParts}; rows: {rowDump}";
+        secondCall.Arguments.GetProperty("phone_number").GetString().Should().Be("+15555550101", diagnostics);
         provider.Calls.Should().ContainSingle();
         provider.Calls.Single().Request.PhoneNumber.Should().Be("+15555550100");
 
