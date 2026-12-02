@@ -422,17 +422,55 @@ public sealed class MessageRepository(DroverDbContext db)
     public Task<Message?> FindMessage(Guid id, CancellationToken cancellationToken) =>
         db.Messages.AsNoTracking().SingleOrDefaultAsync(message => message.Id == id, cancellationToken);
 
-    /// <summary>The note already written for one terminal child run, or null.</summary>
-    public Task<Message?> FindHandoffMessage(Guid childRunId, CancellationToken cancellationToken) =>
-        db.Messages.FromSql(
+    /// <summary>
+    /// The note a conversation shows for one terminal child run, or null. A note added earlier in this scope is found
+    /// before the stored one, so a second append for the same child leaves one row. The stored lookup uses the handoff
+    /// child run index.
+    /// </summary>
+    public async Task<Message?> FindHandoffMessage(Guid childRunId, CancellationToken cancellationToken)
+    {
+        if (db.Messages.Local.FirstOrDefault(message =>
+                message.ShelvedAt is null && HandoffChildRunOf(message) == childRunId) is { } added)
+        {
+            return added;
+        }
+
+        return await db.Messages.FromSql(
                 $"""
                 SELECT * FROM messages
-                WHERE parts @> jsonb_build_array(jsonb_build_object('type', 'handoff', 'child_run_id', {childRunId}))
-                ORDER BY id
-                LIMIT 1
+                WHERE parts -> 0 ->> 'type' = 'handoff'
+                  AND (parts -> 0 ->> 'child_run_id')::uuid = {childRunId}
+                  AND shelved_at IS NULL
                 """)
             .AsNoTracking()
             .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// The handoff notes in a thread between the person's message before a trigger and the trigger itself. A note is
+    /// sent to memory once, with the first run that follows it, not with every later run in the conversation.
+    /// </summary>
+    public async Task<IReadOnlyList<Message>> ListHandoffNotesBeforeTrigger(
+        Guid threadId,
+        int triggerPosition,
+        CancellationToken cancellationToken) =>
+        await db.Messages.FromSql(
+                $"""
+                SELECT * FROM messages
+                WHERE thread_id = {threadId}
+                  AND position < {triggerPosition}
+                  AND shelved_at IS NULL
+                  AND parts -> 0 ->> 'type' = 'handoff'
+                  AND position > COALESCE((
+                      SELECT max(earlier.position) FROM messages AS earlier
+                      WHERE earlier.thread_id = {threadId}
+                        AND earlier.role = 'user'
+                        AND earlier.shelved_at IS NULL
+                        AND earlier.position < {triggerPosition}), 0)
+                ORDER BY position
+                """)
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
 
     /// <summary>
     /// Puts the messages after the thread's last one, in order: new ones are added, pending ones get their position.
@@ -774,6 +812,9 @@ public sealed class MessageRepository(DroverDbContext db)
             && latest.Parts.OfType<ToolCallPart>().Any(call => call.ToolCallId == toolCallId)
             ? latest
             : null;
+
+    private static Guid? HandoffChildRunOf(Message message) =>
+        message.Parts.OfType<HandoffPart>().Select(part => (Guid?)part.ChildRunId).FirstOrDefault();
 
     #endregion
 

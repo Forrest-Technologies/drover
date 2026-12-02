@@ -39,6 +39,10 @@ public sealed record ToolApprovalRequested(Guid ToolCallId, string RequestId, st
     public const string ToolsDetail = "tools";
 
     public const string BotDetail = "bot";
+
+    public const string SecretWindowTitleDetail = "secret_window_title";
+
+    public const string SecretOriginDetail = "secret_origin";
 }
 
 /// <summary>One thing a person is shown about a call that waits for them: a stable name a screen can find it by, and its text.</summary>

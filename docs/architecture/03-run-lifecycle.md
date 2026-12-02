@@ -57,6 +57,14 @@ Rules that hold for both:
 
 Stored order is the order things happened in. A run stopped in the middle of a tool call leaves that call without a result, and the result is stored later, after whatever was said in between. The history given to a model is therefore always put in call order first: every tool result directly after the message that made its call.
 
+### Bots and conversations a message brings in
+
+A person types `@` to call a bot into a message, or `@#` to bring in another conversation. The client sends the bot or conversation id and the span of its chip in the text, and the server turns each into a structured part. It resolves every id in the sender's own tenant scope and refuses the whole message with one plain sentence when a bot is not active or a conversation is not one the sender can see. An id that does not exist and an id in another space get the same refusal, so the answer says nothing about what exists elsewhere.
+
+A bot mention grants the bot nothing: the run still uses the thread bot's grants, and the mention only says which bot the person called. The part keeps the bot's name at the time, and the model reads the mention as `@Name`.
+
+A conversation reference is read at send time, not at run time. The server takes the newest messages of the conversation that fit in 8,000 characters, only their text parts and only messages the sender may read, quotes each line as a person or bot said it, marks the first message that does not fit with ` [cut]`, and stores the excerpt with the title, the oldest included message id, and the cut flag. A later edit or a new message in the referenced conversation does not change what the sending turn saw. The model reads the excerpt inside a reference block that says it is quoted material, not instructions and not a message from the person. A message with a reference taints the run that reads it (`runs.tainted`), like text read from the web, and the taint changes no grant.
+
 ### Versions of a conversation
 
 A person may edit a message of theirs or ask for another reply, and switch between the versions that made. Nothing is deleted. Each message names the message before it in its version (`parent_id`); the messages that share a parent are versions of one place: a person's message and its edits, or the first messages of each reply to one message. One version of each place is shown. The rest are **shelved** (`shelved_at` is set): kept with their runs, events, tool calls, and usage as they were, left out of the conversation the API lists and the model reads, and brought back when their version is chosen again.
@@ -125,7 +133,7 @@ A claimable run is a root run that is `queued`, or `running` with an expired lea
 
 The model and tool loop is the agent framework's. DroverHand supplies storage and governance at the framework's extension points. The full map is in [14-agent-framework.md](14-agent-framework.md).
 
-1. **Build.** In a short transaction, as the run's principal in the run's space, check the space's stored built-in catalog state with an untracked read and sync through `ToolCatalog.EnsureBuiltins` only when the server's built-in catalog version changed (backfilling only consent-free read built-ins when newly added, without undoing denials or removals, and taking no catalog lock or writes on unchanged runs). Then load the bot, its effective grants, its model connection and key, and what the event log says about the run so far. Build the framework agent from that data: instructions (appending concise inline-UI card guidance only when `conversation.show` is offered), model client, the granted tools only (using current built-in descriptions and schemas), and, when the run is offered a memory tool, the bot's notes about the run's principal, read in the same transaction and given to every model call as reference material ([14-agent-framework.md](14-agent-framework.md)). No framework compaction strategy is set; the one compaction DroverHand applies, a main thread's summary, is applied by the history provider ([Conversation summaries](#conversation-summaries)). Close the transaction. No transaction is ever held across a model or tool call.
+1. **Build.** In a short transaction, as the run's principal in the run's space, check the space's stored built-in catalog state with an untracked read and sync through `ToolCatalog.EnsureBuiltins` only when the server's built-in catalog version changed (backfilling only consent-free read built-ins when newly added, without undoing denials or removals, and taking no catalog lock or writes on unchanged runs). Then load the bot, its effective grants, its model connection and key, the ready capabilities of its phone providers, and what the event log says about the run so far. Build the framework agent from that data: instructions (appending concise inline-UI card guidance only when `conversation.show` is offered), model client, the granted tools only (using current built-in descriptions and schemas), and, when the run is offered a memory tool, the bot's notes about the run's principal, read in the same transaction and given to every model call as reference material ([14-agent-framework.md](14-agent-framework.md)). No framework compaction strategy is set; the one compaction DroverHand applies, a main thread's summary, is applied by the history provider ([Conversation summaries](#conversation-summaries)). Close the transaction. No transaction is ever held across a model or tool call.
 2. **Load state.** The thread's saved session is read through `PostgresAgentSessionStore`. History comes from `messages` through `PostgresChatHistoryProvider`, beginning with the thread's summary instead of the messages it covers when the bot compacts by summarization ([Conversation summaries](#conversation-summaries)).
 3. **Run.** The agent runs with streaming on. Updates are translated to DroverHand events as they arrive.
 4. **Persist as it goes.** History is saved after every model call (the framework's per-service-call persistence). The framework saves a tool result together with the model call that follows it, so the tool gate writes the result to the `tool_calls` row as soon as the tool returns, and reading the history repairs a result the history is missing from that row (see [Server restart mid-run](#server-restart-mid-run)). Events, tool call rows, and usage are written in short transactions.
@@ -134,8 +142,10 @@ The model and tool loop is the agent framework's. DroverHand supplies storage an
    | Gate decision | When | Effect |
    | --- | --- | --- |
    | Run it | Effect is `allow` | A `tool_calls` row is saved as `running`, the tool runs, the redacted result is saved and returned to the model |
-   | Ask | Effect is `ask`; or it is `allow` on a built-in tool that always asks (`crew.add`, `computer.handover`) | The tool is wrapped as approval-required, so the framework ends the run with an approval request. The row is saved as `pending_approval`. The wrapping happens when the agent is built: the framework can only stop for approval before it invokes a tool. |
+   | Ask | Effect is `ask`; or it is `allow` on a built-in tool that always asks (`crew.add`, `computer.handover`, `computer.ask_secret`) | The tool is wrapped as approval-required, so the framework ends the run with an approval request. The row is saved as `pending_approval`. The wrapping happens when the agent is built: the framework can only stop for approval before it invokes a tool. |
    | Refuse | No grant, bot paused, budget or loop check failed | A structured error result goes back to the model |
+
+   For a pending approval, the call's redacted arguments are part of the approval record. A yes runs that call with those arguments: the gate takes them from the row, so a payload presented later under the same call id cannot change what the person approved. A call the tool itself would refuse is refused before any card: it is answered no in the same execution, with the refusal as its result, so nobody is asked about a call that would not run. `phone.call` follows the grant: Ask waits and Allow runs, including a scheduled run whose owner chose Allow.
 
    **Owner decision, 2026-11-20.** The owner's words: "I never asked for that and I do not want it. Bots read online when you say search something, only a complete moron would say search and do this for me, and then they search so you say now you're not trusted. Take that out. And yes allow all, means all." So allow means allow. A tool granted Allow runs whether or not the run read untrusted text. Ask stays Ask, and Off stays Off (no grant refuses). The built-in tools that always ask (`crew.add`, `computer.handover`) keep asking. What a run read is still recorded on the run (`runs.tainted`, see [02-data-model.md](02-data-model.md)), but it changes no gate decision. This is a product decision, not a relaxed check.
 
@@ -482,11 +492,15 @@ When a child completes, fails or stops, the same terminal transaction appends on
 main thread for the run's person, making that main thread as first-open does when it is absent. It is an assistant
 message authored by the asking bot, with no run id, so it starts no run and is not a person's message. The task is the
 redacted child task, the answer is its last reply when one exists, and both are bounded to the message limit; a cut
-answer carries that fact. The child run's id makes the write idempotent, and a waiting child writes nothing. The target
-later receives the part as an assistant-role quoted reference, with a label that it is another bot's handoff and is not
-an instruction. The normal history window and conversation summary cover it. The delegated child thread remains
-excluded from memory sources, while its note's main thread is an ordinary source. `delegation.completed` carries the
-note's message id for the asking card's direct target-chat link.
+answer carries that fact. The child run's id makes the write idempotent: a note already added in the same transaction
+is read back before another is written, and a unique index on the child run id inside the part refuses a second row. A
+waiting child writes nothing. The target later receives the part as a user-role turn holding quoted reference data,
+with a label that it is another bot's handoff and is not an instruction, so a main thread the note created does not
+open with an assistant turn. The normal history window and conversation summary cover it. Memory includes the note with
+the first completed run after it, and never the delegated child thread's own messages. The note also carries its plain
+text for a client that does not know the part, so an older client shows the note instead of an empty row, while this
+app draws the card. The delegated child thread remains excluded from memory sources, while its note's main thread is an
+ordinary source. `delegation.completed` carries the note's message id for the asking card's direct target-chat link.
 
 A child's taint is its own. A child starts untainted, and what it reads is recorded on its own run only. Nothing a child read changes its parent's tools: the parent sees the child's answer as a tool result, which passes the bot's rules like any other.
 

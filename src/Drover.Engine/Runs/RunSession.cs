@@ -241,10 +241,63 @@ public sealed class RunSession(
     /// </summary>
     public void NoteWaitFor(string modelName)
     {
-        if (FindToolByModelName(modelName)?.Builtin?.Name is ComputerTools.HandoverName)
+        if (FindToolByModelName(modelName)?.Builtin?.Name is { } name && ComputerTools.HoldsScreen(name))
         {
             WaitsForAPersonAtTheScreen = true;
         }
+    }
+
+    /// <summary>
+    /// Why a secret request is refused before it is shown, when the same model response mixes screen work.
+    /// </summary>
+    public async Task<string?> SecretOfferProblem(string modelName, string callId)
+    {
+        var tool = FindToolByModelName(modelName)?.Builtin;
+        if (tool?.Name is not ComputerTools.AskSecretName)
+        {
+            return null;
+        }
+
+        var computer = calls.Where(pair => pair.Value.Step == step && pair.Value.ModelName is { } name
+            && FindToolByModelName(name)?.Builtin?.Name is { } builtin
+            && ComputerTools.IsComputerTool(builtin)).ToList();
+        if (computer.Count > 1)
+        {
+            return "A secret request cannot be made with other computer calls in the same step.";
+        }
+
+        return await tenant.Transact(
+            async services =>
+            {
+                var another = await services.GetRequiredService<ToolCallRepository>().HasOtherPendingSecret(
+                    RunId,
+                    ToolCallIds.For(RunId, callId),
+                    CancellationToken.None);
+                return another
+                    ? "A secret request is already open in this run. Finish or cancel it before asking for another."
+                    : null;
+            },
+            CancellationToken.None);
+    }
+
+    public async Task RefuseSecret(string callId, string reason)
+    {
+        await tenant.Transact(
+            async services =>
+            {
+                var calls = services.GetRequiredService<ToolCallRepository>();
+                if (await calls.GetToolCallForUpdate(ToolCallIds.For(RunId, callId), CancellationToken.None) is
+                    { Status: ToolCallStatus.PendingApproval } row)
+                {
+                    row.Status = ToolCallStatus.Denied;
+                    row.Result = JsonSerializer.SerializeToElement(new { typed = false, note = reason });
+                    row.IsError = false;
+                    row.FinishedAt = time.GetUtcNow();
+                }
+
+                await services.GetRequiredService<RunRepository>().SignalWorkers(CancellationToken.None);
+            },
+            CancellationToken.None);
     }
 
     public void CancelByUser()
@@ -500,6 +553,7 @@ public sealed class RunSession(
     {
         var call = Call(callId);
         call.ModelName = modelName;
+        call.Step = step;
 
         if (!call.TryMarkRequested() || requestedBefore.ContainsKey(ToolCallIds.For(RunId, callId)))
         {
@@ -699,6 +753,8 @@ public sealed class RunSession(
         public bool Refused { get; set; }
 
         public string? ModelName { get; set; }
+
+        public int Step { get; set; }
 
         public long? StartedAt { get; set; }
 

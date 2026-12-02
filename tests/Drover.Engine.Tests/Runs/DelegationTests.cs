@@ -4,7 +4,7 @@ namespace Drover.Engine.Tests.Runs;
 /// A bot hands work to a bot beneath it through the built-in <c>delegate</c> tool, end to end: the real dispatcher,
 /// executor, governor, and agent runtime over PostgreSQL, against the scripted model. The parent, the child, and any
 /// grandchild answer from one script, in the order their model calls happen. One test per acceptance criterion of
-/// issue 147, and a chain of three.
+/// issue 147, a chain of three, and the handoff note the child's end writes to the target bot's main conversation.
 /// </summary>
 public sealed class DelegationTests(PostgresServer postgres)
 {
@@ -724,6 +724,47 @@ public sealed class DelegationTests(PostgresServer postgres)
         targetMain.Should().NotBeNull();
         (await world.ReadMessages(targetMain!.Id)).Should().ContainSingle(
             "asking the parent again reads the finished child and does not append another note");
+    }
+
+    [Fact]
+    public async Task Appending_a_handoff_note_twice_for_one_child_run_keeps_one_note()
+    {
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel());
+        var childId = await world.NewBotBeneath(world.BotId, "Finder");
+        await world.Grant(DelegateTool.Name, GrantEffect.Allow);
+        world.Script.Then(
+            [Delegate("d1", childId, "Find the answer.")],
+            [new TextOutput("The answer is 42.")],
+            [new TextOutput("Finder says 42.")]);
+        world.StartHost();
+
+        var rootId = await world.Post(await world.NewThread(), "Ask Finder.");
+        (await world.WaitForStatus(rootId, RunStatus.Completed, RunStatus.Failed)).Status
+            .Should().Be(RunStatus.Completed);
+        var child = (await world.ReadTree(rootId)).Single(run => run.ParentRunId == rootId);
+        var main = (await world.Transact(
+            services => services.GetRequiredService<ThreadRepository>()
+                .FindMainThread(childId, world.UserId, RunWorld.Token)))!;
+        var noteId = (await world.ReadMessages(main.Id)).Single().Id;
+
+        // A note that is gone is written again; two appends in one transaction still leave one row.
+        await world.Read(async db =>
+        {
+            db.Messages.Remove(await db.Messages.SingleAsync(message => message.Id == noteId, RunWorld.Token));
+            return true;
+        });
+        var written = await world.Transact(async services =>
+        {
+            var notes = services.GetRequiredService<HandoffNotes>();
+            var run = await services.GetRequiredService<RunRepository>().FindRun(child.Id, RunWorld.Token);
+            var first = await notes.Append(run!, RunWorld.Token);
+            var second = await notes.Append(run!, RunWorld.Token);
+            return (First: first?.Id, Second: second?.Id);
+        });
+
+        written.First.Should().NotBeNull();
+        written.Second.Should().Be(written.First, "the second append reads the note added in the same transaction");
+        (await world.ReadMessages(main.Id)).Should().ContainSingle("one child run keeps one handoff note");
     }
 
     [Fact]

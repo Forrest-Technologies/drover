@@ -404,7 +404,7 @@ public static class Conversations
     private static void MarkReplyEnds(List<ChatMessage> conversation, RunView? run, Func<ChatMessage, bool> readable)
     {
         var ends = conversation.Select((message, index) => (message, index))
-            .Where(entry => entry.message is { FromPerson: false, RunId: not null } && entry.message.Text.Length > 0)
+            .Where(entry => entry.message is { FromPerson: false, RunId: not null })
             .Where(entry => run is not { IsActive: true } || entry.message.RunId != run.RunId)
             .GroupBy(entry => entry.message.RunId)
             .Select(group => group.Last().index)
@@ -487,6 +487,7 @@ public static class Conversations
         {
             RefusalLimit = refusalLimit,
             LimitsHref = limitsHref,
+            ChildPicture = handover.PictureOf(child),
             ChatHref = canOpenTargetChat && call.Delegation is { HandoffMessageId: { } note }
                 ? handover.HandoffAddress?.Invoke(child, note)
                 : null,
@@ -542,8 +543,12 @@ public static class Conversations
             ? value.GetString()
             : null;
 
+    // A handoff note also carries plain words for clients that do not know the part. This app draws the card instead,
+    // so those words never become a second bubble.
     private static string Words(MessageView message) =>
-        string.Join("\n\n", message.Parts.Where(part => part.Kind is TextKind && !string.IsNullOrWhiteSpace(part.Text)).Select(part => part.Text));
+        message.Parts.Any(part => part.Kind is HandoffKind)
+            ? string.Empty
+            : string.Join("\n\n", message.Parts.Where(part => part.Kind is TextKind && !string.IsNullOrWhiteSpace(part.Text)).Select(part => part.Text));
 
     #endregion
 }

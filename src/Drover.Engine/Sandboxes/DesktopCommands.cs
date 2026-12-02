@@ -110,6 +110,53 @@ public static class DesktopCommands
     /// <summary>A screenshot of the whole screen, with the pointer, into a file only Drover names.</summary>
     public static CommandRequest Screenshot(string path) => Command("scrot", "--pointer", path);
 
+    public static CommandRequest ActiveWindow() => Command("xdotool", "getactivewindow");
+
+    public static CommandRequest ActiveWindowTitle() => Command("xdotool", "getactivewindow", "getwindowname");
+
+    /// <summary>
+    /// Reads the focused browser address through accessibility when the desktop exposes it there. The script holds no
+    /// page or model text, and exits without an origin when no focused browser field can be read.
+    /// </summary>
+    public static CommandRequest BrowserOrigin() => CommandRequest.Shell(
+        """
+        python3 - <<'PY'
+        import os
+        import re
+        try:
+          import pyatspi
+        except Exception:
+          raise SystemExit(0)
+        def walk(node):
+          yield node
+          try:
+            for index in range(node.childCount):
+              yield from walk(node.getChildAtIndex(index))
+          except Exception:
+            pass
+        try:
+          desktop = pyatspi.Registry.getDesktop(0)
+          for app in desktop:
+            for node in walk(app):
+              name = getattr(node, 'name', '') or ''
+              if not re.match(r'^https?://', name):
+                continue
+              try:
+                state = node.getState()
+                if state.contains(pyatspi.STATE_FOCUSED) or state.contains(pyatspi.STATE_ACTIVE):
+                  host = name.split('/', 3)
+                  print('/'.join(host[:3]))
+                  raise SystemExit(0)
+              except SystemExit:
+                raise
+              except Exception:
+                pass
+        except Exception:
+          pass
+        PY
+        """) with
+    { Environment = Environment };
+
     public static CommandRequest Remove(string path) => Command("rm", "-f", "--", path);
 
     /// <summary>Moves the pointer and clicks, in one xdotool run, so the click lands where the pointer went.</summary>
@@ -293,6 +340,18 @@ public static class DesktopCommands
         return width > 0 && height > 0 ? (width, height) : null;
     }
 
+    public static void CheckPoint(int x, int y)
+    {
+        if (x is < 0 or >= ScreenWidth || y is < 0 or >= ScreenHeight)
+        {
+            throw new BuiltinToolException(
+                $"""
+                The point ({x}, {y}) is off the screen. The screen is {ScreenWidth} by {ScreenHeight}.
+                x is 0 to {ScreenWidth - 1}, y is 0 to {ScreenHeight - 1}.
+                """);
+        }
+    }
+
     #endregion
 
     #region Private Methods
@@ -301,14 +360,6 @@ public static class DesktopCommands
 
     private static CommandRequest Command(params string[] argv) =>
         new() { Program = argv[0], Arguments = argv[1..], Environment = Environment, Timeout = TimeSpan.FromSeconds(30) };
-
-    private static void CheckPoint(int x, int y)
-    {
-        if (x is < 0 or >= ScreenWidth || y is < 0 or >= ScreenHeight)
-        {
-            throw new BuiltinToolException($"The point ({x}, {y}) is off the screen. The screen is {ScreenWidth} by {ScreenHeight}: x is 0 to {ScreenWidth - 1}, y is 0 to {ScreenHeight - 1}.");
-        }
-    }
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 

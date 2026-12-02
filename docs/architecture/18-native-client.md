@@ -128,7 +128,11 @@ so each shows the same controls.
   iOS run prints the app's log. A step waits up to 60 s for its screen and returns as soon as it is there, because a hosted runner shared with the simulator has taken 17 s to sign in. The app trusts
   that one certificate by its hash and nothing else that a product build would refuse. On Android the server's
   port is reversed onto the device and the settings travel in the start intent's extras; the report comes back
-  through the device log under the tag `DroverUiCheck`.
+  through the device log under the tag `DroverUiCheck`. An emulator that goes away mid-run is waited for: when adb
+  reports the device itself as not found or offline, the harness gives `adb wait-for-device` and `sys.boot_completed`
+  up to two minutes and then runs that one command again. A device that does not come back fails with "The Android
+  emulator dropped mid-run", so the run reads as infrastructure and not a broken check. A command that fails on a
+  device that is still there is never retried.
 - **Shipping build guard.** After building the shipping Android, iOS, and desktop targets without `-p:DroverUiChecks=true`,
   `.github/workflows/native.yml` scans the compiled `Drover.Native.dll` for UTF-8 metadata names that only exist in
   the checks build (`ScreenChecks`, `CheckSettings`, `TryGetIsolatedText`) and fails if any match.
@@ -349,7 +353,7 @@ The ledger still names the tool and its outcome in words. Check the new icon in 
 | `CardFrame` | Plain-text title and body, a waiting badge, an action row and status note. Bare quick replies use the action row without a frame | |
 | `ChoiceList` | Full-width choice rows with accessible radio or checkbox roles. A `ListWindow` keeps large sets navigable | |
 | `ToolCallCard` | `Card`, `BotName`, `Decide`, `Forget`, `Forgotten`, `MemoryHref` | |
-| `DelegationCard` | `Item`, `ChildContent` (the child's activity, as an element); the same compact frame draws a terminal handoff note in the target bot's main conversation, with a two-line task summary, expandable task and answer, outcome, full-handoff link, and, on the asking card, a direct link to the target chat at the note. An unusable answer uses the same card and words as an unusable reply, with its original behind a closed disclosure | |
+| `DelegationCard` | `Item`, `ChildContent` (the child's activity, as an element); the same compact frame draws a terminal handoff note in the target bot's main conversation, with a two-line task summary, expandable task and answer, outcome, full-handoff link, and, on the asking card, a direct link to the target chat at the note. A note's payload also carries its plain text, so a client that does not know the part shows the note's words instead of an empty row, and this app draws only the card. An unusable answer uses the same card and words as an unusable reply, with its original behind a closed disclosure | |
 | `TakeoverCard` | `BotName`, `Reason`, `Phase`, `Sending`, `Problem`, `Access`, `SetupHref`, `AnswerBesideScreen`, `TakeFocus` | `OpenScreen`, `Done`, `CouldNot` |
 | `TakeoverCall` | `Takeover`, `BotName`, `Takeovers` | |
 | `FileCard` | `File`, `ReadWhole` | |
@@ -613,7 +617,9 @@ framework:
 
 The conversation pane gives the status bar its own row below the composer. The model button opens the picker
 for the current conversation's allowed catalog. The latest completed reply's input, output, and cost share a
-separate usage action. The composer plus opens an anchored flyout without changing the height of the composer.
+separate usage action. The last assistant message of a finished run is eligible even when it holds only a card or
+tool call, and a usage read that finishes after the line was empty still fills its figures. The composer plus opens
+an anchored flyout without changing the height of the composer.
 A device preference in Appearance hides the bar, skips its usage read, and moves the model action into that flyout.
 
 The conversation's "More" menu ends with "Save conversation as Markdown" and "Save conversation as JSON". The server

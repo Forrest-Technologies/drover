@@ -272,6 +272,12 @@ public sealed class ModelConnectionsPage : Screen
     {
         await model.Open();
         Refresh();
+        if (route.QueryValue("add") is { } chosen && model.CanEdit
+            && model.Named.Options.Any(option => option.Value == chosen))
+        {
+            model.ChooseProvider(chosen);
+            OpenAddSheet();
+        }
         await ruleChecks.Load();
     }
 

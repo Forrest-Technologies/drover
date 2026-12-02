@@ -217,7 +217,7 @@ public sealed class BotEditorViewModelTests : ViewModelTest
     }
 
     [Fact]
-    public async Task The_editor_shows_who_the_bot_is_and_eight_closed_sections_each_with_its_summary_in_its_name()
+    public async Task The_editor_shows_who_the_bot_is_and_nine_closed_sections_each_with_its_summary_in_its_name()
     {
         var editor = await OpenEditor();
 
@@ -229,6 +229,7 @@ public sealed class BotEditorViewModelTests : ViewModelTest
         BotEditorViewModel.Sections.Should().OnlyContain(section => !editor.IsOpen(section));
         BotEditorViewModel.Sections.Select(section => $"{section}, {editor.Summary(section)}").Should().Equal(
             "Model, Sample connection · sample-large",
+            "Look, Character",
             "Tools, 1 allowed",
             "Rules, No rules",
             "Memory, Does not remember · summarizes older messages",
@@ -349,6 +350,19 @@ public sealed class BotEditorViewModelTests : ViewModelTest
         Server.Sent("PUT", $"{bot}/tools/{toolId}").Should().ContainSingle().Which.Should().Contain("\"grant\":\"ask\"");
         editor.Tools!.Single().Grant.Should().Be("ask");
         editor.ToolsPart.Busy.Should().BeNull();
+    }
+
+    [Fact]
+    public void Phone_call_grant_uses_plain_choices_for_asking_or_calling()
+    {
+        var phone = TimeTool("off", "allow", null) with
+        {
+            Name = "phone.call",
+            Title = "Place a phone call",
+        };
+
+        ToolsSectionViewModel.OptionsFor(phone).Select(option => option.Label)
+            .Should().Equal("Off", "Ask me first", "Call without asking");
     }
 
     [Fact]

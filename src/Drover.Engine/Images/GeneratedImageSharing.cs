@@ -105,18 +105,27 @@ public sealed class GeneratedImageSharing(
         try
         {
             await store.Save(spaceId, key, metered, cancellationToken);
-            var facts = inspector.Finish("generated-image.png");
-
-            if (facts is not { Kind: FileKind.Image, ContentType: "image/png" })
+            var name = generated.MediaType switch
             {
-                throw new BuiltinToolException("The model returned bytes that are not a supported PNG.");
+                "image/jpeg" => "generated-image.jpg",
+                "image/webp" => "generated-image.webp",
+                _ => "generated-image.png",
+            };
+            var facts = inspector.Finish(name);
+
+            if (generated.MediaType is not ("image/png" or "image/jpeg" or "image/webp")
+                || facts.Kind != FileKind.Image || facts.ContentType != generated.MediaType)
+            {
+                throw new BuiltinToolException(generated.MediaType == "image/png"
+                    ? "The model returned bytes that are not a supported PNG."
+                    : "The model returned bytes that are not a supported picture.");
             }
 
             return new StoredFile
             {
                 Id = call.ToolCallId,
                 StorageKey = key,
-                Name = "generated-image.png",
+                Name = name,
                 ContentType = facts.ContentType,
                 Size = metered.BytesRead,
                 Sha256 = metered.FinishHash(),

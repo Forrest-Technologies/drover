@@ -395,6 +395,7 @@ public sealed class MessageList : Grid
         start.Visibility = Shown(list.IsEmpty);
         startHead.BotName = thinkingHead.BotName = list.BotName;
         startHead.Hue = thinkingHead.Hue = list.BotHue;
+        startHead.ImageUrl = thinkingHead.ImageUrl = list.BotPicture;
         startHint.Text = list.StartHint;
 
         // The messages stand between the hint that opens an empty conversation and what follows the newest of them.
@@ -515,6 +516,8 @@ public sealed class MessageList : Grid
 
         var now = new ChatEntryParameters(list.BotName, list.BotHue)
         {
+            BotId = list.BotId,
+            BotPicture = list.BotPicture,
             Asker = list.Asker,
             TimeFormat = display.MessageTimes,
             RunAddress = list.RunAddress,

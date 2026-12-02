@@ -38,7 +38,8 @@ public static class RunViews
             bot.Model,
             bot.Status.ToString().ToLowerInvariant(),
             bot.ParentBotId,
-            bot.CreatedByBotId);
+            bot.CreatedByBotId,
+            new BotAvatarBody(bot.Avatar.Emoji, bot.Avatar.FileId));
 
     public static ThreadSummary ToSummary(this ChatThread thread, Guid? activeRunId, ThreadAttention? attention = null) =>
         new(
@@ -70,7 +71,7 @@ public static class RunViews
             message.Position,
             message.Role.ToString().ToLowerInvariant(),
             message.RunId,
-            [.. message.Parts.Select(ToResponse)],
+            [.. message.Parts.SelectMany(ToResponses)],
             message.CreatedAt,
             message.Steers,
             message.Withheld,
@@ -128,6 +129,11 @@ public static class RunViews
                 handoff.Answer,
                 handoff.AnswerCut),
         },
+        BotMentionPart mention => new("bot_mention") { BotMention = new(mention.BotId, mention.BotName) },
+        ThreadReferencePart reference => new("thread_reference")
+        {
+            ThreadReference = new(reference.ThreadId, reference.Title, reference.Cut),
+        },
         ImagePart image => new("image")
         {
             FileId = image.FileId,
@@ -144,6 +150,16 @@ public static class RunViews
         },
         _ => new("unknown"),
     };
+
+    private static IEnumerable<MessagePartResponse> ToResponses(MessagePart part)
+    {
+        yield return ToResponse(part);
+
+        if (part is HandoffPart handoff)
+        {
+            yield return new("text") { Text = HandoffReference.PlainText(handoff) };
+        }
+    }
 
     private static string KindName(string contentType) => FileInspector.KindOf(contentType) switch
     {

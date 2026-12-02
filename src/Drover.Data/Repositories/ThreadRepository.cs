@@ -67,6 +67,10 @@ public sealed class ThreadRepository(DroverDbContext db)
             .Where(call => threadIds.Contains(call.ThreadId)
                 || (runIds.Length > 0 && (runIds.Contains(call.RunId) || (call.ChildRunId != null && runIds.Contains(call.ChildRunId.Value)))))
             .ExecuteDeleteAsync(cancellationToken);
+        await db.PhoneCalls
+            .Where(call => threadIds.Contains(call.ThreadId)
+                || (runIds.Length > 0 && runIds.Contains(call.RunId)))
+            .ExecuteDeleteAsync(cancellationToken);
         await db.RunEvents
             .Where(stored => threadIds.Contains(stored.ThreadId)
                 || (runIds.Length > 0 && (runIds.Contains(stored.RunId) || runIds.Contains(stored.RootRunId))))
@@ -75,7 +79,9 @@ public sealed class ThreadRepository(DroverDbContext db)
         if (!keepUsage && runIds.Length > 0)
         {
             await db.UsageRecords
-                .Where(record => runIds.Contains(record.RunId) || runIds.Contains(record.RootRunId))
+                .Where(record =>
+                    record.RunId.HasValue && runIds.Contains(record.RunId.Value)
+                    || record.RootRunId.HasValue && runIds.Contains(record.RootRunId.Value))
                 .ExecuteDeleteAsync(cancellationToken);
         }
 
@@ -119,6 +125,21 @@ public sealed class ThreadRepository(DroverDbContext db)
 
     public Task<ChatThread?> FindThread(Guid id, CancellationToken cancellationToken) =>
         db.Threads.AsNoTracking().SingleOrDefaultAsync(thread => thread.Id == id, cancellationToken);
+
+    /// <summary>
+    /// The ids among these that name a conversation the caller may read now. Row-level security decides, so another
+    /// space and another person's private conversation are simply absent.
+    /// </summary>
+    public async Task<HashSet<Guid>> ListReadableThreadIds(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken)
+    {
+        var found = await db.Threads.AsNoTracking()
+            .Where(thread => ids.Contains(thread.Id))
+            .Select(thread => thread.Id)
+            .ToListAsync(cancellationToken);
+        return [.. found];
+    }
 
     /// <summary>
     /// The tracked row, locked until the transaction ends. Posting a message takes this lock first, so two posts to

@@ -458,6 +458,9 @@ const screens = [
     ['sentence-rule-no-model', `/bots/${botId}?section=rules`, 'Sample bot'],
     ['sentence-rule-off', `/bots/${botId}?section=rules`, 'Sample bot'],
     ['sentence-rule-reply', `/bots/${botId}?section=rules`, 'Sample bot'],
+    ...['ready', 'chooser', 'missing', 'blocked'].map(state => [
+        `bot-look-${state}`, `/bots/${botId}?section=look`, 'Sample bot',
+    ]),
     ['bot-editor-tools', `/bots/${botId}`, 'Sample bot'],
     ['bot-new', '/bots/new', 'New bot'],
     ['sandbox-terminal', `/bots/${botId}/sandbox?tab=terminal`, "Sample bot's sandbox"],
@@ -763,6 +766,18 @@ try {
                 else if (address.endsWith('/bots')) { body = current === 'meet-bot-empty' ? [] : current === 'conversation-unusable-tool-request' ? [bot, helperBot] : [bot]; }
                 else if (address.endsWith(`/bots/${botId}`)) { body = bot; }
                 else if (address.endsWith(`/bots/${botId}/initiative`)) { body = initiative; }
+                else if (address.endsWith('/look/options')) {
+                    const hasImageModel = current !== 'bot-look-missing' && current !== 'bot-look-blocked';
+                    body = {
+                        generationAllowed: current !== 'bot-look-blocked', hasImageModel,
+                        maxOptions: 4, maxFileBytes: 25 * 1024 * 1024,
+                        imageModels: hasImageModel ? [
+                            { connectionId, model: 'sample-picture-one', displayName: 'Sample picture one', connectionName: 'Sample connection' },
+                            { connectionId, model: 'sample-picture-two', displayName: 'Sample picture two', connectionName: 'Sample connection' },
+                        ] : [],
+                        providers: [{ kind: 'venice', displayName: 'Venice' }],
+                    };
+                }
                 else if (address.endsWith(`/bots/${botId}/definition`)) {
                     if (method === 'PUT') {
                         acceptsBotRequests = route.request().postDataJSON().acceptsBotRequests;
@@ -1293,7 +1308,7 @@ try {
                 const target = address;
                 if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'rule-checks-member'
                     || name === 'rule-checks-off' || name === 'sentence-rule-no-model' || name === 'sentence-rule-off'
-                    || name === 'sentence-rule-reply'
+                    || name === 'sentence-rule-reply' || name.startsWith('bot-look-')
                     || name === 'conversation-load-failed'
                     || name === 'conversation-picker' || name === 'conversation-quick-replies'
                     || name === 'conversation-picker-answered-elsewhere' || name === 'conversation-approval' || name === 'conversation-form'
@@ -1331,6 +1346,33 @@ try {
                     assert(await serverTools.getByRole('radio', { name: 'Ask', exact: true }).isEnabled());
                     assert(await serverTools.getByRole('radio', { name: 'Allow', exact: true }).isEnabled());
                     await serverTools.scrollIntoViewIfNeeded();
+                }
+                if (name.startsWith('bot-look-')) {
+                    try {
+                        await focusSettled(page);
+                        // Segmented controls have one tab stop, on the chosen option, and move with arrow keys.
+                        await page.getByRole('radio', { name: 'Character', exact: true }).press('ArrowRight');
+                        await page.getByRole('button', { name: 'Choose a picture', exact: true }).waitFor({ state: 'attached' });
+                        await page.getByRole('radio', { name: 'Picture', exact: true }).press('ArrowRight');
+                        if (name === 'bot-look-missing') {
+                            await page.getByRole('link', { name: 'Venice', exact: true }).waitFor({ state: 'attached' });
+                        } else if (name === 'bot-look-blocked') {
+                            await page.getByText('This server does not allow generating pictures.', { exact: true }).waitFor({ state: 'attached' });
+                        } else {
+                            await page.getByRole('textbox', { name: 'Description', exact: true }).waitFor({ state: 'attached' });
+                            const madeWith = page.getByRole('button', { name: 'Made with Sample picture one', exact: true });
+                            await madeWith.waitFor({ state: 'attached' });
+                            if (name === 'bot-look-chooser') {
+                                await madeWith.press('Enter');
+                                await page.getByRole('combobox', { name: 'Model', exact: true }).waitFor({ state: 'attached' });
+                            }
+                        }
+                    } catch (cause) {
+                        await page.screenshot({ path: path.join(pictures, `${name}-failed-${width}-${theme}.png`) });
+                        await fs.writeFile(path.join(pictures, `${name}-failed-${width}-${theme}.txt`),
+                            await page.locator('body').ariaSnapshot());
+                        throw new Error(`${name}: ${errors.join('\n')}`, { cause });
+                    }
                 }
                 if (name === 'sandbox-terminal') {
                     await page.getByRole('textbox', { name: 'Shell command', exact: true }).waitFor({ state: 'attached' });

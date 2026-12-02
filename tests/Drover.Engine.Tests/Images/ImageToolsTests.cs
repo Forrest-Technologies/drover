@@ -6,6 +6,113 @@ namespace Drover.Engine.Tests.Images;
 /// </summary>
 public sealed class ImageToolsTests(PostgresServer postgres)
 {
+    #region Image Selection
+
+    [Fact]
+    public async Task Look_generation_uses_an_image_model_from_any_connection_without_asking()
+    {
+        var generator = new FixedImageGenerator { ImageBytes = LookPng() };
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel(),
+            everyHost: services => services.AddSingleton<IModelImageGenerator>(generator));
+        var other = await AddImageConnection(world, "Other pictures", "other-picture", 1m);
+        var host = world.IdleHost();
+        await using var scope = host.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantContext>().Set(world.SpaceId, world.UserId);
+        var generation = scope.ServiceProvider.GetRequiredService<BotLookGenerationService>();
+
+        var offer = await generation.GetOffer(world.BotId, RunWorld.Token);
+        offer!.ImageModels.Should().ContainSingle().Which.ConnectionId.Should().Be(other);
+        var result = await generation.Generate(world.BotId,
+            new GenerateBotLookRequest("A made-up robot", 1), world.UserId, RunWorld.Token);
+
+        result.Problem.Should().BeNull();
+        result.Result!.Options.Should().ContainSingle();
+        generator.Requests.Should().ContainSingle().Which.Model.Should().Be("other-picture");
+        (await world.Read(db => db.UsageRecords.SingleAsync(RunWorld.Token)))
+            .ModelConnectionId.Should().Be(other);
+    }
+
+    [Fact]
+    public async Task Look_generation_prefers_the_bots_own_connection_for_images()
+    {
+        var generator = new FixedImageGenerator { ImageBytes = LookPng() };
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel(),
+            everyHost: services => services.AddSingleton<IModelImageGenerator>(generator));
+        await SeedImageModel(world, "picture-one");
+        await AddImageConnection(world, "Cheaper pictures", "other-picture", 0m);
+        var host = world.IdleHost();
+        await using var scope = host.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantContext>().Set(world.SpaceId, world.UserId);
+        var generation = scope.ServiceProvider.GetRequiredService<BotLookGenerationService>();
+
+        var result = await generation.Generate(world.BotId,
+            new GenerateBotLookRequest("A made-up robot", 1), world.UserId, RunWorld.Token);
+
+        result.Problem.Should().BeNull();
+        generator.Requests.Should().ContainSingle().Which.Model.Should().Be("picture-one");
+    }
+
+    [Fact]
+    public async Task Image_tool_and_look_card_choose_the_same_model()
+    {
+        var generator = new FixedImageGenerator();
+        var script = new ScriptedModel(
+            [new ToolCallOutput("c1", "image_create", """{"prompt":"A green barn"}""")],
+            [new TextOutput("Here it is.")]);
+        await using var world = await RunWorld.Create(postgres, script,
+            everyHost: services => services.AddSingleton<IModelImageGenerator>(generator));
+        await AddImageConnection(world, "First pictures", "expensive-picture", 5m);
+        var cheapest = await AddImageConnection(world, "Second pictures", "cheap-picture", 1m);
+        await world.Grant(ImageTools.CreateName, GrantEffect.Allow);
+        var host = world.StartHost();
+        BotLookOffer? offer;
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<TenantContext>().Set(world.SpaceId, world.UserId);
+            offer = await scope.ServiceProvider.GetRequiredService<BotLookGenerationService>()
+                .GetOffer(world.BotId, RunWorld.Token);
+        }
+
+        var runId = await world.Post(await world.NewThread(), "Create a barn picture.");
+        var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
+
+        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
+        offer!.ImageModels[0].ConnectionId.Should().Be(cheapest);
+        generator.Requests.Should().ContainSingle().Which.Model.Should().Be(offer.ImageModels[0].Model);
+        (await world.ReadToolCalls(runId)).Should().ContainSingle().Which.IsError.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Person_switch_overrides_the_discovered_image_flag(bool discovered, bool chosen)
+    {
+        var generator = new FixedImageGenerator();
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel(),
+            everyHost: services => services.AddSingleton<IModelImageGenerator>(generator));
+        await world.Read(db =>
+        {
+            db.ModelCatalog.Add(new ModelCatalogEntry
+            {
+                ModelConnectionId = world.ConnectionId,
+                Model = "picture-one",
+                DisplayName = "Picture One",
+                Capabilities = new ModelCapabilities { ImageGeneration = discovered },
+                OperatorCapabilities = new ModelCapabilityOverrides { ImageGeneration = chosen },
+            });
+            return Task.FromResult(true);
+        });
+        var host = world.IdleHost();
+        var tenant = host.Services.GetRequiredService<RunScopes>().For(world.SpaceId, world.UserId);
+
+        var choices = await tenant.Transact(services => services.GetRequiredService<ImageModelLookup>()
+            .List(world.ConnectionId, RunWorld.Token), RunWorld.Token);
+
+        choices.Any(choice => choice.Entry.Model == "picture-one").Should().Be(chosen);
+    }
+
+    #endregion
+
     #region Granted
 
     [Theory]
@@ -586,6 +693,42 @@ public sealed class ImageToolsTests(PostgresServer postgres)
 
     #endregion
 
+    #region Look Fixtures
+
+    private static async Task<Guid> AddImageConnection(RunWorld world, string name, string model, decimal price)
+    {
+        var connection = new ModelConnection
+        {
+            Name = name,
+            Kind = ScriptedModelProvider.ConnectionKind,
+        };
+        await world.Read(db =>
+        {
+            db.ModelConnections.Add(connection);
+            db.ModelCatalog.Add(new ModelCatalogEntry
+            {
+                ModelConnectionId = connection.Id,
+                Model = model,
+                DisplayName = model,
+                Capabilities = new ModelCapabilities { ImageGeneration = true },
+                Pricing = new ModelPricing { OutputPerMillion = price },
+            });
+            return Task.FromResult(true);
+        });
+        return connection.Id;
+    }
+
+    private static byte[] LookPng()
+    {
+        using var bitmap = new SKBitmap(8, 8);
+        bitmap.Erase(SKColors.Teal);
+        using var image = SKImage.FromBitmap(bitmap);
+        using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
+        return encoded.ToArray();
+    }
+
+    #endregion
+
     #region Nested Types
 
     private sealed class FixedImageGenerator : IModelImageGenerator
@@ -620,6 +763,7 @@ public sealed class ImageToolsTests(PostgresServer postgres)
             ModelImageRequest request,
             CancellationToken cancellationToken)
         {
+            TenantScope.IsOpenInCurrentFlow.Should().BeFalse();
             Endpoints.Enqueue(connection);
             Policies.Enqueue(OutboundAttempt.Current?.Policy);
             Keys.Enqueue(apiKey);

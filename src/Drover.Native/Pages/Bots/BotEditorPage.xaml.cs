@@ -283,6 +283,7 @@ public sealed partial class BotEditorPage : Screen
             EditorPart part = section switch
             {
                 BotEditorViewModel.ModelSection => new ModelSectionView(Model),
+                BotEditorViewModel.LookSection => new LookSectionView(Model),
                 BotEditorViewModel.ToolsSection => new ToolsSectionView(Model),
                 BotEditorViewModel.RulesSection => new RulesSectionView(Model),
                 BotEditorViewModel.MemorySection => new MemorySectionView(Model),
@@ -411,6 +412,7 @@ public sealed partial class BotEditorPage : Screen
         var draft = Model.Draft!;
         avatar.BotName = Model.ShownName;
         avatar.Hue = Model.Hue;
+        avatar.ImageUrl = Model.PictureAddress;
         name.Show(draft.Name);
         handle.Shown(Model.EditingHandle).Show(draft.Handle);
         handleRow.Shown(!Model.EditingHandle);

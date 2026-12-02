@@ -10,6 +10,10 @@ public sealed record ChatEntryParameters(string BotName, int BotHue)
     /// <summary>The bot that wrote what a person would have written here, on a bot's side of work handed to it.</summary>
     public string? Asker { get; init; }
 
+    public Guid BotId { get; init; }
+
+    public string? BotPicture { get; init; }
+
     public MessageTimeFormat TimeFormat { get; init; }
 
     /// <summary>True inside work handed to another bot: no head beside each message, the card has it.</summary>
@@ -616,12 +620,15 @@ public sealed class ChatEntry : ContentControl
 
         head.BotName = parameters.BotName;
         head.Hue = parameters.BotHue;
-        head.State = message switch
-        {
-            { Thinking: true } => AvatarState.Thinking,
-            { Streaming: true } => AvatarState.Writing,
-            _ => AvatarState.Rest,
-        };
+        head.ImageUrl = parameters.BotPicture;
+        head.State = message.Tools.Any(tool => tool.IsLive)
+            ? AvatarState.Tool
+            : message switch
+            {
+                { Thinking: true } => AvatarState.Thinking,
+                { Streaming: true } => AvatarState.Writing,
+                _ => AvatarState.Rest,
+            };
         name.Text = parameters.BotName;
         run.Address = parameters.RunAddress is { } address && message.ActivityRunId is { } activityRunId ? address(activityRunId) : null;
         leads = run.Address is not null && shape is ChatEntryShape.Bot;
@@ -938,6 +945,7 @@ public sealed class ChatEntry : ContentControl
     {
         ToolCardShape.Delegation => new DelegationCard(),
         ToolCardShape.Takeover => new TakeoverCall(),
+        ToolCardShape.SecretInput => new SecretInputCall(),
         ToolCardShape.Card => new CardCall(tool),
         _ => new ToolCallCard(),
     };
@@ -953,6 +961,12 @@ public sealed class ChatEntry : ContentControl
             case TakeoverCall call when tool.Takeover is { } takeover && parameters.Takeovers is { } takeovers:
                 call.Takeover = takeover;
                 call.BotName = parameters.BotName;
+                call.Takeovers = takeovers;
+                break;
+            case SecretInputCall call when tool.SecretInput is { } secret && parameters.Takeovers is { } takeovers:
+                call.Secret = secret;
+                call.BotName = parameters.BotName;
+                call.BotId = parameters.BotId;
                 call.Takeovers = takeovers;
                 break;
             case CardCall cardCall:
@@ -977,6 +991,8 @@ public sealed class ChatEntry : ContentControl
         var column = kept ?? new StackPanel { Spacing = Tokens.Number("DvSpace2") };
         var beneath = new ChatEntryParameters(work.ChildName, BotIdentity.Hue(work.ChildId))
         {
+            BotId = work.ChildId,
+            BotPicture = work.ChildPicture,
             Compact = true,
             TimeFormat = parameters.TimeFormat,
             Decide = parameters.Decide,

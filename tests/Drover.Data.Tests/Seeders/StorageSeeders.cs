@@ -10,6 +10,7 @@ public sealed class SandboxSeeder : PlainSeeder<Sandbox>
         ["provider"] = "test",
         ["provider_sandbox_id"] = seed.Unique("sandbox"),
         ["state"] = "creating",
+        ["applied_network"] = """{"access":"allowlist","allowed_hosts":["example.com"]}""",
     };
 }
 

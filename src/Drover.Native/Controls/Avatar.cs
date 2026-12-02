@@ -13,6 +13,12 @@ public sealed class Avatar : ContentControl
 
     private readonly AvatarCanvas canvas = new();
 
+    private readonly Image picture = new() { Stretch = Stretch.UniformToFill };
+
+    private readonly Border pictureFrame = new();
+
+    private string? failedImageUrl;
+
     #endregion
 
     #region Constructors
@@ -21,6 +27,13 @@ public sealed class Avatar : ContentControl
     {
         IsTabStop = false;
         Content = canvas;
+        pictureFrame.Child = picture;
+        Pill.Round(pictureFrame);
+        picture.ImageFailed += (_, _) =>
+        {
+            failedImageUrl = ImageUrl;
+            ImageUrl = null;
+        };
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
         Loaded += (_, _) => Update();
@@ -98,30 +111,26 @@ public sealed class Avatar : ContentControl
         Width = Height = Tokens.Number($"DvAvatar{Size}");
         AutomationProperties.SetName(this, AccessibleName());
 
-        if (ImageUrl is { } address)
+        if (BotLookState.CanShowPicture(ImageUrl, failedImageUrl) && ImageUrl is { } address)
         {
-            var picture = new Border
-            {
-                Background = new ImageBrush { ImageSource = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(address)), Stretch = Stretch.UniformToFill },
-            };
-            Pill.Round(picture);
-            Content = picture;
+            picture.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(address));
+            pictureFrame.Background = Tokens.Brush(this, "DvBg2");
+            var ring = BotLookState.RingToken(State);
+            pictureFrame.BorderBrush = ring is null ? null : Tokens.Brush(this, ring);
+            pictureFrame.BorderThickness = State is AvatarState.Rest ? new(0) : new(2);
+            Content = pictureFrame;
             canvas.StopMoving();
             return;
         }
 
+        picture.Source = null;
         Content = canvas;
         canvas.Show(BotLook.From(Seed ?? BotLook.SeedFrom(BotName, Hue)), ((Hue % HueSteps) + HueSteps) % HueSteps, Size, State);
     }
 
-    private string AccessibleName() => State switch
-    {
-        AvatarState.Thinking => $"{BotName}, thinking",
-        AvatarState.Writing => $"{BotName}, writing",
-        AvatarState.Tool => $"{BotName}, running a tool",
-        AvatarState.Failed => $"{BotName}, failed",
-        _ => BotName,
-    };
+    private string AccessibleName() => BotLookState.CanShowPicture(ImageUrl, failedImageUrl)
+        ? BotLookState.PictureName(BotName, State)
+        : BotLookState.CharacterName(BotName, State);
 
     #endregion
 }

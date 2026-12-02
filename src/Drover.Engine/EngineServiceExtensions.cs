@@ -52,6 +52,7 @@ public static class EngineServiceExtensions
     {
         services.AddOptions<RunOptions>().Configure(options => configure?.Invoke(options));
         services.AddBuiltinTools();
+        services.AddPhoneTools();
         services.AddImageTools();
         services.AddSingleton<SandboxAvailability>();
         services.AddSingleton<SandboxControlService>();
@@ -71,6 +72,7 @@ public static class EngineServiceExtensions
         services.AddSingleton<FindDecisionModel>(provider => provider.GetRequiredService<SpaceDecisionModels>().Find);
         services.AddScoped<DecisionConnectionService>();
         services.AddScoped<PhoneConnectionService>();
+        services.AddScoped<PhoneCallService>();
         services.AddSingleton<RunDispatcher>();
         services.AddScoped<ToolCatalog>();
         services.AddScoped<ToolConnectionService>();
@@ -83,6 +85,9 @@ public static class EngineServiceExtensions
         services.AddScoped<AuditLog>();
         services.AddScoped<AllowAllService>();
         services.AddScoped<BotService>();
+        services.AddScoped<BotAvatarService>();
+        services.AddScoped<BotLookGenerationService>();
+        services.AddScoped<ImageModelLookup>();
         services.AddScoped<ModelFallbackService>();
         services.AddScoped<BotFileService>();
         services.AddScoped<ExtensionService>();
@@ -111,6 +116,7 @@ public static class EngineServiceExtensions
         services.AddScoped<UsageService>();
         services.AddScoped<InitiativeService>();
         services.AddScoped<ApprovalService>();
+        services.AddScoped<SecretInputService>();
         services.AddScoped<FileAbilityReader>();
         services.AddSingleton<UploadCleanup>();
         services.AddSingleton<NativePictureCache>();

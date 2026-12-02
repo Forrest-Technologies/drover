@@ -96,6 +96,9 @@ public static class Addresses
     /// </summary>
     public static string Work(Guid botId, Guid workerId, Guid threadId) => $"/talk/{botId}/work/{workerId}/{threadId}";
 
+    /// <summary>The connection form with one provider already chosen.</summary>
+    public static string AddModelConnection(string provider) => $"{Models}?add={Uri.EscapeDataString(provider)}";
+
     public static string Bot(Guid botId) => $"/bots/{botId}";
 
     /// <summary>The editor on a bot that is not made yet, beneath <paramref name="parentBotId"/> when there is one.</summary>

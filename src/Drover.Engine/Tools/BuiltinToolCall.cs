@@ -43,6 +43,9 @@ public sealed record BuiltinToolCall(
     /// <summary>The conversation the run works in. Null outside a run.</summary>
     public Guid? ThreadId { get; init; }
 
+    /// <summary>The audience of the conversation, used by records that carry a thread foreign key.</summary>
+    public Guid AudienceUserId { get; init; }
+
     /// <summary>The run is a delegated child run: its conversation is its own, not the person's.</summary>
     public bool IsDelegated { get; init; }
 

@@ -25,15 +25,28 @@ public static class ComputerTools
     /// <summary>The tool a bot calls to ask a person to take over its screen. Its call waits like an approval.</summary>
     public const string HandoverName = "computer.handover";
 
+    public const string AskSecretName = "computer.ask_secret";
+
     public const int MaxHandoverReasonCharacters = 300;
 
-    public static IReadOnlyList<string> Names { get; } = ["computer.screenshot", "computer.click", "computer.type", "computer.key", "computer.scroll", HandoverName];
+    public const int MaxSecretLabelCharacters = 120;
+
+    public static IReadOnlyList<string> Names { get; } =
+        [
+            "computer.screenshot",
+            "computer.click",
+            "computer.type",
+            "computer.key",
+            "computer.scroll",
+            HandoverName,
+            AskSecretName,
+        ];
 
     #endregion
 
     #region Public Methods
 
-    /// <summary>Registers the six tools. Needs the <see cref="SandboxBroker"/>.</summary>
+    /// <summary>Registers the seven tools. Needs the <see cref="SandboxBroker"/>.</summary>
     public static IServiceCollection AddComputerTools(this IServiceCollection services)
     {
         services.AddSingleton<ScreenDescriber>();
@@ -43,6 +56,7 @@ public static class ComputerTools
         services.AddSingleton(provider => Key(provider.GetRequiredService<SandboxBroker>()));
         services.AddSingleton(provider => Scroll(provider.GetRequiredService<SandboxBroker>()));
         services.AddSingleton(Handover());
+        services.AddSingleton(provider => AskSecret(provider.GetRequiredService<SandboxBroker>()));
         return services;
     }
 
@@ -50,6 +64,11 @@ public static class ComputerTools
 
     /// <summary>True for a call of the tool that asks a person to take over, by its name in the catalog or as the model calls it.</summary>
     public static bool IsHandover(string toolName) => toolName is HandoverName || toolName == BuiltinTool.ModelName(HandoverName);
+
+    public static bool IsAskSecret(string toolName) =>
+        toolName is AskSecretName || toolName == BuiltinTool.ModelName(AskSecretName);
+
+    public static bool HoldsScreen(string toolName) => IsHandover(toolName) || IsAskSecret(toolName);
 
     /// <summary>
     /// The screenshot. Read by the bot's own model, the picture is attached for its next call. With a model set to read
@@ -204,6 +223,60 @@ public static class ComputerTools
             AlwaysAsks = true,
         };
 
+    /// <summary>Asks the run's principal to provide one masked value for the server to type on the screen.</summary>
+    public static BuiltinTool AskSecret(SandboxBroker broker) =>
+        new(
+            AskSecretName,
+            "Ask for a secret to type on the screen",
+            $$"""
+            Asks the person you work for for one secret to type into a field on this bot's sandbox screen, then waits.
+            Use this instead of {{HandoverName}} when the only work for them is a value in one field. Never ask for a
+            secret in the conversation. Give a short plain label for the value, and the field's x and y point. Set
+            submit to true only to press Enter after typing. Take a screenshot after to see the result. {{screen}}
+            """,
+            Schema(
+                $$"""
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": {{MaxSecretLabelCharacters}},
+                  "description": "What the value is, as plain text the person will see. Do not include the value."
+                },
+                "x": { "type": "integer", "minimum": 0, "maximum": 1023 },
+                "y": { "type": "integer", "minimum": 0, "maximum": 767 },
+                "submit": { "type": "boolean", "description": "Press Enter after typing. False when left out." }
+                """,
+                "label",
+                "x",
+                "y"),
+            ToolSensitivity.Write,
+            (_, _) => throw new BuiltinToolException(
+                "A secret request is answered only by its private secret-input card."))
+        {
+            AlwaysAsks = true,
+            DescribeForApproval = (call, cancellationToken) => broker.DescribeSecret(call, cancellationToken),
+        };
+
+    public static SecretInputArguments ReadSecret(JsonElement arguments)
+    {
+        var label = arguments.ValueKind is JsonValueKind.Object
+            && arguments.TryGetProperty("label", out var labelValue)
+            && labelValue.ValueKind is JsonValueKind.String
+            ? labelValue.GetString()?.Trim()
+            : null;
+
+        if (string.IsNullOrWhiteSpace(label) || label.Length > MaxSecretLabelCharacters)
+        {
+            throw new BuiltinToolException(
+                $"The argument label is 1 to {MaxSecretLabelCharacters} plain-text characters long.");
+        }
+
+        var x = Integer(arguments, "x") ?? throw Missing("x");
+        var y = Integer(arguments, "y") ?? throw Missing("y");
+        DesktopCommands.CheckPoint(x, y);
+        return new SecretInputArguments(label, x, y, Flag(arguments, "submit"));
+    }
+
     /// <summary>The person's answer when they could not do what the bot asked, as the call's result.</summary>
     public static JsonElement CouldNot(string? said) =>
         Result(new { done = false, note = "The person could not do it.", said = string.IsNullOrWhiteSpace(said) ? null : said.Trim() });
@@ -262,6 +335,12 @@ public static class ComputerTools
 
     private static bool Flag(JsonElement arguments, string name) =>
         arguments.ValueKind is JsonValueKind.Object && arguments.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True;
+
+    #endregion
+
+    #region Nested Types
+
+    public sealed record SecretInputArguments(string Label, int X, int Y, bool Submit);
 
     #endregion
 }

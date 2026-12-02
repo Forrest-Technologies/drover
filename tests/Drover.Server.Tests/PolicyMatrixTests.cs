@@ -95,6 +95,19 @@ public abstract class PolicyMatrixTests(PostgresServer postgres, string preset) 
     }
 
     [Fact]
+    public void MaxGeneratedLookOptions_is_a_hosted_preset_rule()
+    {
+        var rules = Services.GetRequiredService<IOptions<DeploymentPolicyOptions>>().Value.Rules;
+
+        rules.MaxGeneratedLookOptions.Should().Be(
+            int.Parse(Setting(nameof(DeploymentPolicy.MaxGeneratedLookOptions)), CultureInfo.InvariantCulture));
+        if (preset == DeploymentPolicy.HostedName)
+        {
+            rules.MaxGeneratedLookOptions.Should().Be(4);
+        }
+    }
+
+    [Fact]
     public async Task AllowPrivateAddresses_decides_whether_an_outbound_client_may_reach_a_private_address()
     {
         using var target = new TestWebServer(_ => TestWebServer.Ok("reached"));
