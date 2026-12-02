@@ -3296,7 +3296,11 @@ async function checkApprovalKeepsPosition(page, width, theme) {
 
     await approves.first().focus();
     await page.waitForTimeout(600);
-    const scrollArea = await page.getByRole('region', { name: 'Conversation with Sample bot' }).boundingBox();
+    const scrollArea = await approves.first().evaluate(button => {
+        const port = button.closest('.uno-semantic-scroll-port');
+        const bounds = port?.getBoundingClientRect();
+        return bounds ? { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height } : null;
+    });
     assert.ok(scrollArea, 'The conversation is laid out.');
     const x = scrollArea.x + scrollArea.width / 2;
     const y = scrollArea.y + scrollArea.height / 2;
