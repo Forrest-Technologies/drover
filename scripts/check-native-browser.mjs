@@ -1106,14 +1106,11 @@ try {
                     const match = address.match(/\/messages\/([0-9a-f-]+)\/reactions(?:\/([a-z]+))?$/);
                     const messageId = match[1];
                     const key = match[2];
-                    process.stdout.write(`reaction route ${method} ${address} failed=${reactionFailed}\n`);
-
                     if (method === 'GET') {
                         body = reactionState.get(messageId) ?? [];
                     } else if (method === 'PUT') {
                         if (key === 'question' && !reactionFailed) {
                             reactionFailed = true;
-                            process.stdout.write(`reaction route refuses question\n`);
                             await route.fulfill({ status: 500, json: { title: 'Sample: the server is unavailable.', status: 500 } });
                             return;
                         }
@@ -3702,7 +3699,7 @@ async function checkReactions(page, width, theme) {
     }
     await love.waitFor({ state: 'attached', timeout: 5000 });
     await page.getByRole('button', { name: 'Question', exact: true }).dispatchEvent('click');
-    await page.locator('[aria-label*="DroverHand could not save that reaction"]').first()
+    await page.getByText(/DroverHand could not save that reaction/).first()
         .waitFor({ state: 'visible', timeout: 10000 });
     assert.equal(await page.getByRole('button', { name: /Question, / }).count(), 0, 'A failed reaction leaves no chip');
 
