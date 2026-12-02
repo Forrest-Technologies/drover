@@ -66,7 +66,7 @@ public sealed class MessageReactionApiTests(PostgresServer postgres) : ServerTes
         var both = await GetFor<List<ReactionSummary>>(client, $"{path}/messages/{reply.Id}/reactions");
 
         good.Should().Equal(new ReactionSummary("good", 1, true));
-        bad.Should().Equal(new ReactionSummary("bad", 1, true), "setting bad removes good in the same transaction");
+        bad.Should().Equal(new ReactionSummary("bad", 1, true));
         both.Should().Equal(bad);
     }
 
@@ -133,7 +133,7 @@ public sealed class MessageReactionApiTests(PostgresServer postgres) : ServerTes
             var refused = await client.Put($"{path}/messages/{state.Message}/reactions/good");
 
             refused.StatusCode.Should().Be(HttpStatusCode.Conflict, state.Name);
-            (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("title").GetString()
+            (await refused.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("title").GetString()
                 .Should().Be("This message cannot take a reaction now.");
             await SetMessage(alice, state.Message, state.Clear);
         }
@@ -152,7 +152,7 @@ public sealed class MessageReactionApiTests(PostgresServer postgres) : ServerTes
         script = new ScriptedModel([new TextOutput("One.")]);
         var (client, alice, path, _) = await StartForSharing();
         var bob = await SeedMember(alice.SpaceId, "bob", MembershipRole.Member);
-        var bobs = await SignIn(bob);
+        var bobs = await SignIn(bob.Email, bob.Password);
         await Share(alice, path);
         await Say(client, alice, path, "Hello");
         var reply = (await Messages(client, path)).Single(message => message.Role == "assistant");
@@ -163,7 +163,7 @@ public sealed class MessageReactionApiTests(PostgresServer postgres) : ServerTes
         await DeleteFor<List<ReactionSummary>>(bobs, good);
 
         (await GetFor<List<ReactionSummary>>(client, $"{path}/messages/{reply.Id}/reactions"))
-            .Should().Equal(new ReactionSummary("good", 1, true), "Alice's own reaction is still there");
+            .Should().Equal(new ReactionSummary("good", 1, true));
         (await GetFor<List<ReactionSummary>>(bobs, $"{path}/messages/{reply.Id}/reactions"))
             .Should().Equal(new ReactionSummary("good", 1, false));
     }
@@ -174,7 +174,7 @@ public sealed class MessageReactionApiTests(PostgresServer postgres) : ServerTes
         script = new ScriptedModel([new TextOutput("One.")]);
         var (client, alice, path, _) = await StartForSharing();
         var bob = await SeedMember(alice.SpaceId, "bob", MembershipRole.Member);
-        var bobs = await SignIn(bob);
+        var bobs = await SignIn(bob.Email, bob.Password);
         await Share(alice, path);
         await Say(client, alice, path, "Hello");
         var reply = (await Messages(client, path)).Single(message => message.Role == "assistant");
@@ -207,7 +207,7 @@ public sealed class MessageReactionApiTests(PostgresServer postgres) : ServerTes
 
         (await client.Post($"{path}/messages/{old.Id}/show", new { })).StatusCode.Should().Be(HttpStatusCode.NoContent);
         (await Messages(client, path)).Single(message => message.Role == "assistant").Reactions
-            .Should().Equal(new ReactionSummary("love", 1, true), "the earlier version keeps its own");
+            .Should().Equal(new ReactionSummary("love", 1, true));
     }
 
     #endregion
@@ -220,7 +220,7 @@ public sealed class MessageReactionApiTests(PostgresServer postgres) : ServerTes
         script = new ScriptedModel([new TextOutput("One.")]);
         var (client, alice, path, _) = await StartForSharing();
         var bob = await SeedMember(alice.SpaceId, "bob", MembershipRole.Member);
-        var bobs = await SignIn(bob);
+        var bobs = await SignIn(bob.Email, bob.Password);
         await Share(alice, path);
         await Say(client, alice, path, "Hello");
         var reply = (await Messages(client, path)).Single(message => message.Role == "assistant");
@@ -245,7 +245,7 @@ public sealed class MessageReactionApiTests(PostgresServer postgres) : ServerTes
     private async Task<(ApiClient Client, (string Email, string Password, Guid UserId, Guid SpaceId) Alice, string Path)> Start()
     {
         var alice = await SeedPerson($"alice{Guid.NewGuid().ToString("N")[..6]}");
-        var client = await SignIn(alice);
+        var client = await SignIn(alice.Email, alice.Password);
         var bot = await CreateBot(client, alice.SpaceId);
         return (client, alice, await NewThread(client, alice.SpaceId, bot.Id));
     }
@@ -253,15 +253,15 @@ public sealed class MessageReactionApiTests(PostgresServer postgres) : ServerTes
     private async Task<(ApiClient Client, (string Email, string Password, Guid UserId, Guid SpaceId) Alice, string Path, Guid Bot)> StartForSharing()
     {
         var alice = await SeedPerson($"alice{Guid.NewGuid().ToString("N")[..6]}");
-        var client = await SignIn(alice);
+        var client = await SignIn(alice.Email, alice.Password);
         var bot = await CreateBot(client, alice.SpaceId);
         return (client, alice, await NewThread(client, alice.SpaceId, bot.Id), bot.Id);
     }
 
-    private async Task<ApiClient> SignIn((string Email, string Password, Guid UserId, Guid SpaceId) person)
+    private async Task<ApiClient> SignIn(string email, string password)
     {
         var client = NewClient();
-        (await client.SignIn(person.Email, person.Password)).EnsureSuccessStatusCode();
+        (await client.SignIn(email, password)).EnsureSuccessStatusCode();
         return client;
     }
 
