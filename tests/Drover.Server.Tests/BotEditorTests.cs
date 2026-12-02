@@ -86,7 +86,8 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
             new BuildLimitsBody(3, 2),
             new RunLimitsBody(12, 400_000, 0),
             AcceptsBotRequests: false,
-            SuggestRules: false);
+            SuggestRules: false,
+            InitiativeAllowed: false);
 
         var saved = await PutFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition", edit);
         var read = await GetFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition");
@@ -111,6 +112,7 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
                 edit.BuildLimits,
                 edit.RunLimits,
                 AcceptsBotRequests = false,
+                InitiativeAllowed = false,
                 Status = "active",
                 Depth = 0,
                 CreatedByUserId = (Guid?)alice.UserId,
@@ -724,8 +726,14 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
         listed.Grant.Should().Be("off");
         var automationTools = AutomationTools.AllowedByDefault.Concat(AutomationTools.AskedByDefault)
             .Select(BuiltinTool.ModelName);
-        model!.ToolsOffered[0].Should().BeEquivalentTo(["time_now", "conversation_show", "crew_list", "crew_add", "crew_change", "crew_remove", .. automationTools], "the granted tools are sent to the model");
-        model.ToolsOffered[1].Should().BeEquivalentTo(["conversation_show", "crew_list", "crew_add", "crew_change", "crew_remove", .. automationTools], "a tool with no grant is never sent to the model");
+        model!.ToolsOffered[0].Should().BeEquivalentTo(
+            ["time_now", "conversation_show", "crew_list", "crew_add", "crew_change", "crew_remove",
+                "plan_read", "plan_update", .. automationTools],
+            "the granted tools are sent to the model");
+        model.ToolsOffered[1].Should().BeEquivalentTo(
+            ["conversation_show", "crew_list", "crew_add", "crew_change", "crew_remove",
+                "plan_read", "plan_update", .. automationTools],
+            "a tool with no grant is never sent to the model");
         misspelled.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         unknown.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }

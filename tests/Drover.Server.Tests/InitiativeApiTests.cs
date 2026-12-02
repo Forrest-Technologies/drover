@@ -3,6 +3,19 @@ namespace Drover.Server.Tests;
 /// <summary>The initiative API is private to the signed-in person even when another person is an admin.</summary>
 public sealed class InitiativeApiTests(PostgresServer postgres) : ServerTestBase(postgres)
 {
+    #region Private Fields
+
+    private ScriptedModel script = new();
+
+    #endregion
+
+    #region Overrides
+
+    protected override void ConfigureServices(IServiceCollection services) =>
+        services.AddSingleton<IModelClientProvider>(_ => new ScriptedModelProvider(script));
+
+    #endregion
+
     #region A Person's Initiative
 
     [Fact]
