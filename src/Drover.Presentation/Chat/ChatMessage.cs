@@ -106,6 +106,12 @@ public sealed record ChatMessage(string Key, bool FromPerson, string Text, bool 
     /// </summary>
     public IReadOnlyList<LedgerStep>? LedgerAfter { get; init; }
 
+    /// <summary>
+    /// The rule DroverHand offered to keep from this person's own message. Null when there is none, and on anyone
+    /// else's message. The same card is kept across redraws.
+    /// </summary>
+    public RuleSuggestionCardViewModel? Suggestion { get; init; }
+
     #endregion
 }
 

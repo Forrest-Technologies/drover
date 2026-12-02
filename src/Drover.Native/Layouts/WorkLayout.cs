@@ -20,6 +20,12 @@ public sealed class WorkLayout : Grid
 
     private readonly PhoneNav dock = new();
 
+    private readonly ScrollViewer scroller = new()
+    {
+        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        IsTabStop = false,
+    };
+
     private readonly NavLink[] links =
     [
         new("Conversations", Addresses.Home, matchesWhole: true),
@@ -68,7 +74,8 @@ public sealed class WorkLayout : Grid
         body.Padding = new(Tokens.Number("DvSpace4"), Tokens.Number("DvSpace5"), Tokens.Number("DvSpace4"), Tokens.Number("DvSpace7"));
         var main = new Grid();
         main.Children.Add(new Yard());
-        main.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, IsTabStop = false });
+        scroller.Content = body;
+        main.Children.Add(scroller);
         AutomationProperties.SetLandmarkType(main, AutomationLandmarkType.Main);
 
         SetRow(main, 1);
@@ -94,6 +101,8 @@ public sealed class WorkLayout : Grid
 
     /// <summary>What the screen holds, stacked in the column.</summary>
     public UIElementCollection Body => body.Children;
+
+    public ScrollViewer Scroller => scroller;
 
     #endregion
 

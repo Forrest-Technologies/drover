@@ -51,15 +51,15 @@ public sealed record BotInitiativeResponse(
 
 
 public sealed record UpdateInitiativeRequest(
-    string Level,
-    IReadOnlyList<string> Sources,
-    QuietHoursBody QuietHours,
-    string BriefTime,
-    DailyBudgetBody DailyBudget,
-    string ActAfterUntrusted,
-    IReadOnlyList<string> MutedTopics,
-    InitiativeKindsBody Kinds,
-    string DreamApply);
+    string? Level,
+    IReadOnlyList<string>? Sources,
+    QuietHoursBody? QuietHours,
+    string? BriefTime,
+    DailyBudgetBody? DailyBudget,
+    string? ActAfterUntrusted,
+    IReadOnlyList<string>? MutedTopics,
+    InitiativeKindsBody? Kinds,
+    string? DreamApply);
 
 
 public sealed record AddPlanEntryRequest(string List, string Text, DateTimeOffset? Due = null);

@@ -52,9 +52,9 @@ public sealed class InitiativeService(
             return null;
         }
 
-        var zone = TryZone(timeZone);
         var settings = await initiatives.FindSettings(botId, userId, cancellationToken)
-            ?? Default(bot, userId, zone.Id);
+            ?? Default(bot, userId, TryZone(timeZone).Id);
+        var zone = TryZone(settings.QuietHours.TimeZone);
         var plan = (await initiatives.FindPlan(botId, userId, cancellationToken))?.Content ?? PlanContent.Empty;
         return new(
             bot,
@@ -170,7 +170,7 @@ public sealed class InitiativeService(
     }
 
     public static bool Spent(InitiativeBudget budget, InitiativeSpend spend) =>
-        budget.Cost is { } cost && spend.Cost >= cost
+        budget.Cost is { } cost && (spend.HasUnpricedCalls || spend.Cost >= cost)
         || budget.Tokens is { } tokens && spend.InputTokens + spend.OutputTokens >= tokens;
 
     #endregion

@@ -6,7 +6,8 @@ public sealed record PlanWriter(
     Guid? ThreadId,
     Guid RunId,
     Guid ToolCallId,
-    bool Tainted = false);
+    bool Tainted = false,
+    string? TaintSource = null);
 
 
 public sealed record PlanWrite(
@@ -105,7 +106,9 @@ public sealed class PlanService(
             before?.Entry.Id ?? Guid.CreateVersion7(),
             text,
             due,
-            "conversation",
+            writer.Tainted && writer.TaintSource is { Length: > 0 } sourceName
+                ? $"tool:{sourceName}"
+                : "conversation",
             source,
             writer.Tainted || before?.Entry.Tainted == true,
             now);
