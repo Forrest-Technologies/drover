@@ -32,12 +32,12 @@ public sealed class InitiativeApiTests(PostgresServer postgres) : ServerTestBase
         var saved = await aliceApi.SetBotInitiative(
             alice.SpaceId,
             bot.Id,
-            InitiativeSettings("off"),
+            BuildInitiativeSettings("off"),
             Token);
         await adminApi.SetBotInitiative(
             alice.SpaceId,
             bot.Id,
-            InitiativeSettings("suggest", timeZone: "Europe/Berlin"),
+            BuildInitiativeSettings("suggest", timeZone: "Europe/Berlin"),
             Token);
         var aliceAgain = await aliceApi.GetBotInitiative(alice.SpaceId, bot.Id, "UTC", Token);
         var adminAgain = await adminApi.GetBotInitiative(alice.SpaceId, bot.Id, "Europe/Berlin", Token);
@@ -103,11 +103,41 @@ public sealed class InitiativeApiTests(PostgresServer postgres) : ServerTestBase
         initiative.Spend.HasUnpricedCalls.Should().BeTrue();
     }
 
+    [Fact]
+    public async Task Initiative_settings_missing_field_returns_400()
+    {
+        var alice = await SeedPerson("alice");
+        var asAlice = await SignIn(alice.Email, alice.Password);
+        var bot = await CreateBot(asAlice, alice.SpaceId);
+        var path = $"{Space(alice.SpaceId)}/bots/{bot.Id}/initiative";
+
+        foreach (var missing in new[] { "quietHours", "sources", "dailyBudget", "kinds" })
+        {
+            var request = new Dictionary<string, object?>
+            {
+                ["level"] = "draft",
+                ["sources"] = new[] { "conversations", "notes", "tool_reads" },
+                ["quietHours"] = new QuietHoursBody("21:00", "07:00", "UTC"),
+                ["briefTime"] = "08:00",
+                ["dailyBudget"] = new DailyBudgetBody(),
+                ["actAfterUntrusted"] = "ask",
+                ["mutedTopics"] = Array.Empty<string>(),
+                ["kinds"] = new InitiativeKindsBody(),
+                ["dreamApply"] = "review",
+            };
+            request.Remove(missing);
+
+            var response = await asAlice.Put(path, request);
+
+            response.StatusCode.Should().Be(HttpStatusCode.BadRequest, $"{missing} is required");
+        }
+    }
+
     #endregion
 
     #region Test Setup
 
-    private static UpdateInitiativeRequest InitiativeSettings(string level, string timeZone = "UTC") =>
+    private static UpdateInitiativeRequest BuildInitiativeSettings(string level, string timeZone = "UTC") =>
         new(
             level,
             ["conversations", "notes", "tool_reads"],

@@ -106,6 +106,22 @@ public sealed class PolicyServiceTests(PostgresServer postgres) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_space_can_lower_the_animated_look_limits_and_cannot_raise_them_past_the_deployment()
+    {
+        await using var provider = Build(DeploymentPolicy.Hosted);
+        await using var scope = provider.CreateAsyncScope();
+        var policies = scope.ServiceProvider.GetRequiredService<PolicyService>();
+
+        policies.MaxLookFramesPerState(new SpaceSettings()).Should().Be(DeploymentPolicy.HostedMaxLookFramesPerState);
+        policies.MaxLookFramesPerState(new SpaceSettings { MaxLookFramesPerState = 4 }).Should().Be(4);
+        policies.MaxLookFramesPerState(new SpaceSettings { MaxLookFramesPerState = 40 }).Should().Be(DeploymentPolicy.HostedMaxLookFramesPerState);
+
+        policies.MaxLookFrameEdgePixels(new SpaceSettings()).Should().Be(DeploymentPolicy.HostedMaxLookFrameEdgePixels);
+        policies.MaxLookFrameEdgePixels(new SpaceSettings { MaxLookFrameEdgePixels = 128 }).Should().Be(128);
+        policies.MaxLookFrameEdgePixels(new SpaceSettings { MaxLookFrameEdgePixels = 1024 }).Should().Be(DeploymentPolicy.HostedMaxLookFrameEdgePixels);
+    }
+
+    [Fact]
     public async Task A_space_can_lower_each_delegation_budget_and_cannot_raise_one_past_the_deployment()
     {
         await using var provider = Build(DeploymentPolicy.Hosted);
