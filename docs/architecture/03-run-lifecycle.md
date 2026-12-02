@@ -24,6 +24,12 @@ The built-in `conversation.show` follows the normal tool gate and result lifecyc
 
 `status_reason` explains the current status in a short code: `awaiting_approval`, `awaiting_takeover` (a call asked a person to take over the bot's screen; see [07-sandbox.md](07-sandbox.md#a-person-takes-over)), `awaiting_input`, `budget_exceeded`, `loop_detected`, `step_limit`, `token_limit`, `unmetered_call_limit`, `cancelled_by_user`, `cancelled_by_parent`, `lease_lost`.
 
+A claimed `computer.ask_secret` call is still waiting for its live submission to finish. `sys.claim_runs` checks
+the submission's session advisory lock before leasing the root, including when cancellation is requested, so it
+cannot resume the runtime or release the shared screen between typing and finalization. After a process dies,
+recovery expires its abandoned claim without retyping and reloads the approval answers before resuming the runtime
+([one secret on the screen](07-sandbox.md#one-secret-on-the-screen)).
+
 ## From message to run
 
 One transaction, opened by the API endpoint in the caller's tenant scope:

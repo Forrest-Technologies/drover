@@ -336,6 +336,15 @@ the sandbox's command lock held, the server clicks the point, reads the active w
 `xdotool type --file -`, optionally presses Enter, and releases held buttons. A replaced sandbox or changed window
 types nothing. The route finalizes with only `typed` and a plain sentence when typing was refused.
 
+Before committing the claim, the submitter takes a PostgreSQL session advisory lock on the asking run's id
+(`SecretInputLocks`, seed `0x44524F56_4552000D`). It holds that unpooled connection through typing, `Finish`, and any
+failed-finalization cleanup, with no tenant transaction left open. `sys.claim_runs` skips a root with any claimed
+call in its tree whose asking run's lock is held, including a root with a cancel request. The run stays waiting and
+keeps the shared screen held throughout submission. The lock is released when submission ends or its process dies;
+there is no claim age cutoff that could expire a slow live submission. Recovery checks the same key with a
+nonblocking transaction lock before expiring an abandoned claim, answers it `typed: false` with "The value was not
+confirmed typed.", and reloads approval answers before resuming the runtime. It never sends a second typing command.
+
 The native card keeps the value in its masked platform control and one HTTP request, clears the control when the
 request is sent, and holds no value in a view model. There is no form. Browser autocomplete and Android autofill and
 save are off, and Android sets `FLAG_SECURE` while the card is open. Push notifications name the bot and say it needs
