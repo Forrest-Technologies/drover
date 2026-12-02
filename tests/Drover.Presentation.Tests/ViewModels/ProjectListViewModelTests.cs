@@ -306,7 +306,7 @@ public sealed class ProjectListViewModelTests : ViewModelTest
 
     #endregion
 
-    #region Helpers
+    #region View Fixtures
 
     private static ProjectSummary Weekly { get; } = new(projectId, "Weekly", "Ship the note.", when, when);
 

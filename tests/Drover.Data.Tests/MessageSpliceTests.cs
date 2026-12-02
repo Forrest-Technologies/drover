@@ -125,7 +125,7 @@ public sealed class MessageSpliceTests(PostgresFixture postgres)
 
     #endregion
 
-    #region Helpers
+    #region Test Operations
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

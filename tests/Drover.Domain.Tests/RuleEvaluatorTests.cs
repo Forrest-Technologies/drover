@@ -415,7 +415,7 @@ public sealed class RuleEvaluatorTests
 
     #endregion
 
-    #region Helpers
+    #region Assertions
 
     private static ActiveRule Rule(RuleCheckpoint checkpoint, RuleEffect effect, params RuleCondition[] conditions) =>
         new(Guid.CreateVersion7(), "Sample rule", checkpoint, effect, conditions);

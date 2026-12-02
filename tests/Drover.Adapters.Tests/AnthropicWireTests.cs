@@ -383,7 +383,7 @@ public sealed class AnthropicWireTests
 
     #endregion
 
-    #region Helpers
+    #region Protocol Fixtures
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

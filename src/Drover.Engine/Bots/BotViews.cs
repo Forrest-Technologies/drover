@@ -52,7 +52,8 @@ public static class BotViews
             bot.CreatedByBotId,
             bot.HandleChosen,
             bot.AcceptsBotRequests,
-            bot.SuggestRules);
+            bot.SuggestRules,
+            bot.InitiativeAllowed);
     }
 
     /// <summary>
@@ -81,6 +82,7 @@ public static class BotViews
             HandleFollowsName = request.HandleFollowsName,
             AcceptsBotRequests = request.AcceptsBotRequests,
             SuggestRules = request.SuggestRules,
+            InitiativeAllowed = request.InitiativeAllowed,
         };
     }
 

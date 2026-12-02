@@ -11,19 +11,28 @@ public sealed class RegionsRequiredAnalyzer : DiagnosticAnalyzer
 
     private const int TrivialMemberLimit = 3;
 
-    private const int DescriptiveGroupRank = 4;
+    private const int DescriptiveGroupRank = 5;
+
+    private const int NestedTypesRank = 6;
 
     private const string StandardOrder =
-        "use Private Fields, Constructors, Properties, Public Methods or Interface Implementations, then other groups";
+        "use Private Fields, Constants, Constructors, Properties, Public Methods, Interface Implementations or Overrides, "
+        + "then other groups and Nested Types last";
 
     private static readonly Dictionary<string, int> standardRanks = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Private Fields"] = 0,
-        ["Constructors"] = 1,
-        ["Properties"] = 2,
-        ["Public Methods"] = 3,
-        ["Interface Implementations"] = 3,
+        ["Constants"] = 1,
+        ["Constructors"] = 2,
+        ["Properties"] = 3,
+        ["Public Methods"] = 4,
+        ["Interface Implementations"] = 4,
+        ["Overrides"] = 4,
+        ["Nested Types"] = NestedTypesRank,
     };
+
+    private static readonly string[] prohibitedNames =
+        ["Helpers", "Utilities", "Misc", "Other"];
 
     #endregion
 
@@ -34,8 +43,9 @@ public sealed class RegionsRequiredAnalyzer : DiagnosticAnalyzer
         "Regions required",
         "{0}",
         "A type with more than three members, or more than one kind of member, groups them in regions in the order "
-        + "Private Fields, Constructors, Properties, Public Methods or Interface Implementations, then private "
-        + "methods or descriptively named groups. A blank line follows each opening tag and precedes each closing tag.");
+        + "Private Fields, Constants, Constructors, Properties, Public Methods, Interface Implementations or Overrides, "
+        + "then private methods or descriptively named groups and Nested Types last. A blank line follows each "
+        + "opening tag and precedes each closing tag.");
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Rule];
 
@@ -77,6 +87,7 @@ public sealed class RegionsRequiredAnalyzer : DiagnosticAnalyzer
         }
 
         CheckRegionOrder(context, regions);
+        CheckRegionNames(context, regions);
         CheckRegionPadding(context, regions);
 
         if (IsNonTrivial(type))
@@ -147,6 +158,20 @@ public sealed class RegionsRequiredAnalyzer : DiagnosticAnalyzer
 
     private static int RankOf(string name) =>
         standardRanks.TryGetValue(name, out var rank) ? rank : DescriptiveGroupRank;
+
+    private static void CheckRegionNames(SyntaxNodeAnalysisContext context, List<Region> regions)
+    {
+        foreach (var region in regions)
+        {
+            if (prohibitedNames.Any(name => name.Equals(region.Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                Report(
+                    context,
+                    region.Open.GetLocation(),
+                    $"Region '{region.Name}' is not descriptive: rename it to describe what its members do");
+            }
+        }
+    }
 
     private static void CheckRegionPadding(SyntaxNodeAnalysisContext context, List<Region> regions)
     {

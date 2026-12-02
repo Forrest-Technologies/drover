@@ -59,6 +59,9 @@ public static class Addresses
     /// <summary>What a bot remembers about the person, beside its main conversation.</summary>
     public static string Memory(Guid botId) => $"/talk/{botId}/memory";
 
+    /// <summary>A person's initiative settings and game plan for a bot.</summary>
+    public static string Initiative(Guid botId) => $"/talk/{botId}/initiative";
+
     /// <summary>A bot's sandbox screen, beside its main conversation.</summary>
     public static string Screen(Guid botId) => $"/talk/{botId}/screen";
 
@@ -74,6 +77,10 @@ public static class Addresses
     /// <summary>The moment a message was said, in the main conversation or in a side chat.</summary>
     public static string Moment(Guid botId, Guid threadId, Guid messageId, bool inMainConversation) =>
         $"{(inMainConversation ? Talk(botId) : SideChat(botId, threadId))}#{MessageAnchors.Anchor(messageId)}";
+
+    /// <summary>A message in a bot's main conversation.</summary>
+    public static string Moment(Guid botId, Guid messageId) =>
+        $"{Talk(botId)}#{MessageAnchors.Anchor(messageId)}";
 
     /// <summary>The side chats a person has with a bot.</summary>
     public static string SideChats(Guid botId) => $"/talk/{botId}/side";

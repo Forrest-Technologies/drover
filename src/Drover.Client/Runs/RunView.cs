@@ -103,7 +103,18 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
         new(
             stored.Id,
             stored.Role,
-            [.. stored.Parts.Select(part => new PartView(part.Kind, part.Text, part.ToolCallId, part.ToolName, part.Arguments, part.Result, part.IsError, part.File, part.Url, part.Answer))],
+            [.. stored.Parts.Select(part => new PartView(
+                part.Kind,
+                part.Text,
+                part.ToolCallId,
+                part.ToolName,
+                part.Arguments,
+                part.Result,
+                part.IsError,
+                part.File,
+                part.Url,
+                part.Answer,
+                part.Handoff))],
             IsStreaming: false,
             Step: null)
         {
@@ -123,9 +134,9 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
 
 
 /// <summary>
-/// One part of a message: text, reasoning, source, tool_call, tool_result, image, or file. Arguments and result are
-/// JSON text, already redacted. A source is a web address the reply cites (<see cref="Url"/>) with its title as the
-/// text; both came from outside Drover.
+/// One part of a message: text, reasoning, source, tool_call, tool_result, handoff, image, or file. Arguments and
+/// result are JSON text, already redacted. A source is a web address the reply cites (<see cref="Url"/>) with its
+/// title as the text; both came from outside Drover.
 /// </summary>
 public sealed record PartView(
     string Kind,
@@ -137,7 +148,8 @@ public sealed record PartView(
     bool IsError = false,
     FileResponse? File = null,
     string? Url = null,
-    CardAnswer? Answer = null);
+    CardAnswer? Answer = null,
+    HandoffPartResponse? Handoff = null);
 
 
 /// <summary>
@@ -192,6 +204,9 @@ public sealed record DelegationView(Guid ChildRunId, Guid ChildBotId, Guid? Chil
     public string? Outcome { get; init; }
 
     public string? Answer { get; init; }
+
+    /// <summary>The note in the target bot's main conversation, when the completed event named one.</summary>
+    public Guid? HandoffMessageId { get; init; }
 
     /// <summary>True while the child has not reported back.</summary>
     public bool IsOut => Outcome is null;

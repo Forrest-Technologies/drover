@@ -2,8 +2,8 @@ namespace Drover.Agents.History;
 
 /// <summary>
 /// Translates between the framework's messages and Drover's message parts. Conversation content is Drover's data, so
-/// only what Drover's part schema can hold is stored: text, reasoning, the sources a reply cites, tool calls, and tool
-/// results. Sources are shown to people and not given back to a model. Approval
+/// only what Drover's part schema can hold is stored: text, reasoning, the sources a reply cites, tool calls, tool
+/// results, and handoff notes. Sources are shown to people and not given back to a model. Approval
 /// requests and responses are working state; they live in the session and in <c>tool_calls</c>, not in messages.
 /// </summary>
 public static class MessageParts
@@ -118,6 +118,7 @@ public static class MessageParts
         ReasoningPart reasoning => new TextReasoningContent(reasoning.Text),
         ToolCallPart call => new FunctionCallContent(call.CallId, call.ToolName, ToArguments(call.Arguments)),
         ToolResultPart result => ToolResult(result.CallId, result.Result, result.IsError),
+        HandoffPart handoff => new TextContent(HandoffReference.Text(handoff)),
         _ => null,
     };
 

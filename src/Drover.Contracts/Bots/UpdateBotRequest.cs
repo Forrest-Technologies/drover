@@ -25,4 +25,5 @@ public sealed record UpdateBotRequest(
     RunLimitsBody? RunLimits = null,
     bool? HandleFollowsName = null,
     bool? AcceptsBotRequests = null,
-    bool? SuggestRules = null);
+    bool? SuggestRules = null,
+    bool? InitiativeAllowed = null);

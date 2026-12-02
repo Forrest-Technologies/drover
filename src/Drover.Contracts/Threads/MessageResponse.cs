@@ -32,8 +32,8 @@ public sealed record MessageResponse(
     RuleSuggestionResponse? Suggestion = null);
 
 /// <summary>
-/// One part of a message. <see cref="Kind"/> names it (text, reasoning, source, tool_call, tool_result, image, file,
-/// answer) and says which of the other members are set. A source part is a source the reply cites:
+/// One part of a message. <see cref="Kind"/> names it (text, reasoning, source, tool_call, tool_result, handoff,
+/// image, file, answer) and says which of the other members are set. A source part is a source the reply cites:
 /// <see cref="Url"/> is its web address and <see cref="Text"/> its title, when it has one. Both came from outside
 /// Drover and are untrusted text. <see cref="Arguments"/> and <see cref="Result"/> are JSON text, already redacted:
 /// a tool defines their shape, so the contract carries them as written.
@@ -69,5 +69,20 @@ public sealed record MessagePartResponse(string Kind)
     /// </summary>
     public CardAnswer? Answer { get; init; }
 
+    /// <summary>A bounded note in the target bot's main conversation about work another bot handed it.</summary>
+    public HandoffPartResponse? Handoff { get; init; }
+
     #endregion
 }
+
+/// <summary>The fields of a handoff note that the conversation needs to show and link.</summary>
+public sealed record HandoffPartResponse(
+    Guid ChildRunId,
+    Guid FromBotId,
+    string FromBotName,
+    Guid ToBotId,
+    Guid DelegationThreadId,
+    string Task,
+    string Outcome,
+    string? Answer,
+    bool AnswerCut);

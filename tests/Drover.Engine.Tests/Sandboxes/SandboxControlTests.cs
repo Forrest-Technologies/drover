@@ -2570,7 +2570,7 @@ public sealed class SandboxControlTests(PostgresServer postgres)
 
     #endregion
 
-    #region Helpers
+    #region Protocol Fixtures
 
     private static async IAsyncEnumerable<CommandOutput> FailAfterStarting()
     {

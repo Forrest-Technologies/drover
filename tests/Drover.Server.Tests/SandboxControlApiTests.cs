@@ -271,7 +271,7 @@ public sealed class SandboxControlApiTests(PostgresServer postgres) : ServerTest
 
     #endregion
 
-    #region Helpers
+    #region Sandbox Fixtures
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 
@@ -357,6 +357,13 @@ public sealed class NoSandboxControlApiTests(PostgresServer postgres) : ServerTe
 
     #endregion
 
+    #region Overrides
+
+    protected override void ConfigureServices(IServiceCollection services) =>
+        services.AddSingleton<IModelClientProvider>(_ => model ??= new ScriptedModelProvider(new ScriptedModel()));
+
+    #endregion
+
     #region Controls
 
     [Fact]
@@ -378,13 +385,6 @@ public sealed class NoSandboxControlApiTests(PostgresServer postgres) : ServerTe
         command.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await command.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("title").GetString().Should().Contain("No sandbox provider");
     }
-
-    #endregion
-
-    #region Overrides
-
-    protected override void ConfigureServices(IServiceCollection services) =>
-        services.AddSingleton<IModelClientProvider>(_ => model ??= new ScriptedModelProvider(new ScriptedModel()));
 
     #endregion
 }

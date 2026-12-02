@@ -49,7 +49,7 @@ public abstract class ModelConnectionOutboundTests(PostgresServer postgres) : Se
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     protected TestWebServer StartServer(Func<string, string>? answer = null) =>
         new(request =>

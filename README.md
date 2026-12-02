@@ -49,7 +49,7 @@ See the [roadmap](#roadmap) for planned work.
 
 ### Bots
 
-Pick a bot in the crew list to open its main conversation. A bot can hand work to a bot below it and wait for an answer. You can open the handoff and read it. People can read handoff conversations. Posting, editing, regenerating, switching versions, and retrying are disabled there.
+Pick a bot in the crew list to open its main conversation. A bot can hand work to a bot below it and wait for an answer. When the handoff ends, its asking bot, task, outcome, and bounded answer are kept as one compact note in the target bot's main conversation for the same person. That bot can use the note as quoted context in a later run. The asking card can open the target chat at the note, and both cards open the full handoff conversation. People who cannot read the asking conversation cannot read its note. Posting, editing, regenerating, switching versions, and retrying are disabled in the handoff conversation itself.
 
 If you grant the crew tools, a bot can list, create, edit, and remove bots below it, including picking any usable model and connection in the space and granting tools within its own effective grants. Creating a bot or granting gated tools always waits for a person's approval.
 
@@ -77,8 +77,8 @@ Sometimes a model replies with raw tool-call markup. DroverHand shows an unusabl
 
 You can connect an MCP server without authentication or use a header or sign-in. DroverHand encrypts stored headers. If a server changes a tool's definition, DroverHand marks that tool's grants for review.
 
-Built-in tools include time, web page reading, memory notes, handoffs, crew management, and outbound phone calls. Web
-search uses the search service you configure. Image creation uses the bot's model.
+Built-in tools include time, web page reading, memory notes, a private game plan, handoffs, crew management, and
+outbound phone calls. Web search uses the search service you configure. Image creation uses the bot's model.
 
 To enable sandboxes, add the provider key to `.env` and restart. The status page confirms setup or tells you which setting is missing. A bot with a sandbox can run commands, read and write files, and send files back to you.
 
@@ -93,6 +93,7 @@ Use the built-in hosted provider, or any server that speaks the chat completions
 ### Memory, routines, rules, and extensions
 
 - **Memory.** A bot keeps notes per person. You can read, edit, forget, and restore them from the conversation. Self-hosted operators can [connect Honcho](docs/self-hosting.md#memory-service) so a bot can learn from private conversations and recall facts in later chats.
+- **Initiative.** Each bot keeps a private game plan for each person. The person chooses whether the bot stays off, suggests, drafts, or acts within its existing grants, what it may read, quiet hours, a brief time, and no limit or a daily cost or token budget. Today's use stays visible. The person can read, add, change, and remove every plan entry from the conversation. Owners and admins can turn initiative off for one bot.
 - **Routines.** Give the bot a prompt, a cron schedule, and a time zone. Each run starts a new conversation or continues the last one.
 - **Rules.** Per-bot rules that redact text, ask first, block a call, or stop the run. Starters cover "ask before anything that writes", card numbers and keys, and quiet hours. If you mention a standing rule in a conversation, DroverHand can suggest saving it. You can add it with one press. Removing a rule offers Undo, even after you leave the bot editor.
 - **Extensions.** An extension is a JSON file that can include a tool server, themes, rules, and extension settings. You can review its contents before importing. After import, grant the tools, add rules to bots, or choose a theme yourself.

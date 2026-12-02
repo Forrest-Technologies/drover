@@ -273,7 +273,7 @@ public sealed class OpenAIPlanSignInTests
 
     #endregion
 
-    #region Helpers
+    #region Adapter Fixtures
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

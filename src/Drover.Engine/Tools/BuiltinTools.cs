@@ -10,7 +10,7 @@ public static class BuiltinTools
     /// reach new bots only when explicitly added here.
     /// </summary>
     public static IReadOnlyList<string> GrantedToNewBots { get; } =
-        ["time.now", ConversationCards.ShowName, DelegateTool.MessageBotName, .. MemoryTools.Names, .. AutomationTools.AllowedByDefault];
+        ["time.now", ConversationCards.ShowName, DelegateTool.MessageBotName, .. MemoryTools.Names, .. PlanTools.Names, .. AutomationTools.AllowedByDefault];
 
     /// <summary>
     /// The built-in tools a bot a person creates at the top of the tree is granted as well, as ask, so a person
@@ -30,6 +30,7 @@ public static class BuiltinTools
             .AddCrewTools()
             .AddDelegateTool()
             .AddMemoryTools()
+            .AddPlanTools()
             .AddAutomationTools()
             .AddConversationCards();
 
