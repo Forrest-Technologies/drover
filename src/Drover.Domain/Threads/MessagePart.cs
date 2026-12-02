@@ -2,7 +2,8 @@ namespace Drover.Domain.Threads;
 
 /// <summary>
 /// One part of a message, in Drover's own shape. No vendor message type is ever serialized into the column. The
-/// <c>type</c> property names the part: text, reasoning, source, image, file, tool_call, tool_result, handoff, answer.
+/// <c>type</c> property names the part: text, reasoning, source, image, file, tool_call, tool_result, handoff,
+/// bot_mention, thread_reference, answer.
 /// </summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(TextPart), "text")]
@@ -13,6 +14,8 @@ namespace Drover.Domain.Threads;
 [JsonDerivedType(typeof(ToolCallPart), "tool_call")]
 [JsonDerivedType(typeof(ToolResultPart), "tool_result")]
 [JsonDerivedType(typeof(HandoffPart), "handoff")]
+[JsonDerivedType(typeof(BotMentionPart), "bot_mention")]
+[JsonDerivedType(typeof(ThreadReferencePart), "thread_reference")]
 [JsonDerivedType(typeof(AnswerPart), "answer")]
 public abstract record MessagePart;
 
@@ -82,3 +85,22 @@ public sealed record HandoffPart(
     HandoffOutcome Outcome,
     string? Answer = null,
     bool AnswerCut = false) : MessagePart;
+
+/// <summary>
+/// A bot a person called in with <c>@</c> in their message. <see cref="BotName"/> is the name at the time it was
+/// chosen, so the conversation still reads when the bot is renamed. A mention grants the bot nothing.
+/// </summary>
+public sealed record BotMentionPart(Guid BotId, string BotName) : MessagePart;
+
+/// <summary>
+/// Another conversation a person brought into their message with <c>@#</c>. <see cref="Excerpt"/> is what the server
+/// read from that conversation at send time, so a later edit does not change what the turn saw;
+/// <see cref="CutoffMessageId"/> is the oldest message the excerpt includes, and <see cref="Cut"/> says the character
+/// limit cut it. The excerpt is quoted reference data, and the run that reads it is tainted.
+/// </summary>
+public sealed record ThreadReferencePart(
+    Guid ThreadId,
+    string Title,
+    string Excerpt,
+    Guid? CutoffMessageId = null,
+    bool Cut = false) : MessagePart;
