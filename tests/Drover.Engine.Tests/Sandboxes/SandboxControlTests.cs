@@ -1296,7 +1296,8 @@ public sealed class SandboxControlTests(PostgresServer postgres)
             new("down", X: 7, Y: 8, Button: "right"),
             RunWorld.Token);
         // A press now applies the rules before it takes the command lock and the screen's gate, so it waits on the
-        // network lock the pause holds here, not at the gate. It is still refused by the power fence once it gets in.
+        // network lock the pause holds here, not at the gate. Once the pause finishes, starting the display finds
+        // that the provider paused it and refuses the input before the pointer command can run.
         await applying.Task.WaitAsync(TimeSpan.FromSeconds(30), RunWorld.Token);
         Pointer(provider).Select(arguments => arguments.Contains("mousedown")).Should().Equal(
             [true, false],
@@ -1309,7 +1310,7 @@ public sealed class SandboxControlTests(PostgresServer postgres)
         paused.Refusal.Should().Be(SandboxControlRefusal.None);
         provider.Pauses.Should().ContainSingle();
         pressed.Refusal.Should().Be(SandboxControlRefusal.Refused);
-        pressed.Problem.Should().Contain("paused or replaced");
+        pressed.Problem.Should().Be("The sandbox paused before this could run. Try again.");
         Pointer(provider).Select(arguments => arguments.Contains("mousedown")).Should().Equal(
             [true, false],
             "the press that waited sent nothing to the paused display");
@@ -1380,7 +1381,7 @@ public sealed class SandboxControlTests(PostgresServer postgres)
         var pressed = await press;
 
         pressed.Refusal.Should().Be(SandboxControlRefusal.Refused);
-        pressed.Problem.Should().Contain("paused or replaced");
+        pressed.Problem.Should().Be("The sandbox paused before this could run. Try again.");
         Pointer(provider).Should().BeEmpty("nothing was sent to a display that may be paused");
     }
 
@@ -1599,8 +1600,8 @@ public sealed class SandboxControlTests(PostgresServer postgres)
         (await pause).Refusal.Should().Be(SandboxControlRefusal.None);
         var moved = await move;
         var lifted = await up;
-        moved.Problem.Should().Contain("paused or replaced");
-        lifted.Problem.Should().Contain("paused or replaced");
+        moved.Problem.Should().Be("The sandbox paused before this could run. Try again.");
+        lifted.Problem.Should().Be("The sandbox paused before this could run. Try again.");
         Pointer(provider).Should().HaveCount(2, "only the press and the pause's release reached the display");
         Pointer(provider)[1].Should().Equal("mouseup", "1");
         (await world.Read(db => db.Sandboxes.OrderBy(row => row.Id).LastAsync(RunWorld.Token))).State
