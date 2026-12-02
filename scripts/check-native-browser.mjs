@@ -3709,7 +3709,8 @@ async function checkReactions(page, width, theme) {
     // Reload: the reactions the server kept come back.
     await page.reload();
     await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
-    await page.getByRole('button', { name: 'Love, you', exact: true }).waitFor({ state: 'attached', timeout: 15000 });
+    await page.getByRole('button', { name: 'Love, you', exact: true }).first()
+        .waitFor({ state: 'visible', timeout: 15000 });
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     assert.equal(overflow, false, `Reactions must not scroll sideways at ${width}px in ${theme}.`);
