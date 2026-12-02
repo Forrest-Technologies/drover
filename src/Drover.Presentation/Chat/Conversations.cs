@@ -543,8 +543,12 @@ public static class Conversations
             ? value.GetString()
             : null;
 
+    // A handoff note also carries plain words for clients that do not know the part. This app draws the card instead,
+    // so those words never become a second bubble.
     private static string Words(MessageView message) =>
-        string.Join("\n\n", message.Parts.Where(part => part.Kind is TextKind && !string.IsNullOrWhiteSpace(part.Text)).Select(part => part.Text));
+        message.Parts.Any(part => part.Kind is HandoffKind)
+            ? string.Empty
+            : string.Join("\n\n", message.Parts.Where(part => part.Kind is TextKind && !string.IsNullOrWhiteSpace(part.Text)).Select(part => part.Text));
 
     #endregion
 }

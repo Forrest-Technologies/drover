@@ -71,7 +71,7 @@ public static class RunViews
             message.Position,
             message.Role.ToString().ToLowerInvariant(),
             message.RunId,
-            [.. message.Parts.Select(ToResponse)],
+            [.. message.Parts.SelectMany(ToResponses)],
             message.CreatedAt,
             message.Steers,
             message.Withheld,
@@ -145,6 +145,16 @@ public static class RunViews
         },
         _ => new("unknown"),
     };
+
+    private static IEnumerable<MessagePartResponse> ToResponses(MessagePart part)
+    {
+        yield return ToResponse(part);
+
+        if (part is HandoffPart handoff)
+        {
+            yield return new("text") { Text = HandoffReference.PlainText(handoff) };
+        }
+    }
 
     private static string KindName(string contentType) => FileInspector.KindOf(contentType) switch
     {
