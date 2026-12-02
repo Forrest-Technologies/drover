@@ -71,6 +71,11 @@ FOREIGN KEY (space_id, thread_id, audience_user_id)
 
 Observed on PostgreSQL 16, two users in one space, connected as `drover_app`:
 
+A terminal handoff note uses the same audience table. Its target thread is the run principal's private main conversation
+with the receiving bot, and the note message inherits that audience through the `messages` foreign key. The delegated
+conversation can still keep the root thread's wider audience, but no reader of that conversation gains access to the
+target bot's private main conversation.
+
 | Action | Result |
 | --- | --- |
 | User 2 lists threads and messages | Sees the shared thread only. User 1's private thread and its message do not exist for them. |

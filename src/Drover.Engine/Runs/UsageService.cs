@@ -147,7 +147,7 @@ public sealed class UsageService(
     /// </summary>
     private static UsageFigure Figure(UsageSum sum) =>
         new(
-            sum is { PricedCalls: 0 } && !sum.IsEmpty ? null : sum.Cost,
+            sum.IsEmpty || sum.PricedCalls is 0 ? null : sum.Cost,
             sum.InputTokens,
             sum.OutputTokens,
             sum.UnpricedCalls > 0,

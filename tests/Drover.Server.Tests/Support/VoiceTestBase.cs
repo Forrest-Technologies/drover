@@ -27,7 +27,7 @@ public abstract class VoiceTestBase(PostgresServer postgres) : ServerTestBase(po
 
     #endregion
 
-    #region Helpers
+    #region Protocol Fixtures
 
     protected static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 

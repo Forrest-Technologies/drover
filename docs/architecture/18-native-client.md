@@ -288,7 +288,7 @@ Every component of the retired web client has a control of the same name in `src
 | `Button` | `Kind`, and everything a platform button has: `Content`, `Command`, `Click`, `IsEnabled` (the web's `Disabled`) |
 | `CodeBlock` | `Code`, `CodeLanguage` (the web's `Language`; every element already has a `Language`) |
 | `Dialog` | `Open` (two-way), `Title`, `Body`, `Actions` |
-| `Disclosure` | `Title`, `Summary`, `Status`, `Open` (two-way), `Body`, `Edge` (a color token, in place of the web's `Class`), `Running` |
+| `Disclosure` | `Title`, `Summary`, `SummaryLines`, `Status`, `Open` (two-way), `Body`, `Edge` (a color token, in place of the web's `Class`), `Running` |
 | `DroverMark` | `Foreground` |
 | `EmptyState` | `Title`, `Cause`, `ActionLabel`, `ActionHref`, `ActionCommand` or the `Action` event |
 | `Field` | `Label`, `Value` (two-way), `Type`, `Placeholder`, `Hint`, `Error`, `Disabled`, `MaxLength` (the web's `maxlength`), `Autofill` (the web's `autocomplete`), the `Submitted` event |
@@ -349,7 +349,7 @@ The ledger still names the tool and its outcome in words. Check the new icon in 
 | `CardFrame` | Plain-text title and body, a waiting badge, an action row and status note. Bare quick replies use the action row without a frame | |
 | `ChoiceList` | Full-width choice rows with accessible radio or checkbox roles. A `ListWindow` keeps large sets navigable | |
 | `ToolCallCard` | `Card`, `BotName`, `Decide`, `Forget`, `Forgotten`, `MemoryHref` | |
-| `DelegationCard` | `Item`, `ChildContent` (the child's activity, as an element); an unusable answer uses the same card and words as an unusable reply, with its original behind a closed disclosure | |
+| `DelegationCard` | `Item`, `ChildContent` (the child's activity, as an element); the same compact frame draws a terminal handoff note in the target bot's main conversation, with a two-line task summary, expandable task and answer, outcome, full-handoff link, and, on the asking card, a direct link to the target chat at the note. An unusable answer uses the same card and words as an unusable reply, with its original behind a closed disclosure | |
 | `TakeoverCard` | `BotName`, `Reason`, `Phase`, `Sending`, `Problem`, `Access`, `SetupHref`, `AnswerBesideScreen`, `TakeFocus` | `OpenScreen`, `Done`, `CouldNot` |
 | `TakeoverCall` | `Takeover`, `BotName`, `Takeovers` | |
 | `FileCard` | `File`, `ReadWhole` | |
@@ -362,6 +362,7 @@ The ledger still names the tool and its outcome in words. Check the new icon in 
 | `ExchangedFiles` | `Bot`, `Version` | |
 | `MemoryPanel` | `State`, `BotName`, `Notes`, `NearlyFull`, `Problem`, `EditorHref`, `OnAdd`, `OnChange`; `FocusNote(id)` | `Remove`, `Retry` |
 | `MemoryRail` | `Bot`, `Version` | |
+| `InitiativeRail` | `Bot`, `Version`; compact settings and a paged game plan opened by disclosure | `Add`, `Change`, `Remove`, `Retry` |
 | `SummaryPanel` | `Bot`, `Version` | |
 | `ScreenPanel` | `Bot`, `Takeover` | `HandedBack` |
 
@@ -612,7 +613,9 @@ framework:
 
 The conversation pane gives the status bar its own row below the composer. The model button opens the picker
 for the current conversation's allowed catalog. The latest completed reply's input, output, and cost share a
-separate usage action. The composer plus opens an anchored flyout without changing the height of the composer.
+separate usage action. The last assistant message of a finished run is eligible even when it holds only a card or
+tool call, and a usage read that finishes after the line was empty still fills its figures. The composer plus opens
+an anchored flyout without changing the height of the composer.
 A device preference in Appearance hides the bar, skips its usage read, and moves the model action into that flyout.
 
 The conversation's "More" menu ends with "Save conversation as Markdown" and "Save conversation as JSON". The server

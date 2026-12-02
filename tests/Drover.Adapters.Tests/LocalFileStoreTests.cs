@@ -9,6 +9,12 @@ public sealed class LocalFileStoreTests : FileStoreConformance, IDisposable
 
     #endregion
 
+    #region Overrides
+
+    protected override IFileStore CreateStore() => new LocalFileStore(root);
+
+    #endregion
+
     #region Tests
 
     [Fact]
@@ -59,12 +65,6 @@ public sealed class LocalFileStoreTests : FileStoreConformance, IDisposable
             Directory.Delete(root, recursive: true);
         }
     }
-
-    #endregion
-
-    #region Overrides
-
-    protected override IFileStore CreateStore() => new LocalFileStore(root);
 
     #endregion
 }

@@ -22,12 +22,28 @@ public sealed class AgentCardsTests
         var stored = Read<MessageResponse[]>("agent-cards.messages.json").Select(MessageView.From).ToChatMessages(cardReader: reader);
 
         var cards = stored.AllTools().Where(tool => tool.Card is not null).ToList();
-        cards.Should().HaveCount(5, "the latest person's answer removes the quick replies");
+        cards.Should().HaveCount(6, "an answer to one card leaves the other cards of the same run in place");
         live.AllTools().Select(tool => (JsonSerializer.Serialize<CardSpec>(tool.Card!), tool.CardStatus?.Note))
             .Should().Equal(cards.Select(tool => (JsonSerializer.Serialize<CardSpec>(tool.Card!), tool.CardStatus?.Note)));
-        cards.First().Card!.Title.Should().Be("[Sample report](https://example.test)");
-        cards.First().CardStatus!.Note.Should().Be("You chose Returns.");
+        var answered = cards.Single(tool => tool.Card is ChoicesSpec);
+        answered.Card!.Title.Should().Be("[Sample report](https://example.test)");
+        answered.CardStatus!.Note.Should().Be("You chose Returns.");
         cards.Should().OnlyContain(tool => !TurnLedger.Folds(tool) && ChatRows.Shape(tool, null) == ToolCardShape.Card);
+    }
+
+    [Fact]
+    public void Sibling_cards_stay_open_in_the_client_after_one_is_answered()
+    {
+        var reader = new CardReader(person, ReadOnly: false, IsShared: false);
+        var cards = Read<MessageResponse[]>("agent-cards.messages.json").Select(MessageView.From)
+            .ToChatMessages(cardReader: reader).AllTools().Where(tool => tool.Card is not null).ToList();
+        var answered = cards.Single(tool => tool.Card is ChoicesSpec);
+        var sibling = cards.Single(tool => tool.Card is RepliesSpec);
+
+        answered.CardStatus!.State.Should().Be(CardState.Answered);
+        sibling.CardStatus!.State.Should().Be(CardState.Waiting);
+        sibling.CardStatus.Note.Should().Be("Waiting for you");
+        new CardViewModel(sibling, _ => Task.FromResult<string?>(null)).CanAnswer.Should().BeTrue();
     }
 
     [Fact]

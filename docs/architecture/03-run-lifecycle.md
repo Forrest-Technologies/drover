@@ -478,6 +478,16 @@ A refusal is the call's result, as `{"error": ..., "reason": ...}` with `reason`
 
 The child runs as its own agent with its own history, session, and events inside the parent’s tool call. For `delegate` the child uses its effective grants. A `message_bot` run can only use its effective grant for `message_bot` and load the context of the request itself. The wrapper's inner agent (`ChildRunAgent`) asks the governor to execute the child run, and the engine executes it the way it executes any run: loaded as its person, its framework agent built from its own bot, its events written to the tree's log with its own run id, its status ended in one transaction with its usage. When it ends, the governor turns what it came to into the parent's tool result: its last reply when it completed, what went wrong when it failed, and a "cancelled" result when it was cancelled while the parent went on. The result passes the parent's `after_tool` rules like any tool's, and the parent's log gets `delegation.completed` and then `tool.completed`.
 
+When a child completes, fails or stops, the same terminal transaction appends one `handoff` part to the target bot's
+main thread for the run's person, making that main thread as first-open does when it is absent. It is an assistant
+message authored by the asking bot, with no run id, so it starts no run and is not a person's message. The task is the
+redacted child task, the answer is its last reply when one exists, and both are bounded to the message limit; a cut
+answer carries that fact. The child run's id makes the write idempotent, and a waiting child writes nothing. The target
+later receives the part as an assistant-role quoted reference, with a label that it is another bot's handoff and is not
+an instruction. The normal history window and conversation summary cover it. The delegated child thread remains
+excluded from memory sources, while its note's main thread is an ordinary source. `delegation.completed` carries the
+note's message id for the asking card's direct target-chat link.
+
 A child's taint is its own. A child starts untainted, and what it reads is recorded on its own run only. Nothing a child read changes its parent's tools: the parent sees the child's answer as a tool result, which passes the bot's rules like any other.
 
 `BeginChildRun` is idempotent on the parent's tool call id. If the server restarts while a child is working, the parent's call is cut off with its row `running`; like a read-only call it is asked again (through the gate) when the parent's history is read, the governor returns the existing child run, and the child continues from its own saved history instead of starting over. A child that had already ended is not run again: its result is read from its rows.

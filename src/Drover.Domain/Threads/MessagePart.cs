@@ -2,7 +2,7 @@ namespace Drover.Domain.Threads;
 
 /// <summary>
 /// One part of a message, in Drover's own shape. No vendor message type is ever serialized into the column. The
-/// <c>type</c> property names the part: text, reasoning, source, image, file, tool_call, tool_result, answer.
+/// <c>type</c> property names the part: text, reasoning, source, image, file, tool_call, tool_result, handoff, answer.
 /// </summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(TextPart), "text")]
@@ -12,6 +12,7 @@ namespace Drover.Domain.Threads;
 [JsonDerivedType(typeof(FilePart), "file")]
 [JsonDerivedType(typeof(ToolCallPart), "tool_call")]
 [JsonDerivedType(typeof(ToolResultPart), "tool_result")]
+[JsonDerivedType(typeof(HandoffPart), "handoff")]
 [JsonDerivedType(typeof(AnswerPart), "answer")]
 public abstract record MessagePart;
 
@@ -56,3 +57,28 @@ public sealed record ToolCallPart(Guid ToolCallId, string CallId, string ToolNam
     : MessagePart;
 
 public sealed record ToolResultPart(Guid ToolCallId, string CallId, bool IsError, JsonElement Result) : MessagePart;
+
+/// <summary>How a bot's handoff ended when its note was written to the target bot's main conversation.</summary>
+public enum HandoffOutcome
+{
+    Done,
+    Failed,
+    Stopped,
+    Waiting,
+}
+
+/// <summary>
+/// A bounded note from one bot to the bot that worked a handoff, stored in the target bot's main conversation for
+/// the same person. <see cref="ChildRunId"/> identifies the handoff for idempotent writes; the note itself is not a
+/// run or a message from the person.
+/// </summary>
+public sealed record HandoffPart(
+    Guid ChildRunId,
+    Guid FromBotId,
+    string FromBotName,
+    Guid ToBotId,
+    Guid DelegationThreadId,
+    string Task,
+    HandoffOutcome Outcome,
+    string? Answer = null,
+    bool AnswerCut = false) : MessagePart;

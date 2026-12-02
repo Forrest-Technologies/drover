@@ -20,6 +20,7 @@ public static class BotEndpoints
         bots.MapBotFileEndpoints();
         bots.MapBotEditorEndpoints();
         bots.MapMemoryEndpoints();
+        bots.MapInitiativeEndpoints();
         space.MapScheduleRunOnce();
         space.MapRuleTrial();
         return space;

@@ -114,6 +114,8 @@ public static class ChatRows
     public static string EntryName(ChatMessage message, string botName, string? asker) => message switch
     {
         { FromPerson: true } => asker is null ? message.SentBy ?? "You said" : $"{asker} asked",
+        { Tools: [{ Delegation: { IsNote: true } note }] } =>
+            $"{note.ParentName} asked {note.ChildName}",
         { UnusableToolRequest: true } => UnusableToolRequests.EntryName(botName),
         { Text.Length: 0, Ledger: not null } or { Text.Length: 0, Reasoning: null } => $"{botName}'s activity",
         { Text.Length: 0 } => $"{botName}'s reasoning",

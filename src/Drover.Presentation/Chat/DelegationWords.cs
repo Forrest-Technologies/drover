@@ -61,6 +61,17 @@ public sealed record DelegationItem(
     /// <summary>The bot's Limits settings, for a person who can edit it when a handoff limit refused this call.</summary>
     public string? LimitsHref { get; init; }
 
+    /// <summary>
+    /// True when this card is a note in the target bot's main conversation, not the asking bot's tool card.
+    /// </summary>
+    public bool IsNote { get; init; }
+
+    /// <summary>The note's answer ended at the stored message limit.</summary>
+    public bool AnswerCut { get; init; }
+
+    /// <summary>Opens the target bot's main conversation at the same note.</summary>
+    public string? ChatHref { get; init; }
+
     #endregion
 }
 

@@ -186,7 +186,7 @@ public sealed class SandboxSweepTests(PostgresServer postgres)
 
     #endregion
 
-    #region Helpers
+    #region Sandbox Fixtures
 
     private async Task<RunWorld> SandboxWorld(FakeSandboxProvider provider) =>
         await RunWorld.Create(

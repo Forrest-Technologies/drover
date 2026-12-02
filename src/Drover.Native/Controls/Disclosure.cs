@@ -86,6 +86,9 @@ public sealed class Disclosure : Grid
 
     public static readonly DependencyProperty SummaryWrapsProperty = Dp.Register<Disclosure, bool>(nameof(SummaryWraps), true, section => section.Show());
 
+    public static readonly DependencyProperty SummaryLinesProperty =
+        Dp.Register<Disclosure, int>(nameof(SummaryLines), 0, section => section.Show());
+
     public static readonly DependencyProperty InsetProperty = Dp.Register<Disclosure, string>(nameof(Inset), "DvSpace4", section => section.Show());
 
     /// <summary>What the section holds, in a word or two.</summary>
@@ -154,6 +157,13 @@ public sealed class Disclosure : Grid
         set => SetValue(SummaryWrapsProperty, value);
     }
 
+    /// <summary>The number of summary lines shown while closed, or zero for all of them.</summary>
+    public int SummaryLines
+    {
+        get => (int)GetValue(SummaryLinesProperty);
+        set => SetValue(SummaryLinesProperty, value);
+    }
+
     /// <summary>The space between the frame's sides and what is in it, as a token name. A card set inside another keeps less on a phone.</summary>
     public string Inset
     {
@@ -188,7 +198,8 @@ public sealed class Disclosure : Grid
         title.Text = Title;
         title.FontWeight = (Windows.UI.Text.FontWeight)Tokens.Dictionary[TitleWeight];
         summary.TextWrapping = SummaryWraps ? TextWrapping.Wrap : TextWrapping.NoWrap;
-        summary.TextTrimming = SummaryWraps ? TextTrimming.None : TextTrimming.CharacterEllipsis;
+        summary.TextTrimming = SummaryWraps && SummaryLines == 0 ? TextTrimming.None : TextTrimming.CharacterEllipsis;
+        summary.MaxLines = SummaryLines;
         toggle.Padding = Tokens.Space(Inset, "DvSpace3");
         body.Padding = new(Tokens.Number(Inset), Tokens.Number("DvSpace2"), Tokens.Number(Inset), Tokens.Number("DvSpace5"));
         status.Content = Status;

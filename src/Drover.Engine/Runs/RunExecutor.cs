@@ -345,6 +345,14 @@ public sealed partial class RunExecutor(
         var memory = bot is null || thread is null || run.IsBotRequest || reviewsConversation
             ? null
             : await services.GetRequiredService<MemoryService>().Recall(bot, thread, run.PrincipalUserId, cancellationToken);
+        var plan = bot is null || thread is null || run.IsBotRequest || reviewsConversation
+            ? null
+            : await services.GetRequiredService<InitiativeService>().Recall(
+                bot,
+                thread,
+                run.PrincipalUserId,
+                services.GetRequiredService<MemoryService>(),
+                cancellationToken);
         var memoryUnavailableNoted = (await events.ListEventsOfRun(runId, [RunEventTypes.MemoryServiceUnavailable], cancellationToken)).Count > 0;
         var latestPersonMessage = bot is { MemorySettings.Enabled: true }
             && thread is { Origin: not ThreadOrigin.Delegation }
@@ -382,6 +390,7 @@ public sealed partial class RunExecutor(
             toolModelNames,
             entry?.EffectiveCapabilities,
             memory,
+            plan,
             memoryUnavailableNoted,
             latestPersonMessage,
             children,
@@ -695,6 +704,11 @@ public sealed partial class RunExecutor(
             // that person's own, so it is never kept from a conversation other people read.
             if (MemoryTools.IsMemoryTool(granted.Tool.Name)
                 && !(bot is { MemorySettings.Enabled: true } && loaded.Thread?.AudienceUserId == loaded.Run.PrincipalUserId))
+            {
+                return null;
+            }
+
+            if (PlanTools.IsPlanTool(granted.Tool.Name) && loaded.Plan is null)
             {
                 return null;
             }
@@ -1031,6 +1045,7 @@ public sealed partial class RunExecutor(
             Memory = OfferedMemoryTools(session, loaded) is { Count: > 0 } offered && loaded.Memory is { } memory
                 ? memory with { CanList = offered.Contains("memory.list") }
                 : null,
+            Plan = loaded.Plan,
             ServiceMemory = serviceMemory,
             Project = loaded.Project is null
                 ? null
@@ -1346,7 +1361,7 @@ public sealed partial class RunExecutor(
         }
 
         var changed = new RunStatusChanged(status.ToWireName(), reason, error is null ? null : new RunProblem(error.Code, error.Message), session.Attempt, session.Usage.ToTotals());
-        (Run Run, ChatThread Thread)? ended = null;
+        (Run Run, ChatThread Thread, Message? Handoff)? ended = null;
         QueuedRun? next = null;
         IReadOnlyList<RunEvent> swept = [];
         await session.Writer.Write(
@@ -1365,6 +1380,14 @@ public sealed partial class RunExecutor(
             });
         logger.LogInformation("Run {RunId} is {Status} ({Reason})", session.RunId, status, reason);
         hub.Publish(session.RootRunId, swept);
+
+        if (ended?.Handoff is { } handoff)
+        {
+            signals.Publish(
+                session.Tenant.SpaceId,
+                session.Tenant.UserId,
+                new UserSignal(UserSignalKinds.ThreadChanged, handoff.ThreadId, null));
+        }
 
         if (next is not null)
         {
@@ -1401,7 +1424,12 @@ public sealed partial class RunExecutor(
     /// The fenced status change. Returns the run and its thread, both locked, or null when the run's person cannot
     /// see the thread any more. The run row is locked first and the thread second, as everywhere a run is ended.
     /// </summary>
-    private async Task<(Run Run, ChatThread Thread)?> SetStatus(IServiceProvider services, RunSession session, RunStatus status, string? reason, RunError? error)
+    private async Task<(Run Run, ChatThread Thread, Message? Handoff)?> SetStatus(
+        IServiceProvider services,
+        RunSession session,
+        RunStatus status,
+        string? reason,
+        RunError? error)
     {
         var runs = services.GetRequiredService<RunRepository>();
         var run = await LockForEnding(runs, session);
@@ -1436,7 +1464,8 @@ public sealed partial class RunExecutor(
         }
 
         thread.LastActivityAt = now;
-        return (run, thread);
+        var handoff = await services.GetRequiredService<HandoffNotes>().Append(run, CancellationToken.None);
+        return (run, thread, handoff);
     }
 
     private static async Task FinishQuietRoutine(MessageRepository messages, Run run, ChatThread thread)
@@ -1605,6 +1634,7 @@ public sealed partial class RunExecutor(
         IReadOnlyDictionary<Guid, string> ToolModelNames,
         ModelCapabilities? Capabilities,
         RecalledMemory? Memory,
+        RecalledPlan? Plan,
         bool MemoryUnavailableNoted,
         string? LatestPersonMessage,
         IReadOnlyList<Bot> Children,
