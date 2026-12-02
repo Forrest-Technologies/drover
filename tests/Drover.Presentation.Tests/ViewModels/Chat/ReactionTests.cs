@@ -108,7 +108,7 @@ public sealed class ReactionTests : WorkspaceTest
         Server.Answer("PUT", good, HttpStatusCode.InternalServerError);
         await Do(() => MainPane.React(replyId, "good"));
 
-        Chat(MainPane, replyId).Reactions.Should().Equal(new ReactionSummary("love", 1, true), "the message went back");
+        Chat(MainPane, replyId).Reactions.Should().Equal(new ReactionSummary("love", 1, true));
         var toast = Toasts.Toasts.Should().ContainSingle().Subject;
         toast.Kind.Should().Be(ToastKind.Error);
         toast.Message.Should().StartWith("DroverHand could not save that reaction. ");
