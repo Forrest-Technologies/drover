@@ -101,7 +101,7 @@ public partial class PhoneCalls : Migration
             name: "fk_phone_calls_asp_net_users_principal_user_id",
             table: "phone_calls",
             column: "principal_user_id",
-            principalTable: "AspNetUsers",
+            principalTable: "users",
             principalColumn: "Id",
             onDelete: ReferentialAction.Restrict);
 
