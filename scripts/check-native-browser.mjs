@@ -1323,7 +1323,10 @@ try {
                 if (name.startsWith('bot-look-')) {
                     try {
                         await focusSettled(page);
-                        await page.getByRole('radio', { name: 'Generate', exact: true }).press('Enter');
+                        // Segmented controls have one tab stop, on the chosen option, and move with arrow keys.
+                        await page.getByRole('radio', { name: 'Character', exact: true }).press('ArrowRight');
+                        await page.getByRole('button', { name: 'Choose a picture', exact: true }).waitFor({ state: 'attached' });
+                        await page.getByRole('radio', { name: 'Picture', exact: true }).press('ArrowRight');
                         if (name === 'bot-look-missing') {
                             await page.getByRole('link', { name: 'Venice', exact: true }).waitFor({ state: 'attached' });
                         } else if (name === 'bot-look-blocked') {
