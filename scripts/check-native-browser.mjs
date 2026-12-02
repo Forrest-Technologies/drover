@@ -3097,8 +3097,16 @@ async function checkMessageReply(page, width, theme) {
         const author = source.role === 'user' ? 'You' : 'Sample bot';
         const name = source.role === 'user' ? 'You said' : 'Sample bot said';
         const message = page.getByRole('group', { name, exact: true }).filter({ hasText: source.parts[0].text });
-        await message.press('Shift+F10');
-        await reply.waitFor({ state: 'attached' });
+        await focusWhenSettled(page, message, name);
+        await page.keyboard.press('Shift+F10');
+        await reply.waitFor({ state: 'attached', timeout: 10000 }).catch(async error => {
+            await page.screenshot({ path: path.join(pictures, `reply-menu-failed-${index}-${width}-${theme}.png`) });
+            const state = await page.evaluate(() => ({
+                focus: document.activeElement?.outerHTML,
+                menu: [...document.querySelectorAll('[role="menuitem"]')].map(item => item.getAttribute('aria-label') ?? item.textContent),
+            }));
+            throw new Error(`Shift+F10 did not offer Reply: ${JSON.stringify(state)}`, { cause: error });
+        });
         await reply.press('Enter');
         await remove.waitFor({ state: 'attached' });
         await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Message to Sample bot');
