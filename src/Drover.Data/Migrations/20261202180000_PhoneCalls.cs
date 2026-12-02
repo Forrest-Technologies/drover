@@ -83,6 +83,7 @@ public partial class PhoneCalls : Migration
             columns: new[] { "space_id", "thread_id", "audience_user_id" },
             principalTable: "threads",
             principalColumns: new[] { "space_id", "id", "audience_user_id" },
+            onUpdate: ReferentialAction.Cascade,
             onDelete: ReferentialAction.Restrict);
 
         migrationBuilder.AddForeignKey(

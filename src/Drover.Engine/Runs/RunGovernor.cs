@@ -297,6 +297,19 @@ public sealed class RunGovernor(
         Func<BuiltinToolCall, CancellationToken, Task<ToolApprovalPreparation>> prepare,
         CancellationToken cancellationToken)
     {
+        var arguments = await session.Tenant.Transact(
+            async services =>
+            {
+                var requestedId = ToolCallIds.For(session.RunId, call.CallId);
+                var requested = await services.GetRequiredService<RunEventRepository>()
+                    .ListEventsOfRun(session.RunId, [RunEventTypes.ToolRequested], cancellationToken);
+                var latest = requested
+                    .Select(stored => RunEventTypes.Read<ToolRequested>(stored.Data.GetRawText()))
+                    .LastOrDefault(found => found.ToolCallId == requestedId);
+                return latest is null ? call.Arguments : JsonElement.Parse(latest.Arguments);
+            },
+            cancellationToken);
+        call = call with { Arguments = arguments };
         var prepared = await prepare(BuiltinCall(call, []), cancellationToken);
         await session.Tenant.Transact(
             async services =>
@@ -305,8 +318,7 @@ public sealed class RunGovernor(
                 var row = await services.GetRequiredService<ToolCallRepository>()
                     .GetToolCallForUpdate(id, cancellationToken);
 
-                if (row is not { Status: ToolCallStatus.PendingApproval }
-                    || !JsonElement.DeepEquals(row.Arguments, call.Arguments))
+                if (row is not { Status: ToolCallStatus.PendingApproval })
                 {
                     throw new InvalidOperationException("The approval call changed before its arguments were bound.");
                 }
