@@ -115,15 +115,29 @@ public sealed class ToolCallLedger(RunContext run)
             {
                 var calls = services.GetRequiredService<ToolCallRepository>();
                 var id = ToolCallIds.For(run.Execution.RunId, call.CallId);
+                var arguments = run.Governor.Redact(MessageParts.ToJson(call.Arguments));
 
-                if (await calls.GetToolCall(id, cancellationToken) is null)
+                if (await calls.GetToolCall(id, cancellationToken) is { } existing)
                 {
-                    var row = run.NewToolCallRow(id, tool.ToolId, call.Name, MessageParts.ToJson(call.Arguments));
-                    row.Status = ToolCallStatus.PendingApproval;
-                    row.ApprovalRequestId = requestId;
-                    row.ModelCallId = call.CallId;
-                    calls.AddToolCall(row);
+                    if (existing.Status is not ToolCallStatus.PendingApproval
+                        || existing.ApprovalRequestId != requestId
+                        && existing.ApprovalRequestId is not null)
+                    {
+                        return;
+                    }
+
+                    existing.Arguments = arguments;
+                    existing.Status = ToolCallStatus.PendingApproval;
+                    existing.ApprovalRequestId = requestId;
+                    existing.ModelCallId = call.CallId;
+                    return;
                 }
+
+                var row = run.NewToolCallRow(id, tool.ToolId, call.Name, arguments);
+                row.Status = ToolCallStatus.PendingApproval;
+                row.ApprovalRequestId = requestId;
+                row.ModelCallId = call.CallId;
+                calls.AddToolCall(row);
             },
             cancellationToken);
 
