@@ -1796,10 +1796,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint(
                             "ck_phone_calls_status",
-                            """
-                            status IN ('queued', 'in_progress', 'completed', 'failed',
-                                       'no_answer', 'cancelled', 'unknown')
-                            """);
+                            "status IN ('queued', 'in_progress', 'completed', 'failed', 'no_answer', 'cancelled', 'unknown')");
                     });
             });
 
