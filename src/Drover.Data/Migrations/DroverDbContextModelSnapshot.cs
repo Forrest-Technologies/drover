@@ -18,7 +18,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261201023603_GitTokenNamesAndOwners";
+    public override string LastMigrationId => "20261202090000_PhoneConnections";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1654,6 +1654,70 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Drover.Domain.Phone.PhoneConnection", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at")
+                    .HasDefaultValueSql("now()");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("created_by_user_id");
+
+                b.Property<Guid?>("KeySecretId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("key_secret_id");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("kind");
+
+                b.Property<string>("LastError")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)")
+                    .HasColumnName("last_error");
+
+                b.Property<Guid>("SpaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("space_id");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("status");
+
+                b.Property<DateTimeOffset?>("TestedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("tested_at");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at")
+                    .HasDefaultValueSql("now()");
+
+                b.HasKey("Id")
+                    .HasName("pk_phone_connections");
+
+                b.HasIndex("SpaceId", "Kind")
+                    .IsUnique()
+                    .HasDatabaseName("ix_phone_connections_space_id_kind");
+
+                b.ToTable("phone_connections", t =>
+                    {
+                        t.HasCheckConstraint("ck_phone_connections_status", "status IN ('pending', 'ready', 'failed', 'disabled')");
+                    });
+            });
+
         modelBuilder.Entity("Drover.Domain.Projects.Project", b =>
             {
                 b.Property<Guid>("Id")
@@ -2728,7 +2792,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("secrets", t =>
                     {
-                        t.HasCheckConstraint("ck_secrets_kind", "kind IN ('model_key', 'tool_header', 'oauth_tokens', 'oauth_client_secret', 'sandbox_provider_key', 'sandbox_token', 'push_key', 'sandbox_environment', 'decision_key', 'git_token')");
+                        t.HasCheckConstraint("ck_secrets_kind", "kind IN ('model_key', 'tool_header', 'oauth_tokens', 'oauth_client_secret', 'sandbox_provider_key', 'sandbox_token', 'push_key', 'sandbox_environment', 'decision_key', 'git_token', 'phone_caller_key')");
                     });
             });
 

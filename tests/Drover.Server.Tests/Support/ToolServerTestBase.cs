@@ -28,7 +28,7 @@ public abstract class ToolServerTestBase(PostgresServer postgres) : ServerTestBa
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     protected async Task<ApiClient> SignIn(string email, string password)
     {

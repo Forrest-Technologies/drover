@@ -161,7 +161,7 @@ public sealed class VeniceCatalogTests
 
     #endregion
 
-    #region Helpers
+    #region Protocol Fixtures
 
     private static readonly ModelEndpoint connection = new(VeniceProvider.ConnectionKind, VeniceProvider.BaseAddress);
 

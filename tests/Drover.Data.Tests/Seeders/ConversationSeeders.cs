@@ -33,17 +33,34 @@ public sealed class MessageSeeder : PlainSeeder<Message>
 
     #region Public Methods
 
-    protected override Dictionary<string, object?> Columns(SeedRow seed) => new()
+    protected override Dictionary<string, object?> Columns(SeedRow seed)
     {
-        ["id"] = Guid.CreateVersion7(),
-        ["thread_id"] = seed.Parent("threads"),
-        ["position"] = Interlocked.Increment(ref position),
-        ["role"] = "user",
-        ["author_user_id"] = seed.Placement.User,
-        ["author_bot_id"] = seed.Parent("bots"),
-        ["run_id"] = seed.Parent("runs"),
-        ["parts"] = """[{"type":"text","text":"hello"}]""",
-    };
+        var threadId = seed.Parent("threads");
+        var botId = seed.Parent("bots");
+        return new()
+        {
+            ["id"] = Guid.CreateVersion7(),
+            ["thread_id"] = threadId,
+            ["position"] = Interlocked.Increment(ref position),
+            ["role"] = "assistant",
+            ["author_bot_id"] = botId,
+            ["run_id"] = seed.Parent("runs"),
+            ["parts"] = $$"""
+                [{
+                  "type": "handoff",
+                  "child_run_id": "{{Guid.CreateVersion7()}}",
+                  "from_bot_id": "{{botId}}",
+                  "from_bot_name": "Asking bot",
+                  "to_bot_id": "{{botId}}",
+                  "delegation_thread_id": "{{threadId}}",
+                  "task": "A private task",
+                  "outcome": "done",
+                  "answer": "A private answer",
+                  "answer_cut": false
+                }]
+                """,
+        };
+    }
 
     #endregion
 }

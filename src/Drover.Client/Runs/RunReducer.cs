@@ -193,7 +193,17 @@ public static class RunReducer
         ChangeTool(
             view,
             completed.ToolCallId,
-            tool => tool.Delegation is { } work ? tool with { Delegation = work with { Outcome = completed.Outcome, Answer = completed.Summary } } : tool);
+            tool => tool.Delegation is { } work
+                ? tool with
+                {
+                    Delegation = work with
+                    {
+                        Outcome = completed.Outcome,
+                        Answer = completed.Summary,
+                        HandoffMessageId = completed.HandoffMessageId,
+                    },
+                }
+                : tool);
 
     private static RunView AddUsage(RunView view, UsageRecorded used) =>
         view with

@@ -569,7 +569,8 @@ public sealed class ChatEntry : ContentControl
             ? 0
             : Tokens.Number("DvAvatar48") + (2 * Tokens.Number("DvSpace1")) + (2 * Tokens.Number("DvBorder"))
                 + Tokens.Number("DvSpace3");
-        var inset = shape is ChatEntryShape.Tools && !with.Compact && wide ? under : 0;
+        var isHandoffNote = shown?.Tools.Any(tool => tool.Delegation is { IsNote: true }) is true;
+        var inset = shape is ChatEntryShape.Tools && !with.Compact && !isHandoffNote && wide ? under : 0;
 
         // Words further on in a turn line up with the turn's words, beside where its head stands.
         if (shape is ChatEntryShape.Continued && ring.Child is FrameworkElement laid)

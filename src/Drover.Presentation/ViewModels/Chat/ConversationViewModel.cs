@@ -1552,6 +1552,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
                 parameters.WorkAddress,
                 BotId: Bot.Id,
                 LimitsAddress: CanEditBot ? Addresses.BotLimits : null,
+                HandoffAddress: Addresses.Moment,
                 Pictures: parameters.Crew
                     .Where(bot => bot.Avatar?.FileId is not null)
                     .ToDictionary(bot => bot.Id, bot => api.FileAddress(SpaceId, bot.Avatar!.FileId!.Value))),

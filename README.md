@@ -49,7 +49,7 @@ See the [roadmap](#roadmap) for planned work.
 
 ### Bots
 
-Pick a bot in the crew list to open its main conversation. A bot can hand work to a bot below it and wait for an answer. You can open the handoff and read it. People can read handoff conversations. Posting, editing, regenerating, switching versions, and retrying are disabled there.
+Pick a bot in the crew list to open its main conversation. A bot can hand work to a bot below it and wait for an answer. When the handoff ends, its asking bot, task, outcome, and bounded answer are kept as one compact note in the target bot's main conversation for the same person. That bot can use the note as quoted context in a later run. The asking card can open the target chat at the note, and both cards open the full handoff conversation. People who cannot read the asking conversation cannot read its note. Posting, editing, regenerating, switching versions, and retrying are disabled in the handoff conversation itself.
 
 If you grant the crew tools, a bot can list, create, edit, and remove bots below it, including picking any usable model and connection in the space and granting tools within its own effective grants. Creating a bot or granting gated tools always waits for a person's approval.
 
@@ -247,7 +247,7 @@ flowchart LR
 
 Microsoft Agent Framework (the `Microsoft.Agents.AI` packages) provides DroverHand's agent loop. Each bot runs as a framework agent. DroverHand plugs its own parts into the framework's extension points: a PostgreSQL chat history provider and session store, context providers for memory notes and project instructions, middleware that checks each tool call against the bot's grants, and the framework's approval requests for tools set to Ask. All framework code lives in one project, `Drover.Agents`, so a framework update touches one place. [The agent framework notes](docs/architecture/14-agent-framework.md) list what DroverHand uses and why.
 
-A run is a job on the server with a stored event log. The apps send what you asked for and draw what the server reports, so a dropped connection picks up where it left off. Permissions sit outside the model: grants narrow down the bot tree and DroverHand checks them when a call happens, so a prompt injection reaches no further than the bot's grants. Isolation sits in the database, where each transaction carries its identity and a missing identity returns no rows. Model, tool, sandbox, memory, search, push, file, and secret providers each sit behind an interface with its own adapter project.
+A run is a job on the server with a stored event log. The apps send what you asked for and draw what the server reports, so a dropped connection picks up where it left off. Permissions sit outside the model: grants narrow down the bot tree and DroverHand checks them when a call happens, so a prompt injection reaches no further than the bot's grants. Isolation sits in the database, where each transaction carries its identity and a missing identity returns no rows. Model, tool, sandbox, memory, search, push, file, phone, and secret providers each sit behind an interface with its own adapter project.
 
 More detail: [solution layout](docs/architecture/01-solution-layout.md), [run lifecycle](docs/architecture/03-run-lifecycle.md), [MCP](docs/architecture/06-mcp.md), [sandboxes](docs/architecture/07-sandbox.md), [native client](docs/architecture/18-native-client.md), and the [decision records](docs/adr/README.md).
 

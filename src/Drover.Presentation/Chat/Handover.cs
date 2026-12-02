@@ -13,6 +13,7 @@ public sealed record Handover(
     int Depth = 0,
     Guid BotId = default,
     Func<Guid, string>? LimitsAddress = null,
+    Func<Guid, Guid, string>? HandoffAddress = null,
     IReadOnlyDictionary<Guid, string>? Pictures = null)
 {
     #region Properties

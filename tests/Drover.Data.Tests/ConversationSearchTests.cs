@@ -311,7 +311,7 @@ public sealed class ConversationSearchTests(PostgresFixture postgres)
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static DateTimeOffset Microseconds(DateTimeOffset time) =>
         new(time.Ticks - time.Ticks % (TimeSpan.TicksPerMillisecond / 1000), time.Offset);

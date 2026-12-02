@@ -207,7 +207,7 @@ public sealed class SpecialPolicyTests(PostgresFixture postgres)
 
     #endregion
 
-    #region Helpers
+    #region Data Fixtures
 
     private static async Task<List<Guid>> VisibleUsers(ServiceProvider provider, Guid? spaceId, Guid userId)
     {

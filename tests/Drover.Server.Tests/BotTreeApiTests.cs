@@ -681,7 +681,7 @@ public sealed class BotTreeApiTests(PostgresServer postgres) : ServerTestBase(po
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static BotRuleBody BlockRule(string name, bool enabled = true) =>
         new(name, enabled, "before_tool", "block", [new RuleConditionBody("tool_is") { Tools = ["time.now"] }]);

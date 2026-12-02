@@ -373,7 +373,7 @@ public sealed class RunStreamTests(PostgresServer postgres) : ServerTestBase(pos
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private (string Email, string Password, Guid UserId, Guid SpaceId) Person { get; set; }
 

@@ -116,6 +116,19 @@ public static class RunViews
         SourcePart source => new("source") { Text = source.Title, Url = source.Url.AbsoluteUri },
         ToolCallPart call => new("tool_call") { ToolCallId = call.ToolCallId, ToolName = call.ToolName, Arguments = call.Arguments.GetRawText() },
         ToolResultPart result => new("tool_result") { ToolCallId = result.ToolCallId, Result = result.Result.GetRawText(), IsError = result.IsError },
+        HandoffPart handoff => new("handoff")
+        {
+            Handoff = new HandoffPartResponse(
+                handoff.ChildRunId,
+                handoff.FromBotId,
+                handoff.FromBotName,
+                handoff.ToBotId,
+                handoff.DelegationThreadId,
+                handoff.Task,
+                handoff.Outcome.ToString().ToLowerInvariant(),
+                handoff.Answer,
+                handoff.AnswerCut),
+        },
         ImagePart image => new("image")
         {
             FileId = image.FileId,

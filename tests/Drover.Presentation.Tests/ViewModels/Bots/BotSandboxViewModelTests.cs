@@ -1489,7 +1489,7 @@ public sealed class BotSandboxViewModelTests : IAsyncDisposable
 
     #endregion
 
-    #region Helpers
+    #region Sandbox Fixtures
 
     private static BotSandboxStatus Status(string state, DateTimeOffset? lastUsed = default) =>
         new(Available: true, HasSandbox: true, state, lastUsed ?? (state is "none" ? null : now.AddMinutes(-3.5)), Desktop: true, BotWorking: false, DesktopOffered: true);

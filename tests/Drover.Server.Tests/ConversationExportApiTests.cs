@@ -405,7 +405,7 @@ public sealed class ConversationExportApiTests(PostgresServer postgres) : Server
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private async Task SeedLargeConversation(Guid spaceId, Guid userId, Guid botId, Guid threadId, int placedCount, int pendingCount)
     {
@@ -634,7 +634,7 @@ public sealed class ConversationExportLimitTests(PostgresServer postgres) : Serv
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static string ExportPath(Guid spaceId, Guid threadId, string format) =>
         $"/api/spaces/{spaceId}/threads/{threadId}/export?format={format}";
