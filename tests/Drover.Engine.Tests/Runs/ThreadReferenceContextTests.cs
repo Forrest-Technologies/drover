@@ -52,7 +52,7 @@ public sealed class ThreadReferenceContextTests(PostgresServer postgres)
     [Fact]
     public async Task A_thread_reference_uses_the_conversation_as_it_was_at_send_time()
     {
-        var script = new ScriptedModel([new TextOutput("First read."), new TextOutput("Second read.")]);
+        var script = new ScriptedModel([new TextOutput("First read.")], [new TextOutput("Second read.")]);
         await using var world = await RunWorld.Create(postgres, script);
         world.StartHost();
         var source = await world.NewThread("Plans");
@@ -107,7 +107,7 @@ public sealed class ThreadReferenceContextTests(PostgresServer postgres)
     [Fact]
     public async Task A_reader_who_cannot_see_the_referenced_conversation_is_given_no_part_of_it()
     {
-        var script = new ScriptedModel([new TextOutput("Noted."), new TextOutput("That conversation is not available.")]);
+        var script = new ScriptedModel([new TextOutput("Noted.")], [new TextOutput("That conversation is not available.")]);
         await using var world = await RunWorld.Create(postgres, script);
         world.StartHost();
         var bob = await world.AddMember(MembershipRole.Member);
