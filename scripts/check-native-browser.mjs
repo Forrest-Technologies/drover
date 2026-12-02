@@ -357,7 +357,8 @@ const editorTools = [
 ];
 const cardFixture = JSON.parse(await fs.readFile(path.join(repository, 'tests/Drover.Presentation.Tests/Fixtures/agent-cards.messages.json'), 'utf8'));
 // Reopened answers keep their original choices; the interaction scenes expand their own card fixtures below.
-const quoteFixture = structuredClone(cardFixture).map(message => ({
+const quoteFixture = JSON.parse(await fs.readFile(path.join(repository,
+    'tests/Drover.Presentation.Tests/Fixtures/card-answer-quotes.messages.json'), 'utf8')).map(message => ({
     ...message,
     threadId: thread.id,
     runPrincipalUserId: message.runPrincipalUserId ? person.userId : null,

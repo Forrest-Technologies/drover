@@ -89,7 +89,9 @@ public sealed class CardAnswersTests(PostgresServer postgres)
         var (world, threadId, cardId) = await Show(Picker);
         await using var owned = world;
         var answer = new CardAnswer(cardId, Choices: [1]);
-        var card = JsonSerializer.Deserialize<CardSpec>(Picker)!;
+        var result = (await world.ReadMessages(threadId)).SelectMany(message => message.Parts)
+            .OfType<ToolResultPart>().Single(part => part.ToolCallId == cardId).Result;
+        var card = result.Deserialize<CardSpec>(new JsonSerializerOptions { AllowOutOfOrderMetadataProperties = true })!;
 
         (await Post(world, threadId, answer)).Problem.Should().Be(PostProblem.None);
         var stored = (await world.ReadMessages(threadId)).Single(message => message.Parts.OfType<AnswerPart>().Any());

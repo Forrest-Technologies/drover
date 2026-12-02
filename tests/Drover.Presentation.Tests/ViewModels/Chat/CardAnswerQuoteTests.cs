@@ -99,7 +99,7 @@ public sealed class CardAnswerQuoteTests
     [Fact]
     public void The_live_run_and_the_reopened_conversation_show_the_same_quote()
     {
-        var events = Read<RunEventResponse[]>("agent-cards.json");
+        var events = Read<RunEventResponse[]>("card-answer-quotes.json");
         var run = RunReducer.Apply(RunView.Start(events[0].RunId), events);
         var reader = new CardReader(person, ReadOnly: false, IsShared: false);
         var live = run.Messages.ToChatMessages(
@@ -143,7 +143,7 @@ public sealed class CardAnswerQuoteTests
     private static IReadOnlyList<ChatMessage> Draw(IReadOnlyList<MessageResponse> stored) =>
         stored.Select(MessageView.From).ToChatMessages(cardReader: new(person, false, false));
 
-    private static MessageResponse[] ReadMessages() => Read<MessageResponse[]>("agent-cards.messages.json");
+    private static MessageResponse[] ReadMessages() => Read<MessageResponse[]>("card-answer-quotes.messages.json");
 
     private static T Read<T>(string fixture) =>
         JsonSerializer.Deserialize<T>(
