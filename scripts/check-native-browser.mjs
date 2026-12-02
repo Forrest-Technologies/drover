@@ -3150,6 +3150,10 @@ async function checkMessageReply(page, width, theme) {
         await remove.press('Enter');
         await remove.waitFor({ state: 'detached' });
 
+        // The touch hold can leave selected text. A fresh click clears that selection before testing the
+        // message menu; right-clicking an existing selection intentionally keeps the platform's text menu.
+        const selected = await messageBounds(text);
+        await page.mouse.click(selected.x + selected.width / 2, selected.y + selected.height / 2);
         const visible = await messageBounds(text);
         await page.mouse.click(visible.x + visible.width / 2, visible.y + visible.height / 2, { button: 'right' });
         await reply.waitFor({ state: 'attached' }).catch(async error => {
