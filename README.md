@@ -80,7 +80,8 @@ Sometimes a model replies with raw tool-call markup. DroverHand shows an unusabl
 
 You can connect an MCP server without authentication or use a header or sign-in. DroverHand encrypts stored headers. If a server changes a tool's definition, DroverHand marks that tool's grants for review.
 
-Built-in tools include time, web page reading, memory notes, a private game plan, handoffs, and crew management. Web search uses the search service you configure. Image creation uses the bot's model.
+Built-in tools include time, web page reading, memory notes, a private game plan, handoffs, crew management, and
+outbound phone calls. Web search uses the search service you configure. Image creation uses the bot's model.
 
 To enable sandboxes, add the provider key to `.env` and restart. The status page confirms setup or tells you which setting is missing. A bot with a sandbox can run commands, read and write files, and send files back to you.
 
@@ -130,7 +131,7 @@ We wrote DroverHand so that a bug in feature code shouldn't leak one person's da
 | What a bot may do | DroverHand only sends a model the tools its bot is granted. A child bot can't have more than its parent. The tool gate reads the grant again when the call happens. |
 | Approval | Set a grant to Ask and the run waits for a person to approve or deny the call. |
 | Rules | Rules run when a message arrives, before and after a tool call, and before a reply. They match on the tool, its kind, text, built-in patterns (email addresses, card numbers, keys), time of day, or how big the run has grown. A rule can also be one sentence, read by the space's decision model, before a tool or before a reply. A sentence about tools asks a person only for the calls it applies to, or when the check is unsure or fails. The other calls run, and the row records that the check cleared them. |
-| Untrusted text | DroverHand treats tool results, web pages, and tool descriptions as data. They can't change a grant. |
+| Untrusted text | DroverHand treats tool results, web pages, call summaries, transcripts, and tool descriptions as data. They can't change a grant. |
 | Secrets | DroverHand encrypts model keys, tool headers, and sign-ins with a key ring on your server, and no endpoint returns them. It scrubs known secrets and common token shapes from tool arguments and results before storing them. |
 | Server policy | The operator sets limits for private network access, sandbox network and size, schedules, file sizes, handoff budgets, and open registration. The self-hosted default is loose, for one trusted operator. A stricter preset locks the rules. A space or a bot can tighten a limit but not loosen it. |
 | Audit | The audit log records changes to bots, projects, extensions, and spaces, with the person who made them, or the bot and the person it acted for. |
@@ -182,7 +183,10 @@ The log prints a one-time setup code. Open [localhost:8080/setup](http://localho
 
 **Connect a tool server.** In Tool connections (`/tools`), add the server's MCP address. Choose no authentication, a header, or a sign-in. Then grant its tools to a bot in the bot editor (`/bots`).
 
-**Connect a phone provider.** In Tool connections (`/tools`), add a phone provider and test its key. Grant **Place a phone call** to a bot, choosing **Ask me first** or **Call without asking**. The person sees the exact number and spoken task before an Ask call is placed. Calls are off in the hosted preset.
+**Connect a phone provider.** In Tool connections (`/tools`), add a phone provider and test its key. Grant **Place a
+phone call**, **Check a phone call**, and **Read a call transcript** to a bot. Choose **Ask me first** or **Call without
+asking** for placing calls. The [phone setup guide](docs/phone-calls.md) covers connecting Bland and making the first
+call. Calls are off in the hosted preset.
 
 **Reach it from another device.** Point a domain at the machine, open ports 80 and 443, and start DroverHand behind the bundled HTTPS proxy:
 

@@ -248,6 +248,12 @@ public sealed class PhoneConnectionsPage : Screen
         }
 
         headerContent.Children.Add(header);
+        headerContent.Children.Add(new Link
+        {
+            Text = "Read the phone setup guide",
+            Address = "https://github.com/Forrest-Technologies/droverhand/blob/develop/docs/phone-calls.md",
+            OpensBeside = true,
+        });
 
         var dialogOpen = model.Editing || model.Replacing is not null || model.Disconnecting is not null;
         if (!dialogOpen && model.TestMessage is { } okMessage)

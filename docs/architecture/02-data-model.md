@@ -141,7 +141,7 @@ Notes:
 - `tools.state` is `available` or `missing`. A tool that disappears from a server keeps its row and its grants, marked missing.
 - `tool_connections.auth_kind` is `none`, `header`, or `oauth`. `credential_scope` is `space` or `per_user`.
 - A `tool_connection_credentials` row whose audience is everyone is a credential shared by the whole space. A row whose audience is one user is readable only inside a transaction running for that user. That is how a bot acting for one person cannot use another person's sign-in: the database will not return the row.
-- A `phone_calls` row points back to its bot, thread, and run with foreign keys that include `space_id`, so deleting a conversation deletes its call rows with the rest of its conversation-owned rows. The provider call itself runs with no tenant scope open; a new short scope writes this row and its `phone.call_placed` audit entry after the provider answers.
+- A `phone_calls` row points back to its bot, thread, and run with foreign keys that include `space_id`, so deleting a conversation deletes its call rows with the rest of its conversation-owned rows. The provider call itself runs with no tenant scope open; a new short scope writes this row and its `phone.call_placed` audit entry after the provider answers. Status and transcript reads look up the provider call id in this space's rows before asking the provider. A status read writes the refreshed state and time in a later short scope.
 
 ## Conversations and runs
 
