@@ -3383,6 +3383,10 @@ async function checkApprovalKeepsPosition(page, width, theme) {
     }
     assert.ok(inside(firstButton),
         `The first approval is inside the conversation: ${JSON.stringify({ firstButton, scrollArea })}.`);
+    // Leave room below the current offset before a waiting card shrinks into its answered row. At the foot,
+    // the new scroll range can clamp the old offset even when the reader's position is restored correctly.
+    await page.mouse.wheel(0, -scrollArea.height / 6);
+    await page.waitForTimeout(400);
     const anchor = await page.evaluate(() => {
         const inView = [...document.querySelectorAll('[role="group"]')].find(node => {
             const box = node.getBoundingClientRect();
