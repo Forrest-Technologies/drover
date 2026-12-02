@@ -201,8 +201,8 @@ public static partial class ToolCards
         return new SecretInput(
             call.ToolCallId,
             Text(arguments, "label"),
-            Number(arguments, "x") ?? 0,
-            Number(arguments, "y") ?? 0,
+            Integer(arguments, "x") ?? 0,
+            Integer(arguments, "y") ?? 0,
             arguments.TryGetProperty("submit", out var submit) && submit.ValueKind is JsonValueKind.True,
             phase.Value);
     }
@@ -415,6 +415,13 @@ public static partial class ToolCards
         values.TryGetProperty(name, out var value)
             ? value.ValueKind is JsonValueKind.String ? ToolResults.StringOf(value) ?? string.Empty : value.GetRawText()
             : string.Empty;
+
+    private static int? Integer(JsonElement values, string name) =>
+        values.TryGetProperty(name, out var value)
+            && value.ValueKind is JsonValueKind.Number
+            && value.TryGetInt32(out var number)
+                ? number
+                : null;
 
     private static string OneLine(string text) => WhiteSpace().Replace(text, " ").Trim();
 

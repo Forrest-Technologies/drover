@@ -252,15 +252,17 @@ public static class ChatRows
     /// A waiting call inside handed work is asked for by the bot that made it. A request for a person at the bot's
     /// screen has a card of its own, where the conversation says what such a request needs.
     /// </summary>
-    public static ToolCardShape Shape(ToolCard tool, ScreenTakeovers? takeovers) =>
-        (tool.Card, tool.Delegation, tool.Takeover, tool.SecretInput, takeovers) switch
+    public static ToolCardShape Shape(ToolCard tool, ScreenTakeovers? takeovers)
     {
-        ({ }, _, _, _, _) => ToolCardShape.Card,
-        (_, { }, _, _, _) => ToolCardShape.Delegation,
-        (_, _, { }, _, { }) => ToolCardShape.Takeover,
-        (_, _, _, { }, { }) => ToolCardShape.SecretInput,
-        _ => ToolCardShape.Plain,
-    };
+        return (tool.Card, tool.Delegation, tool.Takeover, tool.SecretInput, takeovers) switch
+        {
+            ({ }, _, _, _, _) => ToolCardShape.Card,
+            (_, { }, _, _, _) => ToolCardShape.Delegation,
+            (_, _, { }, _, { }) => ToolCardShape.Takeover,
+            (_, _, _, { }, { }) => ToolCardShape.SecretInput,
+            _ => ToolCardShape.Plain,
+        };
+    }
 
     /// <summary>
     /// A bot beneath works on its own screen, which opens from its sandbox page. A person who does not use screens, or

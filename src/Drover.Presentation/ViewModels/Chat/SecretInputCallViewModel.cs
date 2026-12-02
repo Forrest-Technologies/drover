@@ -42,12 +42,12 @@ public sealed class SecretInputCallViewModel : ObservableObject
 
     #region Public Methods
 
-    public async Task Load()
+    public async Task<string?> Load()
     {
         if (Loading || Sending || Card is not null || Secret.Phase is not SecretInputPhase.Asked
             || Takeovers.LoadSecretInput is null)
         {
-            return;
+            return Problem;
         }
 
         Loading = true;
@@ -59,13 +59,15 @@ public sealed class SecretInputCallViewModel : ObservableObject
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
-            Problem = Failures.Sentence(exception);
+            return Problem = Failures.Sentence(exception);
         }
         finally
         {
             Loading = false;
             OnPropertyChanged(string.Empty);
         }
+
+        return Problem;
     }
 
     public async Task<string?> Send(string value, int x, int y)

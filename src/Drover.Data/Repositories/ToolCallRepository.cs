@@ -39,7 +39,7 @@ public sealed class ToolCallRepository(DroverDbContext db)
             call => call.RunId == runId
                 && call.Id != toolCallId
                 && call.Status == ToolCallStatus.PendingApproval
-                && (call.ToolName == "computer.ask_secret" || call.ToolName == "computer_ask_secret")),
+                && (call.ToolName == "computer.ask_secret" || call.ToolName == "computer_ask_secret"),
             cancellationToken);
 
     /// <summary>The run's calls that started and have no outcome: after a restart, the ones a kill cut off.</summary>
