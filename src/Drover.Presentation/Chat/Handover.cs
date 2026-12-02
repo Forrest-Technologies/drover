@@ -13,7 +13,8 @@ public sealed record Handover(
     int Depth = 0,
     Guid BotId = default,
     Func<Guid, string>? LimitsAddress = null,
-    Func<Guid, Guid, string>? HandoffAddress = null)
+    Func<Guid, Guid, string>? HandoffAddress = null,
+    IReadOnlyDictionary<Guid, string>? Pictures = null)
 {
     #region Properties
 
@@ -25,6 +26,8 @@ public sealed record Handover(
     #region Public Methods
 
     public string NameOf(Guid botId) => Names.GetValueOrDefault(botId) ?? Unknown;
+
+    public string? PictureOf(Guid botId) => Pictures?.GetValueOrDefault(botId);
 
     /// <summary>The same, one level down: for the messages of the bot that was handed the work.</summary>
     public Handover Below(string childName, Guid childId = default) =>

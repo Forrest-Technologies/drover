@@ -42,8 +42,25 @@ public sealed class BotRepository(DroverDbContext db)
     public Task<int> CountBots(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
         db.Bots.CountAsync(bot => ids.Contains(bot.Id) && bot.Status != BotStatus.Removed, cancellationToken);
 
+    public Task<bool> AvatarFileExists(Guid fileId, CancellationToken cancellationToken) =>
+        db.Files.AnyAsync(
+            file => file.Id == fileId
+                && file.BotId != null
+                && (file.ContentType == "image/png"
+                    || file.ContentType == "image/jpeg"
+                    || file.ContentType == "image/webp")
+                && file.Width == file.Height
+                && file.Width > 0,
+            cancellationToken);
+
     public Task<bool> FileExists(Guid fileId, CancellationToken cancellationToken) =>
         db.Files.AnyAsync(file => file.Id == fileId, cancellationToken);
+
+    public Task<bool> AvatarUsedByAnotherBot(Guid botId, Guid fileId, CancellationToken cancellationToken) =>
+        db.Bots.AnyAsync(bot => bot.Id != botId && bot.Avatar.FileId == fileId, cancellationToken);
+
+    public Task<bool> AvatarUsesFile(Guid fileId, CancellationToken cancellationToken) =>
+        db.Bots.AnyAsync(bot => bot.Avatar.FileId == fileId, cancellationToken);
 
     /// <summary>The bot that holds this handle, if it has not been removed.</summary>
     public Task<Bot?> FindBotByHandle(string handle, CancellationToken cancellationToken) =>

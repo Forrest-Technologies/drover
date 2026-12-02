@@ -55,6 +55,8 @@ public sealed record DelegationItem(
     /// </summary>
     public IReadOnlyList<ChatMessage> Work { get; init; } = [];
 
+    public string? ChildPicture { get; init; }
+
     /// <summary>The handoff count and cap when the server refused for the bot's handoff limit.</summary>
     public DelegationLimit? RefusalLimit { get; init; }
 
