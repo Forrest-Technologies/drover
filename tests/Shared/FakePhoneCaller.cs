@@ -13,6 +13,8 @@ public sealed class FakePhoneCallerProvider(
 
     private readonly ConcurrentQueue<FakePhoneCall> calls = new();
 
+    private readonly ConcurrentQueue<FakePhoneRead> reads = new();
+
     private int nextCall;
 
     #endregion
@@ -30,6 +32,10 @@ public sealed class FakePhoneCallerProvider(
     public bool FailWithKey { get; set; }
 
     public IReadOnlyList<FakePhoneCall> Calls => [.. calls];
+
+    public PhoneCallDetails? CallDetails { get; set; }
+
+    public IReadOnlyList<FakePhoneRead> Reads => [.. reads];
 
     #endregion
 
@@ -66,6 +72,20 @@ public sealed class FakePhoneCallerProvider(
         return placed;
     }
 
+    internal PhoneCallDetails Read(string callId, string key, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (key != apiKey)
+        {
+            throw new PhoneCallerException(PhoneCallerFailure.InvalidKey, "The provider rejected the key.");
+        }
+
+        reads.Enqueue(new(callId, TenantScope.IsOpenInCurrentFlow));
+        return CallDetails
+            ?? throw new PhoneCallerException(PhoneCallerFailure.NotFound, "The provider could not find that call.");
+    }
+
     #endregion
 }
 
@@ -83,9 +103,11 @@ public sealed class FakePhoneCaller(FakePhoneCallerProvider provider, string key
         Task.FromResult(provider.Place(request, key, cancellationToken));
 
     public Task<PhoneCallDetails> GetCall(string callId, CancellationToken cancellationToken) =>
-        throw new NotSupportedException("The engine's fake phone caller does not fetch call status.");
+        Task.FromResult(provider.Read(callId, key, cancellationToken));
 
     #endregion
 }
 
 public sealed record FakePhoneCall(PlacePhoneCallRequest Request, bool ScopeWasOpen, string Id);
+
+public sealed record FakePhoneRead(string Id, bool ScopeWasOpen);

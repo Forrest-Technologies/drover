@@ -41,7 +41,9 @@ public static partial class ToolCards
         ("memory.list", new("Reading its notes", "Read its notes", "read its notes")),
         ("delegate", new("Handing work over", "Handed work over", "hand work to a bot beneath it")),
         ("message_bot", new("Messaging a bot", "Messaged a bot", "message another bot")),
-        ("phone.call", new("Placing a phone call", "Placed a phone call", "place a phone call")));
+        ("phone.call", new("Placing a phone call", "Placed a phone call", "place a phone call")),
+        ("phone.status", new("Checking a phone call", "Checked a phone call", "check a phone call")),
+        ("phone.transcript", new("Reading a call transcript", "Read a call transcript", "read a call transcript")));
 
     #endregion
 
