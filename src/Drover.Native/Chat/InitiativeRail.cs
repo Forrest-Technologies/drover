@@ -240,7 +240,7 @@ public sealed class InitiativeRail : Grid
             var ready = model.State is InitiativePanelState.Ready;
             loading.Visibility = Shown(model.State is InitiativePanelState.Loading);
             failed.Visibility = Shown(model.State is InitiativePanelState.Failed);
-            failed.Cause = model.Problem;
+            failed.Cause = model.Problem ?? "The server did not answer.";
             foreach (var control in column.Children.Skip(2))
             {
                 control.Visibility = Shown(ready);
@@ -278,7 +278,7 @@ public sealed class InitiativeRail : Grid
             spend.Text = model.SpendWords;
             budgetSpent.Text = model.BudgetSpentWords;
             availability.Text = model.Availability;
-            availability.Kind = model.DeploymentAllowed && model.BotAllowed ? NoteKind.Info : NoteKind.Warn;
+            availability.Kind = model.DeploymentAllowed && model.BotAllowed ? NoteKind.Info : NoteKind.Danger;
             saveProblem.Text = model.SaveProblem;
             save.IsEnabled = !model.Saving;
             gamePlan.Shown(model.Plan.Count > 0 || model.Level is not "off");
