@@ -89,7 +89,7 @@ public sealed class AnimatedLookPreviews(TimeProvider time)
         lock (gate)
         {
             var preview = previews[id];
-            var states = new Dictionary<string, AnimatedLookStateFrames>(preview.States);
+            Dictionary<string, AnimatedLookStateFrames> states = [.. preview.States];
             states[state.State] = state;
             var updated = preview with { States = states };
             previews[id] = updated;
