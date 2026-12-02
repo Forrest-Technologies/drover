@@ -433,6 +433,8 @@ public sealed class MessageList : Grid
         startHead.BotName = thinkingHead.BotName = list.BotName;
         startHead.Hue = thinkingHead.Hue = list.BotHue;
         startHead.ImageUrl = thinkingHead.ImageUrl = list.BotPicture;
+        startHead.SheetUrl = thinkingHead.SheetUrl = list.BotSheetAddress;
+        startHead.Sheet = thinkingHead.Sheet = list.BotSheet;
         startHint.Text = list.StartHint;
 
         // The messages stand between the hint that opens an empty conversation and what follows the newest of them.
@@ -555,6 +557,8 @@ public sealed class MessageList : Grid
         {
             BotId = list.BotId,
             BotPicture = list.BotPicture,
+            BotSheetAddress = list.BotSheetAddress,
+            BotSheet = list.BotSheet,
             Asker = list.Asker,
             TimeFormat = display.MessageTimes,
             RunAddress = list.RunAddress,
@@ -573,6 +577,8 @@ public sealed class MessageList : Grid
             ChangeText = list.OnChangeText is null ? null : list.ChangeText,
             Answered = answered,
             FocusAnswer = focusAnswer,
+            ShowMessage = ShowMoment,
+            Reply = list.Reply,
         };
 
         return parameters = now == parameters ? parameters : now;

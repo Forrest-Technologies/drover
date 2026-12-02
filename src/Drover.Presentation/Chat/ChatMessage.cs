@@ -26,6 +26,8 @@ public sealed record ChatMessage(string Key, bool FromPerson, string Text, bool 
 
     public QuoteView? Quote { get; init; }
 
+    public bool MayReply { get; init; }
+
     public IReadOnlyList<SharedFile> Files { get; init; } = [];
 
     public string? Reasoning { get; init; }

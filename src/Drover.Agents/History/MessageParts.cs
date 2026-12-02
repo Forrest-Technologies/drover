@@ -26,7 +26,7 @@ public static class MessageParts
         new(
             CarriesHandoff(message) ? ChatRole.User : ToChatRole(message.Role),
             [
-                .. message.Parts
+                .. message.Parts.OrderBy(part => part is QuotePart ? 0 : 1)
                     .Where(part => message.Role is not MessageRole.Assistant || !IsFile(part))
                     .SelectMany(part => ToContents(part, files, readableThreads)),
             ])
@@ -127,6 +127,7 @@ public static class MessageParts
     private static AIContent? ToContent(MessagePart part, IReadOnlySet<Guid>? readableThreads) => part switch
     {
         TextPart text => new TextContent(text.Text),
+        QuotePart quote => new TextContent(QuoteText(quote)),
         ReasoningPart reasoning => new TextReasoningContent(reasoning.Text),
         ToolCallPart call => new FunctionCallContent(call.CallId, call.ToolName, ToArguments(call.Arguments)),
         ToolResultPart result => ToolResult(result.CallId, result.Result, result.IsError),
@@ -136,6 +137,13 @@ public static class MessageParts
             ThreadReference.DescribeForModel(reference, readableThreads?.Contains(reference.ThreadId) ?? false)),
         _ => null,
     };
+
+    private static string QuoteText(QuotePart quote)
+    {
+        var lines = quote.Excerpt.Replace("\r", string.Empty, StringComparison.Ordinal).Split('\n');
+        var excerpt = string.Join("\n", lines.Select(line => $"> {line}"));
+        return $"Replying to {quote.AuthorLabel}'s earlier message, quoted for reference:\n{excerpt}";
+    }
 
     // A model streams its reasoning in small pieces, and a message can hold them one by one. Pieces next to each other
     // are one thought, stored as one text, exactly as streamed; reasoning on either side of anything else stays apart.

@@ -61,6 +61,10 @@ public sealed class MessageListViewModel : ObservableObject
 
     public string? BotPicture { get; set; }
 
+    public string? BotSheetAddress { get; set; }
+
+    public SpriteSheetBody? BotSheet { get; set; }
+
     /// <summary>The bot that wrote the messages a person would have, on a bot's side of work handed to it.</summary>
     public string? Asker { get; set; }
 
@@ -141,6 +145,8 @@ public sealed class MessageListViewModel : ObservableObject
 
     /// <summary>Sends a card answer as a person’s message and returns a refusal if it could not be sent.</summary>
     public Func<CardAnswer, Task<string?>>? SendCard { get; set; }
+
+    public Action<ChatMessage>? Reply { get; set; }
 
     /// <summary>Where a reply leads to the run that wrote it, as a timeline. Without it, replies lead nowhere.</summary>
     public Func<Guid, string>? RunAddress { get; set; }

@@ -143,6 +143,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         List.OnChangeText = (messageId, text) => Rendered(ChangeText(messageId, text));
         List.Decide = Decide;
         List.SendCard = SendCard;
+        List.Reply = Reply;
         List.Forget = Forget;
         List.ReadWhole = ReadWhole;
         List.LoadUsage = runId => api.GetRunUsage(SpaceId, runId);
@@ -395,6 +396,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         stored = [];
         history = [];
         thread = null;
+        Composer.OpenConversation();
 
         // A new conversation has handed nothing out yet; the one shown before may have.
         if (!ReadOnly)
@@ -662,6 +664,24 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         Changed();
     }
 
+    private void Reply(ChatMessage source)
+    {
+        if (ReadOnly || !source.MayReply)
+        {
+            return;
+        }
+
+        var author = source.FromPerson ? source.Owned ? "You" : source.SentBy ?? "Person" : Bot.Name;
+        var words = source.Text;
+        if (string.IsNullOrWhiteSpace(words))
+        {
+            words = source.Files.Count > 0 ? source.Files[0].Name : string.Empty;
+        }
+
+        Composer.Reply(new(author, QuoteExcerpt.Of(words), null, source.Key, true));
+        Changed();
+    }
+
     private async Task<bool> Send(string text) => await PostMessage(text, null) is null;
 
     private Task<string?> SendCard(CardAnswer answer) => ReadOnly || thread is null || sending
@@ -670,6 +690,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
     private async Task<string?> PostMessage(string? text, CardAnswer? answer)
     {
+        var quote = answer is null ? Composer.Quote : null;
         sending = true;
         (problem, notice) = (null, null);
         string? refusal = null;
@@ -681,7 +702,9 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
             thread = await OpenThread();
             var fileIds = inFlight = answer is null ? draft.FileIds : [];
             var sent = answer is null
-                ? await api.SendMessage(SpaceId, thread.Id, text!, fileIds: fileIds)
+                ? await api.SendMessage(SpaceId, thread.Id, text!, fileIds: fileIds,
+                    quote: quote?.MessageKey is { } key && Guid.TryParse(key, out var source)
+                        ? new QuoteRequest(thread.Id, source) : null)
                 : await api.SendMessage(SpaceId, thread.Id, answer);
 
             // Only the files that went: one attached while the message was on its way stays for the next.
@@ -1602,7 +1625,13 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
                     HandoffAddress: Addresses.Moment,
                     Pictures: parameters.Crew
                         .Where(bot => bot.Avatar?.FileId is not null)
-                        .ToDictionary(bot => bot.Id, bot => api.FileAddress(SpaceId, bot.Avatar!.FileId!.Value))),
+                        .ToDictionary(bot => bot.Id, bot => api.FileAddress(SpaceId, bot.Avatar!.FileId!.Value)),
+                    SheetPictures: parameters.Crew
+                        .Where(bot => bot.Avatar?.SheetFileId is not null)
+                        .ToDictionary(bot => bot.Id, bot => api.FileAddress(SpaceId, bot.Avatar!.SheetFileId!.Value)),
+                    Sheets: parameters.Crew
+                        .Where(bot => bot.Avatar?.Sheet is not null)
+                        .ToDictionary(bot => bot.Id, bot => bot.Avatar!.Sheet!)),
                 Reader,
                 session.Current is { } person ? new CardReader(person.UserId, ReadOnly, thread?.IsShared is true) : null)
             .OfferingVersions(idle: !ReadOnly && !loading && !LoadFailed && !sending && !changing && !Working && thread is not null)
@@ -1730,6 +1759,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         List.BotName = Bot.Name;
         List.BotHue = BotIdentity.Hue(Bot.Id);
         List.BotPicture = Bot.Avatar?.FileId is { } picture ? api.FileAddress(SpaceId, picture) : null;
+        List.BotSheetAddress = Bot.Avatar?.SheetFileId is { } sheet ? api.FileAddress(SpaceId, sheet) : null;
+        List.BotSheet = Bot.Avatar?.Sheet;
         List.Thinking = Thinking;
         List.Working = Working;
         List.Waiting = Waiting;

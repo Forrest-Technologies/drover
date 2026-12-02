@@ -15,6 +15,12 @@ public sealed class Composer : Grid
 
     private readonly AttachmentTray tray = new();
 
+    private readonly QuoteAbove quote = new() { Draft = true };
+
+    private readonly IconButton removeQuote = new() { Icon = IconName.Close, Label = "Remove quote" };
+
+    private readonly Grid quoteRow = new() { Visibility = Visibility.Collapsed };
+
     private readonly MenuItem attach = new();
 
     private readonly MenuItem pickModel = new() { Content = ComposerViewModel.ModelLabel, OpensFlyout = true };
@@ -119,6 +125,13 @@ public sealed class Composer : Grid
         BuildRow();
 
         dropNote.Visibility = Visibility.Collapsed;
+        quoteRow.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        quoteRow.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        Grid.SetColumn(removeQuote, 1);
+        quoteRow.Children.Add(quote);
+        quoteRow.Children.Add(removeQuote);
+        removeQuote.Click += (_, _) => model?.RemoveQuote();
+        column.Children.Add(quoteRow);
         column.Children.Add(tray);
         column.Children.Add(frame);
         column.Children.Add(dropNote);
@@ -369,6 +382,8 @@ public sealed class Composer : Grid
             field.SelectionStart = field.Text.Length;
         }
 
+        quoteRow.Visibility = shown.Quote is null ? Visibility.Collapsed : Visibility.Visible;
+        quote.Show(shown.Quote is { } source ? source with { Reachable = false } : null, shown.BotName);
         field.IsEnabled = !shown.Disabled;
         placeholder.Text = shown.Placeholder;
         placeholder.Visibility = field.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -497,6 +512,12 @@ public sealed class Composer : Grid
     // Send button sends.
     private async void Pressed(object sender, KeyRoutedEventArgs key)
     {
+        if (key.Key is VirtualKey.Escape && model?.Escape() is true)
+        {
+            key.Handled = true;
+            return;
+        }
+
         var shift = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift)
             .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
 
