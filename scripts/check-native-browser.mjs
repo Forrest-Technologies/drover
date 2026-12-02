@@ -3097,6 +3097,7 @@ async function checkMessageReply(page, width, theme) {
         const author = source.role === 'user' ? 'You' : 'Sample bot';
         const name = source.role === 'user' ? 'You said' : 'Sample bot said';
         const message = page.getByRole('group', { name, exact: true }).filter({ hasText: source.parts[0].text });
+        const text = message.getByText(source.parts[0].text, { exact: true });
         await focusWhenSettled(page, message, name);
         await page.keyboard.press('Shift+F10');
         await reply.waitFor({ state: 'attached', timeout: 10000 }).catch(async error => {
@@ -3114,7 +3115,7 @@ async function checkMessageReply(page, width, theme) {
         await field.press('Escape');
         await remove.waitFor({ state: 'detached' });
 
-        const bounds = await showOnCanvas(page, message);
+        const bounds = await showOnCanvas(page, text);
         const x = bounds.x + bounds.width / 2;
         const y = bounds.y + bounds.height / 2;
         const cdp = await page.context().newCDPSession(page);
@@ -3128,7 +3129,7 @@ async function checkMessageReply(page, width, theme) {
         await remove.press('Enter');
         await remove.waitFor({ state: 'detached' });
 
-        const visible = await showOnCanvas(page, message);
+        const visible = await showOnCanvas(page, text);
         await page.mouse.click(visible.x + visible.width / 2, visible.y + visible.height / 2, { button: 'right' });
         await reply.waitFor({ state: 'attached' });
         await reply.press('Enter');
