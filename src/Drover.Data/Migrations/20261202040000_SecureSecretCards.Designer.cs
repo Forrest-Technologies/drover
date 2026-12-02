@@ -2371,10 +2371,7 @@ partial class SecureSecretCards
                     {
                         t.HasCheckConstraint(
                             "ck_tool_calls_status",
-                            """
-                            status IN ('pending_approval', 'claimed', 'approved', 'denied',
-                                       'running', 'completed', 'failed', 'interrupted')
-                            """);
+                            "status IN ('pending_approval', 'claimed', 'approved', 'denied', 'running', 'completed', 'failed', 'interrupted')");
                     });
             });
 
