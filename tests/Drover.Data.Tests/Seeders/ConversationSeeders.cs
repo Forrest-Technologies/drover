@@ -47,7 +47,7 @@ public sealed class MessageSeeder : PlainSeeder<Message>
 
     // A handoff note is the other shape a message row has: written by a bot in a main thread. Seeded beside the
     // person's row so both keep their row-level security coverage.
-    protected override IReadOnlyList<IReadOnlyDictionary<string, object?>> ExtraRows(SeedRow seed)
+    public override IReadOnlyList<IReadOnlyDictionary<string, object?>> ExtraRows(SeedRow seed)
     {
         var threadId = seed.Parent("threads");
         var botId = seed.Parent("bots");
