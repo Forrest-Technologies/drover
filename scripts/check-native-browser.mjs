@@ -3660,24 +3660,26 @@ async function checkReactions(page, width, theme) {
     await love.dispatchEvent('click');
     await page.getByRole('button', { name: 'Love, you', exact: true }).waitFor({ state: 'attached', timeout: 10000 });
     await page.screenshot({ path: path.join(pictures, `conversation-reactions-chips-${width}-${theme}.png`) });
+    await love.first().waitFor({ state: 'hidden', timeout: 5000 });
 
     // The person's own message opens the same menu by Shift+F10, and the arrow keys move along the bar.
     await page.mouse.click(personBox.x + personBox.width / 2, personBox.y + personBox.height / 2);
     await page.keyboard.press('Shift+F10');
-    if (await love.count() === 0) {
+    if (!await love.first().isVisible().catch(() => false)) {
         await page.getByRole('button', { name: 'More actions for your message', exact: true }).dispatchEvent('click');
     }
-    await love.waitFor({ state: 'attached', timeout: 5000 });
+    await love.first().waitFor({ state: 'visible', timeout: 5000 });
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('Enter');
     await page.getByRole('button', { name: 'Good, you', exact: true }).waitFor({ state: 'attached', timeout: 10000 });
+    await love.first().waitFor({ state: 'hidden', timeout: 5000 });
 
     await page.mouse.click(personBox.x + personBox.width / 2, personBox.y + personBox.height / 2);
     await page.keyboard.press('Shift+F10');
-    if (await love.count() === 0) {
+    if (!await love.first().isVisible().catch(() => false)) {
         await page.getByRole('button', { name: 'More actions for your message', exact: true }).dispatchEvent('click');
     }
-    await love.waitFor({ state: 'attached', timeout: 5000 });
+    await love.first().waitFor({ state: 'visible', timeout: 5000 });
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('Enter');
@@ -3697,7 +3699,7 @@ async function checkReactions(page, width, theme) {
     if (await love.count() === 0) {
         await page.getByRole('button', { name: 'More actions for your message', exact: true }).dispatchEvent('click');
     }
-    await love.waitFor({ state: 'attached', timeout: 5000 });
+    await love.first().waitFor({ state: 'visible', timeout: 5000 });
     await page.getByRole('button', { name: 'Question', exact: true }).dispatchEvent('click');
     await page.getByText(/DroverHand could not save that reaction/).first()
         .waitFor({ state: 'visible', timeout: 10000 });
