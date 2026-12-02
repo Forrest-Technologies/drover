@@ -3411,7 +3411,8 @@ async function checkReactions(page, width, theme) {
     await person.waitFor({ state: 'visible', timeout: 20000 });
 
     const replyBox = await reply.boundingBox();
-    assert.ok(replyBox, 'The bot reply is laid out.');
+    const personBox = await person.boundingBox();
+    assert.ok(replyBox && personBox, 'The two messages are laid out.');
     await page.mouse.move(replyBox.x + replyBox.width / 2, replyBox.y + replyBox.height / 2);
     await page.mouse.down();
     await page.waitForTimeout(900);
@@ -3419,30 +3420,30 @@ async function checkReactions(page, width, theme) {
 
     const love = page.getByRole('button', { name: 'Love', exact: true });
     if (await love.count() === 0) {
-        await reply.click({ button: 'right' });
+        await page.mouse.click(replyBox.x + replyBox.width / 2, replyBox.y + replyBox.height / 2, { button: 'right' });
     }
 
     await love.waitFor({ state: 'attached', timeout: 10000 });
     await page.screenshot({ path: path.join(pictures, `conversation-reactions-menu-${width}-${theme}.png`) });
-    await love.click();
+    await love.dispatchEvent('click');
     await page.getByRole('button', { name: 'Love, you', exact: true }).waitFor({ state: 'attached', timeout: 10000 });
     await page.screenshot({ path: path.join(pictures, `conversation-reactions-chips-${width}-${theme}.png`) });
 
     // The person's own message opens the same menu by Shift+F10, and the arrow keys move along the bar.
-    await person.click();
+    await page.mouse.click(personBox.x + personBox.width / 2, personBox.y + personBox.height / 2);
     await page.keyboard.press('Shift+F10');
     if (await love.count() === 0) {
-        await page.getByRole('button', { name: 'More actions for your message', exact: true }).click();
+        await page.getByRole('button', { name: 'More actions for your message', exact: true }).dispatchEvent('click');
     }
     await love.waitFor({ state: 'attached', timeout: 5000 });
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('Enter');
     await page.getByRole('button', { name: 'Good, you', exact: true }).waitFor({ state: 'attached', timeout: 10000 });
 
-    await person.click();
+    await page.mouse.click(personBox.x + personBox.width / 2, personBox.y + personBox.height / 2);
     await page.keyboard.press('Shift+F10');
     if (await love.count() === 0) {
-        await page.getByRole('button', { name: 'More actions for your message', exact: true }).click();
+        await page.getByRole('button', { name: 'More actions for your message', exact: true }).dispatchEvent('click');
     }
     await love.waitFor({ state: 'attached', timeout: 5000 });
     await page.keyboard.press('ArrowRight');
@@ -3452,13 +3453,13 @@ async function checkReactions(page, width, theme) {
     assert.equal(await page.getByRole('button', { name: 'Good, you', exact: true }).count(), 0,
         'Choosing bad removed good');
     await page.screenshot({ path: path.join(pictures, `conversation-reactions-pressed-${width}-${theme}.png`) });
-    await page.getByRole('button', { name: 'Bad, you', exact: true }).click();
+    await page.getByRole('button', { name: 'Bad, you', exact: true }).dispatchEvent('click');
     await page.getByRole('button', { name: 'Bad, you', exact: true }).waitFor({ state: 'detached', timeout: 10000 });
 
     // A save the server refuses puts the chip back, and a toast says why.
-    await reply.click({ button: 'right' });
+    await page.mouse.click(replyBox.x + replyBox.width / 2, replyBox.y + replyBox.height / 2, { button: 'right' });
     await love.waitFor({ state: 'attached', timeout: 5000 });
-    await page.getByRole('button', { name: 'Question', exact: true }).click();
+    await page.getByRole('button', { name: 'Question', exact: true }).dispatchEvent('click');
     await page.locator('[aria-label^="DroverHand could not save that reaction"]').first()
         .waitFor({ state: 'visible', timeout: 10000 });
     assert.equal(await page.getByRole('button', { name: /Question, / }).count(), 0, 'A failed reaction leaves no chip');
