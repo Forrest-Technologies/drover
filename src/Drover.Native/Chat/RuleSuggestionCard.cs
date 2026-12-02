@@ -158,6 +158,9 @@ public sealed class RuleSuggestionCard : Grid
             return;
         }
 
+        // Reparenting a message can unload its card. A press must observe every phase of its own request.
+        model.PropertyChanged -= OnChanged;
+        model.PropertyChanged += OnChanged;
         await act(model);
     }
 
@@ -168,10 +171,11 @@ public sealed class RuleSuggestionCard : Grid
             return;
         }
 
-        var settling = model.Announcement is not null && !model.ShowsButtons && showingButtons;
-        var list = settling ? Place() : null;
+        var place = Place();
+        var settling = !model.ShowsButtons && showingButtons && place is not null;
+        var list = settling ? place : null;
         list?.KeepThisPlace();
-        Draw(announce: true);
+        Draw(announce: place is not null);
 
         if (!settling)
         {
