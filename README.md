@@ -294,3 +294,5 @@ See [docs/architecture](docs/architecture/README.md) for the design and [docs/ad
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+A message menu offers **Reply** on a stored message. Its quote appears above the message field and the sent reply, links back to the source, and is passed to the bot as quoted reference text.

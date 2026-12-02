@@ -72,6 +72,10 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
 
     public bool IsPending { get; init; }
 
+    public int? Position { get; init; }
+
+    public bool Withheld { get; init; }
+
     public bool Steers { get; init; }
 
     public Guid? ScheduleId { get; init; }
@@ -114,12 +118,17 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
                 part.File,
                 part.Url,
                 part.Answer,
-                part.Handoff))],
+                part.Handoff,
+                part.QuotedMessageId,
+                part.Author,
+                part.QuotedAuthorUserId))],
             IsStreaming: false,
             Step: null)
         {
             At = stored.CreatedAt,
             IsPending = stored.Position is null,
+            Position = stored.Position,
+            Withheld = stored.Withheld,
             Steers = stored.Steers,
             ScheduleId = stored.ScheduleId,
             ScheduleCron = stored.ScheduleCron,
@@ -134,7 +143,7 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
 
 
 /// <summary>
-/// One part of a message: text, reasoning, source, tool_call, tool_result, handoff, image, or file. Arguments and
+/// One part of a message: text, reasoning, source, tool_call, tool_result, handoff, image, file, answer or quote. Arguments and
 /// result are JSON text, already redacted. A source is a web address the reply cites (<see cref="Url"/>) with its
 /// title as the text; both came from outside Drover.
 /// </summary>
@@ -149,7 +158,10 @@ public sealed record PartView(
     FileResponse? File = null,
     string? Url = null,
     CardAnswer? Answer = null,
-    HandoffPartResponse? Handoff = null);
+    HandoffPartResponse? Handoff = null,
+    Guid? QuotedMessageId = null,
+    string? Author = null,
+    Guid? QuotedAuthorUserId = null);
 
 
 /// <summary>

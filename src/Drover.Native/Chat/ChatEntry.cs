@@ -66,6 +66,10 @@ public sealed record ChatEntryParameters(string BotName, int BotHue)
     /// <summary>Brings a card quoted above a person's answer into view and opens it.</summary>
     public Action<Guid>? FocusAnswer { get; init; }
 
+    public Action<Guid>? ShowMessage { get; init; }
+
+    public Action<ChatMessage>? Reply { get; init; }
+
     #endregion
 }
 
@@ -728,7 +732,9 @@ public sealed class ChatEntry : ContentControl
             parameters.Edit is not null,
             parameters.Regenerate is not null,
             parameters.Delete is not null,
-            parameters.ChangeText is not null);
+            parameters.ChangeText is not null,
+            parameters.Reply is not null,
+            editing is not Editing.None);
 
         // Work handed to another bot is read-only here: its messages belong to another conversation.
         if (parameters.Compact)
@@ -766,6 +772,9 @@ public sealed class ChatEntry : ContentControl
 
         switch (action)
         {
+            case MessageAction.Reply:
+                parameters.Reply?.Invoke(message);
+                break;
             case MessageAction.Copy:
                 Clipboards.Write<ChatEntry>(message.Text);
                 break;
@@ -1019,6 +1028,10 @@ public sealed class ChatEntry : ContentControl
         if (quote.CardCallId is { } callId)
         {
             with?.FocusAnswer?.Invoke(callId);
+        }
+        else if (Guid.TryParse(quote.MessageKey, out var source))
+        {
+            with?.ShowMessage?.Invoke(source);
         }
     }
 

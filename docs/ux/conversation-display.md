@@ -110,3 +110,9 @@ same theme tokens as the conversation.
 - [ ] Nothing in the line animates, and the elapsed time is not announced.
 - [ ] A card that waits for the person shows in full under every value of `A bot's work in the conversation`.
 - [ ] Every sentence in this file appears exactly as written.
+
+## Reply quotes
+
+Reply is first in the message menu of a stored message, reached by long press, right-click or Shift+F10. It puts the author and a two-line preview above the message field with Remove quote. Choosing another message replaces it. Escape in an empty field removes it. Sending clears it; a failed send keeps it with the words. Opening another conversation clears it. Reply is unavailable on a streaming, pending or withheld message, in handed work, and while editing.
+
+The sent reply shows the quote above its bubble, with the same hook as a card answer. Pressing a reachable quote goes to the source. A source no longer shown keeps its author and text and says From an earlier version or Not in this conversation any more. The preview is bounded to 280 characters on a grapheme boundary, with whitespace collapsed, and a files-only source uses its first file name. This is a preview, not a limit on which message can be replied to. The bot reads the quote as reference text before the person's words. There is no extra setting or new default limit.

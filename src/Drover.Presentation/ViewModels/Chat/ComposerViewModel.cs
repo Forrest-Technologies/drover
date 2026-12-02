@@ -29,6 +29,9 @@ public sealed partial class ComposerViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanSend))]
     private bool sending;
 
+    [ObservableProperty]
+    private QuoteView? quote;
+
     private bool takesFiles;
 
     private bool dropping;
@@ -134,6 +137,32 @@ public sealed partial class ComposerViewModel : ObservableObject
     #endregion
 
     #region Public Methods
+
+    /// <summary>Quotes an earlier message and moves focus to the field without sending anything.</summary>
+    public void Reply(QuoteView source)
+    {
+        Quote = source;
+        Focus();
+    }
+
+    public void OpenConversation() => Quote = null;
+
+    public void RemoveQuote()
+    {
+        Quote = null;
+        Focus();
+    }
+
+    public bool Escape()
+    {
+        if (Text.Length > 0 || Quote is null)
+        {
+            return false;
+        }
+
+        RemoveQuote();
+        return true;
+    }
 
     /// <summary>Puts words in the message field for the person to read and change. Nothing is sent.</summary>
     public void Write(string words)
@@ -305,6 +334,7 @@ public sealed partial class ComposerViewModel : ObservableObject
         }
 
         var message = Text.Trim();
+        var sentQuote = Quote;
         Text = string.Empty;
         if (OnSend is not { } send)
         {
@@ -315,6 +345,10 @@ public sealed partial class ComposerViewModel : ObservableObject
         try
         {
             delivered = await send(message);
+            if (delivered && ReferenceEquals(Quote, sentQuote))
+            {
+                Quote = null;
+            }
         }
         finally
         {

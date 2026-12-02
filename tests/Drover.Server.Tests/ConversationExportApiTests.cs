@@ -405,6 +405,30 @@ public sealed class ConversationExportApiTests(PostgresServer postgres) : Server
 
     #endregion
 
+    #region Reply Quotes
+
+    [Fact]
+    public async Task The_export_writes_the_quote_before_the_words()
+    {
+        script = new ScriptedModel([new TextOutput("Earlier answer.")], [new TextOutput("Done.")]);
+        var person = await SeedPerson("quote");
+        var client = await SignIn(person.Email, person.Password);
+        var bot = await CreateBot(client, person.SpaceId);
+        var thread = await OpenMain(client, person.SpaceId, bot.Id);
+        await Ask(client, person.SpaceId, thread.Id, new SendMessageRequest("Earlier question"));
+        var source = (await GetFor<List<MessageResponse>>(client, $"{Space(person.SpaceId)}/threads/{thread.Id}/messages"))
+            .Single(message => message.Role is "assistant");
+        await Ask(client, person.SpaceId, thread.Id, new SendMessageRequest("My reply", Quote: new(thread.Id, source.Id)));
+
+        var response = await client.Get(ExportPath(person.SpaceId, thread.Id, "markdown"));
+        var body = await response.Content.ReadAsStringAsync(Token);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        body.Should().Contain("> Helper: Earlier answer.\n\nMy reply");
+    }
+
+    #endregion
+
     #region Test Setup
 
     private async Task SeedLargeConversation(Guid spaceId, Guid userId, Guid botId, Guid threadId, int placedCount, int pendingCount)

@@ -20,5 +20,12 @@ public sealed class ChatRowsQuoteTests
         ChatRows.QuoteName(quote, "Sample bot").Should().Be("Answer to Sample bot's question.");
     }
 
+    [Fact]
+    public void Quote_name_reads_replying_to_the_author()
+    {
+        ChatRows.QuoteName(new("Sample person", "Earlier", null, "source", false, "From an earlier version"), "Sample bot")
+            .Should().Be("Replying to Sample person: Earlier. From an earlier version.");
+    }
+
     #endregion
 }

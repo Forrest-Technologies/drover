@@ -173,10 +173,11 @@ public sealed partial class DroverApi
         string text,
         string? whenBusy = null,
         IReadOnlyList<Guid>? fileIds = null,
-        CancellationToken cancellationToken = default) =>
+        CancellationToken cancellationToken = default,
+        QuoteRequest? quote = null) =>
         Post<SendMessageResponse>(
             $"{Space(spaceId)}/threads/{threadId}/messages",
-            new SendMessageRequest(text, whenBusy, fileIds is { Count: > 0 } ? fileIds : null),
+            new SendMessageRequest(text, whenBusy, fileIds is { Count: > 0 } ? fileIds : null, Quote: quote),
             cancellationToken);
 
     /// <summary>Sends a card's answer. The server writes the words from the stored card.</summary>

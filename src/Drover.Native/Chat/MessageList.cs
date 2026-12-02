@@ -540,6 +540,8 @@ public sealed class MessageList : Grid
             ChangeText = list.OnChangeText is null ? null : list.ChangeText,
             Answered = answered,
             FocusAnswer = focusAnswer,
+            ShowMessage = ShowMoment,
+            Reply = list.Reply,
         };
 
         return parameters = now == parameters ? parameters : now;
