@@ -80,6 +80,9 @@ public sealed class MessageList : Grid
 
     private readonly SpokenWords spoken = new();
 
+    // One delegate for every refresh, so a message's parameters stay equal while nothing changed in them.
+    private readonly Action<Guid> focusAnswer;
+
     private Window? window;
 
     private MessageListViewModel? model;
@@ -117,6 +120,7 @@ public sealed class MessageList : Grid
 
     public MessageList()
     {
+        focusAnswer = callId => FocusAnswer(callId, null);
         AutomationProperties.SetAutomationId(scroller, "MessageList");
         BuildStart();
         BuildThinking();
@@ -532,7 +536,7 @@ public sealed class MessageList : Grid
             Delete = list.OnDelete is null ? null : list.Delete,
             ChangeText = list.OnChangeText is null ? null : list.ChangeText,
             Answered = answered,
-            FocusAnswer = callId => FocusAnswer(callId, null),
+            FocusAnswer = focusAnswer,
         };
 
         return parameters = now == parameters ? parameters : now;
