@@ -119,17 +119,7 @@ public sealed class ToolCallLedger(RunContext run)
 
                 if (await calls.GetToolCall(id, cancellationToken) is { } existing)
                 {
-                    if (existing.Status is not ToolCallStatus.PendingApproval
-                        || existing.ApprovalRequestId != requestId
-                        && existing.ApprovalRequestId is not null)
-                    {
-                        return;
-                    }
-
-                    existing.Arguments = arguments;
-                    existing.Status = ToolCallStatus.PendingApproval;
-                    existing.ApprovalRequestId = requestId;
-                    existing.ModelCallId = call.CallId;
+                    RebindPendingApproval(existing, requestId, arguments);
                     return;
                 }
 
@@ -233,6 +223,23 @@ public sealed class ToolCallLedger(RunContext run)
     #endregion
 
     #region Private Methods
+
+    /// <summary>
+    /// A call id the model reused for a new request is the same row, and it must point at the request a person is shown
+    /// now, or their answer would name a request the framework no longer holds. A settled call stays settled, and one
+    /// call's pending request is never replaced by another's.
+    /// </summary>
+    private static void RebindPendingApproval(ToolCall row, string requestId, JsonElement arguments)
+    {
+        if (row.Status is not ToolCallStatus.PendingApproval
+            || (row.ApprovalRequestId is not null && row.ApprovalRequestId != requestId))
+        {
+            return;
+        }
+
+        row.Arguments = arguments;
+        row.ApprovalRequestId = requestId;
+    }
 
     private async Task<AIContent> PreferRow(FunctionResultContent result, ToolCallRepository calls, CancellationToken cancellationToken)
     {
