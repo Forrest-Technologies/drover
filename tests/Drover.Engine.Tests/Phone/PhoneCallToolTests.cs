@@ -258,7 +258,8 @@ public sealed class PhoneCallToolTests(PostgresServer postgres)
     {
         var provider = new FakePhoneCallerProvider();
         var first = CallArguments();
-        var second = first.Replace("+15555550100", "+15555550101", StringComparison.Ordinal);
+        var second = CallArguments(phoneNumber: "+15555550101");
+        second.Should().NotBe(first, "the two scripted calls must ask for different numbers");
         var script = new ScriptedModel(
             [new ToolCallOutput("call-a", "phone_call", first)],
             [new ToolCallOutput("call-b", "phone_call", second)],
@@ -272,33 +273,20 @@ public sealed class PhoneCallToolTests(PostgresServer postgres)
         await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Failed);
         var firstCall = (await world.ReadToolCalls(runId)).Single();
         await world.Decide(firstCall.Id, approved: true);
-        await world.WaitForEvent(
+        var askedAgain = await world.WaitForEvent(
             runId,
             stored => stored.Type == RunEventTypes.ToolApprovalRequested
                 && RunWorld.Data<ToolApprovalRequested>(stored).CallId == "call-b");
         var secondWait = await world.WaitForStatus(runId, RunStatus.Waiting);
 
         secondWait.Status.Should().Be(RunStatus.Waiting);
+        var secondDetails = RunWorld.Data<ToolApprovalRequested>(askedAgain).Details ?? [];
+        secondDetails.Should().ContainSingle(detail => detail.Name == "phone_number" && detail.Text == "+15555550101");
         var calls = await world.ReadToolCalls(runId);
         calls.Should().HaveCount(2);
         var secondCall = calls.Single(call => call.Id != firstCall.Id);
         secondCall.Status.Should().Be(ToolCallStatus.PendingApproval);
-        var requested = string.Join(
-            " | ",
-            (await world.ReadEvents(runId))
-                .Where(stored => stored.Type == RunEventTypes.ToolRequested)
-                .Select(stored => RunWorld.Data<ToolRequested>(stored))
-                .Select(entry => $"{entry.ToolCallId:N} {entry.Arguments}"));
-        var storedCallParts = string.Join(
-            " | ",
-            (await world.ReadMessages(firstCall.ThreadId))
-                .SelectMany(message => message.Parts.OfType<ToolCallPart>())
-                .Select(part => $"{part.CallId} {part.Arguments.GetRawText()}"));
-        var rowDump = string.Join(
-            " | ",
-            calls.Select(call => $"{call.Id:N} {call.Status} {call.Arguments.GetRawText()}"));
-        var diagnostics = $"requested: {requested}; parts: {storedCallParts}; rows: {rowDump}";
-        secondCall.Arguments.GetProperty("phone_number").GetString().Should().Be("+15555550101", diagnostics);
+        secondCall.Arguments.GetProperty("phone_number").GetString().Should().Be("+15555550101");
         provider.Calls.Should().ContainSingle();
         provider.Calls.Single().Request.PhoneNumber.Should().Be("+15555550100");
 
