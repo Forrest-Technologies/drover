@@ -1118,7 +1118,7 @@ public sealed class SandboxBrokerTests(PostgresServer postgres)
             .Run(Call(world, world.BotId), null, "echo must-not-run", null, null, RunWorld.Token)
             .WaitAsync(TimeSpan.FromSeconds(10), RunWorld.Token);
 
-        await run.Should().ThrowAsync<SandboxBusyException>()
+        await run.Should().ThrowAsync<BuiltinToolException>()
             .WithMessage("This sandbox is still busy with another network change.*");
         provider.Commands.Should().HaveCount(commandsBefore, "no command runs when its rules could not be set");
         provider.NetworksSet.Should().HaveCount(
