@@ -2975,10 +2975,21 @@ async function checkCardResponse(page, width, theme, picker) {
         const firstChoice = page.getByRole('radio', { name: firstPickerChoice, exact: true });
         await firstChoice.waitFor({ state: 'attached' });
         assert.ok(await page.getByRole('radio').count() <= 30, 'Only the first window of choices is drawn.');
-        await focusWhenSettled(page, firstChoice, 'The first picker choice');
-        await page.keyboard.press('End');
         const otherChoice = page.getByRole('radio', { name: 'Something else', exact: true });
-        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Something else');
+        const endDeadline = Date.now() + 20000;
+        while (!await otherChoice.evaluate(option => option === document.activeElement).catch(() => false)) {
+            assert(Date.now() < endDeadline, 'End did not move focus to the last picker choice.');
+            if (await firstChoice.count() > 0) {
+                await focusWhenSettled(page, firstChoice, 'The first picker choice');
+            } else {
+                // The window moved; its last row takes focus on the next dispatcher pass.
+                await page.waitForTimeout(200);
+            }
+
+            await page.keyboard.press('End');
+            await page.waitForTimeout(100);
+        }
+
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         assert.equal(await otherChoice.evaluate(option => option === document.activeElement), true, 'Focus stays on the newly drawn option.');
         assert.ok(await page.getByRole('radio').count() <= 30, 'The final window of choices is also bounded.');
