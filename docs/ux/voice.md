@@ -82,6 +82,8 @@ With a live model that hands its work over, the call surface is the same and the
 
 A non-fatal failure from the speech provider during a call is shown on the call surface with a plain sentence (and the safe provider error code when unrecognized) and clears once the call carries on.
 
+When a live call starts, the server gives the speech model the newest visible messages from the conversation that fit within an 8,000-character budget (up to 20 messages, whole turns only, clipping a single newest message that alone fills the budget so it stays in context). If a live call still runs past the speech model's context limit, the call surface shows `The call ran past the speech model's context limit. Start a new call to go on.`
+
 ## The Voice page
 
 Account menu, after Notifications. Address `/voice`. One card per row:

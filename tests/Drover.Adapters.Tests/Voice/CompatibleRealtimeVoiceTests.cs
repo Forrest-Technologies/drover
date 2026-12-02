@@ -304,6 +304,30 @@ public sealed class CompatibleRealtimeVoiceTests : IAsyncLifetime
         }
     }
 
+    [Fact]
+    public async Task Configure_sends_truncation_on_session_update()
+    {
+        await using var session = await Open(null, new RealtimeVoiceOptions("gpt-realtime-2.1", "marin", "Short."));
+        await session.SendAudio(new byte[] { 1, 0 }, TestContext.Current.CancellationToken);
+        await scriptDone.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        var setup = received.First();
+        setup.GetProperty("type").GetString().Should().Be("session.update");
+        setup.GetProperty("session").GetProperty("truncation").GetString().Should().Be("auto");
+    }
+
+    [Fact]
+    public void A_context_length_error_reads_plainly()
+    {
+        var described = VoiceSocket.DescribeError(JsonElement.Parse(
+            """{"type":"error","error":{"code":"context_length_exceeded","message":"PROVIDER-SECRET"}}"""));
+
+        described.Failure.Should().Be(ModelFailure.Rejected);
+        described.Code.Should().Be("context_length_exceeded");
+        described.Message.Should().Be("The call ran past the speech model's context limit. Start a new call to go on.");
+        described.Message.Should().NotContain("PROVIDER-SECRET");
+    }
+
     #endregion
 
     #region Stand-in Server

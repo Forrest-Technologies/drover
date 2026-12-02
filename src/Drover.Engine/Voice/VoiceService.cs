@@ -52,7 +52,8 @@ public sealed class VoiceService(
     /// <summary>The most of a reply that is handed to the voice to say. A longer reply is read from the conversation.</summary>
     public const int MaxSpokenReplyCharacters = 4000;
 
-    private const int MaxHistoryCharacters = 4000;
+    /// <summary>Total characters of earlier conversation seeded into a live call, filled newest first.</summary>
+    internal const int CallHistoryCharacters = 8_000;
 
     private const int MaxVoiceLength = 200;
 
@@ -619,7 +620,7 @@ public sealed class VoiceService(
                         OffersCardTool = offersCard,
                         Options = new RealtimeVoiceOptions(call.Candidate.Model, voice, CallInstructions(bot, handsOver, offersCard))
                         {
-                            History = [.. history.Select(ToTurn).OfType<RealtimeTurn>()],
+                            History = BuildCallHistory(history),
                             TranscriptionModel = transcriber,
                             Tools = callTools,
                         },
@@ -1087,10 +1088,42 @@ public sealed class VoiceService(
     private static string TextOf(Message message) =>
         string.Join("\n\n", message.Parts.OfType<TextPart>().Select(part => part.Text.Trim()).Where(text => text.Length > 0));
 
+    internal static IReadOnlyList<RealtimeTurn> BuildCallHistory(
+        IReadOnlyList<Message> messages,
+        int budget = CallHistoryCharacters)
+    {
+        List<RealtimeTurn> kept = [];
+        var used = 0;
+
+        for (var index = messages.Count - 1; index >= 0; index--)
+        {
+            if (ToTurn(messages[index]) is not { } turn)
+            {
+                continue;
+            }
+
+            if (used + turn.Text.Length > budget)
+            {
+                if (kept.Count == 0)
+                {
+                    kept.Add(turn with { Text = Clip(turn.Text, budget) });
+                }
+
+                break;
+            }
+
+            kept.Add(turn);
+            used += turn.Text.Length;
+        }
+
+        kept.Reverse();
+        return kept;
+    }
+
     private static RealtimeTurn? ToTurn(Message message)
     {
         var text = message is { Withheld: false, Role: MessageRole.User or MessageRole.Assistant } ? TextOf(message) : string.Empty;
-        return text.Length == 0 ? null : new RealtimeTurn(message.Role is MessageRole.Assistant, Clip(text, MaxHistoryCharacters));
+        return text.Length == 0 ? null : new RealtimeTurn(message.Role is MessageRole.Assistant, text);
     }
 
     private static string CallInstructions(Bot bot, bool handsOver, bool offersCard)
@@ -1158,7 +1191,14 @@ public sealed class VoiceService(
     private static string Clip(string text, int length = RunService.MaxMessageLength)
     {
         var trimmed = text.Trim();
-        return trimmed.Length <= length ? trimmed : trimmed[..length];
+
+        if (trimmed.Length <= length)
+        {
+            return trimmed;
+        }
+
+        var end = length > 0 && char.IsHighSurrogate(trimmed[length - 1]) ? length - 1 : length;
+        return trimmed[..end];
     }
 
     /// <summary>The first voice the provider lists for the model, remembered for a while so not every answer asks again.</summary>
