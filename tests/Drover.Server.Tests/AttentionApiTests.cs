@@ -174,7 +174,7 @@ public sealed class AttentionApiTests(PostgresServer postgres) : ServerTestBase(
 
     #endregion
 
-    #region Helpers
+    #region Sandbox Fixtures
 
     /// <summary>One screen of a signed-in person: the typed client the interface uses, over the person's cookies.</summary>
     private async Task<Screen> Api((string Email, string Password, Guid UserId, Guid SpaceId) person)

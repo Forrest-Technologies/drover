@@ -113,7 +113,7 @@ public sealed class AnthropicLiveTests
 
     #endregion
 
-    #region Helpers
+    #region Protocol Fixtures
 
     private static AnthropicProvider BuildProvider()
     {

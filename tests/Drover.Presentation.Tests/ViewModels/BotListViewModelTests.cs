@@ -181,7 +181,7 @@ public sealed class BotListViewModelTests : ViewModelTest
 
     #endregion
 
-    #region Helpers
+    #region API Fixtures
 
     private void Space(BotSummary[] bots)
     {

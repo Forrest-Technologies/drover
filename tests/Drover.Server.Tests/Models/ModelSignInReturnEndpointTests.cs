@@ -26,6 +26,16 @@ public sealed class ModelSignInReturnEndpointTests(PostgresServer postgres) : Se
 
     #endregion
 
+    #region Overrides
+
+    protected override void ConfigureServices(IServiceCollection services)
+    {
+        services.AddSingleton<IModelClientProvider>(_ => new ScriptedModelProvider(new ScriptedModel(), FakeModelSignIn.OpenKind));
+        services.AddSingleton<IModelSignIn>(open);
+    }
+
+    #endregion
+
     #region Returning
 
     [Fact]
@@ -153,16 +163,6 @@ public sealed class ModelSignInReturnEndpointTests(PostgresServer postgres) : Se
         var started = (await desktop.Content.ReadFromJsonAsync<ModelSignInStarted>(Token))!;
         Query(new Uri(started.Address))["redirect_uri"].Should().Be("http://localhost:1455/auth/callback");
         started.Address.Should().NotContain("/api/model-sign-in/return/");
-    }
-
-    #endregion
-
-    #region Overrides
-
-    protected override void ConfigureServices(IServiceCollection services)
-    {
-        services.AddSingleton<IModelClientProvider>(_ => new ScriptedModelProvider(new ScriptedModel(), FakeModelSignIn.OpenKind));
-        services.AddSingleton<IModelSignIn>(open);
     }
 
     #endregion

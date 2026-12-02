@@ -53,7 +53,7 @@ public sealed class ToolConnectionSwitchTests(PostgresServer postgres) : ToolSer
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     /// <summary>A connection with one tool, as if it had been added and listed before tool connections were turned off.</summary>
     private async Task<Guid> SeedConnection(Guid spaceId, Guid userId, Uri url)

@@ -219,7 +219,7 @@ public sealed class ExtensionApiTests(PostgresServer postgres) : ServerTestBase(
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 

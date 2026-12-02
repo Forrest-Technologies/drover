@@ -297,7 +297,7 @@ public sealed class TakeoverCardTests
 
     #endregion
 
-    #region Helpers
+    #region Sandbox Fixtures
 
     private static TakeoverCardViewModel Card(
         TakeoverPhase phase, ScreenAccess access = ScreenAccess.Usable, string reason = "Sign in.", string? setupHref = null, string botName = "Sample bot")

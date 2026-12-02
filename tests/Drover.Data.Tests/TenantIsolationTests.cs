@@ -207,7 +207,7 @@ public sealed class TenantIsolationTests(PostgresFixture postgres)
 
     #endregion
 
-    #region Helpers
+    #region Failure Fixtures
 
     private async Task<Observation> Observe(ServiceProvider provider, Guid? spaceId, Guid? userId)
     {

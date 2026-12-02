@@ -66,7 +66,7 @@ public sealed class RuleValidatorTests
 
     #endregion
 
-    #region Helpers
+    #region Assertions
 
     private static RuleCondition Holds() => new() { Kind = RuleConditionKind.TextHolds, Builtin = BuiltinPattern.Key };
 

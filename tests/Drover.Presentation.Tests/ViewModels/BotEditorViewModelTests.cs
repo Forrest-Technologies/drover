@@ -2623,7 +2623,7 @@ public sealed class BotEditorViewModelTests : ViewModelTest
 
     #endregion
 
-    #region Helpers
+    #region Protocol Fixtures
 
     private static ModelCatalogResponse CatalogModel(string id, bool toolCalling, bool vision = false) =>
         new(
