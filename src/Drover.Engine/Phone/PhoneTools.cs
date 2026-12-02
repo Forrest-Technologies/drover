@@ -173,7 +173,7 @@ public static class PhoneTools
                 CancellationToken.None);
             return true;
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
             logger.LogWarning(
                 exception,
