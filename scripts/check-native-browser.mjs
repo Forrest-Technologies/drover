@@ -3093,6 +3093,27 @@ async function checkMessageReply(page, width, theme) {
     const field = page.getByRole('textbox', { name: 'Message to Sample bot', exact: true });
     const remove = page.getByRole('button', { name: 'Remove quote', exact: true });
     const reply = page.getByRole('menuitem', { name: 'Reply', exact: true });
+
+    // Adding or removing a composer quote moves the messages. Pointer input must use the settled canvas layout.
+    async function messageBounds(text) {
+        await showOnCanvas(page, text);
+        await text.evaluate(element => {
+            window.droverReplyBounds = { element, bounds: '', since: performance.now() };
+        });
+        await page.waitForFunction(() => {
+            const state = window.droverReplyBounds;
+            if (!state.element.isConnected) { return false; }
+            const rectangle = state.element.getBoundingClientRect();
+            const bounds = JSON.stringify([rectangle.x, rectangle.y, rectangle.width, rectangle.height]);
+            if (state.bounds !== bounds) {
+                state.bounds = bounds;
+                state.since = performance.now();
+            }
+            return performance.now() - state.since >= 300;
+        }, null, { polling: 50 });
+        return text.boundingBox();
+    }
+
     for (const [index, source] of replySources.entries()) {
         const author = source.role === 'user' ? 'You' : 'Sample bot';
         const name = source.role === 'user' ? 'You said' : 'Sample bot said';
@@ -3115,7 +3136,7 @@ async function checkMessageReply(page, width, theme) {
         await field.press('Escape');
         await remove.waitFor({ state: 'detached' });
 
-        const bounds = await showOnCanvas(page, text);
+        const bounds = await messageBounds(text);
         const x = bounds.x + bounds.width / 2;
         const y = bounds.y + bounds.height / 2;
         const cdp = await page.context().newCDPSession(page);
@@ -3129,9 +3150,14 @@ async function checkMessageReply(page, width, theme) {
         await remove.press('Enter');
         await remove.waitFor({ state: 'detached' });
 
-        const visible = await showOnCanvas(page, text);
+        const visible = await messageBounds(text);
         await page.mouse.click(visible.x + visible.width / 2, visible.y + visible.height / 2, { button: 'right' });
-        await reply.waitFor({ state: 'attached' });
+        await reply.waitFor({ state: 'attached' }).catch(async error => {
+            await page.screenshot({ path: path.join(pictures, `reply-right-click-failed-${index}-${width}-${theme}.png`) });
+            throw new Error(`Right-click did not offer Reply: ${JSON.stringify({
+                pressed: visible, current: await text.boundingBox(),
+            })}`, { cause: error });
+        });
         await reply.press('Enter');
         await remove.waitFor({ state: 'attached' });
         const words = `Sample reply ${index + 1}`;
