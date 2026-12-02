@@ -332,7 +332,6 @@ internal sealed class SecretInputPicture : Grid
     {
         (screenWidth, screenHeight) = (width, height);
         layer.Show(png, target, width, height, 1);
-        MinWidth = 1;
     }
 
     #endregion

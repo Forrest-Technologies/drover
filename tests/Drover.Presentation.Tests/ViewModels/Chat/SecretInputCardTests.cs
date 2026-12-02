@@ -38,9 +38,12 @@ public sealed class SecretInputCardTests
         var presentation = Repository.PresentationFiles(".cs")
             .Single(file => file.Path == "ViewModels/Chat/SecretInputCallViewModel.cs").Text;
 
-        var read = native.IndexOf("var value = ReadInput();", StringComparison.Ordinal);
-        var clear = native.IndexOf("ClearInput();", StringComparison.Ordinal);
-        var send = native.IndexOf("await model.Send(value, targetX, targetY);", StringComparison.Ordinal);
+        var sending = native[
+            native.IndexOf("private async void Send", StringComparison.Ordinal)..
+            native.IndexOf("private static", StringComparison.Ordinal)];
+        var read = sending.IndexOf("var value = ReadInput();", StringComparison.Ordinal);
+        var clear = sending.IndexOf("ClearInput();", StringComparison.Ordinal);
+        var send = sending.IndexOf("await model.Send(value, targetX, targetY);", StringComparison.Ordinal);
         read.Should().BeGreaterThanOrEqualTo(0);
         clear.Should().BeGreaterThan(read);
         send.Should().BeGreaterThan(clear);

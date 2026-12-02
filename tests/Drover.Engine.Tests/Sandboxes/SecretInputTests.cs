@@ -141,8 +141,11 @@ public sealed class SecretInputTests(PostgresServer postgres)
 
         if (replaced)
         {
-            result.Refusal.Should().Be(SandboxControlRefusal.Refused);
+            result.Refusal.Should().Be(SandboxControlRefusal.None);
             provider.Commands.Should().NotContain(command => command.StandardInput != null);
+            var row = (await world.ReadToolCalls(call.RunId)).Single();
+            row.Result!.Value.GetProperty("typed").GetBoolean().Should().BeFalse();
+            row.Result.Value.GetProperty("note").GetString().Should().Contain("sandbox changed");
         }
         else
         {
@@ -218,9 +221,12 @@ public sealed class SecretInputTests(PostgresServer postgres)
         var provider = SecretProvider();
         var baseBehaviour = provider.Behaviour;
         provider.Behaviour = (command, token, cancellationToken) =>
-            command.Program == "xdotool" && command.Arguments.Contains("click")
-                ? ChangeFocusThen(() => activeWindow = "43", baseBehaviour, command, token, cancellationToken)
-                : baseBehaviour(command, token, cancellationToken);
+            ClickChangesFocus(
+                command,
+                token,
+                () => activeWindow = "43",
+                baseBehaviour,
+                cancellationToken);
         await using var world = await SecretWorld(provider, Script(), activeWindow: () => activeWindow);
         var host = world.StartHost();
         var (_, call) = await Ask(world);
@@ -457,18 +463,19 @@ public sealed class SecretInputTests(PostgresServer postgres)
         }
     }
 
-    private static async IAsyncEnumerable<CommandOutput> ChangeFocusThen(
-        Action change,
-        Func<CommandRequest, string, CancellationToken, IAsyncEnumerable<CommandOutput>> baseBehaviour,
+    private static IAsyncEnumerable<CommandOutput> ClickChangesFocus(
         CommandRequest command,
         string token,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
+        Action change,
+        Func<CommandRequest, string, CancellationToken, IAsyncEnumerable<CommandOutput>> baseBehaviour,
+        CancellationToken cancellationToken)
     {
-        change();
-        await foreach (var output in baseBehaviour(command, token, cancellationToken))
+        if (command.Program == "xdotool" && command.Arguments.Contains("click"))
         {
-            yield return output;
+            change();
         }
+
+        return baseBehaviour(command, token, cancellationToken);
     }
 
     private static async IAsyncEnumerable<CommandOutput> Hold(
