@@ -22,7 +22,7 @@ public sealed class SecretInputCall : Grid
 
     private readonly TextBlock origin = Styles.Text(null);
 
-    private readonly TextBlock unchecked = Pieces.Quiet(null);
+    private readonly TextBlock siteNotice = Pieces.Quiet(null);
 
     private readonly SecretInputPicture picture = new();
 
@@ -76,7 +76,7 @@ public sealed class SecretInputCall : Grid
         column.Children.Add(botLabel);
         column.Children.Add(window);
         column.Children.Add(origin);
-        column.Children.Add(unchecked);
+        column.Children.Add(siteNotice);
         column.Children.Add(picture);
         column.Children.Add(input);
         column.Children.Add(warning);
@@ -182,7 +182,7 @@ public sealed class SecretInputCall : Grid
             model.Secret.Phase is SecretInputPhase.Asked ? Visibility.Visible : Visibility.Collapsed;
         window.Text = model.SiteTitle;
         origin.Text = model.SiteOrigin;
-        unchecked.Text = SecretInputCallViewModel.Unchecked;
+        siteNotice.Text = SecretInputCallViewModel.Unchecked;
         warning.Text = model.Warning;
         problem.Text = model.Problem;
         send.IsEnabled = cancel.IsEnabled = !model.Sending && model.Card is not null;
@@ -194,7 +194,7 @@ public sealed class SecretInputCall : Grid
 
         if (model.Card is { Submit: true })
         {
-            unchecked.Text = $"{SecretInputCallViewModel.Unchecked} Will press Enter after typing.";
+            siteNotice.Text = $"{SecretInputCallViewModel.Unchecked} Will press Enter after typing.";
         }
 
         if (loaded && model.Secret.Phase is not SecretInputPhase.Asked)
