@@ -6,6 +6,7 @@ namespace Drover.Engine.Bots;
 /// </summary>
 public sealed class BotService(
     BotRepository bots,
+    FileRepository files,
     ModelConnectionRepository connections,
     ToolRepository tools,
     ToolConnectionRepository toolConnections,
@@ -260,7 +261,16 @@ public sealed class BotService(
             null => bot.HandleChosen || edit.Handle != bot.Handle,
         };
         bot.Handle = edit.Handle;
+        var formerAvatarFileId = bot.Avatar.FileId;
         bot.Avatar = edit.Avatar;
+        if (formerAvatarFileId is { } replaced
+            && replaced != bot.Avatar.FileId
+            && !await bots.AvatarUsedByAnotherBot(bot.Id, replaced, cancellationToken)
+            && await files.FindFile(replaced, cancellationToken) is { BotId: not null } old)
+        {
+            files.Remove(old);
+            await files.ReleaseBytes(old.SpaceId, old.Size, cancellationToken);
+        }
         bot.DescriptionForBots = edit.DescriptionForBots;
         bot.AcceptsBotRequests = edit.AcceptsBotRequests ?? bot.AcceptsBotRequests;
         bot.SuggestRules = edit.SuggestRules ?? bot.SuggestRules;
@@ -790,8 +800,18 @@ public sealed class BotService(
             return $"Keep the avatar symbol to {MaxSymbolLength} characters.";
         }
 
-        return avatar.FileId is { } fileId && !await bots.FileExists(fileId, cancellationToken)
-            ? "The avatar picture is not a file of this space."
+        if (avatar.FileId is not { } fileId)
+        {
+            return null;
+        }
+
+        if (!await bots.FileExists(fileId, cancellationToken))
+        {
+            return "The avatar picture is not a file of this space.";
+        }
+
+        return !await bots.AvatarFileExists(fileId, cancellationToken)
+            ? "The avatar picture must be a square PNG, JPEG, or WebP file."
             : null;
     }
 

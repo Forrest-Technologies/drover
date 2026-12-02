@@ -59,6 +59,7 @@ public sealed partial class NativeInterfaceRuleTests
         ("Pages/Bots/Parts/RoutinesSectionView.cs", "bot editor routine form"),
         ("Pages/Bots/Parts/RoutineForm.cs", "bot editor routine form"),
         ("Pages/Bots/Parts/SandboxSectionView.cs", "bot editor sandbox form, #682"),
+        ("Pages/Bots/Parts/LookSectionView.cs", "bot look editor and crop dialog, #877"),
         ("Pages/Bots/BotSandboxPage.cs", "sandbox page run form"),
         ("Bots/SandboxScreen.cs", "sandbox screen run form, #682"),
         ("Chat/", "conversation pieces and composer, #682 and #735"),

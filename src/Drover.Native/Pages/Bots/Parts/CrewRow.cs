@@ -21,6 +21,7 @@ public sealed class CrewRow : StackPanel
         {
             BotName = bot.Name,
             Hue = BotListViewModel.Hue(bot),
+            ImageUrl = list.PictureOf(bot),
             Size = 48,
             VerticalAlignment = VerticalAlignment.Center,
         };

@@ -124,6 +124,11 @@ public static class FileWords
     /// <summary>A card's second line: "PDF document, 3.4 MB".</summary>
     public static string Facts(SharedFile file) => $"{KindName(file.ContentType, file.Name)}, {Words.Size(file.Size)}";
 
+    public static string TooLarge(long? bytes, long maxBytes) =>
+        bytes is { } size
+            ? $"This file is {Words.Size(size)}. This server takes files up to {Words.Size(maxBytes)}."
+            : $"This server takes files up to {Words.Size(maxBytes)}.";
+
     public static string From(SharedFile file, string botName) => file.FromBot ? $"From {botName}" : "From you";
 
     /// <summary>What a chip says under the file's name while it is being attached.</summary>

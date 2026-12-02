@@ -38,7 +38,8 @@ public static class RunViews
             bot.Model,
             bot.Status.ToString().ToLowerInvariant(),
             bot.ParentBotId,
-            bot.CreatedByBotId);
+            bot.CreatedByBotId,
+            new BotAvatarBody(bot.Avatar.Emoji, bot.Avatar.FileId));
 
     public static ThreadSummary ToSummary(this ChatThread thread, Guid? activeRunId, ThreadAttention? attention = null) =>
         new(

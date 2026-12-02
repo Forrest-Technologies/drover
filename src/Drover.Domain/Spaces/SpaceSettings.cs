@@ -35,6 +35,9 @@ public sealed record SpaceSettings
     /// <summary>Lowers the deployment's <c>MaxJudgedChecksPerRun</c> for this space. It can never raise it.</summary>
     public int? MaxJudgedChecksPerRun { get; init; }
 
+    /// <summary>Lowers the deployment's <c>MaxGeneratedLookOptions</c> for this space.</summary>
+    public int? MaxGeneratedLookOptions { get; init; }
+
     /// <summary>False forbids requests to private addresses from this space. True, or null, changes nothing.</summary>
     public bool? AllowPrivateAddresses { get; init; }
 

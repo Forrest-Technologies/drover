@@ -24,7 +24,7 @@ public enum TimelineState
 }
 
 /// <summary>A bot that took part in a run.</summary>
-public sealed record TimelineBot(Guid Id, string Name);
+public sealed record TimelineBot(Guid Id, string Name, string? Picture = null);
 
 /// <summary>
 /// One thing that happened in a run: a bot thinking and writing, a tool call, work handed to another bot, the
