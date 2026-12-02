@@ -24,7 +24,7 @@ internal static class BotPictureCrop
             return null;
         }
 
-        surface.Canvas.Clear(SKColors.Transparent);
+        surface.Canvas.Clear(SKColor.Empty);
         surface.Canvas.DrawBitmap(
             bitmap,
             new SKRect(left, top, left + edge, top + edge),

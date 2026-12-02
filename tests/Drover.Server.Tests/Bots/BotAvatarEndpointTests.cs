@@ -2,6 +2,12 @@ namespace Drover.Server.Tests;
 
 public sealed class BotAvatarServiceTests(PostgresServer postgres) : ServerTestBase(postgres)
 {
+    #region Private Fields
+
+    private readonly ScriptedModelProvider model = new(new ScriptedModel());
+
+    #endregion
+
     #region Properties
 
     protected override IReadOnlyDictionary<string, string?> Settings => new Dictionary<string, string?>(base.Settings)
@@ -64,6 +70,13 @@ public sealed class BotAvatarServiceTests(PostgresServer postgres) : ServerTestB
         (await client.Get($"{Space(spaceId)}/files/{picture.Id}")).StatusCode
             .Should().Be(HttpStatusCode.NotFound);
     }
+
+    #endregion
+
+    #region Overrides
+
+    protected override void ConfigureServices(IServiceCollection services) =>
+        services.AddSingleton<IModelClientProvider>(model);
 
     #endregion
 
@@ -138,6 +151,8 @@ public sealed class BotAvatarEndpointTests(PostgresServer postgres) : ServerTest
     private const string ImageModel = "look-model";
 
     private readonly FixedImageGenerator generator = new();
+
+    private readonly ScriptedModelProvider model = new(new ScriptedModel());
 
     #endregion
 
@@ -293,7 +308,9 @@ public sealed class BotAvatarEndpointTests(PostgresServer postgres) : ServerTest
     #region Overrides
 
     protected override void ConfigureServices(IServiceCollection services) =>
-        services.AddSingleton<IModelImageGenerator>(generator);
+        services
+            .AddSingleton<IModelClientProvider>(model)
+            .AddSingleton<IModelImageGenerator>(generator);
 
     #endregion
 

@@ -797,8 +797,18 @@ public sealed class BotService(
             return $"Keep the avatar symbol to {MaxSymbolLength} characters.";
         }
 
-        return avatar.FileId is { } fileId && !await bots.AvatarFileExists(fileId, cancellationToken)
-            ? "The avatar picture must be a square PNG, JPEG, or WebP file of this space."
+        if (avatar.FileId is not { } fileId)
+        {
+            return null;
+        }
+
+        if (!await bots.FileExists(fileId, cancellationToken))
+        {
+            return "The avatar picture is not a file of this space.";
+        }
+
+        return !await bots.AvatarFileExists(fileId, cancellationToken)
+            ? "The avatar picture must be a square PNG, JPEG, or WebP file."
             : null;
     }
 

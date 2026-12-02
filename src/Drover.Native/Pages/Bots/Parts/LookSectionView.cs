@@ -11,7 +11,11 @@ public sealed class LookSectionView : EditorPart
 
     private readonly Avatar keptPicture = new() { Size = 96 };
 
-    private readonly LookPicturePreview pendingPicture = new() { Width = 96, Height = 96 };
+    private readonly LookPicturePreview pendingPicture = new()
+    {
+        Width = Tokens.Number("DvAvatar96"),
+        Height = Tokens.Number("DvAvatar96"),
+    };
 
     private readonly TextBlock noPicture = Styles.Text("No picture yet", "DvTextSecondary");
 
@@ -49,7 +53,11 @@ public sealed class LookSectionView : EditorPart
 
     private readonly Dialog crop = new() { Title = "Crop the picture" };
 
-    private readonly LookPicturePreview cropPreview = new() { Width = 240, Height = 240 };
+    private readonly LookPicturePreview cropPreview = new()
+    {
+        Width = Tokens.Number("DvAvatar96") * 2.5,
+        Height = Tokens.Number("DvAvatar96") * 2.5,
+    };
 
     private readonly Slider zoom = new() { Minimum = 1, Maximum = 3, StepFrequency = 0.1, Value = 1 };
 
@@ -241,8 +249,8 @@ public sealed class LookSectionView : EditorPart
             {
                 Content = new LookPicturePreview
                 {
-                    Width = 112,
-                    Height = 112,
+                    Width = Tokens.Number("DvAvatar96") + Tokens.Number("DvSpace4"),
+                    Height = Tokens.Number("DvAvatar96") + Tokens.Number("DvSpace4"),
                 }.Showing(Convert.FromBase64String(part.Options[index].Data)),
                 Kind = ButtonKind.Quiet,
             };

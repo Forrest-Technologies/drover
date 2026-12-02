@@ -52,6 +52,9 @@ public sealed class BotRepository(DroverDbContext db)
                 && file.Width > 0,
             cancellationToken);
 
+    public Task<bool> FileExists(Guid fileId, CancellationToken cancellationToken) =>
+        db.Files.AnyAsync(file => file.Id == fileId, cancellationToken);
+
     public Task<bool> AvatarUsedByAnotherBot(Guid botId, Guid fileId, CancellationToken cancellationToken) =>
         db.Bots.AnyAsync(bot => bot.Id != botId && bot.Avatar.FileId == fileId, cancellationToken);
 

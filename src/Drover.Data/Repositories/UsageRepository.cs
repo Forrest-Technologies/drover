@@ -101,7 +101,7 @@ public sealed class UsageRepository(DroverDbContext db)
                 join thread in db.Threads on run.ThreadId equals thread.Id
                 group usage by new
                 {
-                    RunId = usage.RunId.GetValueOrDefault(),
+                    RunId = run.Id,
                     run.ThreadId,
                     ThreadBotId = thread.BotId,
                     thread.IsMain,
