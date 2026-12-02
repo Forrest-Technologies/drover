@@ -319,7 +319,7 @@ public static partial class ToolCards
             return [];
         }
 
-        (string Name, string Value)[] facts = toolName switch
+        var facts = toolName switch
         {
             "crew.add" =>
             [
