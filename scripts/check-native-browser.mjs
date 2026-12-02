@@ -3689,6 +3689,7 @@ async function checkReactions(page, width, theme) {
     await page.screenshot({ path: path.join(pictures, `conversation-reactions-pressed-${width}-${theme}.png`) });
     await page.getByRole('button', { name: 'Bad, you', exact: true }).dispatchEvent('click');
     await page.getByRole('button', { name: 'Bad, you', exact: true }).waitFor({ state: 'detached', timeout: 10000 });
+    await love.first().waitFor({ state: 'hidden', timeout: 5000 });
 
     // A save the server refuses puts the chip back, and a toast says why. The person's message opens its menu by
     // the same Shift+F10 path that showed Good and Bad, at its current place at the foot of the conversation.
@@ -3696,7 +3697,7 @@ async function checkReactions(page, width, theme) {
     assert.ok(failureBox, 'The person\'s message is laid out for the failed save.');
     await page.mouse.click(failureBox.x + failureBox.width / 2, failureBox.y + failureBox.height / 2);
     await page.keyboard.press('Shift+F10');
-    if (await love.count() === 0) {
+    if (!await love.first().isVisible().catch(() => false)) {
         await page.getByRole('button', { name: 'More actions for your message', exact: true }).dispatchEvent('click');
     }
     await love.first().waitFor({ state: 'visible', timeout: 5000 });
