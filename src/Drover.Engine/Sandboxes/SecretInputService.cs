@@ -6,6 +6,7 @@ namespace Drover.Engine.Sandboxes;
 /// </summary>
 public sealed class SecretInputService(
     SandboxControlService controls,
+    SecretInputLocks submissions,
     RunScopes scopes,
     TimeProvider time,
     RunSignal signal,
@@ -104,7 +105,20 @@ public sealed class SecretInputService(
             return Invalid<bool>($"The field value is invalid. {refused.Message}");
         }
 
-        var claimed = await Claim(spaceId, userId, botId, request.ToolCallId, cancellationToken);
+        var found = await Find(
+            spaceId, userId, botId, request.ToolCallId, ToolCallStatus.PendingApproval, cancellationToken);
+        if (found.Refusal is { } refusedClaim)
+        {
+            return new(default, refusedClaim, found.Problem);
+        }
+
+        await using var holding = await submissions.TryHold(found.Run!.Id, cancellationToken);
+        if (holding is null)
+        {
+            return Refused<bool>(NotWaiting);
+        }
+
+        var claimed = await Claim(spaceId, userId, botId, request.ToolCallId, found, cancellationToken);
         if (claimed.Refusal is { } refusal)
         {
             return new(default, refusal, claimed.Problem);
@@ -178,20 +192,14 @@ public sealed class SecretInputService(
 
     #region Claiming And Finishing
 
-    private async Task<Found> Claim(
+    private Task<Found> Claim(
         Guid spaceId,
         Guid userId,
         Guid botId,
         Guid toolCallId,
-        CancellationToken cancellationToken)
-    {
-        var found = await Find(spaceId, userId, botId, toolCallId, ToolCallStatus.PendingApproval, cancellationToken);
-        if (found.Refusal is not null)
-        {
-            return found;
-        }
-
-        return await scopes.For(spaceId, userId).Transact(
+        Found found,
+        CancellationToken cancellationToken) =>
+        scopes.For(spaceId, userId).Transact(
             async services =>
             {
                 var runs = services.GetRequiredService<RunRepository>();
@@ -231,7 +239,6 @@ public sealed class SecretInputService(
                 return new Found(call, run, found.Thread, found.Arguments);
             },
             cancellationToken);
-    }
 
     private async Task<string?> StillClaimed(
         Guid spaceId,
