@@ -17,6 +17,8 @@ public sealed class ScriptedModelProvider(ScriptedModel model, string kind = Scr
 
     private readonly ConcurrentQueue<bool> transactionWasOpen = new();
 
+    private readonly ConcurrentQueue<ModelSettings> settingsUsed = new();
+
     private readonly ConcurrentQueue<string?> keys = new();
 
     private readonly ConcurrentQueue<IReadOnlyList<ModelData>> imagesSeen = new();
@@ -62,6 +64,9 @@ public sealed class ScriptedModelProvider(ScriptedModel model, string kind = Scr
     /// <summary>Every request, whole, in call order: the instructions, options, and messages as the provider got them.</summary>
     public IReadOnlyList<ModelChatRequest> Requests => [.. requests];
 
+    /// <summary>The settings each chat client was made with, in call order.</summary>
+    public IReadOnlyList<ModelSettings> SettingsUsed => [.. settingsUsed];
+
     /// <summary>The model name each chat client was made for, in order.</summary>
     public IReadOnlyList<string> ModelsAsked => [.. modelsAsked];
 
@@ -79,6 +84,7 @@ public sealed class ScriptedModelProvider(ScriptedModel model, string kind = Scr
     {
         keys.Enqueue(apiKey);
         modelsAsked.Enqueue(modelId);
+        settingsUsed.Enqueue(settings);
         return new Client(this);
     }
 

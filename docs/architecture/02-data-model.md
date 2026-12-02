@@ -120,6 +120,7 @@ A bot's instructions are assembled by the engine from an ordered list of instruc
 | --- | --- | --- |
 | `model_connections` | Space-owned | `id`, `name`, `kind`, `base_url`, `auth_kind`, `credential_scope`, `secret_id null`, `default_model`, `status`, `balance jsonb`, `last_checked_at` |
 | `decision_connections` | Space-owned | `id`, `kind`, `address null`, `account null`, `model`, `key_secret_id null` (a plain column, like a model connection's), `status` (`pending`, `ready`, `failed`), `tested_at null`, `last_error null`, `input_price_per_million null`, `created_by_user_id null`. At most one a space (unique on `space_id`): the decision model that judges rules written as a sentence ([15-model-providers.md](15-model-providers.md#a-spaces-decision-model)) |
+| `phone_connections` | Space-owned | `id`, `kind`, `key_secret_id null` (a plain column, like a model connection's), `status` (`pending`, `ready`, `failed`), `tested_at null`, `last_error null`, `created_by_user_id null`, `created_at`, `updated_at`. Unique per space and kind (`(space_id, kind)`): the phone providers connected to a space ([#1227]) |
 | `model_connection_credentials` | Space-owned with an audience, always one person | `id`, `model_connection_id`, `audience_user_id`, `secret_id`, `account_label null`, `expires_at null`, `renewed_at null`, `renew_attempted_at null`, `status` |
 | `model_catalog` | Space-owned | `model_connection_id`, `model`, `display_name`, `capabilities jsonb`, `pricing jsonb`, `operator_capabilities jsonb null`, `operator_pricing jsonb null`, `privacy_mode`, `traits`, `state`, `last_seen_at` |
 | `tool_connections` | Space-owned | `id`, `name`, `slug`, `url`, `transport`, `auth_kind`, `credential_scope`, `oauth jsonb`, `trust`, `status`, `last_listed_at`, `last_error` |
@@ -176,8 +177,11 @@ Notes:
 - `threads.model` and `threads.model_connection_id` name the model and connection the conversation answers with.
   A null model uses the bot's default. A saved model with a null connection uses the bot's connection, so choices
   from before the migration continue to work without a backfill. The application role may update both columns.
-  The picker offers available chat catalog models that support the bot's model settings, from eligible connections
-  in the space. A run that uses every token the bot's runs may use at the model's higher price per million must fit
+  The picker offers available chat catalog models from every connection in the space that the person may use. The bot's
+  model settings never hide a model from the list. A run that chooses such a model drops the settings the model cannot
+  honor (a max output size, a reasoning effort, built-in web search, structured output) from the per-run copy of the
+  bot and leaves the bot's stored settings alone. A run that uses every token the bot's runs may use at the model's
+  higher price per million must fit
   the space's run-tree cost limit.
   A model with no known price is treated the same way as in the bot editor. `ConversationModels` checks the
   allowance when a choice is made and when a run loads. A personal sign-in must be active for the person making

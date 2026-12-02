@@ -91,6 +91,8 @@ public sealed class FakeCall(Uri address, string? key, RealtimeVoiceOptions opti
 
     private readonly Channel<(string WorkId, string Text)> reports = Channel.CreateUnbounded<(string WorkId, string Text)>();
 
+    private readonly Channel<(string CallId, string Output)> toolResults = Channel.CreateUnbounded<(string CallId, string Output)>();
+
     #endregion
 
     #region Properties
@@ -109,6 +111,9 @@ public sealed class FakeCall(Uri address, string? key, RealtimeVoiceOptions opti
 
     /// <summary>What the model was told its handed-over work came to, in order.</summary>
     public ChannelReader<(string WorkId, string Text)> Reports => reports.Reader;
+
+    /// <summary>Tool call outputs returned to the model during a direct call, in order.</summary>
+    public ChannelReader<(string CallId, string Output)> ToolResults => toolResults.Reader;
 
     #endregion
 
@@ -136,6 +141,9 @@ public sealed class FakeCall(Uri address, string? key, RealtimeVoiceOptions opti
 
     public ValueTask Report(string workId, string text, CancellationToken cancellationToken) =>
         reports.Writer.WriteAsync((workId, text), cancellationToken);
+
+    public ValueTask SendToolResult(string callId, string output, CancellationToken cancellationToken) =>
+        toolResults.Writer.WriteAsync((callId, output), cancellationToken);
 
     public IAsyncEnumerable<RealtimeVoiceEvent> Read(CancellationToken cancellationToken) => events.Reader.ReadAllAsync(cancellationToken);
 

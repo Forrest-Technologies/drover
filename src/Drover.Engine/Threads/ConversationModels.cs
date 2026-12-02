@@ -113,7 +113,6 @@ public sealed class ConversationModels(
             .. catalog
                 .Where(entry => listedConnections.ContainsKey(entry.ModelConnectionId)
                     && IsChatModel(entry)
-                    && ModelSettingsRules.FindProblem(bot.ModelSettings, entry) is null
                     && Fits(entry.EffectivePricing, budget))
                 .Select(entry => new ConversationModelCandidate(entry, listedConnections[entry.ModelConnectionId].Name)),
         ];
@@ -170,15 +169,30 @@ public sealed class ConversationModels(
             return "That model is for voice calls, not written conversations.";
         }
 
-        if (allConnections && ModelSettingsRules.FindProblem(bot.ModelSettings, entry) is { } capabilityProblem)
-        {
-            return capabilityProblem;
-        }
-
         var budget = await Budget(bot, cancellationToken);
         return Fits(entry.EffectivePricing, budget)
             ? null
             : $"{entry.DisplayName} could cost more in one run than this space lets a run cost ({budget.MaxCost:0.00} {entry.EffectivePricing.Currency}).";
+    }
+
+    /// <summary>
+    /// The bot's settings with what the given model cannot honor turned off. A conversation that answers on another
+    /// connection never loses that connection for the sake of one setting: the setting is dropped for that run instead.
+    /// </summary>
+    public async Task<ModelSettings> EffectiveSettings(
+        Bot bot,
+        Guid connectionId,
+        string model,
+        CancellationToken cancellationToken)
+    {
+        if (connectionId == bot.ModelConnectionId && string.Equals(model, bot.Model, StringComparison.Ordinal))
+        {
+            return bot.ModelSettings;
+        }
+
+        return await connections.FindCatalogEntry(connectionId, model, cancellationToken) is { } entry
+            ? ModelSettingsRules.WithoutUnsupported(bot.ModelSettings, entry)
+            : bot.ModelSettings;
     }
 
     /// <summary>

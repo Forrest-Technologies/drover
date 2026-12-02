@@ -26,6 +26,37 @@ public sealed class ToolRepository(DroverDbContext db)
     public void Add(ToolGrant grant) => db.ToolGrants.Add(grant);
 
     /// <summary>
+    /// Tracks a default grant for a new bot. If this context already tracks a grant for the same bot and tool, updates
+    /// that tracked row instead of attaching a second copy with the same key.
+    /// </summary>
+    public ToolGrant AddOrUpdateDefaultGrant(ToolGrant grant)
+    {
+        var entry = db.ChangeTracker.Entries<ToolGrant>()
+            .FirstOrDefault(candidate =>
+                candidate.Entity.BotId == grant.BotId && candidate.Entity.ToolId == grant.ToolId);
+
+        if (entry is not null)
+        {
+            var tracked = entry.Entity;
+            tracked.Effect = grant.Effect;
+            tracked.ReviewState = grant.ReviewState;
+            tracked.IsDirect = grant.IsDirect;
+            tracked.GrantedByUserId = grant.GrantedByUserId;
+            tracked.GrantedByBotId = grant.GrantedByBotId;
+
+            if (entry.State is EntityState.Deleted)
+            {
+                entry.State = EntityState.Modified;
+            }
+
+            return tracked;
+        }
+
+        db.ToolGrants.Add(grant);
+        return grant;
+    }
+
+    /// <summary>
     /// Makes two changes to one space's catalog take turns until the transaction ends, so both cannot add the same
     /// tool. The lock is keyed by the space, so spaces never wait on each other.
     /// </summary>
@@ -42,7 +73,14 @@ public sealed class ToolRepository(DroverDbContext db)
             .Select(bot => bot.Id)
             .ToListAsync(cancellationToken);
 
-        db.ToolGrants.AddRange(bots.Select(botId => new ToolGrant { BotId = botId, ToolId = toolId, Effect = effect }));
+        var granted = db.ChangeTracker.Entries<ToolGrant>()
+            .Where(entry => entry.Entity.ToolId == toolId)
+            .Select(entry => entry.Entity.BotId)
+            .ToHashSet();
+
+        db.ToolGrants.AddRange(bots
+            .Where(botId => !granted.Contains(botId))
+            .Select(botId => new ToolGrant { BotId = botId, ToolId = toolId, Effect = effect }));
     }
 
     /// <summary>The space's built-in tool rows, tracked, so the caller can refresh them.</summary>

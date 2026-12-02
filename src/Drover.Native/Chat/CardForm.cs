@@ -21,7 +21,7 @@ internal sealed class CardForm : StackPanel
         Spacing = Tokens.Number("DvSpace3");
         foreach (var spec in form.Fields)
         {
-            var label = spec.Required ? spec.Label : $"{spec.Label} (optional)";
+            var label = spec.Required is true ? spec.Label : $"{spec.Label} (optional)";
             var field = new Field
             {
                 Label = spec.Type is "choice" ? "Your answer" : label,

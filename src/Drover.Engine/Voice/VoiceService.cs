@@ -47,10 +47,13 @@ public sealed class VoiceService(
 
     public const string RestIsWritten = "The rest of the reply is in the conversation.";
 
+    public const string CardShownInConversation = "A card is shown in the conversation.";
+
     /// <summary>The most of a reply that is handed to the voice to say. A longer reply is read from the conversation.</summary>
     public const int MaxSpokenReplyCharacters = 4000;
 
-    private const int MaxHistoryCharacters = 4000;
+    /// <summary>Total characters of earlier conversation seeded into a live call, filled newest first.</summary>
+    internal const int CallHistoryCharacters = 8_000;
 
     private const int MaxVoiceLength = 200;
 
@@ -457,7 +460,7 @@ public sealed class VoiceService(
         {
             using var attempt = OutboundAttempt.Begin(call.Policy);
             await using var session = await adapter.Open(endpoint, call.Key, options, sample.Token);
-            return await ReadSample(session, sample.Token);
+            return await ReadSample(call.Candidate.ConnectionId, session, sample.Token);
         }
         catch (OperationCanceledException failure)
             when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
@@ -472,7 +475,7 @@ public sealed class VoiceService(
         }
     }
 
-    private static async Task<VoiceOutcome<byte[]>> ReadSample(IRealtimeVoiceSession session, CancellationToken cancellationToken)
+    private async Task<VoiceOutcome<byte[]>> ReadSample(Guid? connectionId, IRealtimeVoiceSession session, CancellationToken cancellationToken)
     {
         const int MaxBytes = RealtimeAudio.SampleRate * RealtimeAudio.BytesPerSample * RealtimeAudio.Channels * 8;
         using var clip = new MemoryStream();
@@ -482,6 +485,11 @@ public sealed class VoiceService(
             switch (happened)
             {
                 case RealtimeFailed failure:
+                    logger.LogWarning(
+                        "A live sample failed through connection {ConnectionId}: {Failure} (code: {ErrorCode})",
+                        connectionId,
+                        failure.Failure,
+                        failure.Code ?? "unknown");
                     return new VoiceProblem(VoiceProblemKind.Provider, failure.Message);
                 case RealtimeAudioOut audio:
                     var count = (int)Math.Min(MaxBytes - clip.Length, audio.Samples.Length);
@@ -566,6 +574,25 @@ public sealed class VoiceService(
                     return new VoiceProblem(VoiceProblemKind.NotReady, "This live model lists no voices. Choose a voice in the voice settings.");
                 }
 
+                List<RealtimeVoiceTool> callTools = [];
+                var offersCard = false;
+
+                if (!handsOver)
+                {
+                    await services.GetRequiredService<ToolCatalog>().SyncBuiltinsIfChanged(cancellationToken);
+                    var granted = await services.GetRequiredService<ToolRepository>().ListGrantedTools(bot.Id, cancellationToken);
+                    offersCard = HasAllowedCardGrant(granted);
+
+                    if (offersCard)
+                    {
+                        var cardTool = ConversationCards.Show(PolicyService.Cards(Rules));
+                        callTools.Add(new RealtimeVoiceTool(
+                            BuiltinTool.ModelName(cardTool.Name),
+                            cardTool.Description,
+                            cardTool.InputSchema));
+                    }
+                }
+
                 // The person's words are written down by the space's listening model when it lives on the same
                 // connection as the live model. Without one the provider decides, and some then send no words.
                 var listener = VoiceChoices.Resolve(VoiceSlot.Listen, loaded.Settings, loaded.Sources, server);
@@ -590,10 +617,12 @@ public sealed class VoiceService(
                         Key = call.Key,
                         Policy = call.Policy,
                         HandsWorkOver = handsOver,
-                        Options = new RealtimeVoiceOptions(call.Candidate.Model, voice, CallInstructions(bot, handsOver))
+                        OffersCardTool = offersCard,
+                        Options = new RealtimeVoiceOptions(call.Candidate.Model, voice, CallInstructions(bot, handsOver, offersCard))
                         {
-                            History = [.. history.Select(ToTurn).OfType<RealtimeTurn>()],
+                            History = BuildCallHistory(history),
                             TranscriptionModel = transcriber,
+                            Tools = callTools,
                         },
                     },
                     null);
@@ -682,6 +711,145 @@ public sealed class VoiceService(
         return written;
     }
 
+    /// <summary>
+    /// Validates and posts an inline card (<c>conversation.show</c>) invoked during a direct live call. The bot's
+    /// effective grant is checked again at call time in one short tenant transaction, and the validated card is stored
+    /// in the conversation so clients display it alongside the spoken reply.
+    /// </summary>
+    public async Task<CallToolOutcome> ShowCallCard(
+        CallPlan plan,
+        string callId,
+        string toolName,
+        string argumentsJson,
+        int earlierCardsInTurn,
+        CancellationToken cancellationToken)
+    {
+        var modelToolName = BuiltinTool.ModelName(ConversationCards.ShowName);
+
+        if (!plan.OffersCardTool || (toolName != modelToolName && toolName != ConversationCards.ShowName))
+        {
+            return new CallToolOutcome(CallWrite.Written, ToolError("That tool is not available on this call."), Shown: false);
+        }
+
+        JsonElement arguments;
+
+        try
+        {
+            using var parsed = JsonDocument.Parse(argumentsJson);
+            arguments = parsed.RootElement.Clone();
+        }
+        catch (JsonException invalid)
+        {
+            logger.LogDebug(invalid, "A live call in thread {ThreadId} sent invalid card arguments", plan.ThreadId);
+            return new CallToolOutcome(CallWrite.Written, ToolError("Card arguments must be a valid JSON object."), Shown: false);
+        }
+
+        if (arguments.ValueKind is not JsonValueKind.Object)
+        {
+            return new CallToolOutcome(CallWrite.Written, ToolError("Card arguments must be a JSON object."), Shown: false);
+        }
+
+        Guid? owner = null;
+        var tenant = scopes.For(plan.SpaceId, plan.UserId);
+        var outcome = await tenant.Transact(
+            async services =>
+            {
+                var thread = await services.GetRequiredService<ThreadRepository>().GetThreadForUpdate(plan.ThreadId, cancellationToken);
+
+                if (thread is null)
+                {
+                    return new CallToolOutcome(CallWrite.Gone, ToolError("This conversation is no longer available."), Shown: false);
+                }
+
+                if (await services.GetRequiredService<RunRepository>().FindActiveRun(plan.ThreadId, cancellationToken) is not null)
+                {
+                    return new CallToolOutcome(CallWrite.RunActive, ToolError(BotIsWorking), Shown: false);
+                }
+
+                var bot = await services.GetRequiredService<BotRepository>().FindBot(plan.BotId, cancellationToken);
+
+                if (bot is not { Status: BotStatus.Active })
+                {
+                    return new CallToolOutcome(CallWrite.Written, ToolError("This bot is paused or removed, so it cannot show a card."), Shown: false);
+                }
+
+                var granted = await services.GetRequiredService<ToolRepository>().ListGrantedTools(plan.BotId, cancellationToken);
+
+                if (!HasAllowedCardGrant(granted))
+                {
+                    return new CallToolOutcome(CallWrite.Written, ToolError("This bot is not allowed to show cards."), Shown: false);
+                }
+
+                var toolCallId = Guid.CreateVersion7();
+                var builtin = ConversationCards.Show(PolicyService.Cards(Rules));
+                var request = new BuiltinToolCall(
+                    arguments,
+                    plan.BotId,
+                    Guid.Empty,
+                    toolCallId,
+                    tenant,
+                    _ => Task.CompletedTask,
+                    () => Task.CompletedTask,
+                    _ => { })
+                {
+                    ThreadId = plan.ThreadId,
+                    EarlierCallsOfSameTool = earlierCardsInTurn,
+                };
+                JsonElement card;
+
+                try
+                {
+                    card = await builtin.Run(request, cancellationToken);
+                }
+                catch (BuiltinToolException refused)
+                {
+                    logger.LogDebug(refused, "A live call card in thread {ThreadId} was refused", plan.ThreadId);
+                    return new CallToolOutcome(CallWrite.Written, ToolError(refused.Message), Shown: false);
+                }
+
+                var now = time.GetUtcNow();
+                var normalizedCallId = string.IsNullOrWhiteSpace(callId) ? toolCallId.ToString("N") : Clip(callId, MaxModelLength);
+                List<Message> messages =
+                [
+                    new Message
+                    {
+                        Role = MessageRole.Assistant,
+                        AuthorBotId = plan.BotId,
+                        Model = plan.Model,
+                        Parts = [new ToolCallPart(toolCallId, normalizedCallId, modelToolName, arguments)],
+                        CreatedAt = now,
+                    },
+                    new Message
+                    {
+                        Role = MessageRole.Tool,
+                        Parts = [new ToolResultPart(toolCallId, normalizedCallId, IsError: false, card)],
+                        CreatedAt = now,
+                    },
+                ];
+                await services.GetRequiredService<MessageRepository>().AppendMessages(thread, messages, cancellationToken);
+                thread.LastActivityAt = now;
+                owner = thread.OwnerUserId;
+                return new CallToolOutcome(CallWrite.Written, card.GetRawText(), Shown: true);
+            },
+            cancellationToken);
+
+        if (outcome.Shown)
+        {
+            Guid[] recipients = owner is { } threadOwner && threadOwner != plan.UserId
+                ? [plan.UserId, threadOwner]
+                : [plan.UserId];
+
+            foreach (var person in recipients)
+            {
+                signals.Publish(plan.SpaceId, person, new UserSignal(UserSignalKinds.ThreadChanged, plan.ThreadId, null));
+            }
+
+            logger.LogInformation("A live call showed an inline card in thread {ThreadId}", plan.ThreadId);
+        }
+
+        return outcome;
+    }
+
     #endregion
 
     #region Handed-Over Work
@@ -756,13 +924,10 @@ public sealed class VoiceService(
 
         var reply = await services.GetRequiredService<MessageRepository>().FindLatestReply(threadId, cancellationToken);
         var text = reply is not null && reply.RunId == runId ? SpeechText.Plain(TextOf(reply)).Trim() : string.Empty;
+        var cards = await services.GetRequiredService<ToolCallRepository>()
+            .ListCompletedCards(runId, ConversationCards.ShowName, BuiltinTool.ModelName(ConversationCards.ShowName), cancellationToken);
 
-        return text.Length switch
-        {
-            0 => NoReply,
-            > MaxSpokenReplyCharacters => $"{text[..MaxSpokenReplyCharacters]}\n\n{RestIsWritten}",
-            _ => text,
-        };
+        return FormatSpokenOutcome(text, cards);
     }
 
     #endregion
@@ -923,13 +1088,45 @@ public sealed class VoiceService(
     private static string TextOf(Message message) =>
         string.Join("\n\n", message.Parts.OfType<TextPart>().Select(part => part.Text.Trim()).Where(text => text.Length > 0));
 
+    internal static IReadOnlyList<RealtimeTurn> BuildCallHistory(
+        IReadOnlyList<Message> messages,
+        int budget = CallHistoryCharacters)
+    {
+        List<RealtimeTurn> kept = [];
+        var used = 0;
+
+        for (var index = messages.Count - 1; index >= 0; index--)
+        {
+            if (ToTurn(messages[index]) is not { } turn)
+            {
+                continue;
+            }
+
+            if (used + turn.Text.Length > budget)
+            {
+                if (kept.Count == 0)
+                {
+                    kept.Add(turn with { Text = Clip(turn.Text, budget) });
+                }
+
+                break;
+            }
+
+            kept.Add(turn);
+            used += turn.Text.Length;
+        }
+
+        kept.Reverse();
+        return kept;
+    }
+
     private static RealtimeTurn? ToTurn(Message message)
     {
         var text = message is { Withheld: false, Role: MessageRole.User or MessageRole.Assistant } ? TextOf(message) : string.Empty;
-        return text.Length == 0 ? null : new RealtimeTurn(message.Role is MessageRole.Assistant, Clip(text, MaxHistoryCharacters));
+        return text.Length == 0 ? null : new RealtimeTurn(message.Role is MessageRole.Assistant, text);
     }
 
-    private static string CallInstructions(Bot bot, bool handsOver)
+    private static string CallInstructions(Bot bot, bool handsOver, bool offersCard)
     {
         var name = bot.Name.Trim();
         var identity = $"""
@@ -942,14 +1139,66 @@ public sealed class VoiceService(
         var instructions = handsOver || string.IsNullOrWhiteSpace(bot.Instructions)
             ? string.Empty
             : $"\n\nBot instructions:\n{bot.Instructions.Trim()}";
+        var cards = offersCard
+            ? $"\n\n{ConversationCards.RunGuidance}\n{ConversationCards.VoiceCallGuidance}"
+            : string.Empty;
 
-        return $"{identity}{description}{instructions}\n\n{SpokenReplyInstruction}";
+        return $"{identity}{description}{instructions}{cards}\n\n{SpokenReplyInstruction}";
     }
+
+    private static string FormatSpokenOutcome(string text, IReadOnlyList<JsonElement> cards)
+    {
+        if (cards.Count == 0)
+        {
+            return text.Length switch
+            {
+                0 => NoReply,
+                > MaxSpokenReplyCharacters => $"{text[..MaxSpokenReplyCharacters]}\n\n{RestIsWritten}",
+                _ => text,
+            };
+        }
+
+        var spoken = text.Length > 0 ? text : SpeechText.Plain(CardFallbacks(cards)).Trim();
+        var suffix = $"\n\n{CardShownInConversation}";
+
+        if (spoken.Length == 0)
+        {
+            return CardShownInConversation;
+        }
+
+        return spoken.Length > MaxSpokenReplyCharacters
+            ? $"{spoken[..MaxSpokenReplyCharacters]}\n\n{RestIsWritten}{suffix}"
+            : $"{spoken}{suffix}";
+    }
+
+    private static string CardFallbacks(IReadOnlyList<JsonElement> cards) =>
+        string.Join("\n\n", cards.Select(CardFallback).Where(text => text.Length > 0));
+
+    private static string CardFallback(JsonElement card) =>
+        card.ValueKind is JsonValueKind.Object
+        && card.TryGetProperty("fallback", out var fallback)
+        && fallback.ValueKind is JsonValueKind.String
+            ? fallback.GetString()?.Trim() ?? string.Empty
+            : string.Empty;
+
+    private static bool HasAllowedCardGrant(List<GrantedTool> granted) =>
+        granted.Any(tool => tool.Effect is GrantEffect.Allow
+            && tool.Tool is { SourceKind: ToolSourceKind.Builtin, Name: ConversationCards.ShowName });
+
+    private static string ToolError(string message) =>
+        JsonSerializer.Serialize(new { error = message });
 
     private static string Clip(string text, int length = RunService.MaxMessageLength)
     {
         var trimmed = text.Trim();
-        return trimmed.Length <= length ? trimmed : trimmed[..length];
+
+        if (trimmed.Length <= length)
+        {
+            return trimmed;
+        }
+
+        var end = length > 0 && char.IsHighSurrogate(trimmed[length - 1]) ? length - 1 : length;
+        return trimmed[..end];
     }
 
     /// <summary>The first voice the provider lists for the model, remembered for a while so not every answer asks again.</summary>

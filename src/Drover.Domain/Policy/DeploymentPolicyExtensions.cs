@@ -41,7 +41,8 @@ public static class DeploymentPolicyExtensions
             .WithoutWebTools()
             .WithoutImageGeneration()
             .WithBoundedPushTests()
-            .WithBoundedVoice();
+            .WithBoundedVoice()
+            .WithoutPhoneCalls();
 
     public static DeploymentPolicy WithBoundedVoice(this DeploymentPolicy policy) =>
         policy with
@@ -49,6 +50,13 @@ public static class DeploymentPolicyExtensions
             MaxVoiceRecordingBytes = DeploymentPolicy.HostedMaxVoiceRecordingBytes,
             MaxReadAloudCharacters = DeploymentPolicy.HostedMaxReadAloudCharacters,
             MaxCallMinutes = DeploymentPolicy.HostedMaxCallMinutes,
+        };
+
+    public static DeploymentPolicy WithoutPhoneCalls(this DeploymentPolicy policy) =>
+        policy with
+        {
+            AllowPhoneCalls = false,
+            MaxPhoneCallMinutes = DeploymentPolicy.HostedMaxPhoneCallMinutes,
         };
 
     public static DeploymentPolicy WithBoundedPushTests(this DeploymentPolicy policy) =>

@@ -289,6 +289,26 @@ public sealed class CallViewModelTests : VoiceTest
     }
 
     [Fact]
+    public async Task A_failure_banner_clears_once_the_call_carries_on()
+    {
+        var model = await Ready();
+
+        line.Say(new(VoiceCallMessages.Failed) { Message = "The provider refused part of the call." });
+        await Until(() => model.Problem is not null);
+
+        line.Say(new(VoiceCallMessages.PersonSaid) { Text = "Can you hear me?" });
+        await Until(() => model.Problem is null);
+        model.State.Should().Be(CallState.Thinking);
+
+        line.Say(new(VoiceCallMessages.Failed) { Message = "The provider refused part of the call." });
+        await Until(() => model.Problem is not null);
+
+        line.Say(new(VoiceCallMessages.BotSaying) { Text = "Yes." });
+        await Until(() => model.Problem is null);
+        model.State.Should().Be(CallState.Speaking);
+    }
+
+    [Fact]
     public async Task A_dropped_connection_ends_the_call()
     {
         var model = await Ready();

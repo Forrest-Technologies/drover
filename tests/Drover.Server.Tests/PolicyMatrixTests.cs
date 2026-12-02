@@ -332,6 +332,16 @@ public abstract class PolicyMatrixTests(PostgresServer postgres, string preset) 
     }
 
     [Fact]
+    public void The_phone_rules_bound_whether_a_bot_may_call_and_for_how_long()
+    {
+        var rules = Services.GetRequiredService<IOptions<DeploymentPolicyOptions>>().Value.Rules;
+
+        rules.AllowPhoneCalls.Should().Be(Setting(nameof(DeploymentPolicy.AllowPhoneCalls)) == "true");
+        rules.MaxPhoneCallMinutes.ToString(CultureInfo.InvariantCulture)
+            .Should().Be(Setting(nameof(DeploymentPolicy.MaxPhoneCallMinutes)));
+    }
+
+    [Fact]
     public async Task MaxBotsPerSpace_is_the_cap_on_a_spaces_bots_where_the_space_sets_none_and_a_space_may_only_lower_it()
     {
         await using var scope = Services.CreateAsyncScope();

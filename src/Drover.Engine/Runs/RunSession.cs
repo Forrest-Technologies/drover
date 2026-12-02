@@ -492,6 +492,7 @@ public sealed class RunSession(
     public async Task RequestTool(string callId, string modelName, JsonElement arguments)
     {
         var call = Call(callId);
+        call.ModelName = modelName;
 
         if (!call.TryMarkRequested() || requestedBefore.ContainsKey(ToolCallIds.For(RunId, callId)))
         {
@@ -546,13 +547,18 @@ public sealed class RunSession(
         await writer.Append(
             RunId,
             RunEventTypes.ToolCompleted,
-            new ToolCompleted(ToolCallIds.For(RunId, callId), name, outcome.IsError, Preview(outcome.Result), duration));
+            new ToolCompleted(ToolCallIds.For(RunId, callId), name, outcome.IsError, Preview(outcome.Result, call.ModelName), duration));
     }
 
-    public string Preview(JsonElement result)
+    /// <summary>
+    /// The start of a tool's result for the live conversation. A card is sent whole: it is already validated and
+    /// bounded, and a client cannot draw a card from half of its JSON.
+    /// </summary>
+    public string Preview(JsonElement result, string? modelName = null)
     {
         var text = redactor.Redact(result.ValueKind is JsonValueKind.String ? result.GetString() ?? string.Empty : result.GetRawText());
-        return text.Length <= PreviewLength ? text : text[..PreviewLength];
+        var card = string.Equals(modelName, BuiltinTool.ModelName(ConversationCards.ShowName), StringComparison.Ordinal);
+        return card || text.Length <= PreviewLength ? text : text[..PreviewLength];
     }
 
     #endregion
@@ -684,6 +690,8 @@ public sealed class RunSession(
         #region Properties
 
         public bool Refused { get; set; }
+
+        public string? ModelName { get; set; }
 
         public long? StartedAt { get; set; }
 

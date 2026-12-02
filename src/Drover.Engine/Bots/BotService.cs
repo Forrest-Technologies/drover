@@ -1055,15 +1055,17 @@ public sealed class BotService(
         IReadOnlyList<WantedGrant> additionalGrants,
         CancellationToken cancellationToken)
     {
+        var builtins = await catalog.EnsureBuiltins(cancellationToken);
+
         if (parent is null)
         {
             bots.AddRootBot(bot);
-            return await GrantDefaultTools(bot, maker, null, additionalGrants, cancellationToken);
+            return await GrantDefaultTools(bot, builtins, maker, null, additionalGrants, cancellationToken);
         }
 
         await bots.AddChildBot(bot, cancellationToken);
         var ceilings = await tools.ListEffectiveGrants(parent.Id, cancellationToken);
-        return await GrantDefaultTools(bot, maker, ceilings, additionalGrants, cancellationToken);
+        return await GrantDefaultTools(bot, builtins, maker, ceilings, additionalGrants, cancellationToken);
     }
 
     /// <summary>
@@ -1074,12 +1076,12 @@ public sealed class BotService(
     /// </summary>
     private async Task<List<(string Tool, ToolGrant Grant)>> GrantDefaultTools(
         Bot bot,
+        IReadOnlyList<Tool> builtins,
         AuditActor maker,
         Dictionary<Guid, GrantEffect>? ceilings,
         IReadOnlyList<WantedGrant> additionalGrants,
         CancellationToken cancellationToken)
     {
-        var builtins = await catalog.EnsureBuiltins(cancellationToken);
         List<(string Tool, ToolGrant Grant)> granted = [];
         Dictionary<Guid, ToolGrant> byToolId = [];
 
@@ -1103,9 +1105,9 @@ public sealed class BotService(
                 GrantedByUserId = maker.UserId,
                 GrantedByBotId = maker.BotId,
             };
-            tools.Add(grant);
-            granted.Add((tool.Name, grant));
-            byToolId[tool.Id] = grant;
+            var stored = tools.AddOrUpdateDefaultGrant(grant);
+            granted.Add((tool.Name, stored));
+            byToolId[tool.Id] = stored;
         }
 
         if (additionalGrants.Count == 0)
@@ -1178,9 +1180,9 @@ public sealed class BotService(
                 GrantedByUserId = maker.UserId,
                 GrantedByBotId = maker.BotId,
             };
-            tools.Add(grant);
-            granted.Add((tool.Name, grant));
-            byToolId[tool.Id] = grant;
+            var stored = tools.AddOrUpdateDefaultGrant(grant);
+            granted.Add((tool.Name, stored));
+            byToolId[tool.Id] = stored;
         }
 
         return granted;

@@ -230,6 +230,14 @@ public sealed record DeploymentPolicy
 
     public const int HostedMaxCallMinutes = 30;
 
+    /// <summary>
+    /// The default minutes one outbound phone call may run on a self-hosted server; the operator may raise it,
+    /// to <see cref="int.MaxValue"/> for no limit.
+    /// </summary>
+    public const int SelfHostedMaxPhoneCallMinutes = 15;
+
+    public const int HostedMaxPhoneCallMinutes = 10;
+
     public const int HostedMaxTokensPerRun = 2_000_000;
 
     public const int SelfHostedMaxMemoryNoteCharacters = 1000;
@@ -450,6 +458,20 @@ public sealed record DeploymentPolicy
 
     /// <summary>How many minutes one live call lasts before the server ends it. A call holds a connection open on both sides.</summary>
     public int MaxCallMinutes { get; init; } = SelfHostedMaxCallMinutes;
+
+    /// <summary>
+    /// Whether a bot may place outbound phone calls. A call reaches a real person and is billed by the minute, so on
+    /// the hosted service it is off until each space can say yes to it; a self-hosted operator decides for their own
+    /// server.
+    /// </summary>
+    public bool AllowPhoneCalls { get; init; } = true;
+
+    /// <summary>
+    /// The most minutes one outbound phone call may run before the server ends it. A call holds a connection open on
+    /// both sides and is billed by the minute. On a self-hosted server this is a default the operator may raise, to
+    /// <see cref="int.MaxValue"/> for no limit; the hosted preset keeps the cap.
+    /// </summary>
+    public int MaxPhoneCallMinutes { get; init; } = SelfHostedMaxPhoneCallMinutes;
 
     /// <summary>Local-process (stdio) MCP servers on the host itself. Never allowed, in any preset.</summary>
     public bool AllowHostStdioMcp { get; init; }
@@ -895,6 +917,15 @@ public sealed record DeploymentPolicy
             policy => policy.MaxCallMinutes,
             HostedMaxCallMinutes,
             Enforcement.Now("The live call endpoint, which ends a call at this many minutes")),
+        PolicyRule.Permission(
+            nameof(AllowPhoneCalls),
+            policy => policy.AllowPhoneCalls,
+            Enforcement.Now("PhoneConnectionService, on every phone connection route; later the phone.call built-in tool")),
+        PolicyRule.Limit(
+            nameof(MaxPhoneCallMinutes),
+            policy => policy.MaxPhoneCallMinutes,
+            HostedMaxPhoneCallMinutes,
+            Enforcement.Later("the phone.call built-in tool and the phone adapters")),
         PolicyRule.Permission(
             nameof(AllowHostStdioMcp),
             policy => policy.AllowHostStdioMcp,

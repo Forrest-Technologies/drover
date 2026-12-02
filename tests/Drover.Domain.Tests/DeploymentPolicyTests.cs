@@ -141,6 +141,41 @@ public sealed class DeploymentPolicyTests
     }
 
     [Fact]
+    public void Hosted_preset_disables_phone_calls_and_caps_call_duration()
+    {
+        DeploymentPolicy.SelfHosted.AllowPhoneCalls.Should().BeTrue();
+        DeploymentPolicy.SelfHosted.MaxPhoneCallMinutes.Should().Be(15);
+        DeploymentPolicy.Hosted.AllowPhoneCalls.Should().BeFalse();
+        DeploymentPolicy.Hosted.MaxPhoneCallMinutes.Should().Be(10);
+
+        (DeploymentPolicy.Hosted with { AllowPhoneCalls = true }).FindLoosenedRules(DeploymentPolicy.Hosted)
+            .Should().Equal(nameof(DeploymentPolicy.AllowPhoneCalls));
+        (DeploymentPolicy.Hosted with { MaxPhoneCallMinutes = 11 })
+            .FindLoosenedRules(DeploymentPolicy.Hosted)
+            .Should().Equal(nameof(DeploymentPolicy.MaxPhoneCallMinutes));
+        (DeploymentPolicy.Hosted with { MaxPhoneCallMinutes = 11 })
+            .FindProblems(DeploymentPolicy.HostedName, DeploymentPolicy.Hosted, null, new ServerFacts(true, false))
+            .Should()
+            .Contain(problem => problem.Contains(nameof(DeploymentPolicy.MaxPhoneCallMinutes), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_self_hosted_operator_may_raise_the_phone_call_minute_cap()
+    {
+        var raised = DeploymentPolicy.SelfHosted with { MaxPhoneCallMinutes = 60 };
+
+        raised.FindProblems(DeploymentPolicy.SelfHostedName, DeploymentPolicy.SelfHosted, null, new ServerFacts(false, false))
+            .Should().BeEmpty("a self-hosted operator may raise the phone call cap on their own server");
+        raised.FindLoosenedRules(DeploymentPolicy.SelfHosted, limitsAreDefaults: true)
+            .Should().BeEmpty("a limit is a default the self-hosted operator may raise, not a ceiling");
+
+        var noLimit = DeploymentPolicy.SelfHosted with { MaxPhoneCallMinutes = int.MaxValue };
+        noLimit.FindLoosenedRules(DeploymentPolicy.SelfHosted, limitsAreDefaults: true).Should().BeEmpty();
+        DeploymentPolicy.Rules.Single(rule => rule.Name == nameof(DeploymentPolicy.MaxPhoneCallMinutes)).ReadText(noLimit)
+            .Should().Be(PolicyRule.NoLimit);
+    }
+
+    [Fact]
     public void A_hosted_operator_may_not_raise_a_limit_past_the_preset()
     {
         var hosted = DeploymentPolicy.Hosted with { MaxRulesPerBot = 51, MaxSandboxRetentionDays = 15 };

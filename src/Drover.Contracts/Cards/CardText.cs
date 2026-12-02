@@ -132,12 +132,12 @@ public static class CardText
             lines.Add($"{figure.Value} {figure.Label}");
         }
 
-        foreach (var state in board.States)
+        foreach (var state in board.States ?? [])
         {
             lines.Add($"{state.Label} ({StateWord(state.State)})");
         }
 
-        foreach (var row in board.Rows)
+        foreach (var row in board.Rows ?? [])
         {
             lines.Add($"{row.Label}: {row.Value ?? string.Empty}");
         }
