@@ -8,7 +8,9 @@ public sealed class BotInitiativeMapping : IEntityTypeConfiguration<BotInitiativ
     {
         builder.ToTable("bot_initiative");
         builder.HasKey(setting => new { setting.SpaceId, setting.BotId, setting.AudienceUserId });
-        builder.HasEnumColumn(setting => setting.Level).HasDefaultValue(InitiativeLevel.Draft);
+        builder.HasEnumColumn(setting => setting.Level)
+            .HasDefaultValue(InitiativeLevel.Draft)
+            .HasSentinel((InitiativeLevel)(-1));
         builder.Property(setting => setting.Sources).HasJsonRecord("'[\"conversations\",\"notes\",\"tool_reads\"]'::jsonb");
         builder.Property(setting => setting.QuietHours).HasJsonRecord(
             "'{\"start\":\"21:00:00\",\"end\":\"07:00:00\",\"time_zone\":\"UTC\"}'::jsonb");

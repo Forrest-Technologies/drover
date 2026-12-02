@@ -1229,7 +1229,8 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(32)
                     .HasColumnType("character varying(32)")
                     .HasColumnName("level")
-                    .HasDefaultValue("draft");
+                    .HasDefaultValue("draft")
+                    .HasSentinel("-1");
 
                 b.Property<string>("MutedTopics")
                     .IsRequired()
