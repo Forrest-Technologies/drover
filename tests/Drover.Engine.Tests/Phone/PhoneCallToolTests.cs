@@ -258,7 +258,7 @@ public sealed class PhoneCallToolTests(PostgresServer postgres)
     {
         var provider = new FakePhoneCallerProvider();
         var first = CallArguments();
-        var second = first.Replace("+15555550100", "+15555550101", StringComparison.Ordinal);
+        var second = CallArguments(phoneNumber: "+15555550101");
         var script = new ScriptedModel(
             [new ToolCallOutput("call-a", "phone_call", first)],
             [new ToolCallOutput("call-b", "phone_call", second)],
