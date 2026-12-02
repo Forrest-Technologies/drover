@@ -224,7 +224,7 @@ public sealed class TenancyShapeAnalyzerTests
 
     #endregion
 
-    #region Helpers
+    #region Test Operations
 
     private static Task<ImmutableArray<Diagnostic>> Run(string source, string? manifest = null) =>
         AnalyzerHarness.Run(new TenancyShapeAnalyzer(), source, manifest);

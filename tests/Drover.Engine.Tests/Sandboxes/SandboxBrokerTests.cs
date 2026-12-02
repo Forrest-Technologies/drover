@@ -760,7 +760,7 @@ public sealed class SandboxBrokerTests(PostgresServer postgres)
 
     #endregion
 
-    #region Helpers
+    #region Sandbox Fixtures
 
     private static async IAsyncEnumerable<CommandOutput> FailWith(SandboxProviderException failure)
     {

@@ -12,7 +12,8 @@ public sealed record Handover(
     Func<Guid, Guid, string>? WorkAddress = null,
     int Depth = 0,
     Guid BotId = default,
-    Func<Guid, string>? LimitsAddress = null)
+    Func<Guid, string>? LimitsAddress = null,
+    Func<Guid, Guid, string>? HandoffAddress = null)
 {
     #region Properties
 

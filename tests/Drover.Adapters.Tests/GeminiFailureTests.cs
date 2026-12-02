@@ -159,7 +159,7 @@ public sealed class GeminiFailureTests
 
     #endregion
 
-    #region Helpers
+    #region Protocol Fixtures
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

@@ -164,7 +164,7 @@ public sealed class MessageDeleteApiTests(PostgresServer postgres) : ServerTestB
 
     #endregion
 
-    #region Helpers
+    #region Protocol Fixtures
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 

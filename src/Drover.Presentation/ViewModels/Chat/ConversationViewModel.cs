@@ -1541,7 +1541,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
                 parameters.Crew.ToDictionary(bot => bot.Id, bot => bot.Name),
                 parameters.WorkAddress,
                 BotId: Bot.Id,
-                LimitsAddress: CanEditBot ? Addresses.BotLimits : null),
+                LimitsAddress: CanEditBot ? Addresses.BotLimits : null,
+                HandoffAddress: Addresses.Moment),
             Reader,
             session.Current is { } person ? new CardReader(person.UserId, ReadOnly, thread?.IsShared is true) : null)
         .OfferingVersions(idle: !ReadOnly && !loading && !LoadFailed && !sending && !changing && !Working && thread is not null)

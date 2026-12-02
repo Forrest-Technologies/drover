@@ -1308,7 +1308,7 @@ public sealed partial class RunExecutor(
         }
 
         var changed = new RunStatusChanged(status.ToWireName(), reason, error is null ? null : new RunProblem(error.Code, error.Message), session.Attempt, session.Usage.ToTotals());
-        (Run Run, ChatThread Thread)? ended = null;
+        (Run Run, ChatThread Thread, Message? Handoff)? ended = null;
         QueuedRun? next = null;
         IReadOnlyList<RunEvent> swept = [];
         await session.Writer.Write(
@@ -1327,6 +1327,14 @@ public sealed partial class RunExecutor(
             });
         logger.LogInformation("Run {RunId} is {Status} ({Reason})", session.RunId, status, reason);
         hub.Publish(session.RootRunId, swept);
+
+        if (ended?.Handoff is { } handoff)
+        {
+            signals.Publish(
+                session.Tenant.SpaceId,
+                session.Tenant.UserId,
+                new UserSignal(UserSignalKinds.ThreadChanged, handoff.ThreadId, null));
+        }
 
         if (next is not null)
         {
@@ -1363,7 +1371,12 @@ public sealed partial class RunExecutor(
     /// The fenced status change. Returns the run and its thread, both locked, or null when the run's person cannot
     /// see the thread any more. The run row is locked first and the thread second, as everywhere a run is ended.
     /// </summary>
-    private async Task<(Run Run, ChatThread Thread)?> SetStatus(IServiceProvider services, RunSession session, RunStatus status, string? reason, RunError? error)
+    private async Task<(Run Run, ChatThread Thread, Message? Handoff)?> SetStatus(
+        IServiceProvider services,
+        RunSession session,
+        RunStatus status,
+        string? reason,
+        RunError? error)
     {
         var runs = services.GetRequiredService<RunRepository>();
         var run = await LockForEnding(runs, session);
@@ -1398,7 +1411,8 @@ public sealed partial class RunExecutor(
         }
 
         thread.LastActivityAt = now;
-        return (run, thread);
+        var handoff = await services.GetRequiredService<HandoffNotes>().Append(run, CancellationToken.None);
+        return (run, thread, handoff);
     }
 
     private static async Task FinishQuietRoutine(MessageRepository messages, Run run, ChatThread thread)

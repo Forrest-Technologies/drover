@@ -117,7 +117,7 @@ public sealed class AnthropicCatalogTests
 
     #endregion
 
-    #region Helpers
+    #region Adapter Fixtures
 
     private static ModelEndpoint Connection { get; } = new(AnthropicProvider.ConnectionKind, AnthropicProvider.BaseAddress);
 

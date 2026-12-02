@@ -127,7 +127,7 @@ public sealed class MessageVersionApiTests(PostgresServer postgres) : ServerTest
 
     #endregion
 
-    #region Helpers
+    #region Protocol Fixtures
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 

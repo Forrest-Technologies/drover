@@ -51,4 +51,4 @@ public enum ChildRunOutcome
 /// <summary>
 /// What a child run came to, and its final answer when it completed.
 /// </summary>
-public sealed record ChildRunReport(ChildRunOutcome Outcome, string? Answer = null);
+public sealed record ChildRunReport(ChildRunOutcome Outcome, string? Answer = null, Guid? HandoffMessageId = null);

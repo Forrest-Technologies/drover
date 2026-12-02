@@ -103,7 +103,7 @@ public sealed class BotImportViewModelTests : ViewModelTest
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private async Task<BotListViewModel> Opened()
     {
