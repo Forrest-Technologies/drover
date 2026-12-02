@@ -1106,12 +1106,14 @@ try {
                     const match = address.match(/\/messages\/([0-9a-f-]+)\/reactions(?:\/([a-z]+))?$/);
                     const messageId = match[1];
                     const key = match[2];
+                    process.stdout.write(`reaction route ${method} ${address} failed=${reactionFailed}\n`);
 
                     if (method === 'GET') {
                         body = reactionState.get(messageId) ?? [];
                     } else if (method === 'PUT') {
                         if (key === 'question' && !reactionFailed) {
                             reactionFailed = true;
+                            process.stdout.write(`reaction route refuses question\n`);
                             await route.fulfill({ status: 500, json: { title: 'Sample: the server is unavailable.', status: 500 } });
                             return;
                         }
