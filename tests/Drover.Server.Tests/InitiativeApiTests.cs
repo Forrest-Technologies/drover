@@ -105,7 +105,7 @@ public sealed class InitiativeApiTests(PostgresServer postgres) : ServerTestBase
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static UpdateInitiativeRequest InitiativeSettings(string level, string timeZone = "UTC") =>
         new(
