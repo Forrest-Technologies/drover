@@ -74,8 +74,6 @@ internal sealed partial class ScreenChecks
             var focused = window.Content?.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) : null;
             var controls = Descendants(line).OfType<Control>().Select(control =>
                 $"{control.GetType().Name}: loaded={control.IsLoaded}, enabled={control.IsEnabled}, focus={control.FocusState}");
-            Report($"ui-check diagnostic: focused={focused?.GetType().Name}; line loaded={line.IsLoaded}");
-            Report($"ui-check diagnostic: line controls={string.Join("; ", controls)}");
             logger.LogError(
                 exception,
                 "Suggested rule focus failed: focused={Focused}; loaded={Loaded}; size={Width}x{Height}; controls={Controls}",
