@@ -3613,11 +3613,6 @@ async function checkReactions(page, width, theme) {
         await page.mouse.click(pressX, pressY, { button: 'right' });
     }
 
-    await page.waitForTimeout(1000);
-    const openAttempt = await page.getByRole('button').evaluateAll(nodes =>
-        nodes.map(node => node.getAttribute('aria-label') || node.textContent?.trim()).filter(Boolean));
-    process.stdout.write(`reaction menu attempt ${width} ${theme}: ${JSON.stringify(openAttempt)}\n`);
-    await page.screenshot({ path: path.join(pictures, `conversation-reactions-open-attempt-${width}-${theme}.png`) });
     await love.waitFor({ state: 'attached', timeout: 10000 });
     await page.screenshot({ path: path.join(pictures, `conversation-reactions-menu-${width}-${theme}.png`) });
     await love.dispatchEvent('click');
