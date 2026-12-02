@@ -492,7 +492,7 @@ public sealed class ScreenTakeoverTests(PostgresServer postgres)
 
     #endregion
 
-    #region Helpers
+    #region Sandbox Fixtures
 
     private async Task<RunWorld> TakeoverWorld(FakeSandboxProvider provider, ScriptedModel script, SandboxPolicy policy = SandboxPolicy.Private)
     {

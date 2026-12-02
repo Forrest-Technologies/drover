@@ -441,7 +441,7 @@ public sealed class ConversationSummaryTests(PostgresServer postgres)
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static Action<RunOptions> Summarizing() => options =>
     {

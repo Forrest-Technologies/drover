@@ -22,6 +22,13 @@ namespace Drover.Engine.Sandboxes;
 /// </remarks>
 public sealed class SandboxSweep(RunScopes scopes, ISandboxProvider provider, TimeProvider time, ILogger<SandboxSweep> logger)
 {
+    #region Constants
+
+    /// <summary>The most sandboxes one pass handles. The rest wait for the next pass.</summary>
+    private const int MaxPerPass = 50;
+
+    #endregion
+
     #region Properties
 
     /// <summary>How long a row may stay creating before it counts as interrupted. A creation takes seconds.</summary>
@@ -195,13 +202,6 @@ public sealed class SandboxSweep(RunScopes scopes, ISandboxProvider provider, Ti
     /// <summary>A handle for the provider's control plane. Pausing and destroying need no access token, so it has none.</summary>
     private static SandboxHandle HandleOf(Sandbox sandbox) =>
         new(sandbox.ProviderSandboxId, sandbox.SpaceId, sandbox.OwnerBotId, string.Empty);
-
-    #endregion
-
-    #region Constants
-
-    /// <summary>The most sandboxes one pass handles. The rest wait for the next pass.</summary>
-    private const int MaxPerPass = 50;
 
     #endregion
 }

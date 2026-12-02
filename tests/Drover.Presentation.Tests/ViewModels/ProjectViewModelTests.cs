@@ -780,7 +780,7 @@ public sealed class ProjectViewModelTests : ViewModelTest
 
     #endregion
 
-    #region Helpers
+    #region Test Operations
 
     private static ProjectSummary Weekly { get; } = new(projectId, "Weekly", "Ship the note.", when, when);
 

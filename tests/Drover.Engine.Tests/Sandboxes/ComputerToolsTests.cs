@@ -271,7 +271,7 @@ public sealed class ComputerToolsTests(PostgresServer postgres)
 
     #endregion
 
-    #region Helpers
+    #region Protocol Fixtures
 
     /// <summary>
     /// A provider whose sandbox behaves like a desktop: the display check exits with <paramref name="displayExitCode"/>,
