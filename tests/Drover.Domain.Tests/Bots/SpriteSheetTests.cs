@@ -92,7 +92,7 @@ public sealed class SpriteSheetTests
 
     private static Dictionary<string, IReadOnlyList<SpriteFrame>> Running(string? except = null)
     {
-        Dictionary<string, IReadOnlyList<SpriteFrame>> states = new(StringComparer.Ordinal);
+        Dictionary<string, IReadOnlyList<SpriteFrame>> states = [];
         var index = 0;
         foreach (var state in new[] { BotLookStates.Rest, BotLookStates.Thinking, BotLookStates.Writing, BotLookStates.Tool, BotLookStates.Waiting, BotLookStates.Idle, BotLookStates.Failed })
         {

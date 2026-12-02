@@ -116,7 +116,7 @@ public static class BotViews
         var states = body.States is { } carried
             ? carried
             : new Dictionary<string, IReadOnlyList<SpriteFrameBody>>();
-        Dictionary<string, IReadOnlyList<SpriteFrame>> normalized = new(StringComparer.Ordinal);
+        Dictionary<string, IReadOnlyList<SpriteFrame>> normalized = [];
         foreach (var (name, frames) in states)
         {
             List<SpriteFrame> read = frames is null

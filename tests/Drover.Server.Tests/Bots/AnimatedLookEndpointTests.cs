@@ -139,16 +139,12 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
         var bot = await CreateBot(client, spaceId);
         var sheet = await UploadSheet(client, spaceId, bot.Id, Png(320, 320));
         var description = ValidSheet();
-        description = description with
-        {
-            States = new Dictionary<string, IReadOnlyList<SpriteFrameBody>>(description.States, StringComparer.Ordinal)
-            {
-                [BotLookStates.Thinking] =
-                [
-                    .. Enumerable.Range(0, 25).Select(index => new SpriteFrameBody(index, 200)),
-                ],
-            },
-        };
+        var states = description.States.ToDictionary(entry => entry.Key, entry => entry.Value);
+        states[BotLookStates.Thinking] =
+        [
+            .. Enumerable.Range(0, 25).Select(index => new SpriteFrameBody(index, 200)),
+        ];
+        description = description with { States = states };
 
         var refused = await client.Put(
             $"{Space(spaceId)}/bots/{bot.Id}/definition",
@@ -329,7 +325,7 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
 
     private static SpriteSheetBody ValidSheet()
     {
-        Dictionary<string, IReadOnlyList<SpriteFrameBody>> states = new(StringComparer.Ordinal)
+        Dictionary<string, IReadOnlyList<SpriteFrameBody>> states = new()
         {
             [BotLookStates.Rest] = [new SpriteFrameBody(0, 500)],
             [BotLookStates.Thinking] = [new SpriteFrameBody(1, 200)],

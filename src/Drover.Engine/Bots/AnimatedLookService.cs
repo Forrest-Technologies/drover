@@ -211,7 +211,7 @@ public sealed class AnimatedLookService(
             return (null, "The animation sheet is too large. Make fewer frames.");
         }
 
-        Guid? pictureId = preview.PictureFileId;
+        var pictureId = preview.PictureFileId;
         var storedPicture = false;
         if (pictureId is null)
         {
@@ -366,16 +366,13 @@ public sealed class AnimatedLookService(
 
     private (byte[]? Picture, Guid? FileId, int Edge, string? Problem) ReadSentPicture(string picture)
     {
-        byte[] sent;
-        try
-        {
-            sent = Convert.FromBase64String(picture);
-        }
-        catch (FormatException)
+        var buffer = new byte[picture.Length];
+        if (!Convert.TryFromBase64String(picture, buffer, out var written))
         {
             return (null, null, 0, "Choose a picture for the animation.");
         }
 
+        var sent = buffer[..written];
         var clean = AvatarImage.Clean(sent, deployment.Value.Rules.MaxFileBytes);
         return clean.Bytes is { } bytes
             ? (bytes, null, clean.Edge, null)
