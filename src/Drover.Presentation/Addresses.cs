@@ -28,6 +28,9 @@ public static class Addresses
 
     public const string Tools = "/tools";
 
+    /// <summary>The phone providers connected to the space and the tools they add.</summary>
+    public const string Phone = "/tools/phone";
+
     public const string Extensions = "/extensions";
 
     public const string Status = "/status";
