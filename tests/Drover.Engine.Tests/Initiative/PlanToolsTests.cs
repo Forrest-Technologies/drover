@@ -76,8 +76,8 @@ public sealed class PlanToolsTests(PostgresServer postgres)
         var memberThread = await world.TransactAs(world.SpaceId, member, services =>
             services.GetRequiredService<ThreadService>().Create(world.BotId, null, member, RunWorld.Token));
 
-        var runId = await world.PostRaw(memberThread!.Id, "What is on my plan?", asUser: member);
-        var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
+        var post = await world.PostRaw(memberThread!.Id, "What is on my plan?", asUser: member);
+        var run = await world.WaitForStatus(post.Run!.Id, RunStatus.Completed, RunStatus.Failed);
 
         run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
         TextOf(world.Model.Requests[0]).Should().NotContain("Finish the release.");
