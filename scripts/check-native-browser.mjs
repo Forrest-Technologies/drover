@@ -3339,11 +3339,13 @@ async function checkApprovalKeepsPosition(page, width, theme) {
             bounds = next ?? bounds;
         }
 
-        await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+        await page.screenshot({ path: path.join(pictures, `approval-before-pointer-${width}-${theme}.png`) });
+        process.stdout.write(`approval pointer ${width} ${theme}: ${JSON.stringify(bounds)}\n`);
+        await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, { delay: 100 });
     };
 
-    await approves.first().focus();
-    await page.waitForTimeout(600);
+    // Pointer input scrolls the canvas itself. Focusing its semantic DOM button first can scroll the browser's
+    // accessibility layer independently, leaving its bounds out of step with the painted control.
     const scrollArea = await approves.first().evaluate(button => {
         const port = button.closest('.uno-semantic-scroll-port');
         const bounds = port?.getBoundingClientRect();
