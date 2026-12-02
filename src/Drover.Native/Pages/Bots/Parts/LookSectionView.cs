@@ -108,7 +108,7 @@ public sealed class LookSectionView : EditorPart
 
     private readonly FlowPanel stateTiles = new() { Gap = Tokens.Number("DvSpace2") };
 
-    private readonly Disclosure states = new() { Title = "States", Body = stateTiles };
+    private readonly Disclosure states = new() { Title = "States" };
 
     private readonly Dialog previewDialog = new() { Title = "Check the animation" };
 
@@ -184,6 +184,7 @@ public sealed class LookSectionView : EditorPart
         animationActions.Children.Add(makeFromPicture);
         animationActions.Children.Add(describeCharacter);
 
+        states.Body = stateTiles;
         sheetInUse.Children.Add(animatedHead);
         sheetInUse.Children.Add(BotParts.Column(
             "DvSpace1",
