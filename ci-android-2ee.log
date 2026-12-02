@@ -1,0 +1,1103 @@
+﻿2026-12-02T06:37:53.7531176Z Current runner version: '2.338.2'
+2026-12-02T06:37:53.7555940Z ##[group]Runner Image Provisioner
+2026-12-02T06:37:53.7556891Z Hosted Compute Agent
+2026-12-02T06:37:53.7557492Z Version: 20261111.635
+2026-12-02T06:37:53.7558103Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-02T06:37:53.7558937Z Build Date: 2026-11-11T01:49:01Z
+2026-12-02T06:37:53.7559621Z Worker ID: {cfa46e50-9ce6-4407-8226-2efcf806488a}
+2026-12-02T06:37:53.7560398Z Region: westus3
+2026-12-02T06:37:53.7560970Z Cloud: Azure
+2026-12-02T06:37:53.7561479Z ##[endgroup]
+2026-12-02T06:37:53.7563242Z ##[group]Operating System
+2026-12-02T06:37:53.7563892Z Ubuntu
+2026-12-02T06:37:53.7564463Z 26.04.1
+2026-12-02T06:37:53.7564991Z LTS
+2026-12-02T06:37:53.7565493Z ##[endgroup]
+2026-12-02T06:37:53.7566121Z ##[group]Runner Image
+2026-12-02T06:37:53.7566756Z Image: ubuntu-26.04
+2026-12-02T06:37:53.7567344Z Version: 20261122.9.1
+2026-12-02T06:37:53.7568527Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261122.9/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-02T06:37:53.7570123Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261122.9
+2026-12-02T06:37:53.7571109Z ##[endgroup]
+2026-12-02T06:37:53.7572674Z ##[group]GITHUB_TOKEN Permissions
+2026-12-02T06:37:53.7574563Z Contents: read
+2026-12-02T06:37:53.7575345Z Metadata: read
+2026-12-02T06:37:53.7575927Z ##[endgroup]
+2026-12-02T06:37:53.7578168Z Secret source: Actions
+2026-12-02T06:37:53.7579280Z Cache mode: write
+2026-12-02T06:37:53.7580268Z Prepare workflow directory
+2026-12-02T06:37:53.8184430Z Prepare all required actions
+2026-12-02T06:37:53.8254969Z Getting action download info
+2026-12-02T06:37:54.3166722Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-12-02T06:37:54.4203774Z Download action repository 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9' (SHA:55cc8345863c7cc4c66a329aec7e433d2d1c52a9)
+2026-12-02T06:37:54.5490484Z Download action repository 'actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73' (SHA:0f4a354dd5547a28c70b7853dbd95d5b67886e73)
+2026-12-02T06:37:55.1522491Z Download action repository 'actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880' (SHA:d1374f8ac74474200d16ef8ecee22c7ae7a51880)
+2026-12-02T06:37:55.9112341Z Download action repository 'android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd' (SHA:be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd)
+2026-12-02T06:37:56.3549228Z Download action repository 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9' (SHA:cf430e030ddbb5b0abf93d22962f4752f3646cd9)
+2026-12-02T06:37:56.5200226Z Complete job name: Android
+2026-12-02T06:37:56.6039230Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-12-02T06:37:56.6040028Z with:
+2026-12-02T06:37:56.6040342Z   persist-credentials: false
+2026-12-02T06:37:56.6040704Z   repository: Forrest-Technologies/droverhand
+2026-12-02T06:37:56.6043510Z   token: ***
+2026-12-02T06:37:56.6043791Z   ssh-strict: true
+2026-12-02T06:37:56.6044076Z   ssh-user: git
+2026-12-02T06:37:56.6044331Z   clean: true
+2026-12-02T06:37:56.6044622Z   sparse-checkout-cone-mode: true
+2026-12-02T06:37:56.6044939Z   fetch-depth: 1
+2026-12-02T06:37:56.6045198Z   fetch-tags: false
+2026-12-02T06:37:56.6045470Z   show-progress: true
+2026-12-02T06:37:56.6045738Z   lfs: false
+2026-12-02T06:37:56.6045983Z   submodules: false
+2026-12-02T06:37:56.6046254Z   set-safe-directory: true
+2026-12-02T06:37:56.6046558Z   allow-unsafe-pr-checkout: false
+2026-12-02T06:37:56.6047117Z env:
+2026-12-02T06:37:56.6047376Z   DOTNET_NOLOGO: true
+2026-12-02T06:37:56.6047676Z   DOTNET_CLI_TELEMETRY_OPTOUT: true
+2026-12-02T06:37:56.6048166Z   NUGET_PACKAGES: /home/runner/work/droverhand/droverhand/.nuget/packages
+2026-12-02T06:37:56.6048620Z ##[endgroup]
+2026-12-02T06:37:56.9168752Z Syncing repository: Forrest-Technologies/droverhand
+2026-12-02T06:37:56.9170598Z ##[group]Getting Git version info
+2026-12-02T06:37:56.9171455Z Working directory is '/home/runner/work/droverhand/droverhand'
+2026-12-02T06:37:56.9172993Z [command]/usr/bin/git version
+2026-12-02T06:37:56.9173493Z git version 2.56.1
+2026-12-02T06:37:56.9176200Z ##[endgroup]
+2026-12-02T06:37:56.9187151Z Temporarily overriding HOME='/home/runner/work/_temp/7799ce8c-db0e-4ae9-8768-17a5d8f6dce7' before making global git config changes
+2026-12-02T06:37:56.9188200Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-02T06:37:56.9192773Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/droverhand/droverhand
+2026-12-02T06:37:56.9262508Z Deleting the contents of '/home/runner/work/droverhand/droverhand'
+2026-12-02T06:37:56.9263430Z ##[group]Determining repository object format
+2026-12-02T06:37:56.9264002Z ##[endgroup]
+2026-12-02T06:37:56.9264449Z ##[group]Initializing the repository
+2026-12-02T06:37:56.9282506Z [command]/usr/bin/git init /home/runner/work/droverhand/droverhand
+2026-12-02T06:37:56.9416930Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-02T06:37:56.9417977Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-02T06:37:56.9418818Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-02T06:37:56.9419284Z hint: call:
+2026-12-02T06:37:56.9419543Z hint:
+2026-12-02T06:37:56.9419934Z hint: 	git config --global init.defaultBranch <name>
+2026-12-02T06:37:56.9420332Z hint:
+2026-12-02T06:37:56.9420702Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-02T06:37:56.9421297Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-02T06:37:56.9422293Z hint:
+2026-12-02T06:37:56.9422590Z hint: 	git branch -m <name>
+2026-12-02T06:37:56.9422898Z hint:
+2026-12-02T06:37:56.9423301Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-02T06:37:56.9430029Z Initialized empty Git repository in /home/runner/work/droverhand/droverhand/.git/
+2026-12-02T06:37:56.9442643Z [command]/usr/bin/git remote add origin https://github.com/Forrest-Technologies/droverhand
+2026-12-02T06:37:56.9499880Z ##[endgroup]
+2026-12-02T06:37:56.9500649Z ##[group]Disabling automatic garbage collection
+2026-12-02T06:37:56.9502912Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-02T06:37:56.9538464Z ##[endgroup]
+2026-12-02T06:37:56.9539492Z ##[group]Setting up auth
+2026-12-02T06:37:56.9540087Z Removing SSH command configuration
+2026-12-02T06:37:56.9556642Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-02T06:37:56.9597882Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-02T06:37:57.0114873Z Removing HTTP extra header
+2026-12-02T06:37:57.0120418Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-02T06:37:57.0168124Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-02T06:37:57.0449967Z Removing includeIf entries pointing to credentials config files
+2026-12-02T06:37:57.0451115Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-02T06:37:57.0484777Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-02T06:37:57.0767808Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-0e5ae72e-8941-474d-88e8-b946203b5484.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-02T06:37:57.0807400Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/droverhand/droverhand/.git.path /home/runner/work/_temp/git-credentials-0e5ae72e-8941-474d-88e8-b946203b5484.config
+2026-12-02T06:37:57.0840738Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/droverhand/droverhand/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-0e5ae72e-8941-474d-88e8-b946203b5484.config
+2026-12-02T06:37:57.0876718Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-0e5ae72e-8941-474d-88e8-b946203b5484.config
+2026-12-02T06:37:57.0911093Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-0e5ae72e-8941-474d-88e8-b946203b5484.config
+2026-12-02T06:37:57.0941033Z ##[endgroup]
+2026-12-02T06:37:57.0942223Z ##[group]Fetching the repository
+2026-12-02T06:37:57.0948574Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +2c8f4e9449fb4a136e7161fb16c00cd4f0d29ecd:refs/remotes/pull/1269/merge
+2026-12-02T06:37:59.0924073Z From https://github.com/Forrest-Technologies/droverhand
+2026-12-02T06:37:59.0924674Z  * [new ref]         2c8f4e9449fb4a136e7161fb16c00cd4f0d29ecd -> pull/1269/merge
+2026-12-02T06:37:59.0928413Z ##[endgroup]
+2026-12-02T06:37:59.0928806Z ##[group]Determining the checkout info
+2026-12-02T06:37:59.0929449Z ##[endgroup]
+2026-12-02T06:37:59.0934826Z [command]/usr/bin/git sparse-checkout disable
+2026-12-02T06:37:59.0994679Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-02T06:37:59.1026857Z ##[group]Checking out the ref
+2026-12-02T06:37:59.1032924Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/1269/merge
+2026-12-02T06:37:59.8202443Z Note: switching to 'refs/remotes/pull/1269/merge'.
+2026-12-02T06:37:59.8203109Z 
+2026-12-02T06:37:59.8203678Z You are in 'detached HEAD' state. You can look around, make experimental
+2026-12-02T06:37:59.8204541Z changes and commit them, and you can discard any commits you make in this
+2026-12-02T06:37:59.8205452Z state without impacting any branches by switching back to a branch.
+2026-12-02T06:37:59.8205946Z 
+2026-12-02T06:37:59.8206226Z If you want to create a new branch to retain commits you create, you may
+2026-12-02T06:37:59.8206754Z do so (now or later) by using -c with the switch command. Example:
+2026-12-02T06:37:59.8207071Z 
+2026-12-02T06:37:59.8207193Z   git switch -c <new-branch-name>
+2026-12-02T06:37:59.8207397Z 
+2026-12-02T06:37:59.8207552Z Or undo this operation with:
+2026-12-02T06:37:59.8207733Z 
+2026-12-02T06:37:59.8207838Z   git switch -
+2026-12-02T06:37:59.8208011Z 
+2026-12-02T06:37:59.8208698Z Turn off this advice by setting config variable advice.detachedHead to false
+2026-12-02T06:37:59.8209277Z 
+2026-12-02T06:37:59.8212295Z HEAD is now at 2c8f4e9 Merge 2ee7cfe69c29da50a8be7139734793de43bf5560 into 9f29e9df99ac214d7a11393bded5186109027df6
+2026-12-02T06:37:59.8248465Z ##[endgroup]
+2026-12-02T06:37:59.8305062Z [command]/usr/bin/git log -1 --format=%H
+2026-12-02T06:37:59.8333383Z 2c8f4e9449fb4a136e7161fb16c00cd4f0d29ecd
+2026-12-02T06:37:59.8341952Z ##[group]Removing auth
+2026-12-02T06:37:59.8342670Z Removing SSH command configuration
+2026-12-02T06:37:59.8345896Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-02T06:37:59.8381118Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-02T06:37:59.8665509Z Removing HTTP extra header
+2026-12-02T06:37:59.8673035Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-02T06:37:59.8706254Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-02T06:37:59.8987904Z Removing includeIf entries pointing to credentials config files
+2026-12-02T06:37:59.8991957Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-02T06:37:59.9020445Z includeif.gitdir:/home/runner/work/droverhand/droverhand/.git.path
+2026-12-02T06:37:59.9022149Z includeif.gitdir:/home/runner/work/droverhand/droverhand/.git/worktrees/*.path
+2026-12-02T06:37:59.9023247Z includeif.gitdir:/github/workspace/.git.path
+2026-12-02T06:37:59.9024046Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-02T06:37:59.9042922Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/droverhand/droverhand/.git.path
+2026-12-02T06:37:59.9060522Z /home/runner/work/_temp/git-credentials-0e5ae72e-8941-474d-88e8-b946203b5484.config
+2026-12-02T06:37:59.9080784Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/droverhand/droverhand/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-0e5ae72e\-8941\-474d\-88e8\-b946203b5484\.config
+2026-12-02T06:37:59.9126882Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/droverhand/droverhand/.git/worktrees/*.path
+2026-12-02T06:37:59.9151345Z /home/runner/work/_temp/git-credentials-0e5ae72e-8941-474d-88e8-b946203b5484.config
+2026-12-02T06:37:59.9159789Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/droverhand/droverhand/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-0e5ae72e\-8941\-474d\-88e8\-b946203b5484\.config
+2026-12-02T06:37:59.9206572Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-02T06:37:59.9229859Z /github/runner_temp/git-credentials-0e5ae72e-8941-474d-88e8-b946203b5484.config
+2026-12-02T06:37:59.9237912Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-0e5ae72e\-8941\-474d\-88e8\-b946203b5484\.config
+2026-12-02T06:37:59.9274255Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-02T06:37:59.9298149Z /github/runner_temp/git-credentials-0e5ae72e-8941-474d-88e8-b946203b5484.config
+2026-12-02T06:37:59.9306452Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-0e5ae72e\-8941\-474d\-88e8\-b946203b5484\.config
+2026-12-02T06:37:59.9343157Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-02T06:37:59.9611831Z Removing credentials config '/home/runner/work/_temp/git-credentials-0e5ae72e-8941-474d-88e8-b946203b5484.config'
+2026-12-02T06:37:59.9620990Z ##[endgroup]
+2026-12-02T06:38:00.5868267Z ##[group]Run actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+2026-12-02T06:38:00.5868682Z with:
+2026-12-02T06:38:00.5869425Z   path: /home/runner/work/droverhand/droverhand/.nuget/packages
+~/.m2/repository
+~/.gradle/caches
+~/.gradle/wrapper
+~/.cache/dotnet-android/MavenCacheDirectory
+~/.local/share/Xamarin/zips
+
+2026-12-02T06:38:00.5870483Z   key: android-downloads-Linux-X64-v1-0c4d30923edab9fc40123e280bfb78fad098e107a2b8eace101fae65658b416a
+2026-12-02T06:38:00.5871088Z   restore-keys: android-downloads-Linux-X64-v1-
+
+2026-12-02T06:38:00.5871425Z   enableCrossOsArchive: false
+2026-12-02T06:38:00.5871945Z   fail-on-cache-miss: false
+2026-12-02T06:38:00.5872184Z   lookup-only: false
+2026-12-02T06:38:00.5872396Z   save-always: false
+2026-12-02T06:38:00.5872599Z env:
+2026-12-02T06:38:00.5872781Z   DOTNET_NOLOGO: true
+2026-12-02T06:38:00.5873012Z   DOTNET_CLI_TELEMETRY_OPTOUT: true
+2026-12-02T06:38:00.5873422Z   NUGET_PACKAGES: /home/runner/work/droverhand/droverhand/.nuget/packages
+2026-12-02T06:38:00.5873798Z ##[endgroup]
+2026-12-02T06:38:00.9189618Z Cache hit for: android-downloads-Linux-X64-v1-0c4d30923edab9fc40123e280bfb78fad098e107a2b8eace101fae65658b416a
+2026-12-02T06:38:02.1782214Z Received 37748736 of 1206606018 (3.1%), 36.0 MBs/sec
+2026-12-02T06:38:03.1780508Z Received 192937984 of 1206606018 (16.0%), 92.0 MBs/sec
+2026-12-02T06:38:04.1792315Z Received 364904448 of 1206606018 (30.2%), 115.9 MBs/sec
+2026-12-02T06:38:05.1847833Z Received 532676608 of 1206606018 (44.1%), 126.9 MBs/sec
+2026-12-02T06:38:06.1805990Z Received 671088640 of 1206606018 (55.6%), 127.9 MBs/sec
+2026-12-02T06:38:07.1863883Z Received 805306368 of 1206606018 (66.7%), 127.8 MBs/sec
+2026-12-02T06:38:08.1868098Z Received 939524096 of 1206606018 (77.9%), 127.8 MBs/sec
+2026-12-02T06:38:09.1942808Z Received 1103101952 of 1206606018 (91.4%), 131.3 MBs/sec
+2026-12-02T06:38:09.8454998Z Received 1206606018 of 1206606018 (100.0%), 132.7 MBs/sec
+2026-12-02T06:38:09.8458493Z Cache Size: ~1151 MB (1206606018 B)
+2026-12-02T06:38:09.8576524Z [command]/usr/bin/tar -xf /home/runner/work/_temp/8b0f5578-4d38-4dbb-8b26-22caee4e782f/cache.tzst -P -C /home/runner/work/droverhand/droverhand --use-compress-program unzstd
+2026-12-02T06:38:14.9401108Z Cache restored successfully
+2026-12-02T06:38:15.0966605Z Cache restored from key: android-downloads-Linux-X64-v1-0c4d30923edab9fc40123e280bfb78fad098e107a2b8eace101fae65658b416a
+2026-12-02T06:38:15.1407221Z ##[group]Run actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+2026-12-02T06:38:15.1407941Z with:
+2026-12-02T06:38:15.1408324Z   global-json-file: global.json
+2026-12-02T06:38:15.1408762Z   skip-lts-prepass: false
+2026-12-02T06:38:15.1409145Z   cache: false
+2026-12-02T06:38:15.1409460Z env:
+2026-12-02T06:38:15.1409770Z   DOTNET_NOLOGO: true
+2026-12-02T06:38:15.1410228Z   DOTNET_CLI_TELEMETRY_OPTOUT: true
+2026-12-02T06:38:15.1410867Z   NUGET_PACKAGES: /home/runner/work/droverhand/droverhand/.nuget/packages
+2026-12-02T06:38:15.1411672Z ##[endgroup]
+2026-12-02T06:38:15.2972049Z [command]/home/runner/work/_actions/actions/setup-dotnet/0f4a354dd5547a28c70b7853dbd95d5b67886e73/externals/install-dotnet.sh --skip-non-versioned-files --runtime dotnet --channel LTS
+2026-12-02T06:38:16.1433138Z dotnet-install: .NET Core Runtime with version '10.0.15' is already installed.
+2026-12-02T06:38:16.1454741Z [command]/home/runner/work/_actions/actions/setup-dotnet/0f4a354dd5547a28c70b7853dbd95d5b67886e73/externals/install-dotnet.sh --skip-non-versioned-files --channel 11.0
+2026-12-02T06:38:16.4852569Z dotnet-install: .NET Core SDK with version '11.0.100' is already installed.
+2026-12-02T06:38:16.5265892Z ##[group]Run actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+2026-12-02T06:38:16.5266309Z with:
+2026-12-02T06:38:16.5266509Z   distribution: temurin
+2026-12-02T06:38:16.5266739Z   java-version: 21
+2026-12-02T06:38:16.5266945Z   java-package: jdk
+2026-12-02T06:38:16.5267155Z   check-latest: false
+2026-12-02T06:38:16.5267370Z   force-download: false
+2026-12-02T06:38:16.5267580Z   set-default: true
+2026-12-02T06:38:16.5267784Z   server-id: github
+2026-12-02T06:38:16.5268020Z   mvn-repositories-include-central: true
+2026-12-02T06:38:16.5268351Z   mvn-repositories-prioritize-central: true
+2026-12-02T06:38:16.5268654Z   overwrite-settings: true
+2026-12-02T06:38:16.5268900Z   cache-read-only: false
+2026-12-02T06:38:16.5269123Z   job-status: success
+2026-12-02T06:38:16.5271734Z   token: ***
+2026-12-02T06:38:16.5272031Z   show-download-progress: false
+2026-12-02T06:38:16.5272336Z   problem-matcher: false
+2026-12-02T06:38:16.5272566Z env:
+2026-12-02T06:38:16.5272786Z   DOTNET_NOLOGO: true
+2026-12-02T06:38:16.5273020Z   DOTNET_CLI_TELEMETRY_OPTOUT: true
+2026-12-02T06:38:16.5273406Z   NUGET_PACKAGES: /home/runner/work/droverhand/droverhand/.nuget/packages
+2026-12-02T06:38:16.5273811Z   DOTNET_ROOT: /usr/share/dotnet
+2026-12-02T06:38:16.5274055Z ##[endgroup]
+2026-12-02T06:38:16.6035191Z ##[group]Installed distributions
+2026-12-02T06:38:16.6516397Z Resolved Java 21.0.13+2 from tool-cache
+2026-12-02T06:38:16.6516986Z Setting Java 21.0.13+2 as the default
+2026-12-02T06:38:16.6525105Z 
+2026-12-02T06:38:16.6525365Z Java configuration:
+2026-12-02T06:38:16.6525791Z   Distribution: temurin
+2026-12-02T06:38:16.6526216Z   Version: 21.0.13+2
+2026-12-02T06:38:16.6526828Z   Path: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T06:38:16.6527168Z 
+2026-12-02T06:38:16.6527658Z ##[endgroup]
+2026-12-02T06:38:16.6551343Z Creating settings.xml with server-id: github
+2026-12-02T06:38:16.6557195Z Creating toolchains.xml for JDK version 21 from temurin
+2026-12-02T06:38:16.6560313Z Writing to /home/runner/.m2/settings.xml
+2026-12-02T06:38:16.6570393Z Writing to /home/runner/.m2/toolchains.xml
+2026-12-02T06:38:16.6578231Z Configured MAVEN_ARGS to include -ntp to suppress Maven transfer progress logs. Set 'show-download-progress: true' to keep the download progress output.
+2026-12-02T06:38:16.6911734Z ##[group]Run android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+2026-12-02T06:38:16.6912480Z with:
+2026-12-02T06:38:16.6913013Z   packages: platforms;android-37.0 platforms;android-37.2 build-tools;37.0.0
+2026-12-02T06:38:16.6913737Z   log-accepted-android-sdk-licenses: false
+2026-12-02T06:38:16.6914274Z   cmdline-tools-version: 15859902
+2026-12-02T06:38:16.6914742Z   accept-android-sdk-licenses: true
+2026-12-02T06:38:16.6915175Z env:
+2026-12-02T06:38:16.6915409Z   DOTNET_NOLOGO: true
+2026-12-02T06:38:16.6915661Z   DOTNET_CLI_TELEMETRY_OPTOUT: true
+2026-12-02T06:38:16.6916075Z   NUGET_PACKAGES: /home/runner/work/droverhand/droverhand/.nuget/packages
+2026-12-02T06:38:16.6916501Z   DOTNET_ROOT: /usr/share/dotnet
+2026-12-02T06:38:16.6916863Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T06:38:16.6917370Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T06:38:16.6917800Z   MAVEN_ARGS: -ntp
+2026-12-02T06:38:16.6918009Z ##[endgroup]
+2026-12-02T06:38:16.7925853Z Found preinstalled sdkmanager in /usr/local/lib/android/sdk/cmdline-tools/latest with following source.properties:
+2026-12-02T06:38:16.7927473Z Pkg.Revision=20.0
+2026-12-02T06:38:16.7928087Z Pkg.Path=cmdline-tools;20.0
+2026-12-02T06:38:16.7928789Z Pkg.Desc=Android SDK Command-line Tools
+2026-12-02T06:38:16.7929245Z 
+2026-12-02T06:38:16.7929594Z Wrong version in preinstalled sdkmanager
+2026-12-02T06:38:16.7930956Z Downloading commandline tools from https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip
+2026-12-02T06:38:17.7616952Z [command]/usr/bin/unzip -o -q /home/runner/work/_temp/429b5e99-894c-4899-a0a1-fa3cd2ab99dc
+2026-12-02T06:38:18.6184796Z Accepting Android SDK licenses
+2026-12-02T06:38:24.9783888Z [command]/usr/local/lib/android/sdk/cmdline-tools/22.0/bin/sdkmanager platforms;android-37.0
+2026-12-02T06:38:25.0879773Z WARNING: The SDK Manager CLI tool (sdkmanager) is deprecated. Use Android CLI instead.
+2026-12-02T06:38:25.0881383Z The 'android' binary can also be found in the cmdline-tools directory, and 'android sdk' is the replacement for 'sdkmanager'.
+2026-12-02T06:38:25.0883182Z To learn more about the Android CLI and how to use it, see the documentation (https://d.android.com/tools/agents/android-cli)
+2026-12-02T06:38:25.0884032Z 
+2026-12-02T06:38:25.8506142Z Loading package information...                                                  
+2026-12-02T06:38:25.9442011Z Loading local repository...                                                     
+2026-12-02T06:38:25.9442994Z [                                       ] 3% Loading local repository...        
+2026-12-02T06:38:25.9462121Z [                                       ] 3% Fetch remote repository...         
+2026-12-02T06:38:26.3023301Z [=                                      ] 3% Fetch remote repository...         
+2026-12-02T06:38:26.3614504Z [=                                      ] 4% Fetch remote repository...         
+2026-12-02T06:38:26.3869601Z [=                                      ] 5% Fetch remote repository...         
+2026-12-02T06:38:26.4420607Z [==                                     ] 5% Fetch remote repository...         
+2026-12-02T06:38:26.5324951Z [==                                     ] 6% Fetch remote repository...         
+2026-12-02T06:38:26.5956072Z [==                                     ] 7% Fetch remote repository...         
+2026-12-02T06:38:26.5982544Z [==                                     ] 7% Computing updates...               
+2026-12-02T06:38:26.6148535Z [===                                    ] 8% Computing updates...               
+2026-12-02T06:38:26.6253825Z [===                                    ] 10% Computing updates...              
+2026-12-02T06:38:26.6256166Z [=======================================] 100% Computing updates...             
+2026-12-02T06:38:26.6256986Z 
+2026-12-02T06:38:26.6562567Z [command]/usr/local/lib/android/sdk/cmdline-tools/22.0/bin/sdkmanager platforms;android-37.2
+2026-12-02T06:38:26.7759243Z WARNING: The SDK Manager CLI tool (sdkmanager) is deprecated. Use Android CLI instead.
+2026-12-02T06:38:26.7760896Z The 'android' binary can also be found in the cmdline-tools directory, and 'android sdk' is the replacement for 'sdkmanager'.
+2026-12-02T06:38:26.7762733Z To learn more about the Android CLI and how to use it, see the documentation (https://d.android.com/tools/agents/android-cli)
+2026-12-02T06:38:26.7763494Z 
+2026-12-02T06:38:27.5328160Z Loading package information...                                                  
+2026-12-02T06:38:27.6265611Z Loading local repository...                                                     
+2026-12-02T06:38:27.6282696Z [                                       ] 3% Loading local repository...        
+2026-12-02T06:38:27.6313993Z [                                       ] 3% Fetch remote repository...         
+2026-12-02T06:38:27.9253465Z [=                                      ] 3% Fetch remote repository...         
+2026-12-02T06:38:28.0333798Z [=                                      ] 4% Fetch remote repository...         
+2026-12-02T06:38:28.0561095Z [=                                      ] 5% Fetch remote repository...         
+2026-12-02T06:38:28.1095764Z [==                                     ] 5% Fetch remote repository...         
+2026-12-02T06:38:28.1723674Z [==                                     ] 6% Fetch remote repository...         
+2026-12-02T06:38:28.2484820Z [==                                     ] 7% Fetch remote repository...         
+2026-12-02T06:38:28.2512752Z [==                                     ] 7% Computing updates...               
+2026-12-02T06:38:28.2653891Z [===                                    ] 8% Computing updates...               
+2026-12-02T06:38:28.2724076Z [===                                    ] 10% Computing updates...              
+2026-12-02T06:38:28.2726594Z [=======================================] 100% Computing updates...             
+2026-12-02T06:38:28.2728615Z 
+2026-12-02T06:38:28.2997996Z [command]/usr/local/lib/android/sdk/cmdline-tools/22.0/bin/sdkmanager build-tools;37.0.0
+2026-12-02T06:38:28.4139175Z WARNING: The SDK Manager CLI tool (sdkmanager) is deprecated. Use Android CLI instead.
+2026-12-02T06:38:28.4140697Z The 'android' binary can also be found in the cmdline-tools directory, and 'android sdk' is the replacement for 'sdkmanager'.
+2026-12-02T06:38:28.4142601Z To learn more about the Android CLI and how to use it, see the documentation (https://d.android.com/tools/agents/android-cli)
+2026-12-02T06:38:28.4143489Z 
+2026-12-02T06:38:29.1475679Z Loading package information...                                                  
+2026-12-02T06:38:29.2469493Z Loading local repository...                                                     
+2026-12-02T06:38:29.2470714Z [                                       ] 3% Loading local repository...        
+2026-12-02T06:38:29.2497660Z [                                       ] 3% Fetch remote repository...         
+2026-12-02T06:38:29.6585459Z [=                                      ] 3% Fetch remote repository...         
+2026-12-02T06:38:29.7462444Z [=                                      ] 4% Fetch remote repository...         
+2026-12-02T06:38:29.7914405Z [=                                      ] 5% Fetch remote repository...         
+2026-12-02T06:38:29.8524666Z [==                                     ] 5% Fetch remote repository...         
+2026-12-02T06:38:29.9535221Z [==                                     ] 6% Fetch remote repository...         
+2026-12-02T06:38:30.0732852Z [==                                     ] 7% Fetch remote repository...         
+2026-12-02T06:38:30.0762414Z [==                                     ] 7% Computing updates...               
+2026-12-02T06:38:30.0861170Z [===                                    ] 8% Computing updates...               
+2026-12-02T06:38:30.0929295Z [===                                    ] 10% Computing updates...              
+2026-12-02T06:38:30.0930801Z [=======================================] 100% Computing updates...             
+2026-12-02T06:38:30.0931827Z 
+2026-12-02T06:38:30.1435341Z ##[group]Run dotnet workload install android --version 11.0.100
+2026-12-02T06:38:30.1435854Z [36;1mdotnet workload install android --version 11.0.100[0m
+2026-12-02T06:38:30.1471305Z shell: /usr/bin/bash -e {0}
+2026-12-02T06:38:30.1471822Z env:
+2026-12-02T06:38:30.1472015Z   DOTNET_NOLOGO: true
+2026-12-02T06:38:30.1472256Z   DOTNET_CLI_TELEMETRY_OPTOUT: true
+2026-12-02T06:38:30.1472644Z   NUGET_PACKAGES: /home/runner/work/droverhand/droverhand/.nuget/packages
+2026-12-02T06:38:30.1473036Z   DOTNET_ROOT: /usr/share/dotnet
+2026-12-02T06:38:30.1473422Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T06:38:30.1473929Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T06:38:30.1474349Z   MAVEN_ARGS: -ntp
+2026-12-02T06:38:30.1474581Z   ANDROID_HOME: /usr/local/lib/android/sdk
+2026-12-02T06:38:30.1474892Z   ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+2026-12-02T06:38:30.1475170Z ##[endgroup]
+2026-12-02T06:38:30.7450020Z 
+2026-12-02T06:38:30.7459310Z Checking for updated workload version.
+2026-12-02T06:38:30.7462632Z Installing workload version 11.0.100.
+2026-12-02T06:38:31.1632150Z Skipping NuGet package signature verification.
+2026-12-02T06:38:31.1848305Z Installing workload manifest microsoft.net.workload.emscripten.current version 11.0.100...
+2026-12-02T06:38:31.2947964Z Installing workload manifest microsoft.net.workload.emscripten.net6 version 11.0.100...
+2026-12-02T06:38:31.3845285Z Installing workload manifest microsoft.net.workload.emscripten.net7 version 11.0.100...
+2026-12-02T06:38:31.5160317Z Installing workload manifest microsoft.net.workload.emscripten.net8 version 11.0.100...
+2026-12-02T06:38:31.6104245Z Installing workload manifest microsoft.net.workload.emscripten.net9 version 11.0.100...
+2026-12-02T06:38:31.7035226Z Installing workload manifest microsoft.net.workload.emscripten.net10 version 11.0.100...
+2026-12-02T06:38:31.8387190Z Installing workload manifest microsoft.net.sdk.android version 37.2.29...
+2026-12-02T06:38:31.9398350Z Installing workload manifest microsoft.net.sdk.ios version 27.2.11039...
+2026-12-02T06:38:32.0416689Z Installing workload manifest microsoft.net.sdk.maccatalyst version 27.2.11039...
+2026-12-02T06:38:32.1462395Z Installing workload manifest microsoft.net.sdk.macos version 27.2.11039...
+2026-12-02T06:38:32.2828839Z Installing workload manifest microsoft.net.sdk.maui version 11.0.0...
+2026-12-02T06:38:32.4742032Z Installing workload manifest microsoft.net.sdk.tvos version 27.2.11039...
+2026-12-02T06:38:32.5720671Z Installing workload manifest microsoft.net.workload.mono.toolchain.current version 11.0.100...
+2026-12-02T06:38:32.7278426Z Installing workload manifest microsoft.net.workload.mono.toolchain.net6 version 11.0.100...
+2026-12-02T06:38:32.8276995Z Installing workload manifest microsoft.net.workload.mono.toolchain.net7 version 11.0.100...
+2026-12-02T06:38:32.9632996Z Installing workload manifest microsoft.net.workload.mono.toolchain.net8 version 11.0.100...
+2026-12-02T06:38:33.1016706Z Installing workload manifest microsoft.net.workload.mono.toolchain.net9 version 11.0.100...
+2026-12-02T06:38:33.2368327Z Installing workload manifest microsoft.net.workload.mono.toolchain.net10 version 11.0.100...
+2026-12-02T06:38:35.4938360Z Installing pack Microsoft.Android.Runtime.CoreCLR.37.android-arm64 version 37.2.29...
+2026-12-02T06:38:35.5174980Z Writing workload pack installation record for Microsoft.Android.Runtime.CoreCLR.37.android-arm64 version 37.2.29...
+2026-12-02T06:38:35.5523486Z Installing pack Microsoft.Android.Runtime.CoreCLR.37.android-x64 version 37.2.29...
+2026-12-02T06:38:35.5724580Z Writing workload pack installation record for Microsoft.Android.Runtime.CoreCLR.37.android-x64 version 37.2.29...
+2026-12-02T06:38:35.5731968Z Installing pack Microsoft.Android.Runtime.NativeAOT.37.android-arm version 37.2.29...
+2026-12-02T06:38:35.5797203Z Writing workload pack installation record for Microsoft.Android.Runtime.NativeAOT.37.android-arm version 37.2.29...
+2026-12-02T06:38:35.5799439Z Installing pack Microsoft.Android.Runtime.NativeAOT.37.android-arm64 version 37.2.29...
+2026-12-02T06:38:35.5864242Z Writing workload pack installation record for Microsoft.Android.Runtime.NativeAOT.37.android-arm64 version 37.2.29...
+2026-12-02T06:38:35.5865664Z Installing pack Microsoft.Android.Runtime.NativeAOT.37.android-x64 version 37.2.29...
+2026-12-02T06:38:35.5932804Z Writing workload pack installation record for Microsoft.Android.Runtime.NativeAOT.37.android-x64 version 37.2.29...
+2026-12-02T06:38:35.5934538Z Installing pack Microsoft.Android.Templates version 37.2.29...
+2026-12-02T06:38:35.5938246Z Writing workload pack installation record for Microsoft.Android.Templates version 37.2.29...
+2026-12-02T06:38:35.5940401Z Installing pack Microsoft.NETCore.App.Runtime.Mono.android-arm version 10.0.15...
+2026-12-02T06:38:35.9403993Z Writing workload pack installation record for Microsoft.NETCore.App.Runtime.Mono.android-arm version 10.0.15...
+2026-12-02T06:38:35.9432811Z Installing pack Microsoft.NETCore.App.Runtime.Mono.android-arm64 version 10.0.15...
+2026-12-02T06:38:36.4924959Z Writing workload pack installation record for Microsoft.NETCore.App.Runtime.Mono.android-arm64 version 10.0.15...
+2026-12-02T06:38:36.4926059Z Installing pack Microsoft.Android.Sdk.Linux version 37.2.29...
+2026-12-02T06:38:38.0138748Z Writing workload pack installation record for Microsoft.Android.Sdk.Linux version 37.2.29...
+2026-12-02T06:38:38.0140999Z Installing pack Microsoft.NETCore.App.Runtime.Mono.android-x64 version 10.0.15...
+2026-12-02T06:38:38.2886319Z Writing workload pack installation record for Microsoft.NETCore.App.Runtime.Mono.android-x64 version 10.0.15...
+2026-12-02T06:38:38.2888152Z Installing pack Microsoft.NETCore.App.Runtime.Mono.android-x86 version 10.0.15...
+2026-12-02T06:38:38.5448737Z Writing workload pack installation record for Microsoft.NETCore.App.Runtime.Mono.android-x86 version 10.0.15...
+2026-12-02T06:38:38.5450558Z Installing pack Microsoft.NETCore.App.Runtime.Mono.android-x64 version 11.0.0...
+2026-12-02T06:38:38.8399810Z Writing workload pack installation record for Microsoft.NETCore.App.Runtime.Mono.android-x64 version 11.0.0...
+2026-12-02T06:38:38.8401810Z Installing pack Microsoft.Android.Sdk.Linux version 36.1.118...
+2026-12-02T06:38:39.7778888Z Writing workload pack installation record for Microsoft.Android.Sdk.Linux version 36.1.118...
+2026-12-02T06:38:39.7783790Z Installing pack Microsoft.NET.Runtime.MonoAOTCompiler.Task version 10.0.15...
+2026-12-02T06:38:39.7810811Z Writing workload pack installation record for Microsoft.NET.Runtime.MonoAOTCompiler.Task version 10.0.15...
+2026-12-02T06:38:39.7812790Z Installing pack Microsoft.NETCore.App.Runtime.Mono.android-x86 version 11.0.0...
+2026-12-02T06:38:40.0563207Z Writing workload pack installation record for Microsoft.NETCore.App.Runtime.Mono.android-x86 version 11.0.0...
+2026-12-02T06:38:40.0564558Z Installing pack Microsoft.Android.Ref.37 version 37.2.29...
+2026-12-02T06:38:40.2751202Z Writing workload pack installation record for Microsoft.Android.Ref.37 version 37.2.29...
+2026-12-02T06:38:40.2752816Z Installing pack Microsoft.NET.Runtime.MonoTargets.Sdk version 10.0.15...
+2026-12-02T06:38:40.2806715Z Writing workload pack installation record for Microsoft.NET.Runtime.MonoTargets.Sdk version 10.0.15...
+2026-12-02T06:38:40.2808278Z Installing pack Microsoft.NET.Runtime.MonoAOTCompiler.Task version 11.0.0...
+2026-12-02T06:38:40.2831034Z Writing workload pack installation record for Microsoft.NET.Runtime.MonoAOTCompiler.Task version 11.0.0...
+2026-12-02T06:38:40.2914487Z Installing pack Microsoft.Android.Runtime.37.android version 37.2.29...
+2026-12-02T06:38:40.4368452Z Writing workload pack installation record for Microsoft.Android.Runtime.37.android version 37.2.29...
+2026-12-02T06:38:40.4370141Z Installing pack Microsoft.NETCore.App.Runtime.AOT.linux-x64.Cross.android-x86 version 10.0.15...
+2026-12-02T06:38:40.9080489Z Writing workload pack installation record for Microsoft.NETCore.App.Runtime.AOT.linux-x64.Cross.android-x86 version 10.0.15...
+2026-12-02T06:38:40.9082287Z Installing pack Microsoft.NET.Runtime.MonoTargets.Sdk version 11.0.0...
+2026-12-02T06:38:40.9134093Z Writing workload pack installation record for Microsoft.NET.Runtime.MonoTargets.Sdk version 11.0.0...
+2026-12-02T06:38:40.9135480Z Installing pack Microsoft.Android.Runtime.Mono.37.android-arm version 37.2.29...
+2026-12-02T06:38:41.0331830Z Writing workload pack installation record for Microsoft.Android.Runtime.Mono.37.android-arm version 37.2.29...
+2026-12-02T06:38:41.0806001Z Installing pack Microsoft.NETCore.App.Runtime.AOT.linux-x64.Cross.android-x64 version 10.0.15...
+2026-12-02T06:38:41.5749513Z Writing workload pack installation record for Microsoft.NETCore.App.Runtime.AOT.linux-x64.Cross.android-x64 version 10.0.15...
+2026-12-02T06:38:41.5751194Z Installing pack Microsoft.NETCore.App.Runtime.AOT.linux-x64.Cross.android-x86 version 11.0.0...
+2026-12-02T06:38:42.1088963Z Writing workload pack installation record for Microsoft.NETCore.App.Runtime.AOT.linux-x64.Cross.android-x86 version 11.0.0...
+2026-12-02T06:38:42.1090458Z Installing pack Microsoft.Android.Runtime.Mono.37.android-arm64 version 37.2.29...
+2026-12-02T06:38:42.1358396Z Writing workload pack installation record for Microsoft.Android.Runtime.Mono.37.android-arm64 version 37.2.29...
+2026-12-02T06:38:42.1360751Z Installing pack Microsoft.NETCore.App.Runtime.AOT.linux-x64.Cross.android-arm version 10.0.15...
+2026-12-02T06:38:42.6090997Z Writing workload pack installation record for Microsoft.NETCore.App.Runtime.AOT.linux-x64.Cross.android-arm version 10.0.15...
+2026-12-02T06:38:42.6093396Z Installing pack Microsoft.NETCore.App.Runtime.AOT.linux-x64.Cross.android-x64 version 11.0.0...
+2026-12-02T06:38:43.1380554Z Writing workload pack installation record for Microsoft.NETCore.App.Runtime.AOT.linux-x64.Cross.android-x64 version 11.0.0...
+2026-12-02T06:38:43.1382721Z Installing pack Microsoft.Android.Runtime.Mono.37.android-x86 version 37.2.29...
+2026-12-02T06:38:43.1618737Z Writing workload pack installation record for Microsoft.Android.Runtime.Mono.37.android-x86 version 37.2.29...
+2026-12-02T06:38:43.1620683Z Installing pack Microsoft.NETCore.App.Runtime.AOT.linux-x64.Cross.android-arm64 version 10.0.15...
+2026-12-02T06:38:43.6280000Z Writing workload pack installation record for Microsoft.NETCore.App.Runtime.AOT.linux-x64.Cross.android-arm64 version 10.0.15...
+2026-12-02T06:38:43.6282102Z Installing pack Microsoft.NETCore.App.Runtime.AOT.linux-x64.Cross.android-arm version 11.0.0...
+2026-12-02T06:38:44.1527751Z Writing workload pack installation record for Microsoft.NETCore.App.Runtime.AOT.linux-x64.Cross.android-arm version 11.0.0...
+2026-12-02T06:38:44.1529848Z Installing pack Microsoft.Android.Runtime.Mono.37.android-x64 version 37.2.29...
+2026-12-02T06:38:44.1780736Z Writing workload pack installation record for Microsoft.Android.Runtime.Mono.37.android-x64 version 37.2.29...
+2026-12-02T06:38:44.1782536Z Installing pack Microsoft.NETCore.App.Runtime.Mono.android-arm version 11.0.0...
+2026-12-02T06:38:44.5199410Z Writing workload pack installation record for Microsoft.NETCore.App.Runtime.Mono.android-arm version 11.0.0...
+2026-12-02T06:38:44.5201478Z Installing pack Microsoft.NETCore.App.Runtime.AOT.linux-x64.Cross.android-arm64 version 11.0.0...
+2026-12-02T06:38:45.0482695Z Writing workload pack installation record for Microsoft.NETCore.App.Runtime.AOT.linux-x64.Cross.android-arm64 version 11.0.0...
+2026-12-02T06:38:45.0484696Z Installing pack Microsoft.Android.Runtime.CoreCLR.37.android-arm version 37.2.29...
+2026-12-02T06:38:45.0598570Z Writing workload pack installation record for Microsoft.Android.Runtime.CoreCLR.37.android-arm version 37.2.29...
+2026-12-02T06:38:45.0600641Z Installing pack Microsoft.NETCore.App.Runtime.Mono.android-arm64 version 11.0.0...
+2026-12-02T06:38:45.3405813Z Writing workload pack installation record for Microsoft.NETCore.App.Runtime.Mono.android-arm64 version 11.0.0...
+2026-12-02T06:38:45.3925738Z Garbage collecting for SDK feature band(s) 8.0.100 8.0.200 8.0.300 8.0.400 9.0.100 9.0.200 9.0.300 10.0.100 10.0.200 10.0.300 10.0.400 11.0.100...
+2026-12-02T06:38:45.4060390Z 
+2026-12-02T06:38:45.4061316Z Successfully installed workload(s) android.
+2026-12-02T06:38:45.4061959Z 
+2026-12-02T06:38:45.5773855Z ##[group]Run dotnet build src/Drover.Native -f net11.0-android -p:DroverNativeTargetFrameworks=net11.0-android -c Release -warnaserror
+2026-12-02T06:38:45.5774939Z [36;1mdotnet build src/Drover.Native -f net11.0-android -p:DroverNativeTargetFrameworks=net11.0-android -c Release -warnaserror[0m
+2026-12-02T06:38:45.5775688Z [36;1mdll=src/Drover.Native/bin/Release/net11.0-android/Drover.Native.dll[0m
+2026-12-02T06:38:45.5776109Z [36;1mtest -f "$dll"[0m
+2026-12-02T06:38:45.5777177Z [36;1mif grep -a -q -E 'ScreenChecks|CheckSettings|TryGetIsolatedText|TimelineFocusCheck|MultilineInputFocusCheck|LongConversationCheck|DROVER_MULTILINE_FOCUS_CHECK|UnreachableOpenCheck|drover\.field_input|DROVER_FIELD_INPUT_CHECK|FieldInputCheck|NativeStop' "$dll"; then[0m
+2026-12-02T06:38:45.5778611Z [36;1m  echo "Screen-check, focus check, unreachable-open check and field check hooks must not be compiled into the shipping Android binary"[0m
+2026-12-02T06:38:45.5779217Z [36;1m  exit 1[0m
+2026-12-02T06:38:45.5779455Z [36;1mfi[0m
+2026-12-02T06:38:45.5812604Z shell: /usr/bin/bash -e {0}
+2026-12-02T06:38:45.5812868Z env:
+2026-12-02T06:38:45.5813069Z   DOTNET_NOLOGO: true
+2026-12-02T06:38:45.5813302Z   DOTNET_CLI_TELEMETRY_OPTOUT: true
+2026-12-02T06:38:45.5813696Z   NUGET_PACKAGES: /home/runner/work/droverhand/droverhand/.nuget/packages
+2026-12-02T06:38:45.5814119Z   DOTNET_ROOT: /usr/share/dotnet
+2026-12-02T06:38:45.5814486Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T06:38:45.5814987Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T06:38:45.5815371Z   MAVEN_ARGS: -ntp
+2026-12-02T06:38:45.5815602Z   ANDROID_HOME: /usr/local/lib/android/sdk
+2026-12-02T06:38:45.5815907Z   ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+2026-12-02T06:38:45.5816187Z ##[endgroup]
+2026-12-02T06:38:46.3899625Z   Determining projects to restore...
+2026-12-02T06:38:49.2047594Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Client/Drover.Client.csproj (in 657 ms).
+2026-12-02T06:38:49.2094043Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Presentation/Drover.Presentation.csproj (in 657 ms).
+2026-12-02T06:38:49.2387815Z   Restored /home/runner/work/droverhand/droverhand/tools/Drover.Analyzers/Drover.Analyzers.csproj (in 657 ms).
+2026-12-02T06:38:49.2389567Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Contracts/Drover.Contracts.csproj (in 641 ms).
+2026-12-02T06:38:49.2755374Z   Restored /home/runner/work/droverhand/droverhand/tools/Drover.Analyzers.CodeFixes/Drover.Analyzers.CodeFixes.csproj (in 59 ms).
+2026-12-02T06:38:49.4355961Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Native/Drover.Native.csproj (in 241 ms).
+2026-12-02T06:38:53.6550069Z   Drover.Analyzers -> /home/runner/work/droverhand/droverhand/tools/Drover.Analyzers/bin/Release/netstandard2.0/Drover.Analyzers.dll
+2026-12-02T06:38:54.1364749Z   Drover.Analyzers.CodeFixes -> /home/runner/work/droverhand/droverhand/tools/Drover.Analyzers.CodeFixes/bin/Release/netstandard2.0/Drover.Analyzers.CodeFixes.dll
+2026-12-02T06:39:00.1356699Z   Drover.Contracts -> /home/runner/work/droverhand/droverhand/src/Drover.Contracts/bin/Release/net11.0/Drover.Contracts.dll
+2026-12-02T06:39:02.2263978Z   Drover.Client -> /home/runner/work/droverhand/droverhand/src/Drover.Client/bin/Release/net11.0/Drover.Client.dll
+2026-12-02T06:39:19.3357776Z   Drover.Presentation -> /home/runner/work/droverhand/droverhand/src/Drover.Presentation/bin/Release/net11.0/Drover.Presentation.dll
+2026-12-02T06:40:11.0712527Z   Drover.Native -> /home/runner/work/droverhand/droverhand/src/Drover.Native/bin/Release/net11.0-android/Drover.Native.dll
+2026-12-02T06:40:11.9553932Z   Drover.Analyzers -> /home/runner/work/droverhand/droverhand/tools/Drover.Analyzers/bin/Release/netstandard2.0/Drover.Analyzers.dll
+2026-12-02T06:40:12.0337076Z   Drover.Analyzers.CodeFixes -> /home/runner/work/droverhand/droverhand/tools/Drover.Analyzers.CodeFixes/bin/Release/netstandard2.0/Drover.Analyzers.CodeFixes.dll
+2026-12-02T06:40:12.0714143Z   Drover.Contracts -> /home/runner/work/droverhand/droverhand/src/Drover.Contracts/bin/Release/net11.0/Drover.Contracts.dll
+2026-12-02T06:40:12.1117373Z   Drover.Client -> /home/runner/work/droverhand/droverhand/src/Drover.Client/bin/Release/net11.0/Drover.Client.dll
+2026-12-02T06:40:12.1951920Z   Drover.Presentation -> /home/runner/work/droverhand/droverhand/src/Drover.Presentation/bin/Release/net11.0/Drover.Presentation.dll
+2026-12-02T06:40:14.6323798Z   Optimizing assemblies for size may change the behavior of the app. Be sure to test after publishing. See: https://aka.ms/dotnet-illink
+2026-12-02T06:40:14.6352697Z   Optimizing assemblies for size. This process might take a while.
+2026-12-02T06:40:14.8324007Z   Optimizing assemblies for size may change the behavior of the app. Be sure to test after publishing. See: https://aka.ms/dotnet-illink
+2026-12-02T06:40:14.8342564Z   Optimizing assemblies for size. This process might take a while.
+2026-12-02T06:45:44.4986652Z 
+2026-12-02T06:45:44.4987308Z Build succeeded.
+2026-12-02T06:45:44.4987811Z     0 Warning(s)
+2026-12-02T06:45:44.4988162Z     0 Error(s)
+2026-12-02T06:45:44.4988370Z 
+2026-12-02T06:45:44.4988701Z Time Elapsed 00:06:55.03
+2026-12-02T06:45:44.5267963Z ##[group]Run dotnet build tests/Drover.Native.UITests -c Release -warnaserror
+2026-12-02T06:45:44.5268580Z [36;1mdotnet build tests/Drover.Native.UITests -c Release -warnaserror[0m
+2026-12-02T06:45:44.5269269Z [36;1mdotnet build src/Drover.Native -f net11.0-android -p:DroverNativeTargetFrameworks=net11.0-android -c Release \[0m
+2026-12-02T06:45:44.5270087Z [36;1m  -p:DroverUiChecks=true -p:ApplicationDisplayVersion=checks -warnaserror -o "$RUNNER_TEMP/ui-checks-android"[0m
+2026-12-02T06:45:44.5322656Z shell: /usr/bin/bash -e {0}
+2026-12-02T06:45:44.5322921Z env:
+2026-12-02T06:45:44.5323115Z   DOTNET_NOLOGO: true
+2026-12-02T06:45:44.5323355Z   DOTNET_CLI_TELEMETRY_OPTOUT: true
+2026-12-02T06:45:44.5323744Z   NUGET_PACKAGES: /home/runner/work/droverhand/droverhand/.nuget/packages
+2026-12-02T06:45:44.5324151Z   DOTNET_ROOT: /usr/share/dotnet
+2026-12-02T06:45:44.5324511Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T06:45:44.5325038Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T06:45:44.5325446Z   MAVEN_ARGS: -ntp
+2026-12-02T06:45:44.5325691Z   ANDROID_HOME: /usr/local/lib/android/sdk
+2026-12-02T06:45:44.5326000Z   ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+2026-12-02T06:45:44.5326283Z ##[endgroup]
+2026-12-02T06:45:44.9207848Z   Determining projects to restore...
+2026-12-02T06:45:45.5633923Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Adapters.DataProtection/Drover.Adapters.DataProtection.csproj (in 52 ms).
+2026-12-02T06:45:45.5723191Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Adapters.E2B/Drover.Adapters.E2B.csproj (in 71 ms).
+2026-12-02T06:45:45.5759338Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Adapters.GitHub/Drover.Adapters.GitHub.csproj (in 71 ms).
+2026-12-02T06:45:45.6536474Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Adapters.Gemini/Drover.Adapters.Gemini.csproj (in 71 ms).
+2026-12-02T06:45:45.6542678Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Adapters.Bland/Drover.Adapters.Bland.csproj (in 9 ms).
+2026-12-02T06:45:45.6545067Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Domain/Drover.Domain.csproj (in 3 ms).
+2026-12-02T06:45:45.6573200Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Adapters.Anthropic/Drover.Adapters.Anthropic.csproj (in 9 ms).
+2026-12-02T06:45:45.6603150Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Adapters.WebPush/Drover.Adapters.WebPush.csproj (in 7 ms).
+2026-12-02T06:45:45.6627059Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Adapters.Venice/Drover.Adapters.Venice.csproj (in 45 ms).
+2026-12-02T06:45:45.7095035Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Agents/Drover.Agents.csproj (in 86 ms).
+2026-12-02T06:45:45.7112897Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Data/Drover.Data.csproj (in 103 ms).
+2026-12-02T06:45:45.7143121Z   Restored /home/runner/work/droverhand/droverhand/tests/Drover.Adapters.Conformance/Drover.Adapters.Conformance.csproj (in 16 ms).
+2026-12-02T06:45:45.8633406Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Engine/Drover.Engine.csproj (in 61 ms).
+2026-12-02T06:45:45.8676160Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Adapters.SystemOne/Drover.Adapters.SystemOne.csproj (in 15 ms).
+2026-12-02T06:45:45.9123437Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Server/Drover.Server.csproj (in 116 ms).
+2026-12-02T06:45:45.9144985Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Adapters.SearXng/Drover.Adapters.SearXng.csproj (in 11 ms).
+2026-12-02T06:45:45.9183313Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Adapters.OpenAICompatible/Drover.Adapters.OpenAICompatible.csproj (in 15 ms).
+2026-12-02T06:45:45.9213008Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Adapters.Mcp/Drover.Adapters.Mcp.csproj (in 11 ms).
+2026-12-02T06:45:45.9483932Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Adapters.Honcho/Drover.Adapters.Honcho.csproj (in 4 ms).
+2026-12-02T06:45:45.9524265Z   Restored /home/runner/work/droverhand/droverhand/src/Drover.Adapters.LocalFiles/Drover.Adapters.LocalFiles.csproj (in 10 ms).
+2026-12-02T06:45:45.9847323Z   Restored /home/runner/work/droverhand/droverhand/tests/Drover.Native.UITests/Drover.Native.UITests.csproj (in 250 ms).
+2026-12-02T06:45:45.9849106Z   3 of 24 projects are up-to-date for restore.
+2026-12-02T06:45:46.4274055Z   Drover.Analyzers -> /home/runner/work/droverhand/droverhand/tools/Drover.Analyzers/bin/Release/netstandard2.0/Drover.Analyzers.dll
+2026-12-02T06:45:46.5050536Z   Drover.Analyzers.CodeFixes -> /home/runner/work/droverhand/droverhand/tools/Drover.Analyzers.CodeFixes/bin/Release/netstandard2.0/Drover.Analyzers.CodeFixes.dll
+2026-12-02T06:45:46.6654033Z   Drover.Contracts -> /home/runner/work/droverhand/droverhand/src/Drover.Contracts/bin/Release/net11.0/Drover.Contracts.dll
+2026-12-02T06:45:51.4254330Z   Drover.Domain -> /home/runner/work/droverhand/droverhand/src/Drover.Domain/bin/Release/net11.0/Drover.Domain.dll
+2026-12-02T06:45:53.3448953Z   Drover.Adapters.Honcho -> /home/runner/work/droverhand/droverhand/src/Drover.Adapters.Honcho/bin/Release/net11.0/Drover.Adapters.Honcho.dll
+2026-12-02T06:45:54.5038240Z   Drover.Adapters.SearXng -> /home/runner/work/droverhand/droverhand/src/Drover.Adapters.SearXng/bin/Release/net11.0/Drover.Adapters.SearXng.dll
+2026-12-02T06:45:55.6343831Z   Drover.Adapters.Bland -> /home/runner/work/droverhand/droverhand/src/Drover.Adapters.Bland/bin/Release/net11.0/Drover.Adapters.Bland.dll
+2026-12-02T06:45:55.6646918Z   Drover.Adapters.WebPush -> /home/runner/work/droverhand/droverhand/src/Drover.Adapters.WebPush/bin/Release/net11.0/Drover.Adapters.WebPush.dll
+2026-12-02T06:45:55.6691156Z   Drover.Adapters.Mcp -> /home/runner/work/droverhand/droverhand/src/Drover.Adapters.Mcp/bin/Release/net11.0/Drover.Adapters.Mcp.dll
+2026-12-02T06:45:55.7060677Z   Drover.Adapters.GitHub -> /home/runner/work/droverhand/droverhand/src/Drover.Adapters.GitHub/bin/Release/net11.0/Drover.Adapters.GitHub.dll
+2026-12-02T06:45:56.1504018Z   Drover.Adapters.Conformance -> /home/runner/work/droverhand/droverhand/tests/Drover.Adapters.Conformance/bin/Release/net11.0/Drover.Adapters.Conformance.dll
+2026-12-02T06:45:56.2353819Z   Drover.Adapters.SystemOne -> /home/runner/work/droverhand/droverhand/src/Drover.Adapters.SystemOne/bin/Release/net11.0/Drover.Adapters.SystemOne.dll
+2026-12-02T06:45:56.3120637Z   Drover.Adapters.LocalFiles -> /home/runner/work/droverhand/droverhand/src/Drover.Adapters.LocalFiles/bin/Release/net11.0/Drover.Adapters.LocalFiles.dll
+2026-12-02T06:45:56.3523870Z   Drover.Adapters.Anthropic -> /home/runner/work/droverhand/droverhand/src/Drover.Adapters.Anthropic/bin/Release/net11.0/Drover.Adapters.Anthropic.dll
+2026-12-02T06:46:02.4250787Z   Drover.Data -> /home/runner/work/droverhand/droverhand/src/Drover.Data/bin/Release/net11.0/Drover.Data.dll
+2026-12-02T06:46:02.4641703Z   Drover.Adapters.Gemini -> /home/runner/work/droverhand/droverhand/src/Drover.Adapters.Gemini/bin/Release/net11.0/Drover.Adapters.Gemini.dll
+2026-12-02T06:46:02.4655610Z   Drover.Adapters.Venice -> /home/runner/work/droverhand/droverhand/src/Drover.Adapters.Venice/bin/Release/net11.0/Drover.Adapters.Venice.dll
+2026-12-02T06:46:03.3044729Z   Drover.Adapters.OpenAICompatible -> /home/runner/work/droverhand/droverhand/src/Drover.Adapters.OpenAICompatible/bin/Release/net11.0/Drover.Adapters.OpenAICompatible.dll
+2026-12-02T06:46:03.5483961Z   Drover.Adapters.E2B -> /home/runner/work/droverhand/droverhand/src/Drover.Adapters.E2B/bin/Release/net11.0/Drover.Adapters.E2B.dll
+2026-12-02T06:46:04.1068998Z   Drover.Adapters.DataProtection -> /home/runner/work/droverhand/droverhand/src/Drover.Adapters.DataProtection/bin/Release/net11.0/Drover.Adapters.DataProtection.dll
+2026-12-02T06:46:04.6656314Z   Drover.Agents -> /home/runner/work/droverhand/droverhand/src/Drover.Agents/bin/Release/net11.0/Drover.Agents.dll
+2026-12-02T06:46:08.7848257Z   Drover.Engine -> /home/runner/work/droverhand/droverhand/src/Drover.Engine/bin/Release/net11.0/Drover.Engine.dll
+2026-12-02T06:46:13.0659485Z   Drover.Server -> /home/runner/work/droverhand/droverhand/src/Drover.Server/bin/Release/net11.0/Drover.Server.dll
+2026-12-02T06:46:14.9042654Z   Drover.Native.UITests -> /home/runner/work/droverhand/droverhand/tests/Drover.Native.UITests/bin/Release/net11.0/Drover.Native.UITests.dll
+2026-12-02T06:46:15.5925094Z 
+2026-12-02T06:46:15.5925912Z Build succeeded.
+2026-12-02T06:46:15.5926622Z     0 Warning(s)
+2026-12-02T06:46:15.5927058Z     0 Error(s)
+2026-12-02T06:46:15.5927362Z 
+2026-12-02T06:46:15.5927749Z Time Elapsed 00:00:30.86
+2026-12-02T06:46:16.0554078Z   Determining projects to restore...
+2026-12-02T06:46:16.9344728Z   All projects are up-to-date for restore.
+2026-12-02T06:46:17.3476119Z   Drover.Analyzers -> /home/runner/work/_temp/ui-checks-android/Drover.Analyzers.dll
+2026-12-02T06:46:17.6283261Z   Drover.Analyzers.CodeFixes -> /home/runner/work/_temp/ui-checks-android/Drover.Analyzers.CodeFixes.dll
+2026-12-02T06:46:19.1072183Z   Drover.Contracts -> /home/runner/work/_temp/ui-checks-android/Drover.Contracts.dll
+2026-12-02T06:46:19.6260406Z   Drover.Client -> /home/runner/work/_temp/ui-checks-android/Drover.Client.dll
+2026-12-02T06:46:24.9489843Z   Drover.Presentation -> /home/runner/work/_temp/ui-checks-android/Drover.Presentation.dll
+2026-12-02T06:46:42.5864999Z   Drover.Native -> /home/runner/work/_temp/ui-checks-android/Drover.Native.dll
+2026-12-02T06:46:43.1473682Z   Drover.Analyzers -> /home/runner/work/_temp/ui-checks-android/Drover.Analyzers.dll
+2026-12-02T06:46:43.1883618Z   Drover.Analyzers.CodeFixes -> /home/runner/work/_temp/ui-checks-android/Drover.Analyzers.CodeFixes.dll
+2026-12-02T06:46:43.3463406Z   Drover.Contracts -> /home/runner/work/_temp/ui-checks-android/Drover.Contracts.dll
+2026-12-02T06:46:43.4283632Z   Drover.Client -> /home/runner/work/_temp/ui-checks-android/Drover.Client.dll
+2026-12-02T06:46:43.5467615Z   Drover.Presentation -> /home/runner/work/_temp/ui-checks-android/Drover.Presentation.dll
+2026-12-02T06:46:44.5884664Z   Optimizing assemblies for size may change the behavior of the app. Be sure to test after publishing. See: https://aka.ms/dotnet-illink
+2026-12-02T06:46:44.5914019Z   Optimizing assemblies for size. This process might take a while.
+2026-12-02T06:46:45.1077539Z   Optimizing assemblies for size may change the behavior of the app. Be sure to test after publishing. See: https://aka.ms/dotnet-illink
+2026-12-02T06:46:45.1102657Z   Optimizing assemblies for size. This process might take a while.
+2026-12-02T06:52:04.8253288Z 
+2026-12-02T06:52:04.8263140Z Build succeeded.
+2026-12-02T06:52:04.8263796Z     0 Warning(s)
+2026-12-02T06:52:04.8264319Z     0 Error(s)
+2026-12-02T06:52:04.8264637Z 
+2026-12-02T06:52:04.8273426Z Time Elapsed 00:05:47.87
+2026-12-02T06:52:04.8467760Z ##[group]Run dotnet build src/Drover.Native -f net11.0-android -p:DroverNativeTargetFrameworks=net11.0-android -c Release \
+2026-12-02T06:52:04.8468701Z [36;1mdotnet build src/Drover.Native -f net11.0-android -p:DroverNativeTargetFrameworks=net11.0-android -c Release \[0m
+2026-12-02T06:52:04.8469441Z [36;1m  -p:DroverUnreachableCheck=true -warnaserror -o "$RUNNER_TEMP/unreachable-android"[0m
+2026-12-02T06:52:04.8545150Z shell: /usr/bin/bash -e {0}
+2026-12-02T06:52:04.8545581Z env:
+2026-12-02T06:52:04.8545900Z   DOTNET_NOLOGO: true
+2026-12-02T06:52:04.8546300Z   DOTNET_CLI_TELEMETRY_OPTOUT: true
+2026-12-02T06:52:04.8546956Z   NUGET_PACKAGES: /home/runner/work/droverhand/droverhand/.nuget/packages
+2026-12-02T06:52:04.8547665Z   DOTNET_ROOT: /usr/share/dotnet
+2026-12-02T06:52:04.8548289Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T06:52:04.8549166Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T06:52:04.8549870Z   MAVEN_ARGS: -ntp
+2026-12-02T06:52:04.8550239Z   ANDROID_HOME: /usr/local/lib/android/sdk
+2026-12-02T06:52:04.8550764Z   ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+2026-12-02T06:52:04.8551242Z ##[endgroup]
+2026-12-02T06:52:05.2423118Z   Determining projects to restore...
+2026-12-02T06:52:05.5429512Z   All projects are up-to-date for restore.
+2026-12-02T06:52:05.9109149Z   Drover.Analyzers -> /home/runner/work/_temp/unreachable-android/Drover.Analyzers.dll
+2026-12-02T06:52:06.1104266Z   Drover.Analyzers.CodeFixes -> /home/runner/work/_temp/unreachable-android/Drover.Analyzers.CodeFixes.dll
+2026-12-02T06:52:07.3491853Z   Drover.Contracts -> /home/runner/work/_temp/unreachable-android/Drover.Contracts.dll
+2026-12-02T06:52:07.8323302Z   Drover.Client -> /home/runner/work/_temp/unreachable-android/Drover.Client.dll
+2026-12-02T06:52:12.7092489Z   Drover.Presentation -> /home/runner/work/_temp/unreachable-android/Drover.Presentation.dll
+2026-12-02T06:52:24.1107825Z   Drover.Native -> /home/runner/work/_temp/unreachable-android/Drover.Native.dll
+2026-12-02T06:52:24.5103434Z   Drover.Analyzers -> /home/runner/work/_temp/unreachable-android/Drover.Analyzers.dll
+2026-12-02T06:52:24.5986294Z   Drover.Analyzers.CodeFixes -> /home/runner/work/_temp/unreachable-android/Drover.Analyzers.CodeFixes.dll
+2026-12-02T06:52:24.6858692Z   Drover.Contracts -> /home/runner/work/_temp/unreachable-android/Drover.Contracts.dll
+2026-12-02T06:52:24.7492443Z   Drover.Client -> /home/runner/work/_temp/unreachable-android/Drover.Client.dll
+2026-12-02T06:52:24.7904048Z   Drover.Presentation -> /home/runner/work/_temp/unreachable-android/Drover.Presentation.dll
+2026-12-02T06:52:25.3896226Z   Optimizing assemblies for size may change the behavior of the app. Be sure to test after publishing. See: https://aka.ms/dotnet-illink
+2026-12-02T06:52:25.3898214Z   Optimizing assemblies for size. This process might take a while.
+2026-12-02T06:52:25.9109168Z   Optimizing assemblies for size may change the behavior of the app. Be sure to test after publishing. See: https://aka.ms/dotnet-illink
+2026-12-02T06:52:25.9112764Z   Optimizing assemblies for size. This process might take a while.
+2026-12-02T06:57:39.1774668Z 
+2026-12-02T06:57:39.1782601Z Build succeeded.
+2026-12-02T06:57:39.1783240Z     0 Warning(s)
+2026-12-02T06:57:39.1783702Z     0 Error(s)
+2026-12-02T06:57:39.1784022Z 
+2026-12-02T06:57:39.1784777Z Time Elapsed 00:05:33.62
+2026-12-02T06:57:39.1982282Z ##[group]Run dotnet build src/Drover.Native -f net11.0-android -p:DroverNativeTargetFrameworks=net11.0-android -p:DroverFieldCheck=true -c Release -warnaserror -o "$RUNNER_TEMP/field-check-android"
+2026-12-02T06:57:39.1983864Z [36;1mdotnet build src/Drover.Native -f net11.0-android -p:DroverNativeTargetFrameworks=net11.0-android -p:DroverFieldCheck=true -c Release -warnaserror -o "$RUNNER_TEMP/field-check-android"[0m
+2026-12-02T06:57:39.2016659Z shell: /usr/bin/bash -e {0}
+2026-12-02T06:57:39.2016910Z env:
+2026-12-02T06:57:39.2017107Z   DOTNET_NOLOGO: true
+2026-12-02T06:57:39.2017349Z   DOTNET_CLI_TELEMETRY_OPTOUT: true
+2026-12-02T06:57:39.2017735Z   NUGET_PACKAGES: /home/runner/work/droverhand/droverhand/.nuget/packages
+2026-12-02T06:57:39.2018145Z   DOTNET_ROOT: /usr/share/dotnet
+2026-12-02T06:57:39.2018509Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T06:57:39.2019027Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T06:57:39.2019422Z   MAVEN_ARGS: -ntp
+2026-12-02T06:57:39.2019653Z   ANDROID_HOME: /usr/local/lib/android/sdk
+2026-12-02T06:57:39.2019952Z   ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+2026-12-02T06:57:39.2020247Z ##[endgroup]
+2026-12-02T06:57:39.5851211Z   Determining projects to restore...
+2026-12-02T06:57:39.8977747Z   All projects are up-to-date for restore.
+2026-12-02T06:57:40.3423626Z   Drover.Analyzers -> /home/runner/work/_temp/field-check-android/Drover.Analyzers.dll
+2026-12-02T06:57:40.5028027Z   Drover.Analyzers.CodeFixes -> /home/runner/work/_temp/field-check-android/Drover.Analyzers.CodeFixes.dll
+2026-12-02T06:57:41.7011774Z   Drover.Contracts -> /home/runner/work/_temp/field-check-android/Drover.Contracts.dll
+2026-12-02T06:57:42.1818507Z   Drover.Client -> /home/runner/work/_temp/field-check-android/Drover.Client.dll
+2026-12-02T06:57:46.5016185Z   Drover.Presentation -> /home/runner/work/_temp/field-check-android/Drover.Presentation.dll
+2026-12-02T06:57:57.6243434Z   Drover.Native -> /home/runner/work/_temp/field-check-android/Drover.Native.dll
+2026-12-02T06:57:57.9818341Z   Drover.Analyzers -> /home/runner/work/_temp/field-check-android/Drover.Analyzers.dll
+2026-12-02T06:57:58.0232648Z   Drover.Analyzers.CodeFixes -> /home/runner/work/_temp/field-check-android/Drover.Analyzers.CodeFixes.dll
+2026-12-02T06:57:58.1014913Z   Drover.Contracts -> /home/runner/work/_temp/field-check-android/Drover.Contracts.dll
+2026-12-02T06:57:58.1418557Z   Drover.Client -> /home/runner/work/_temp/field-check-android/Drover.Client.dll
+2026-12-02T06:57:58.2237010Z   Drover.Presentation -> /home/runner/work/_temp/field-check-android/Drover.Presentation.dll
+2026-12-02T06:57:58.9822476Z   Optimizing assemblies for size may change the behavior of the app. Be sure to test after publishing. See: https://aka.ms/dotnet-illink
+2026-12-02T06:57:58.9848899Z   Optimizing assemblies for size. This process might take a while.
+2026-12-02T06:57:58.9866092Z   Optimizing assemblies for size may change the behavior of the app. Be sure to test after publishing. See: https://aka.ms/dotnet-illink
+2026-12-02T06:57:58.9867989Z   Optimizing assemblies for size. This process might take a while.
+2026-12-02T07:02:31.6217208Z 
+2026-12-02T07:02:31.6233113Z Build succeeded.
+2026-12-02T07:02:31.6263606Z     0 Warning(s)
+2026-12-02T07:02:31.6265627Z     0 Error(s)
+2026-12-02T07:02:31.6274071Z 
+2026-12-02T07:02:31.6301059Z Time Elapsed 00:04:51.71
+2026-12-02T07:02:31.6499992Z ##[group]Run python3 scripts/check-native-android-text-editing.py --self-test-cleanup
+2026-12-02T07:02:31.6500697Z [36;1mpython3 scripts/check-native-android-text-editing.py --self-test-cleanup[0m
+2026-12-02T07:02:31.6534581Z shell: /usr/bin/bash -e {0}
+2026-12-02T07:02:31.6534848Z env:
+2026-12-02T07:02:31.6535051Z   DOTNET_NOLOGO: true
+2026-12-02T07:02:31.6535326Z   DOTNET_CLI_TELEMETRY_OPTOUT: true
+2026-12-02T07:02:31.6535729Z   NUGET_PACKAGES: /home/runner/work/droverhand/droverhand/.nuget/packages
+2026-12-02T07:02:31.6536383Z   DOTNET_ROOT: /usr/share/dotnet
+2026-12-02T07:02:31.6536758Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T07:02:31.6537276Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T07:02:31.6537687Z   MAVEN_ARGS: -ntp
+2026-12-02T07:02:31.6537926Z   ANDROID_HOME: /usr/local/lib/android/sdk
+2026-12-02T07:02:31.6538244Z   ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+2026-12-02T07:02:31.6538556Z ##[endgroup]
+2026-12-02T07:02:31.7073672Z Could not reset the Android display after the check: simulated offline device
+2026-12-02T07:02:31.7074954Z Android cleanup error handling passed with and without a failure in flight.
+2026-12-02T07:02:31.7158719Z ##[group]Run python3 scripts/test-check-native-android-text-editing.py
+2026-12-02T07:02:31.7159306Z [36;1mpython3 scripts/test-check-native-android-text-editing.py[0m
+2026-12-02T07:02:31.7192455Z shell: /usr/bin/bash -e {0}
+2026-12-02T07:02:31.7192727Z env:
+2026-12-02T07:02:31.7192941Z   DOTNET_NOLOGO: true
+2026-12-02T07:02:31.7193188Z   DOTNET_CLI_TELEMETRY_OPTOUT: true
+2026-12-02T07:02:31.7193597Z   NUGET_PACKAGES: /home/runner/work/droverhand/droverhand/.nuget/packages
+2026-12-02T07:02:31.7194006Z   DOTNET_ROOT: /usr/share/dotnet
+2026-12-02T07:02:31.7194375Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T07:02:31.7194880Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T07:02:31.7195267Z   MAVEN_ARGS: -ntp
+2026-12-02T07:02:31.7195502Z   ANDROID_HOME: /usr/local/lib/android/sdk
+2026-12-02T07:02:31.7195814Z   ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+2026-12-02T07:02:31.7196101Z ##[endgroup]
+2026-12-02T07:02:32.0659062Z ......
+2026-12-02T07:02:32.0659875Z ----------------------------------------------------------------------
+2026-12-02T07:02:32.0660523Z Ran 6 tests in 0.198s
+2026-12-02T07:02:32.0660759Z 
+2026-12-02T07:02:32.0660889Z OK
+2026-12-02T07:02:32.0866649Z ##[group]Run sudo chmod a+rw /dev/kvm
+2026-12-02T07:02:32.0867078Z [36;1msudo chmod a+rw /dev/kvm[0m
+2026-12-02T07:02:32.0867457Z [36;1msdkmanager 'emulator' 'system-images;android-35;default;x86_64'[0m
+2026-12-02T07:02:32.0868102Z [36;1mprintf 'no\n' | avdmanager create avd -n drover-editing -k 'system-images;android-35;default;x86_64'[0m
+2026-12-02T07:02:32.0868753Z [36;1m"$ANDROID_HOME/emulator/emulator" -avd drover-editing -no-window -no-audio \[0m
+2026-12-02T07:02:32.0869405Z [36;1m  -no-snapshot -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/drover-emulator.log" 2>&1 &[0m
+2026-12-02T07:02:32.0869980Z [36;1mtrap 'adb emu kill || true' EXIT[0m
+2026-12-02T07:02:32.0870327Z [36;1mif ! timeout 180 adb wait-for-device; then[0m
+2026-12-02T07:02:32.0870674Z [36;1m  cat "$RUNNER_TEMP/drover-emulator.log"[0m
+2026-12-02T07:02:32.0870981Z [36;1m  exit 1[0m
+2026-12-02T07:02:32.0871182Z [36;1mfi[0m
+2026-12-02T07:02:32.0871387Z [36;1mfor _ in {1..60}; do[0m
+2026-12-02T07:02:32.0872069Z [36;1m  if [[ $(adb shell getprop sys.boot_completed) == 1 ]]; then break; fi[0m
+2026-12-02T07:02:32.0872477Z [36;1m  sleep 2[0m
+2026-12-02T07:02:32.0872691Z [36;1mdone[0m
+2026-12-02T07:02:32.0872972Z [36;1mif [[ $(adb shell getprop sys.boot_completed) != 1 ]]; then[0m
+2026-12-02T07:02:32.0873362Z [36;1m  cat "$RUNNER_TEMP/drover-emulator.log"[0m
+2026-12-02T07:02:32.0873654Z [36;1m  exit 1[0m
+2026-12-02T07:02:32.0873847Z [36;1mfi[0m
+2026-12-02T07:02:32.0874083Z [36;1madb shell input keyevent KEYCODE_WAKEUP[0m
+2026-12-02T07:02:32.0874401Z [36;1madb shell wm dismiss-keyguard[0m
+2026-12-02T07:02:32.0874806Z [36;1madb install src/Drover.Native/bin/Release/net11.0-android/*-Signed.apk[0m
+2026-12-02T07:02:32.0875318Z [36;1mbash scripts/check-native-android-text-editing.sh --editing[0m
+2026-12-02T07:02:32.0875751Z [36;1mpython3 scripts/check-native-android-back.py[0m
+2026-12-02T07:02:32.0876334Z [36;1m# The checks package is a different id. Name the emulator so install and run target the same device and the[0m
+2026-12-02T07:02:32.0877092Z [36;1m# harness will not clear any other device.[0m
+2026-12-02T07:02:32.0877489Z [36;1mserial="$(adb devices | awk '/^emulator-/{ print $1; exit }')"[0m
+2026-12-02T07:02:32.0877867Z [36;1mif [[ -z "${serial}" ]]; then[0m
+2026-12-02T07:02:32.0878222Z [36;1m  echo "The screen checks need the emulator this job started."[0m
+2026-12-02T07:02:32.0878571Z [36;1m  exit 1[0m
+2026-12-02T07:02:32.0878769Z [36;1mfi[0m
+2026-12-02T07:02:32.0879106Z [36;1madb -s "${serial}" install -r "$RUNNER_TEMP"/ui-checks-android/*-Signed.apk[0m
+2026-12-02T07:02:32.0879541Z [36;1madb -s "${serial}" shell wm size 360x800[0m
+2026-12-02T07:02:32.0879870Z [36;1madb -s "${serial}" shell wm density 160[0m
+2026-12-02T07:02:32.0880321Z [36;1madb -s "${serial}" shell settings put secure show_ime_with_hard_keyboard 1[0m
+2026-12-02T07:02:32.0880901Z [36;1mexport DROVER_ANDROID_SCREENSHOTS="${GITHUB_WORKSPACE}/artifacts/android-layout"[0m
+2026-12-02T07:02:32.0881759Z [36;1mDROVER_ANDROID_SERIAL="${serial}" dotnet run --project tests/Drover.Native.UITests -c Release --no-build -- android[0m
+2026-12-02T07:02:32.0882471Z [36;1mtest -s "$DROVER_ANDROID_SCREENSHOTS/model-connection-keyboard-dark.png"[0m
+2026-12-02T07:02:32.0883027Z [36;1mtest -s "$DROVER_ANDROID_SCREENSHOTS/model-connection-keyboard-light.png"[0m
+2026-12-02T07:02:32.0883481Z [36;1madb -s "${serial}" shell wm size reset[0m
+2026-12-02T07:02:32.0883812Z [36;1madb -s "${serial}" shell wm density reset[0m
+2026-12-02T07:02:32.0884251Z [36;1madb -s "${serial}" shell settings delete secure show_ime_with_hard_keyboard[0m
+2026-12-02T07:02:32.0884760Z [36;1madb install -r "$RUNNER_TEMP"/unreachable-android/*-Signed.apk[0m
+2026-12-02T07:02:32.0885323Z [36;1mDROVER_UNREACHABLE_OPEN_ONLY=1 python3 scripts/check-native-android-text-editing.py[0m
+2026-12-02T07:02:32.0885893Z [36;1madb install -r "$RUNNER_TEMP"/field-check-android/*-Signed.apk[0m
+2026-12-02T07:02:32.0886580Z [36;1mpython3 scripts/check-native-android-text-editing.py --field-input[0m
+2026-12-02T07:02:32.0919191Z shell: /usr/bin/bash -e {0}
+2026-12-02T07:02:32.0919448Z env:
+2026-12-02T07:02:32.0919646Z   DOTNET_NOLOGO: true
+2026-12-02T07:02:32.0919893Z   DOTNET_CLI_TELEMETRY_OPTOUT: true
+2026-12-02T07:02:32.0920294Z   NUGET_PACKAGES: /home/runner/work/droverhand/droverhand/.nuget/packages
+2026-12-02T07:02:32.0920701Z   DOTNET_ROOT: /usr/share/dotnet
+2026-12-02T07:02:32.0921067Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T07:02:32.0922057Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T07:02:32.0922662Z   MAVEN_ARGS: -ntp
+2026-12-02T07:02:32.0923036Z   ANDROID_HOME: /usr/local/lib/android/sdk
+2026-12-02T07:02:32.0923533Z   ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+2026-12-02T07:02:32.0924010Z ##[endgroup]
+2026-12-02T07:02:32.2390835Z WARNING: The SDK Manager CLI tool (sdkmanager) is deprecated. Use Android CLI instead.
+2026-12-02T07:02:32.2392779Z The 'android' binary can also be found in the cmdline-tools directory, and 'android sdk' is the replacement for 'sdkmanager'.
+2026-12-02T07:02:32.2394270Z To learn more about the Android CLI and how to use it, see the documentation (https://d.android.com/tools/agents/android-cli)
+2026-12-02T07:02:32.2394917Z 
+2026-12-02T07:02:33.0463230Z Loading package information...                                                  
+2026-12-02T07:02:33.1452018Z Loading local repository...                                                     
+2026-12-02T07:02:33.1453152Z [                                       ] 3% Loading local repository...        
+2026-12-02T07:02:33.6229934Z [                                       ] 3% Fetch remote repository...         
+2026-12-02T07:02:34.0873078Z [=                                      ] 3% Fetch remote repository...         
+2026-12-02T07:02:34.1623598Z [=                                      ] 4% Fetch remote repository...         
+2026-12-02T07:02:34.2723120Z [=                                      ] 5% Fetch remote repository...         
+2026-12-02T07:02:34.3423361Z [==                                     ] 5% Fetch remote repository...         
+2026-12-02T07:02:34.4099735Z [==                                     ] 6% Fetch remote repository...         
+2026-12-02T07:02:34.5203097Z [==                                     ] 7% Fetch remote repository...         
+2026-12-02T07:02:34.5204479Z [==                                     ] 7% Computing updates...               
+2026-12-02T07:02:34.5312373Z [===                                    ] 8% Computing updates...               
+2026-12-02T07:02:34.5462634Z [===                                    ] 10% Computing updates...              
+2026-12-02T07:02:34.6300718Z [===                                    ] 10% Installing Android Emulator       
+2026-12-02T07:02:34.7802962Z [===                                    ] 10% Downloading emulator-linux_x64-169
+2026-12-02T07:02:35.0623654Z [====                                   ] 10% Downloading emulator-linux_x64-169
+2026-12-02T07:02:35.2466685Z [====                                   ] 11% Downloading emulator-linux_x64-169
+2026-12-02T07:02:35.3496114Z [====                                   ] 12% Downloading emulator-linux_x64-169
+2026-12-02T07:02:35.4499878Z [=====                                  ] 13% Downloading emulator-linux_x64-169
+2026-12-02T07:02:35.5294713Z [=====                                  ] 14% Downloading emulator-linux_x64-169
+2026-12-02T07:02:35.5686462Z [=====                                  ] 15% Downloading emulator-linux_x64-169
+2026-12-02T07:02:35.5987118Z [======                                 ] 15% Downloading emulator-linux_x64-169
+2026-12-02T07:02:35.6721435Z [======                                 ] 16% Downloading emulator-linux_x64-169
+2026-12-02T07:02:35.7457472Z [======                                 ] 17% Downloading emulator-linux_x64-169
+2026-12-02T07:02:35.8161387Z [=======                                ] 18% Downloading emulator-linux_x64-169
+2026-12-02T07:02:35.8839427Z [=======                                ] 19% Downloading emulator-linux_x64-169
+2026-12-02T07:02:35.9141069Z [=======                                ] 20% Downloading emulator-linux_x64-169
+2026-12-02T07:02:35.9522415Z [========                               ] 20% Downloading emulator-linux_x64-169
+2026-12-02T07:02:35.9992338Z [========                               ] 21% Downloading emulator-linux_x64-169
+2026-12-02T07:02:36.0905071Z [========                               ] 21% Unzipping...                      
+2026-12-02T07:02:36.0906406Z [========                               ] 21% Unzipping... emulator/            
+2026-12-02T07:02:36.0907614Z [========                               ] 21% Unzipping... emulator/resources/  
+2026-12-02T07:02:36.1362805Z [========                               ] 21% Unzipping... emulator/qsn         
+2026-12-02T07:02:36.2231105Z [========                               ] 21% Unzipping... emulator/emulator    
+2026-12-02T07:02:36.2613397Z [========                               ] 21% Unzipping... emulator/netsimd     
+2026-12-02T07:02:36.4211020Z [========                               ] 22% Unzipping... emulator/netsimd     
+2026-12-02T07:02:36.4212734Z [========                               ] 22% Unzipping... emulator/bin64/      
+2026-12-02T07:02:36.4252925Z [========                               ] 22% Unzipping... emulator/qemu/       
+2026-12-02T07:02:36.4258640Z [========                               ] 22% Unzipping... emulator/NOTICE.txt  
+2026-12-02T07:02:36.4535794Z [========                               ] 22% Unzipping... emulator/crashpad_han
+2026-12-02T07:02:36.4538804Z [========                               ] 22% Unzipping... emulator/source.prope
+2026-12-02T07:02:36.5325719Z [========                               ] 22% Unzipping... emulator/nimble_bridg
+2026-12-02T07:02:36.5327831Z [========                               ] 22% Unzipping... emulator/LICENSE     
+2026-12-02T07:02:36.5329275Z [========                               ] 22% Unzipping... emulator/lib/        
+2026-12-02T07:02:36.5426580Z [========                               ] 22% Unzipping... emulator/qemu-img    
+2026-12-02T07:02:36.5428008Z [========                               ] 22% Unzipping... emulator/include/    
+2026-12-02T07:02:36.5429052Z [========                               ] 22% Unzipping... emulator/NOTICE.csv  
+2026-12-02T07:02:36.5430081Z [========                               ] 22% Unzipping... emulator/lib64/      
+2026-12-02T07:02:36.5595616Z [========                               ] 22% Unzipping... emulator/emulator-che
+2026-12-02T07:02:36.5790204Z [========                               ] 22% Unzipping... emulator/crashreport 
+2026-12-02T07:02:36.5794614Z [========                               ] 22% Unzipping... emulator/mksdcard    
+2026-12-02T07:02:36.6016752Z [========                               ] 22% Unzipping... emulator/resources/To
+2026-12-02T07:02:36.6114245Z [========                               ] 22% Unzipping... emulator/resources/de
+2026-12-02T07:02:36.6116570Z [========                               ] 22% Unzipping... emulator/resources/To
+2026-12-02T07:02:36.6134146Z [========                               ] 22% Unzipping... emulator/resources/de
+2026-12-02T07:02:36.6317384Z [========                               ] 22% Unzipping... emulator/resources/To
+2026-12-02T07:02:36.6318621Z [========                               ] 22% Unzipping... emulator/resources/ma
+2026-12-02T07:02:36.6355808Z [========                               ] 22% Unzipping... emulator/resources/de
+2026-12-02T07:02:36.6356752Z [========                               ] 22% Unzipping... emulator/resources/sk
+2026-12-02T07:02:36.6392944Z [========                               ] 22% Unzipping... emulator/resources/de
+2026-12-02T07:02:36.6395099Z [========                               ] 22% Unzipping... emulator/resources/ma
+2026-12-02T07:02:36.6405471Z [========                               ] 22% Unzipping... emulator/resources/po
+2026-12-02T07:02:36.6439936Z [========                               ] 22% Unzipping... emulator/resources/ma
+2026-12-02T07:02:36.6476426Z [=========                              ] 23% Unzipping... emulator/resources/ma
+2026-12-02T07:02:36.6547056Z [=========                              ] 23% Unzipping... emulator/resources/sk
+2026-12-02T07:02:36.6565687Z [=========                              ] 23% Unzipping... emulator/resources/ma
+2026-12-02T07:02:36.6612536Z [=========                              ] 23% Unzipping... emulator/bin64/e2fsck
+2026-12-02T07:02:36.6647910Z [=========                              ] 23% Unzipping... emulator/bin64/fsck.e
+2026-12-02T07:02:36.6669998Z [=========                              ] 23% Unzipping... emulator/bin64/tune2f
+2026-12-02T07:02:36.6689096Z [=========                              ] 23% Unzipping... emulator/bin64/resize
+2026-12-02T07:02:36.6716113Z [=========                              ] 23% Unzipping... emulator/bin64/mkfs.e
+2026-12-02T07:02:37.0206839Z [=========                              ] 23% Unzipping... emulator/qemu/linux-x
+2026-12-02T07:02:37.3899328Z [=========                              ] 24% Unzipping... emulator/qemu/linux-x
+2026-12-02T07:02:37.5588770Z [=========                              ] 25% Unzipping... emulator/qemu/linux-x
+2026-12-02T07:02:37.7652079Z [==========                             ] 25% Unzipping... emulator/qemu/linux-x
+2026-12-02T07:02:37.7695373Z [==========                             ] 26% Unzipping... emulator/qemu/linux-x
+2026-12-02T07:02:37.7699922Z [==========                             ] 26% Unzipping... emulator/lib/emulator
+2026-12-02T07:02:37.7703432Z [==========                             ] 26% Unzipping... emulator/lib/rtc_serv
+2026-12-02T07:02:37.7708711Z [==========                             ] 26% Unzipping... emulator/lib/advanced
+2026-12-02T07:02:37.7715338Z [==========                             ] 26% Unzipping... emulator/lib/cmake/  
+2026-12-02T07:02:37.7716296Z [==========                             ] 26% Unzipping... emulator/lib/emulator
+2026-12-02T07:02:37.7717199Z [==========                             ] 26% Unzipping... emulator/lib/control_
+2026-12-02T07:02:37.7721365Z [==========                             ] 26% Unzipping... emulator/lib/emulated
+2026-12-02T07:02:37.7724747Z [==========                             ] 26% Unzipping... emulator/lib/rtc_serv
+2026-12-02T07:02:37.7727955Z [==========                             ] 26% Unzipping... emulator/lib/emu-orig
+2026-12-02T07:02:37.7732236Z [==========                             ] 26% Unzipping... emulator/lib/hardware
+2026-12-02T07:02:37.7741896Z [==========                             ] 26% Unzipping... emulator/lib/pkgconfi
+2026-12-02T07:02:37.7742852Z [==========                             ] 26% Unzipping... emulator/lib/pc-bios/
+2026-12-02T07:02:37.7743750Z [==========                             ] 26% Unzipping... emulator/lib/snapshot
+2026-12-02T07:02:37.7744630Z [==========                             ] 26% Unzipping... emulator/lib/adb_serv
+2026-12-02T07:02:37.7751388Z [==========                             ] 26% Unzipping... emulator/lib/hostapd.
+2026-12-02T07:02:37.7754891Z [==========                             ] 26% Unzipping... emulator/lib/grpc_end
+2026-12-02T07:02:37.7781425Z [==========                             ] 26% Unzipping... emulator/lib/ca-bundl
+2026-12-02T07:02:37.7785083Z [==========                             ] 26% Unzipping... emulator/lib/ui_contr
+2026-12-02T07:02:37.7789665Z [==========                             ] 26% Unzipping... emulator/lib/snapshot
+2026-12-02T07:02:37.7793818Z [==========                             ] 26% Unzipping... emulator/lib/ice_conf
+2026-12-02T07:02:37.8111764Z [==========                             ] 26% Unzipping... emulator/lib/libflatb
+2026-12-02T07:02:37.8119809Z [==========                             ] 26% Unzipping... emulator/lib/emulator
+2026-12-02T07:02:37.8123082Z [==========                             ] 26% Unzipping... emulator/lib/waterfal
+2026-12-02T07:02:37.8126977Z [==========                             ] 26% Unzipping... emulator/lib/emulated
+2026-12-02T07:02:37.8139145Z [==========                             ] 26% Unzipping... emulator/lib/cmake/fl
+2026-12-02T07:02:37.8141934Z [==========                             ] 26% Unzipping... emulator/lib/pkgconfi
+2026-12-02T07:02:37.8322772Z [==========                             ] 26% Unzipping... emulator/lib/pc-bios/
+2026-12-02T07:02:37.8414196Z [==========                             ] 26% Unzipping... emulator/include/flat
+2026-12-02T07:02:37.8486121Z [==========                             ] 26% Unzipping... emulator/lib64/libgli
+2026-12-02T07:02:37.8611857Z [==========                             ] 26% Unzipping... emulator/lib64/libpro
+2026-12-02T07:02:37.8613016Z [==========                             ] 26% Unzipping... emulator/lib64/qt/   
+2026-12-02T07:02:37.9019625Z [==========                             ] 26% Unzipping... emulator/lib64/liband
+2026-12-02T07:02:37.9744884Z [==========                             ] 26% Unzipping... emulator/lib64/libgfx
+2026-12-02T07:02:37.9746041Z [==========                             ] 26% Unzipping... emulator/lib64/gles_l
+2026-12-02T07:02:37.9755317Z [==========                             ] 26% Unzipping... emulator/lib64/liband
+2026-12-02T07:02:37.9756475Z [==========                             ] 26% Unzipping... emulator/lib64/vulkan
+2026-12-02T07:02:37.9757450Z [==========                             ] 26% Unzipping... emulator/lib64/gles_s
+2026-12-02T07:02:37.9760884Z [==========                             ] 26% Unzipping... emulator/lib64/libemu
+2026-12-02T07:02:37.9889092Z [==========                             ] 26% Unzipping... emulator/lib64/libpro
+2026-12-02T07:02:38.1464668Z [==========                             ] 26% Unzipping... emulator/lib64/liband
+2026-12-02T07:02:38.1485543Z [==========                             ] 26% Unzipping... emulator/lib64/libtcm
+2026-12-02T07:02:38.1488127Z [==========                             ] 26% Unzipping... emulator/lib64/libima
+2026-12-02T07:02:38.1558819Z [==========                             ] 26% Unzipping... emulator/lib64/libc++
+2026-12-02T07:02:38.1856644Z [==========                             ] 26% Unzipping... emulator/lib64/liband
+2026-12-02T07:02:38.1908228Z [==========                             ] 26% Unzipping... emulator/lib64/libabs
+2026-12-02T07:02:38.1909330Z [==========                             ] 26% Unzipping... emulator/lib64/gles_a
+2026-12-02T07:02:38.1988331Z [==========                             ] 26% Unzipping... emulator/lib64/libsha
+2026-12-02T07:02:38.2056816Z [==========                             ] 26% Unzipping... emulator/lib64/libc++
+2026-12-02T07:02:38.2057972Z [==========                             ] 26% Unzipping... emulator/lib64/qt/res
+2026-12-02T07:02:38.2059008Z [==========                             ] 26% Unzipping... emulator/lib64/qt/lib
+2026-12-02T07:02:38.2059991Z [==========                             ] 26% Unzipping... emulator/lib64/qt/tra
+2026-12-02T07:02:38.2061844Z [==========                             ] 26% Unzipping... emulator/lib64/qt/plu
+2026-12-02T07:02:38.2071875Z [==========                             ] 26% Unzipping... emulator/lib64/qt/res
+2026-12-02T07:02:38.2811030Z [==========                             ] 27% Unzipping... emulator/lib64/qt/res
+2026-12-02T07:02:38.3718200Z [==========                             ] 27% Unzipping... emulator/lib64/qt/lib
+2026-12-02T07:02:38.8067606Z [===========                            ] 28% Unzipping... emulator/lib64/qt/lib
+2026-12-02T07:02:39.2173375Z [===========                            ] 29% Unzipping... emulator/lib64/qt/lib
+2026-12-02T07:02:39.4224179Z [===========                            ] 30% Unzipping... emulator/lib64/qt/lib
+2026-12-02T07:02:39.5201212Z [============                           ] 30% Unzipping... emulator/lib64/qt/lib
+2026-12-02T07:02:39.6349576Z [============                           ] 30% Unzipping... emulator/lib64/qt/tra
+2026-12-02T07:02:39.6478643Z [============                           ] 30% Unzipping... emulator/lib64/qt/plu
+2026-12-02T07:02:39.6616736Z [============                           ] 30% Unzipping... emulator/lib64/gles_l
+2026-12-02T07:02:39.7352265Z [============                           ] 31% Unzipping... emulator/lib64/gles_l
+2026-12-02T07:02:40.0833898Z [============                           ] 31% Unzipping... emulator/lib64/vulkan
+2026-12-02T07:02:40.3949454Z [============                           ] 32% Unzipping... emulator/lib64/vulkan
+2026-12-02T07:02:40.4631778Z [============                           ] 32% Unzipping... emulator/lib64/gles_s
+2026-12-02T07:02:40.5222744Z [============                           ] 32% Unzipping... emulator/lib64/gles_a
+2026-12-02T07:02:40.5969994Z [=============                          ] 33% Unzipping... emulator/lib64/gles_a
+2026-12-02T07:02:40.8803625Z [=====================                  ] 55% Unzipping... emulator/lib64/gles_a
+2026-12-02T07:02:41.0404131Z [=====================                  ] 55% Installing Intel x86_64 Atom Syste
+2026-12-02T07:02:41.8135930Z [=====================                  ] 55% Downloading x86_64-35_r02.zip... e
+2026-12-02T07:02:43.9527653Z [======================                 ] 55% Downloading x86_64-35_r02.zip... e
+2026-12-02T07:02:45.9007948Z [======================                 ] 56% Downloading x86_64-35_r02.zip... e
+2026-12-02T07:02:47.9977685Z [======================                 ] 57% Downloading x86_64-35_r02.zip... e
+2026-12-02T07:02:50.1774089Z [=======================                ] 58% Downloading x86_64-35_r02.zip... e
+2026-12-02T07:02:52.2157526Z [=======================                ] 59% Downloading x86_64-35_r02.zip... e
+2026-12-02T07:02:53.1905006Z [=======================                ] 60% Downloading x86_64-35_r02.zip... e
+2026-12-02T07:02:54.6194001Z [========================               ] 60% Downloading x86_64-35_r02.zip... e
+2026-12-02T07:02:56.6370656Z [========================               ] 61% Downloading x86_64-35_r02.zip... e
+2026-12-02T07:02:58.4503296Z [========================               ] 62% Downloading x86_64-35_r02.zip... e
+2026-12-02T07:03:00.3633865Z [=========================              ] 63% Downloading x86_64-35_r02.zip... e
+2026-12-02T07:03:02.5020756Z [=========================              ] 64% Downloading x86_64-35_r02.zip... e
+2026-12-02T07:03:03.5700714Z [=========================              ] 65% Downloading x86_64-35_r02.zip... e
+2026-12-02T07:03:04.5704483Z [==========================             ] 65% Downloading x86_64-35_r02.zip... e
+2026-12-02T07:03:05.9895956Z [==========================             ] 66% Downloading x86_64-35_r02.zip... e
+2026-12-02T07:03:05.9909630Z [==========================             ] 66% Unzipping... emulator/lib64/gles_a
+2026-12-02T07:03:06.0051365Z [==========================             ] 66% Unzipping... x86_64/NOTICE.txt    
+2026-12-02T07:03:06.0053375Z [==========================             ] 66% Unzipping... x86_64/VerifiedBootPa
+2026-12-02T07:03:06.0055635Z [==========================             ] 66% Unzipping... x86_64/advancedFeatur
+2026-12-02T07:03:06.0057789Z [==========================             ] 66% Unzipping... x86_64/build.prop    
+2026-12-02T07:03:06.0628380Z [==========================             ] 66% Unzipping... x86_64/encryptionkey.
+2026-12-02T07:03:06.1705539Z [==========================             ] 66% Unzipping... x86_64/kernel-ranchu 
+2026-12-02T07:03:06.1733969Z [==========================             ] 67% Unzipping... x86_64/kernel-ranchu 
+2026-12-02T07:03:06.1739097Z [==========================             ] 67% Unzipping... x86_64/kernel_cmdline
+2026-12-02T07:03:06.1881308Z [==========================             ] 67% Unzipping... x86_64/ramdisk.img   
+2026-12-02T07:03:06.1883383Z [==========================             ] 67% Unzipping... x86_64/source.propert
+2026-12-02T07:03:06.7385214Z [==========================             ] 67% Unzipping... x86_64/system.img    
+2026-12-02T07:03:07.3575181Z [===========================            ] 68% Unzipping... x86_64/system.img    
+2026-12-02T07:03:08.0967119Z [===========================            ] 69% Unzipping... x86_64/system.img    
+2026-12-02T07:03:08.4977191Z [===========================            ] 70% Unzipping... x86_64/system.img    
+2026-12-02T07:03:08.8185833Z [============================           ] 70% Unzipping... x86_64/system.img    
+2026-12-02T07:03:09.4904839Z [============================           ] 71% Unzipping... x86_64/system.img    
+2026-12-02T07:03:10.0527699Z [============================           ] 72% Unzipping... x86_64/system.img    
+2026-12-02T07:03:10.6814857Z [=============================          ] 73% Unzipping... x86_64/system.img    
+2026-12-02T07:03:11.4173081Z [=============================          ] 74% Unzipping... x86_64/system.img    
+2026-12-02T07:03:11.8088695Z [=============================          ] 75% Unzipping... x86_64/system.img    
+2026-12-02T07:03:12.2379620Z [==============================         ] 75% Unzipping... x86_64/system.img    
+2026-12-02T07:03:12.8264512Z [==============================         ] 76% Unzipping... x86_64/system.img    
+2026-12-02T07:03:14.9137966Z [==============================         ] 77% Unzipping... x86_64/system.img    
+2026-12-02T07:03:15.3648093Z [==============================         ] 77% Unzipping... x86_64/vendor.img    
+2026-12-02T07:03:15.3651411Z [==============================         ] 77% Unzipping... x86_64/data/empty_dat
+2026-12-02T07:03:15.3654266Z [==============================         ] 77% Unzipping... x86_64/data/local.pro
+2026-12-02T07:03:15.3658202Z [==============================         ] 77% Unzipping... x86_64/data/misc/apns
+2026-12-02T07:03:15.3664147Z [==============================         ] 77% Unzipping... x86_64/data/misc/emul
+2026-12-02T07:03:15.3675086Z [==============================         ] 77% Unzipping... x86_64/data/misc/mode
+2026-12-02T07:03:15.3682558Z [==============================         ] 77% Unzipping... x86_64/data/misc/pixe
+2026-12-02T07:03:15.4697955Z [==============================         ] 78% Unzipping... x86_64/data/misc/pixe
+2026-12-02T07:03:15.4698971Z [=======================================] 100% Unzipping... x86_64/data/misc/pix
+2026-12-02T07:03:15.4768283Z 
+2026-12-02T07:03:16.5402235Z Loading local repository...                                                     
+2026-12-02T07:03:16.6037986Z [=========                              ] 25% Loading local repository...       
+2026-12-02T07:03:16.6038849Z Auto-selecting single ABI x86_64
+2026-12-02T07:03:16.8407882Z * daemon not running; starting now at tcp:5037
+2026-12-02T07:03:16.9327358Z * daemon started successfully
+2026-12-02T07:03:52.7276224Z Do you wish to create a custom hardware profile? [no] Performing Streamed Install
+2026-12-02T07:03:52.7293405Z Success
+2026-12-02T07:03:59.1473895Z Generating 3,072 bit RSA key pair and self-signed certificate (SHA384withRSA) with a validity of 1 days
+2026-12-02T07:03:59.1486391Z 	for: CN=DroverHand test keyboard
+2026-12-02T07:04:00.3311317Z Serving...
+2026-12-02T07:04:00.3454577Z All files should be loaded. Notifying the device.
+2026-12-02T07:04:00.3884510Z Performing Incremental Install
+2026-12-02T07:04:00.3887626Z Success
+2026-12-02T07:04:00.3891205Z Install command complete in 62 ms
+2026-12-02T07:04:39.5913919Z SELinux: Loaded file context from:
+2026-12-02T07:04:39.5915118Z 		/system/etc/selinux/plat_file_contexts
+2026-12-02T07:04:39.5916334Z 		/system_ext/etc/selinux/system_ext_file_contexts
+2026-12-02T07:04:39.5917416Z 		/vendor/etc/selinux/vendor_file_contexts
+2026-12-02T07:04:47.4627462Z SELinux: Loaded file context from:
+2026-12-02T07:04:47.4748336Z 		/system/etc/selinux/plat_file_contexts
+2026-12-02T07:04:47.4749555Z 		/system_ext/etc/selinux/system_ext_file_contexts
+2026-12-02T07:04:47.4750441Z 		/vendor/etc/selinux/vendor_file_contexts
+2026-12-02T07:04:54.2905181Z Android server-address editing passed with hardware keys, composing text, and committed text.
+2026-12-02T07:04:54.2906756Z Android adbd root restart waited 0.0s.
+2026-12-02T07:04:54.2910868Z Android dark safe area passed with yard rows 62 and 1473 between system bars at 48 and 1504.
+2026-12-02T07:04:54.2913020Z Android light safe area passed with yard rows 62 and 1473 between system bars at 48 and 1504.
+2026-12-02T07:05:01.2986550Z Android Back on the first screen left DroverHand without a crash.
+2026-12-02T07:05:03.2280131Z Performing Streamed Install
+2026-12-02T07:05:03.2280881Z Success
+2026-12-02T07:05:04.8789208Z [testcontainers.org 00:00:00.21] Connected to Docker:
+2026-12-02T07:05:04.8789811Z   Host: unix:///var/run/docker.sock
+2026-12-02T07:05:04.8790248Z   Server Version: 29.4.2
+2026-12-02T07:05:04.8790635Z   Kernel Version: 7.0.0-1020-azure
+2026-12-02T07:05:04.8791006Z   API Version: 1.54
+2026-12-02T07:05:04.8791379Z   Operating System: Ubuntu 26.04.1 LTS
+2026-12-02T07:05:04.8792166Z   Total Memory: 15.61 GB
+2026-12-02T07:05:04.9383279Z [testcontainers.org 00:00:00.27] Searching Docker registry credential in CredHelpers
+2026-12-02T07:05:04.9412952Z [testcontainers.org 00:00:00.27] Searching Docker registry credential in Auths
+2026-12-02T07:05:04.9448542Z [testcontainers.org 00:00:00.27] Searching Docker registry credential in CredsStore
+2026-12-02T07:05:04.9449727Z [testcontainers.org 00:00:00.27] Searching Docker registry credential in Auths
+2026-12-02T07:05:04.9450939Z [testcontainers.org 00:00:00.28] Docker registry credential https://index.docker.io/v1/ found
+2026-12-02T07:05:06.1510553Z [testcontainers.org 00:00:01.48] Docker image testcontainers/ryuk:0.14.0@sha256:7c1a8a9a47c780ed0f983770a662f80deb115d95cce3e2daa3d12115b8cd28f0 created
+2026-12-02T07:05:06.3062148Z [testcontainers.org 00:00:01.64] Docker container 33c6dfbcb1c3 created
+2026-12-02T07:05:06.3583270Z [testcontainers.org 00:00:01.69] Start Docker container 33c6dfbcb1c3
+2026-12-02T07:05:06.5889172Z [testcontainers.org 00:00:01.92] Wait for Docker container 33c6dfbcb1c3 to complete readiness checks
+2026-12-02T07:05:07.6129589Z [testcontainers.org 00:00:02.95] Docker container 33c6dfbcb1c3 ready
+2026-12-02T07:05:11.4848807Z [testcontainers.org 00:00:06.82] Docker image postgres:16-alpine created
+2026-12-02T07:05:12.0299231Z [testcontainers.org 00:00:07.36] Docker container e3bb77abb9fe created
+2026-12-02T07:05:12.0345527Z [testcontainers.org 00:00:07.37] Start Docker container e3bb77abb9fe
+2026-12-02T07:05:12.1780447Z [testcontainers.org 00:00:07.51] Wait for Docker container e3bb77abb9fe to complete readiness checks
+2026-12-02T07:05:12.1922810Z [testcontainers.org 00:00:07.53] Execute "pg_isready --host localhost --dbname postgres --username postgres" at Docker container e3bb77abb9fe
+2026-12-02T07:05:13.2741882Z [testcontainers.org 00:00:08.61] Execute "pg_isready --host localhost --dbname postgres --username postgres" at Docker container e3bb77abb9fe
+2026-12-02T07:05:14.3336533Z [testcontainers.org 00:00:09.67] Execute "pg_isready --host localhost --dbname postgres --username postgres" at Docker container e3bb77abb9fe
+2026-12-02T07:05:14.3879016Z [testcontainers.org 00:00:09.72] Docker container e3bb77abb9fe ready
+2026-12-02T07:05:23.8914443Z warn: Microsoft.AspNetCore.DataProtection.KeyManagement.XmlKeyManager[35]
+2026-12-02T07:05:23.8916309Z       No XML encryptor configured. Key {078a8697-f3b8-4759-97c7-50461c860ee0} may be persisted to storage in unencrypted form.
+2026-12-02T07:05:25.5539633Z warn: Drover.Server.Accounts.SetupCodeAnnouncer[0]
+2026-12-02T07:05:25.5541219Z       First-run setup is open. Open https://127.0.0.1:1/setup and enter the setup code KDML-PZYU-TMP8
+2026-12-02T07:05:26.3331917Z info: Drover.Native.UITests[0] The test server was ready after 775 ms and 1 attempt(s)
+2026-12-02T07:05:27.7664595Z info: Drover.Native.UITests[0] The test server is at https://127.0.0.1:35153/; starting the app
+2026-12-02T07:05:33.8343057Z warn: Microsoft.EntityFrameworkCore.Query[10103]
+2026-12-02T07:05:33.8344947Z       The query uses the 'First'/'FirstOrDefault' operator without 'OrderBy' and filter operators. This may lead to unpredictable results.
+2026-12-02T07:05:49.1397470Z error: device 'emulator-5554' not found
+2026-12-02T07:05:49.3702892Z [testcontainers.org 00:00:44.70] Delete Docker container e3bb77abb9fe
+2026-12-02T07:05:49.6304601Z Unhandled exception. System.InvalidOperationException: adb -s emulator-5554 shell am failed: adb: device 'emulator-5554' not found
+2026-12-02T07:05:49.6305555Z 
+2026-12-02T07:05:49.6307859Z    at Drover.Native.UITests.AndroidApp.Run(String[] arguments, Boolean withhold) in /home/runner/work/droverhand/droverhand/tests/Drover.Native.UITests/AndroidApp.cs:line 143
+2026-12-02T07:05:49.6312677Z    at Drover.Native.UITests.AndroidApp.Run(IReadOnlyDictionary`2 settings, ILogger logger) in /home/runner/work/droverhand/droverhand/tests/Drover.Native.UITests/AndroidApp.cs:line 118
+2026-12-02T07:05:49.6315935Z    at Drover.Native.UITests.Program.Check(IAppUnderCheck app, String folder, ILogger logger) in /home/runner/work/droverhand/droverhand/tests/Drover.Native.UITests/Program.cs:line 128
+2026-12-02T07:05:49.6318962Z    at Drover.Native.UITests.Program.Check(IAppUnderCheck app, String folder, ILogger logger) in /home/runner/work/droverhand/droverhand/tests/Drover.Native.UITests/Program.cs:line 144
+2026-12-02T07:05:49.6322303Z    at Drover.Native.UITests.Program.Check(IAppUnderCheck app, String folder, ILogger logger) in /home/runner/work/droverhand/droverhand/tests/Drover.Native.UITests/Program.cs:line 144
+2026-12-02T07:05:49.6331940Z    at Drover.Native.UITests.Program.Check(IAppUnderCheck app, String folder, ILogger logger) in /home/runner/work/droverhand/droverhand/tests/Drover.Native.UITests/Program.cs:line 144
+2026-12-02T07:05:49.6338811Z    at Drover.Native.UITests.Program.Main(String[] args) in /home/runner/work/droverhand/droverhand/tests/Drover.Native.UITests/Program.cs:line 49
+2026-12-02T07:05:49.6340385Z    at Drover.Native.UITests.Program.<Main>(String[] args)
+2026-12-02T07:05:52.5543014Z OK: killing emulator, bye bye
+2026-12-02T07:05:52.5543535Z OK
+2026-12-02T07:05:52.5607430Z ##[error]Process completed with exit code 134.
+2026-12-02T07:05:52.5748093Z ##[group]Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+2026-12-02T07:05:52.5748860Z with:
+2026-12-02T07:05:52.5749231Z   name: native-android-layout
+2026-12-02T07:05:52.5749993Z   path: artifacts/android-layout/
+2026-12-02T07:05:52.5751788Z   if-no-files-found: warn
+2026-12-02T07:05:52.5752230Z   compression-level: 6
+2026-12-02T07:05:52.5752621Z   overwrite: false
+2026-12-02T07:05:52.5753053Z   include-hidden-files: false
+2026-12-02T07:05:52.5753498Z   archive: true
+2026-12-02T07:05:52.5753847Z env:
+2026-12-02T07:05:52.5754153Z   DOTNET_NOLOGO: true
+2026-12-02T07:05:52.5754559Z   DOTNET_CLI_TELEMETRY_OPTOUT: true
+2026-12-02T07:05:52.5755247Z   NUGET_PACKAGES: /home/runner/work/droverhand/droverhand/.nuget/packages
+2026-12-02T07:05:52.5755998Z   DOTNET_ROOT: /usr/share/dotnet
+2026-12-02T07:05:52.5756631Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T07:05:52.5757649Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T07:05:52.5758367Z   MAVEN_ARGS: -ntp
+2026-12-02T07:05:52.5758766Z   ANDROID_HOME: /usr/local/lib/android/sdk
+2026-12-02T07:05:52.5759305Z   ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+2026-12-02T07:05:52.5759821Z ##[endgroup]
+2026-12-02T07:05:52.7746258Z With the provided path, there will be 3 files uploaded
+2026-12-02T07:05:52.7752684Z Artifact name is valid!
+2026-12-02T07:05:52.7753706Z Root directory input is valid!
+2026-12-02T07:05:53.1356323Z Uploading artifact: native-android-layout.zip
+2026-12-02T07:05:53.1399194Z Beginning upload of artifact content to blob storage
+2026-12-02T07:05:53.5132851Z Uploaded bytes 101450
+2026-12-02T07:05:53.5668828Z Finished uploading artifact content to blob storage!
+2026-12-02T07:05:53.5670330Z SHA256 digest of uploaded artifact is 2e4d2a46f0ef8b51662f7770be449615ca8dcee7b261244b06571ba9e07f2048
+2026-12-02T07:05:53.5671410Z Finalizing artifact upload
+2026-12-02T07:05:54.1003566Z Artifact native-android-layout successfully finalized. Artifact ID 15578429183
+2026-12-02T07:05:54.1005291Z Artifact native-android-layout has been successfully uploaded! Final size is 101450 bytes. Artifact ID is 15578429183
+2026-12-02T07:05:54.1008139Z Artifact download URL: https://github.com/Forrest-Technologies/droverhand/actions/runs/46826002120/artifacts/15578429183
+2026-12-02T07:05:54.1193636Z ##[group]Run printf '### Screenshots\n\n- [Android layout and diagnostics](%s)\n' "$SCREENSHOTS_URL" >> "$GITHUB_STEP_SUMMARY"
+2026-12-02T07:05:54.1194507Z [36;1mprintf '### Screenshots\n\n- [Android layout and diagnostics](%s)\n' "$SCREENSHOTS_URL" >> "$GITHUB_STEP_SUMMARY"[0m
+2026-12-02T07:05:54.1242717Z shell: /usr/bin/bash -e {0}
+2026-12-02T07:05:54.1242982Z env:
+2026-12-02T07:05:54.1243179Z   DOTNET_NOLOGO: true
+2026-12-02T07:05:54.1243437Z   DOTNET_CLI_TELEMETRY_OPTOUT: true
+2026-12-02T07:05:54.1243840Z   NUGET_PACKAGES: /home/runner/work/droverhand/droverhand/.nuget/packages
+2026-12-02T07:05:54.1244261Z   DOTNET_ROOT: /usr/share/dotnet
+2026-12-02T07:05:54.1244643Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T07:05:54.1245161Z   JAVA_HOME_21_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.13-2/x64
+2026-12-02T07:05:54.1245579Z   MAVEN_ARGS: -ntp
+2026-12-02T07:05:54.1245820Z   ANDROID_HOME: /usr/local/lib/android/sdk
+2026-12-02T07:05:54.1246157Z   ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+2026-12-02T07:05:54.1246733Z   SCREENSHOTS_URL: https://github.com/Forrest-Technologies/droverhand/actions/runs/46826002120/artifacts/15578429183
+2026-12-02T07:05:54.1247286Z ##[endgroup]
+2026-12-02T07:05:54.1488012Z Post job cleanup.
+2026-12-02T07:05:54.2440349Z Post job cleanup.
+2026-12-02T07:05:54.3485828Z [command]/usr/bin/git version
+2026-12-02T07:05:54.3535414Z git version 2.56.1
+2026-12-02T07:05:54.3578954Z Temporarily overriding HOME='/home/runner/work/_temp/56c979ca-1f48-4224-9da0-b8dbe12bca2b' before making global git config changes
+2026-12-02T07:05:54.3580422Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-02T07:05:54.3584975Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/droverhand/droverhand
+2026-12-02T07:05:54.3625722Z Removing SSH command configuration
+2026-12-02T07:05:54.3633411Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-02T07:05:54.3673715Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-02T07:05:54.4019841Z Removing HTTP extra header
+2026-12-02T07:05:54.4027011Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-02T07:05:54.4101857Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-02T07:05:54.4523015Z Removing includeIf entries pointing to credentials config files
+2026-12-02T07:05:54.4533061Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-02T07:05:54.4536721Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-02T07:05:54.5002389Z Cleaning up orphan processes
+2026-12-02T07:05:54.5475530Z Terminate orphan process: pid (3170) (MSBuild)
+2026-12-02T07:05:54.5500323Z Terminate orphan process: pid (3194) (MSBuild)
+2026-12-02T07:05:54.5539230Z Terminate orphan process: pid (3196) (MSBuild)
+2026-12-02T07:05:54.5563572Z Terminate orphan process: pid (3288) (VBCSCompiler)
+2026-12-02T07:05:54.5619823Z Terminate orphan process: pid (4256) (MSBuild)
+2026-12-02T07:05:54.5754397Z Terminate orphan process: pid (6306) (adb)
+2026-12-02T07:05:54.5873066Z Terminate orphan process: pid (7537) (emulator)

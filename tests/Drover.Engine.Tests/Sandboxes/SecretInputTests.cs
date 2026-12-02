@@ -217,12 +217,22 @@ public sealed class SecretInputTests(PostgresServer postgres)
     [Fact]
     public async Task A_focus_change_after_the_click_refuses_and_types_nothing()
     {
-        var activeWindowReads = 0;
+        var clicked = false;
         var provider = SecretProvider();
         await using var world = await SecretWorld(
             provider,
             Script(),
-            activeWindow: () => activeWindowReads++ == 0 ? "42" : "43");
+            activeWindow: () => clicked ? "43" : "42");
+        var desktop = provider.Behaviour;
+        provider.Behaviour = (command, token, cancellationToken) =>
+        {
+            if (command.Program == "xdotool" && command.Arguments.Contains("click"))
+            {
+                clicked = true;
+            }
+
+            return desktop(command, token, cancellationToken);
+        };
         var host = world.StartHost();
         var (_, call) = await Ask(world);
         provider.Commands.Clear();
