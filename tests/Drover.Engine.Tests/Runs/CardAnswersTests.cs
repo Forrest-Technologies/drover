@@ -4,6 +4,8 @@ public sealed class CardAnswersTests(PostgresServer postgres)
 {
     #region Private Fields
 
+    private static readonly JsonSerializerOptions cardJson = new() { AllowOutOfOrderMetadataProperties = true };
+
     private const string Picker =
         """{"kind":"choices","title":"Which report?","choices":["Sales","Returns","Stock"],"multiple":false}""";
 
@@ -91,7 +93,7 @@ public sealed class CardAnswersTests(PostgresServer postgres)
         var answer = new CardAnswer(cardId, Choices: [1]);
         var result = (await world.ReadMessages(threadId)).SelectMany(message => message.Parts)
             .OfType<ToolResultPart>().Single(part => part.ToolCallId == cardId).Result;
-        var card = result.Deserialize<CardSpec>(new JsonSerializerOptions { AllowOutOfOrderMetadataProperties = true })!;
+        var card = result.Deserialize<CardSpec>(cardJson)!;
 
         (await Post(world, threadId, answer)).Problem.Should().Be(PostProblem.None);
         var stored = (await world.ReadMessages(threadId)).Single(message => message.Parts.OfType<AnswerPart>().Any());
