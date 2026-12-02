@@ -1134,8 +1134,11 @@ public sealed partial class RunExecutor(
         LoadedRun loaded,
         CancellationToken cancellationToken)
     {
-        var expired = new Dictionary<Guid, ToolCall>();
+        Dictionary<Guid, ToolCall> expired = [];
         var calls = services.GetRequiredService<ToolCallRepository>();
+
+        // The run is locked before its calls, as every answer to a call does, so a claim and a recovery take turns.
+        await services.GetRequiredService<RunRepository>().GetRunForUpdate(loaded.Run.RootRunId, cancellationToken);
 
         foreach (var row in loaded.UnsettledRows)
         {

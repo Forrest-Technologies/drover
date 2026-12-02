@@ -76,7 +76,8 @@ public sealed class SecretInputCardTests
             .Single(file => file.Path == "ViewModels/Chat/SecretInputCallViewModel.cs").Text;
 
         native.Should().Contain("private bool masked = true;");
-        native.Should().Contain("private readonly Button reveal = new() { Content = \"Show\", Kind = ButtonKind.Quiet };");
+        native.Should().Contain(
+            "private readonly Button reveal = new() { Content = \"Show\", Kind = ButtonKind.Quiet };");
         native.Should().Contain("reveal.Click += (_, _) => ToggleReveal();");
         native.Should().Contain("box.PasswordRevealMode = masked ? PasswordRevealMode.Hidden : PasswordRevealMode.Visible;");
         native.Should().Contain("editor.SetMasked(masked);");

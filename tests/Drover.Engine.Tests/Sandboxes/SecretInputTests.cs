@@ -406,7 +406,8 @@ public sealed class SecretInputTests(PostgresServer postgres)
         var after = await PostAs(world, other, member);
         (await world.WaitForStatus(after, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
         (await world.ReadToolCalls(after)).Single().Result!.Value.GetProperty("done").GetBoolean().Should().BeTrue();
-        provider.Commands.Count(command => command.Program == "xdotool" && command.Arguments.Contains("click")).Should().Be(1);
+        provider.Commands.Count(command => command.Program == "xdotool" && command.Arguments.Contains("click"))
+            .Should().Be(1);
     }
 
     #endregion

@@ -23,7 +23,10 @@ public sealed class SecretInputService(
 
     #region Properties
 
-    /// <summary>Runs after the value is typed and before the call is finalized. A test uses it to leave the claim open, as a crash would. Not used outside tests.</summary>
+    /// <summary>
+    /// Runs after the value is typed and before the call is finalized. A test uses it to leave the claim open, as a
+    /// crash would. Not used outside tests.
+    /// </summary>
     internal Func<CancellationToken, Task>? BeforeFinish { get; set; }
 
     #endregion
@@ -276,7 +279,7 @@ public sealed class SecretInputService(
                 },
                 closing.Token);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception)
         {
             logger.LogWarning(
                 exception,
