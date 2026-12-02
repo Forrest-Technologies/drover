@@ -28,6 +28,13 @@ public static class SandboxEndpoints
             .WithSummary("The sandbox's screen as a PNG, never stored. Use wake=false to capture only a running sandbox.");
         sandbox.MapPost("/input", Input).WithName("SendBotSandboxInput");
         sandbox.MapPost("/commands", RunCommand).WithName("RunBotSandboxCommand");
+        space.MapPost(
+                "/bots/{botId:guid}/sandbox/secret-input/card",
+                GetSecretInputCard)
+            .WithName("GetBotSandboxSecretInput");
+        space.MapPost("/bots/{botId:guid}/sandbox/secret-input", SendSecretInput)
+            .WithBodyLimit(MaxBodyBytes)
+            .WithName("SendBotSandboxSecretInput");
         return space;
     }
 
@@ -106,6 +113,35 @@ public static class SandboxEndpoints
         return Answer(await sandboxes.Run(access.SpaceId, access.UserId, botId, request.Command ?? string.Empty, context.RequestAborted), TypedResults.Ok);
     }
 
+    private static async Task<Results<Ok<SecretInputCard>, NotFound, ProblemHttpResult>> GetSecretInputCard(
+        Guid botId,
+        SecretInputCardRequest request,
+        HttpContext context,
+        SecretInputService secrets)
+    {
+        var access = context.GetSpaceAccess();
+        return Answer(
+            await secrets.Card(access.SpaceId, access.UserId, botId, request.ToolCallId, context.RequestAborted),
+            TypedResults.Ok);
+    }
+
+    private static async Task<Results<NoContent, NotFound, ProblemHttpResult>> SendSecretInput(
+        Guid botId,
+        JsonElement body,
+        HttpContext context,
+        SecretInputService secrets)
+    {
+        if (!TryReadSecretInput(body, out var request, out var problem))
+        {
+            return TypedResults.Problem(title: problem, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var access = context.GetSpaceAccess();
+        return Answer(
+            await secrets.Submit(access.SpaceId, access.UserId, botId, request, context.RequestAborted),
+            _ => TypedResults.NoContent());
+    }
+
     #endregion
 
     #region Private Methods
@@ -120,6 +156,46 @@ public static class SandboxEndpoints
             SandboxControlRefusal.Invalid => TypedResults.Problem(title: result.Problem, statusCode: StatusCodes.Status400BadRequest),
             _ => TypedResults.Problem(title: result.Problem, statusCode: StatusCodes.Status409Conflict),
         };
+
+    private static bool TryReadSecretInput(JsonElement body, out SecretInputRequest request, out string problem)
+    {
+        request = null!;
+        problem = string.Empty;
+        if (body.ValueKind is not JsonValueKind.Object)
+        {
+            problem = "The field body must be an object.";
+            return false;
+        }
+
+        if (!body.TryGetProperty("toolCallId", out var toolCall)
+            || toolCall.ValueKind is not JsonValueKind.String
+            || !toolCall.TryGetGuid(out var toolCallId))
+        {
+            problem = "The field toolCallId must be a call id.";
+            return false;
+        }
+
+        if (!body.TryGetProperty("value", out var value) || value.ValueKind is not JsonValueKind.String)
+        {
+            problem = "The field value is required and must be text.";
+            return false;
+        }
+
+        if (!body.TryGetProperty("x", out var xValue) || !xValue.TryGetInt32(out var x))
+        {
+            problem = "The field x must be a whole number.";
+            return false;
+        }
+
+        if (!body.TryGetProperty("y", out var yValue) || !yValue.TryGetInt32(out var y))
+        {
+            problem = "The field y must be a whole number.";
+            return false;
+        }
+
+        request = new SecretInputRequest(toolCallId, value.GetString() ?? string.Empty, x, y);
+        return true;
+    }
 
     #endregion
 

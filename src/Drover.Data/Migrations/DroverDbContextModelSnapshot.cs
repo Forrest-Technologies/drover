@@ -2296,6 +2296,21 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("sandbox_id");
 
+                b.Property<string>("SecretWindowId")
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)")
+                    .HasColumnName("secret_window_id");
+
+                b.Property<string>("SecretOrigin")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("secret_origin");
+
+                b.Property<string>("SecretWindowTitle")
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)")
+                    .HasColumnName("secret_window_title");
+
                 b.Property<Guid>("SpaceId")
                     .HasColumnType("uuid")
                     .HasColumnName("space_id");
@@ -2356,7 +2371,12 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("tool_calls", t =>
                     {
-                        t.HasCheckConstraint("ck_tool_calls_status", "status IN ('pending_approval', 'approved', 'denied', 'running', 'completed', 'failed', 'interrupted')");
+                        t.HasCheckConstraint(
+                            "ck_tool_calls_status",
+                            """
+                            status IN ('pending_approval', 'claimed', 'approved', 'denied',
+                                       'running', 'completed', 'failed', 'interrupted')
+                            """);
                     });
             });
 

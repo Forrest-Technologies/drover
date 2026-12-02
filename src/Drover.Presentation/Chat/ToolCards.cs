@@ -29,6 +29,10 @@ public static partial class ToolCards
         ("computer.key", new("Pressing keys", "Pressed keys", "press keys")),
         ("computer.scroll", new("Scrolling", "Scrolled", "scroll")),
         ("computer.handover", new("Asking you to take over the screen", "Asked you to take over the screen", "have you take over the screen")),
+        ("computer.ask_secret", new(
+            "Asking for a value to type on the screen",
+            "Asked for a value to type on the screen",
+            "have you type a value on the screen")),
         ("crew.list", new("Listing its bots", "Listed its bots", "look over its crew")),
         ("crew.add", new("Making a bot", "Made a bot", "make a bot")),
         ("crew.change", new("Changing a bot", "Changed a bot", "change a bot")),
@@ -92,6 +96,7 @@ public static partial class ToolCards
             DurationMs = call.DurationMs,
             Facts = FactsOf(toolName, arguments, call.Details),
             Takeover = TakeoverOf(call, arguments, resultText),
+            SecretInput = SecretInputOf(call, arguments, resultText),
             Card = phase is ToolPhase.Done && !call.IsError && result?.IsError is not true && toolName == "conversation.show"
                 ? CardOf(resultText)
                 : null,
@@ -170,6 +175,37 @@ public static partial class ToolCards
 
     // "I'm done" lets the call run, and its result says so. A result that does not is a refusal or a failure.
     private static bool IsDone(string result) => DoneResult().IsMatch(result);
+
+    private static SecretInput? SecretInputOf(ToolCallView call, JsonElement arguments, string result)
+    {
+        if (Canonical(call.ToolName) is not "computer.ask_secret")
+        {
+            return null;
+        }
+
+        SecretInputPhase? phase = call.State switch
+        {
+            "requested" or "awaiting_approval" => SecretInputPhase.Asked,
+            "completed" when ObjectIn(result) is { } completed
+                && completed.TryGetProperty("typed", out var typed)
+                && typed.ValueKind is JsonValueKind.True or JsonValueKind.False
+                => typed.GetBoolean() ? SecretInputPhase.Typed : SecretInputPhase.NotTyped,
+            "denied" => SecretInputPhase.NotTyped,
+            _ => null,
+        };
+        if (phase is null || arguments.ValueKind is not JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        return new SecretInput(
+            call.ToolCallId,
+            Text(arguments, "label"),
+            Number(arguments, "x") ?? 0,
+            Number(arguments, "y") ?? 0,
+            arguments.TryGetProperty("submit", out var submit) && submit.ValueKind is JsonValueKind.True,
+            phase.Value);
+    }
 
     #endregion
 

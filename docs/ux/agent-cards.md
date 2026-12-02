@@ -325,6 +325,7 @@ These cards keep the security behavior their issues give them. This spec does no
 | Question | `ask.person` | `{bot} asks` | the picker body of 3.2 | `Send answer`*, `Skip this question` | #544 |
 | Credential | `credential.request` | `{bot} asks for a credential` | the bot's text, the hosts line DroverHand draws, the hidden fields | `Save credential`*, `Skip this request` (the bot may rename both, as #207 says) | #207, #885 |
 | Screen takeover | `computer.handover` | as `TakeoverCard` today | as today | as today | existing; frame in #930 |
+| Secret input | `computer.ask_secret` | `{bot} needs a value typed on the screen` | bot's label, server-read title and origin, screenshot target, and one masked field | `Type it in`*, `Cancel` | #1253 |
 | Tool server proposal | `tools.propose_connection` | `Add tool server?` | the host as the largest text, the full address in the machine face, `Proposed by {bot}`, the bot's name and purpose as quoted text | `Connect`*, `Decline` | #490 |
 | Tool server from the catalog | `tools.suggest_connection` | `Add tool server?` | the #490 body, filled from the catalog entry | `Connect`*, `Decline` | #488 |
 | Interactive view from a tool server | a tool server's interface resource | `From {server}: {tool}` | the sealed frame of #510, or its text | `Show as text` | #510 |

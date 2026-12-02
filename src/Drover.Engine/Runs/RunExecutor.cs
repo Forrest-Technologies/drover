@@ -325,7 +325,11 @@ public sealed partial class RunExecutor(
         var answers = ToAnswers(
             [.. asked.Where(request => !answered.Contains(request.ToolCallId))],
             await toolCalls.ListToolCalls([.. asked.Select(request => request.ToolCallId)], cancellationToken));
-        answers.AddRange(HeldWithoutAPerson(await toolCalls.ListHeldWithoutAPerson(runId, cancellationToken), ReadAskedCalls(approvalEvents)));
+        var askedCalls = ReadAskedCalls(approvalEvents);
+        answers.AddRange(AutoRefusedSecretOffers(rows, askedCalls));
+        answers.AddRange(HeldWithoutAPerson(
+            await toolCalls.ListHeldWithoutAPerson(runId, cancellationToken),
+            askedCalls));
         var delivered = await services.GetRequiredService<MessageRepository>().ListDeliveredMessages(run.ThreadId, runId, cancellationToken);
 
         var bots = services.GetRequiredService<BotRepository>();
@@ -537,7 +541,7 @@ public sealed partial class RunExecutor(
     [
         .. asked
             .Select(request => (Request: request, Row: rows.FirstOrDefault(row => row.Id == request.ToolCallId)))
-            .Where(pair => pair.Row is { Status: not ToolCallStatus.PendingApproval })
+            .Where(pair => pair.Row is { Status: not (ToolCallStatus.PendingApproval or ToolCallStatus.Claimed) })
             .Select(pair => new ToolApproval(pair.Request.RequestId, pair.Request.CallId, pair.Row!.Status is not ToolCallStatus.Denied)),
     ];
 
@@ -550,6 +554,22 @@ public sealed partial class RunExecutor(
         held
             .Where(row => row is { ApprovalRequestId: not null, ModelCallId: not null } && !asked.Contains(row.Id))
             .Select(row => new ToolApproval(row.ApprovalRequestId!, row.ModelCallId!, true));
+
+    private static IEnumerable<PendingResponse> AutoRefusedSecretOffers(
+        IReadOnlyList<ToolCall> rows,
+        HashSet<Guid> asked) =>
+        rows
+            .Where(row =>
+                !asked.Contains(row.Id)
+                && row is
+                {
+                    Status: ToolCallStatus.Denied,
+                    ApprovalRequestId: not null,
+                    ModelCallId: not null,
+                    StartedAt: null,
+                }
+                && ComputerTools.IsAskSecret(row.ToolName))
+            .Select(row => new ToolApproval(row.ApprovalRequestId!, row.ModelCallId!, false));
 
     /// <summary>Every call a person was ever asked about in this run. None of them is handed over without its person's answer.</summary>
     private static HashSet<Guid> ReadAskedCalls(IReadOnlyList<RunEvent> events) =>
@@ -884,14 +904,39 @@ public sealed partial class RunExecutor(
                 case ApprovalRequested approval:
                     await session.RequestTool(approval.CallId, approval.ToolName, approval.Arguments);
                     await governor.RuleOnApprovalRequest(approval.CallId, approval.ToolName, approval.Arguments, cancellationToken);
+                    if (await session.SecretOfferProblem(approval.ToolName, approval.CallId) is { } secretProblem)
+                    {
+                        await RefuseSecretOffer(session, approval, secretProblem);
+                        continue;
+                    }
 
                     // A call the rules will refuse holds nothing: only one that can run waits for a person at the screen.
-                    if (!await governor.RulesRefuse(approval.CallId, approval.ToolName, approval.Arguments, cancellationToken))
+                    var rulesRefuse = await governor.RulesRefuse(
+                        approval.CallId,
+                        approval.ToolName,
+                        approval.Arguments,
+                        cancellationToken);
+                    var details = await governor.DescribeForApproval(
+                        approval.CallId,
+                        approval.ToolName,
+                        approval.Arguments,
+                        cancellationToken);
+                    if (ComputerTools.IsAskSecret(approval.ToolName)
+                        && details?.Any(
+                            detail => detail.Name == ToolApprovalRequested.SecretWindowTitleDetail) is not true)
+                    {
+                        await RefuseSecretOffer(
+                            session,
+                            approval,
+                            "The active screen could not be identified, so the secret request was not shown.");
+                        continue;
+                    }
+
+                    if (!rulesRefuse)
                     {
                         session.NoteWaitFor(approval.ToolName);
                     }
 
-                    var details = await governor.DescribeForApproval(approval.CallId, approval.ToolName, approval.Arguments, cancellationToken);
                     await session.Writer.Append(
                         session.RunId,
                         RunEventTypes.ToolApprovalRequested,
@@ -906,6 +951,14 @@ public sealed partial class RunExecutor(
         }
 
         return outcome;
+    }
+
+    private async Task RefuseSecretOffer(
+        RunSession session,
+        ApprovalRequested approval,
+        string reason)
+    {
+        await session.RefuseSecret(approval.CallId, reason);
     }
 
     /// <summary>
@@ -1066,7 +1119,7 @@ public sealed partial class RunExecutor(
         {
             var row = loaded.UnsettledRows.FirstOrDefault(call => call.Id == callId);
 
-            if (row?.Status is ToolCallStatus.PendingApproval or ToolCallStatus.Approved)
+            if (row?.Status is ToolCallStatus.PendingApproval or ToolCallStatus.Claimed or ToolCallStatus.Approved)
             {
                 continue;
             }

@@ -95,5 +95,14 @@ internal sealed class AndroidTextEditor : UserControl
         });
     }
 
+    public void ExcludeFromSaveAndAutofill()
+    {
+        if (OperatingSystem.IsAndroidVersionAtLeast(26))
+        {
+            Editor.ImportantForAutofill = Android.Views.ImportantForAutofill.No;
+            Editor.SaveEnabled = false;
+        }
+    }
+
     #endregion
 }

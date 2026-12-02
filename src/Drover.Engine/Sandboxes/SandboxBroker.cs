@@ -404,6 +404,84 @@ public sealed class SandboxBroker(
         return new SandboxScreenshot(png, width, height, lease.NewSandbox);
     }
 
+    public async Task<IReadOnlyList<ToolApprovalDetail>> DescribeSecret(
+        BuiltinToolCall call,
+        CancellationToken cancellationToken)
+    {
+        var arguments = ComputerTools.ReadSecret(call.Arguments);
+        var caller = SandboxCaller.Of(call);
+        var lease = await AcquireScreen(caller, create: true, cancellationToken) ?? throw MadeSandboxMissing();
+        string windowId;
+        string title;
+        string? origin;
+
+        await using (await HoldCommands(caller, lease.SandboxId, cancellationToken))
+        {
+            windowId = (await ReadOnScreen(
+                lease,
+                DesktopCommands.ActiveWindow(),
+                "read the active window",
+                cancellationToken)).Trim();
+            title = ClipWindowTitle(await ReadOnScreen(
+                lease,
+                DesktopCommands.ActiveWindowTitle(),
+                "read the active window title",
+                cancellationToken));
+            origin = ReadOrigin(await ReadOnScreen(
+                lease,
+                DesktopCommands.BrowserOrigin(),
+                "read the browser address",
+                cancellationToken));
+        }
+
+        if (windowId.Length is 0 or > 40 || !windowId.All(char.IsDigit))
+        {
+            throw new BuiltinToolException("The active window could not be identified, so this request was not shown.");
+        }
+
+        await caller.Tenant.Transact(
+            services => services.GetRequiredService<ToolCallRepository>().SetSecretWindow(
+                call.ToolCallId,
+                lease.SandboxId,
+                windowId,
+                title,
+                origin,
+                cancellationToken),
+            cancellationToken);
+        await Finish(caller, lease, readsSandbox: true, cancellationToken);
+
+        List<ToolApprovalDetail> details =
+        [
+            new(ToolApprovalRequested.SecretWindowTitleDetail, title),
+        ];
+        if (origin is not null)
+        {
+            details.Add(new ToolApprovalDetail(ToolApprovalRequested.SecretOriginDetail, origin));
+        }
+
+        return details;
+    }
+
+    public async Task<SandboxScreenshot> SecretScreenshot(
+        SandboxCaller caller,
+        Guid sandboxId,
+        CancellationToken cancellationToken)
+    {
+        var lease = await AcquireScreen(caller, create: false, cancellationToken, sandboxId)
+            ?? throw new BuiltinToolException(MovedSentence);
+        byte[] png;
+
+        await using (await HoldCommands(caller, sandboxId, cancellationToken))
+        {
+            png = await Capture(lease, cancellationToken);
+        }
+
+        var (width, height) = DesktopCommands.ReadPngSize(png)
+            ?? throw new BuiltinToolException("The screenshot did not come out as a PNG image.");
+        await Finish(caller, lease, readsSandbox: false, cancellationToken);
+        return new SandboxScreenshot(png, width, height, lease.NewSandbox);
+    }
+
     /// <summary>Takes the picture on the screen of the leased sandbox and reads it, removing the file after.</summary>
     private async Task<byte[]> Capture(SandboxLease lease, CancellationToken cancellationToken)
     {
@@ -525,6 +603,83 @@ public sealed class SandboxBroker(
         }
 
         return lease?.NewSandbox ?? false;
+    }
+
+    public async Task<string?> TypeSecret(
+        SandboxCaller caller,
+        Guid sandboxId,
+        string windowId,
+        ComputerTools.SecretInputArguments arguments,
+        string value,
+        Func<Task<string?>> authorize,
+        CancellationToken cancellationToken)
+    {
+        if (await authorize() is { } refused)
+        {
+            return refused;
+        }
+
+        var lease = await AcquireScreen(caller, create: false, cancellationToken, sandboxId);
+        if (lease is null)
+        {
+            return "This secret request's sandbox is no longer here, so nothing was typed.";
+        }
+
+        string? note = null;
+        try
+        {
+            await using (await HoldCommands(caller, sandboxId, cancellationToken))
+            {
+                if (await authorize() is { } refusal)
+                {
+                    note = refusal;
+                }
+                else
+                {
+                    await RunOnScreen(
+                        lease,
+                        DesktopCommands.Click(arguments.X, arguments.Y, MouseButton.Left, twice: false),
+                        "click the chosen point",
+                        cancellationToken);
+                    var active = (await ReadOnScreen(
+                        lease,
+                        DesktopCommands.ActiveWindow(),
+                        "check the active window",
+                        cancellationToken)).Trim();
+
+                    if (!string.Equals(active, windowId, StringComparison.Ordinal))
+                    {
+                        note = "The window changed at that point, so nothing was typed.";
+                    }
+                    else
+                    {
+                        await RunOnScreen(
+                            lease,
+                            DesktopCommands.TypePassword(value),
+                            "type the value",
+                            cancellationToken);
+                        if (arguments.Submit)
+                        {
+                            await RunOnScreen(
+                                lease,
+                                DesktopCommands.Key(["enter"]),
+                                "press Enter",
+                                cancellationToken);
+                        }
+                    }
+                }
+            }
+        }
+        finally
+        {
+            if (holds is { } held)
+            {
+                await held.ReleaseAll(caller.Tenant.SpaceId, sandboxId, cancellationToken);
+            }
+        }
+
+        await Finish(caller, lease, readsSandbox: false, cancellationToken);
+        return note;
     }
 
     /// <summary>
@@ -788,6 +943,68 @@ public sealed class SandboxBroker(
         }
 
         return exitCode;
+    }
+
+    private async Task<string> ReadOnScreen(
+        SandboxLease lease,
+        CommandRequest command,
+        string doing,
+        CancellationToken cancellationToken)
+    {
+        var exitCode = 0;
+        using var text = new MemoryStream();
+
+        try
+        {
+            await foreach (var output in provider.Run(lease.Handle, command, cancellationToken))
+            {
+                switch (output)
+                {
+                    case CommandStdout stdout:
+                        if (text.Length + stdout.Data.Length > 4096)
+                        {
+                            throw new BuiltinToolException(
+                                $"The sandbox returned too much text when trying to {doing}.");
+                        }
+
+                        await text.WriteAsync(stdout.Data, cancellationToken);
+                        break;
+                    case CommandExited exited:
+                        exitCode = exited.ExitCode;
+                        break;
+                }
+            }
+        }
+        catch (SandboxProviderException failure) when (failure.Failure is SandboxFailure.TimedOut)
+        {
+            throw new BuiltinToolException($"The sandbox could not {doing} in time.");
+        }
+        catch (SandboxProviderException failure)
+        {
+            throw Refusal(failure);
+        }
+
+        if (exitCode != 0)
+        {
+            throw new BuiltinToolException($"The sandbox could not {doing}.");
+        }
+
+        return Encoding.UTF8.GetString(text.ToArray()).Replace("\0", string.Empty, StringComparison.Ordinal);
+    }
+
+    private static string ClipWindowTitle(string title)
+    {
+        var clean = new string(title.Trim().Where(character => !char.IsControl(character)).ToArray());
+        return clean.Length <= 120 ? clean : clean[..120];
+    }
+
+    private static string? ReadOrigin(string text)
+    {
+        var clean = text.Trim();
+        return Uri.TryCreate(clean, UriKind.Absolute, out var address)
+            && address.Scheme is "http" or "https"
+                ? $"{address.Scheme}://{address.Authority}"
+                : null;
     }
 
     /// <summary>Removes a file Drover made in the sandbox. A failure is logged, not passed on: the file is in /tmp.</summary>

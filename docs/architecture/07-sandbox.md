@@ -317,8 +317,31 @@ A bot can see a screen in its sandbox and drive it with the mouse and keyboard, 
 | `computer.key` | write | `keys`, 1 to 5 names pressed together | `xdotool key <symbol>+<symbol>` | `{"done":true}` |
 | `computer.scroll` | write | `direction` (up, down), `amount?` (1 to 20, default 3), `x?` and `y?` together | `xdotool [mousemove X Y] click --repeat N 4\|5` | `{"done":true}` |
 | `computer.handover` | read; always waits for a person | `reason` (1 to 300 characters) | nothing on the sandbox | `{"done":true,"note":...}` once the person is done; `{"done":false,"note":"The person could not do it.","said":...}` when they could not (see [A person takes over](#a-person-takes-over)) |
+| `computer.ask_secret` | write; always waits for a person | `label` (1 to 120 characters), `x`, `y`, `submit?` | the person's value through standard input only, after one click and an active-window check | `{"typed":true}` or `{"typed":false,"note":"..."}` with no value, length, or hash |
 
 Every action is a program and its arguments through `ISandboxProvider.Run`, never a shell line: coordinates are whole numbers checked against the screen before the sandbox is touched, a key name must be on a fixed list (letters, digits, F1 to F12, and the names E2B's SDK maps, such as `ctrl`, `enter`, `escape`, `page_down`) and becomes its X key symbol, and typed text is one argument after `--`, so nothing in it is read as an option or by a shell (`DesktopCommands`, unit-tested). An action's output is not read, so nothing from the sandbox comes back with it, and a failure is DroverHand's own sentence. The move and the click are one xdotool run, so the click lands where the pointer went; `mousemove --sync`, which E2B's SDK uses, is left out because it can wait for a motion that never comes when the pointer is already there.
+
+### One secret on the screen
+
+`computer.ask_secret` is for one masked value in one field. It never sends the value as a message, approval answer,
+tool argument, tool result, run event, audit detail, log property, or model message. The person sees the bot's label,
+the active window title and browser origin read by the server, a current screenshot, and one target ring they may move.
+The title is labelled as words set by the page, and the card says Drover did not check the site.
+
+The call is `pending_approval` while it holds the same shared-sandbox screen gate as a handover. At card time the
+server stores the call's sandbox row and active X window id. `POST /api/spaces/{spaceId}/bots/{botId}/sandbox/secret-input`
+accepts only the run's principal, validates the run and screen, and in one short transaction moves the call to
+`claimed` before any sandbox action. A second answer, a denial, or a cancellation cannot complete a claimed call. With
+the sandbox's command lock held, the server clicks the point, reads the active window again, types through
+`xdotool type --file -`, optionally presses Enter, and releases held buttons. A replaced sandbox or changed window
+types nothing. The route finalizes with only `typed` and a plain sentence when typing was refused.
+
+The native card keeps the value in its masked platform control and one HTTP request, clears the control when the
+request is sent, and holds no value in a view model. There is no form. Browser autocomplete and Android autofill and
+save are off, and Android sets `FLAG_SECURE` while the card is open. Push notifications name the bot and say it needs
+a value typed on the screen; neither the bot's label nor the value enters the payload. Once typed, the sandbox can
+still read the page or field: the card says plainly that the bot controls that computer and may be able to read what
+the person typed.
 
 **The picture.** A tool result is JSON, and a chat completions tool message holds only text. So a built-in tool hands its picture over with `BuiltinToolCall.Attach`, `ToolOutcome.Images` carries it to the tool gate, and the gate keeps the latest one for the run. The `TransientImages` chat-client middleware ([14-agent-framework.md](14-agent-framework.md)) adds it to the next model call alone, as a user message after the tool results: a line naming the call, and the PNG. It is never stored: not in `messages`, not in `tool_calls` (which keep the small JSON result), not in a run event, not in the session. After a restart the model sees the JSON result and takes a new screenshot. Showing screenshots in the activity view, and keeping them as files, waits for the file store.
 

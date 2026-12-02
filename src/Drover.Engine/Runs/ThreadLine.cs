@@ -99,9 +99,9 @@ public sealed class ThreadLine(
 
         await PlaceMessagesOf(run, thread, cancellationToken);
 
-        foreach (var call in await toolCalls.ListPendingApprovals(thread.Id, cancellationToken))
+        foreach (var call in await toolCalls.ListUnfinishedHumanCalls(thread.Id, cancellationToken))
         {
-            ToolDecisions.Deny(call, EndedBeforeApproval, time.GetUtcNow());
+            ToolDecisions.Expire(call, EndedBeforeApproval, time.GetUtcNow());
         }
 
         // The query answers from the database, where the messages placed a moment ago are still pending; the rows
@@ -142,9 +142,9 @@ public sealed class ThreadLine(
                 continue;
             }
 
-            foreach (var call in await toolCalls.ListPendingApprovals(thread.Id, cancellationToken))
+            foreach (var call in await toolCalls.ListUnfinishedHumanCalls(thread.Id, cancellationToken))
             {
-                ToolDecisions.Deny(call, EndedBeforeApproval, time.GetUtcNow());
+                ToolDecisions.Expire(call, EndedBeforeApproval, time.GetUtcNow());
             }
 
             var cancelled = new RunStatusChanged(RunStatus.Cancelled.ToWireName(), child.StatusReason, null, child.Attempt, child.Usage.ToTotals());
@@ -167,6 +167,21 @@ public static class ToolDecisions
         call.Status = ToolCallStatus.Denied;
         call.Result = JsonSerializer.SerializeToElement(new { error = reason });
         call.IsError = true;
+        call.FinishedAt = now;
+    }
+
+    public static void Expire(ToolCall call, string reason, DateTimeOffset now)
+    {
+        if (call.Status is not ToolCallStatus.Claimed)
+        {
+            Deny(call, reason, now);
+            return;
+        }
+
+        call.Status = ToolCallStatus.Denied;
+        call.Result = JsonSerializer.SerializeToElement(
+            new { typed = false, note = "The value was not confirmed typed." });
+        call.IsError = false;
         call.FinishedAt = now;
     }
 

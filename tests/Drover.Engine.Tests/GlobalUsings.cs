@@ -40,6 +40,7 @@ global using Drover.Contracts.Permissions;
 global using Drover.Contracts.Push;
 global using Drover.Contracts.Rules;
 global using Drover.Contracts.Runs;
+global using Drover.Contracts.Sandboxes;
 global using Drover.Contracts.Themes;
 global using Drover.Contracts.Threads;
 global using Drover.Data;
