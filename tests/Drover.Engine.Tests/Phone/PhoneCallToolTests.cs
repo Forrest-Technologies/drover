@@ -270,7 +270,8 @@ public sealed class PhoneCallToolTests(PostgresServer postgres)
 
         var runId = await world.Post(await world.NewThread(), "Call two offices.");
         await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Failed);
-        var firstCall = (await world.ReadToolCalls(runId)).Single();
+        var firstCall = (await world.ReadToolCalls(runId)).Single(call => call.ModelCallId == "call-a");
+        firstCall.Arguments.GetProperty("phone_number").GetString().Should().Be("+15555550100");
         await world.Decide(firstCall.Id, approved: true);
         await world.WaitForEvent(
             runId,
@@ -281,7 +282,9 @@ public sealed class PhoneCallToolTests(PostgresServer postgres)
         secondWait.Status.Should().Be(RunStatus.Waiting);
         var calls = await world.ReadToolCalls(runId);
         calls.Should().HaveCount(2);
-        var secondCall = calls.Single(call => call.Id != firstCall.Id);
+        var secondCall = calls.Single(call => call.ModelCallId == "call-b");
+        calls.Single(call => call.ModelCallId == "call-a").Arguments.GetProperty("phone_number")
+            .GetString().Should().Be("+15555550100");
         secondCall.Status.Should().Be(ToolCallStatus.PendingApproval);
         secondCall.Arguments.GetProperty("phone_number").GetString().Should().Be("+15555550101");
         provider.Calls.Should().ContainSingle();
