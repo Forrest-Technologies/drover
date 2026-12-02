@@ -5,11 +5,9 @@ namespace Drover.Ui.Components;
 /// last frame, and reduced motion or a size below 24 px shows one still frame. The clock lives in the native avatar;
 /// this is the timing the tests and the avatar share.
 /// </summary>
-public sealed class SpriteSheetPlayer
+public sealed class SpriteSheetPlayer(SpriteSheetBody sheet)
 {
     #region Private Fields
-
-    private readonly SpriteSheetBody sheet;
 
     private IReadOnlyList<SpriteFrameBody> frames = [];
 
@@ -18,12 +16,6 @@ public sealed class SpriteSheetPlayer
     private double elapsed;
 
     private bool once;
-
-    #endregion
-
-    #region Constructors
-
-    public SpriteSheetPlayer(SpriteSheetBody sheet) => this.sheet = sheet;
 
     #endregion
 

@@ -20,7 +20,7 @@ public sealed class LookSectionViewModel(
 
     private AnimatedLookPreviewBody? preview;
 
-    private CancellationTokenSource? making;
+    private Func<Task>? cancelMaking;
 
     private string? makingState;
 
@@ -172,8 +172,8 @@ public sealed class LookSectionViewModel(
         Options = [];
         SelectedOption = null;
         Problem = null;
-        making?.Cancel();
-        making = null;
+        _ = cancelMaking?.Invoke();
+        cancelMaking = null;
         makingState = null;
         startingAnimation = false;
         animationProblem = null;
@@ -322,8 +322,9 @@ public sealed class LookSectionViewModel(
             return;
         }
 
-        making = new CancellationTokenSource();
-        var token = making.Token;
+        using var work = new CancellationTokenSource();
+        cancelMaking = work.CancelAsync;
+        var token = work.Token;
         makingState = state;
         animationProblem = null;
         editor.Notify();
@@ -347,8 +348,7 @@ public sealed class LookSectionViewModel(
         }
         finally
         {
-            making?.Dispose();
-            making = null;
+            cancelMaking = null;
             makingState = null;
             editor.Notify();
         }
@@ -356,9 +356,12 @@ public sealed class LookSectionViewModel(
 
     public async Task StopAnimation()
     {
-        making?.Cancel();
-        making?.Dispose();
-        making = null;
+        if (cancelMaking is { } cancel)
+        {
+            await cancel();
+        }
+
+        cancelMaking = null;
         var id = preview?.Id;
         startingAnimation = false;
         makingState = null;
@@ -403,9 +406,12 @@ public sealed class LookSectionViewModel(
 
     public async Task DiscardAnimation()
     {
-        making?.Cancel();
-        making?.Dispose();
-        making = null;
+        if (cancelMaking is { } cancel)
+        {
+            await cancel();
+        }
+
+        cancelMaking = null;
         makingState = null;
         startingAnimation = false;
         var id = preview?.Id;
@@ -467,8 +473,9 @@ public sealed class LookSectionViewModel(
         animationPicture = picture;
         animationFileId = fileId;
         startingAnimation = true;
-        making = new CancellationTokenSource();
-        var token = making.Token;
+        using var work = new CancellationTokenSource();
+        cancelMaking = work.CancelAsync;
+        var token = work.Token;
         editor.Notify();
         try
         {
@@ -488,8 +495,7 @@ public sealed class LookSectionViewModel(
             while (preview is { } current
                 && (current.MissingStates.Count > 0 || MissingExpressionStates(current)))
             {
-                var state = current.MissingStates.FirstOrDefault()
-                    ?? BotLookStates.All.First(candidate => current.States.All(shown => shown.State != candidate));
+                var state = current.MissingStates.Count > 0 ? current.MissingStates[0] : NextState(current);
                 makingState = state;
                 editor.Notify();
                 preview = await api.GenerateBotAnimationState(
@@ -515,8 +521,7 @@ public sealed class LookSectionViewModel(
         }
         finally
         {
-            making?.Dispose();
-            making = null;
+            cancelMaking = null;
             startingAnimation = false;
             makingState = null;
             editor.Notify();
@@ -525,6 +530,19 @@ public sealed class LookSectionViewModel(
 
     private static bool MissingExpressionStates(AnimatedLookPreviewBody shown) =>
         BotLookStates.All.Any(candidate => shown.States.All(state => state.State != candidate));
+
+    private static string NextState(AnimatedLookPreviewBody shown)
+    {
+        foreach (var candidate in BotLookStates.All)
+        {
+            if (shown.States.All(state => state.State != candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return BotLookStates.Rest;
+    }
 
     private async Task DiscardPreview(string id)
     {
