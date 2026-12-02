@@ -10,13 +10,6 @@ namespace Drover.Server.Sandboxes;
 /// </summary>
 public static class SandboxEndpoints
 {
-    #region Constants
-
-    /// <summary>The largest body: a command of at most 4000 characters, every one escaped, with room to spare.</summary>
-    private const long MaxBodyBytes = 64 * 1024;
-
-    #endregion
-
     #region Public Methods
 
     public static IEndpointRouteBuilder MapSandboxEndpoints(this RouteGroupBuilder space)
@@ -130,4 +123,10 @@ public static class SandboxEndpoints
 
     #endregion
 
+    #region Constants
+
+    /// <summary>The largest body: a command of at most 4000 characters, every one escaped, with room to spare.</summary>
+    private const long MaxBodyBytes = 64 * 1024;
+
+    #endregion
 }

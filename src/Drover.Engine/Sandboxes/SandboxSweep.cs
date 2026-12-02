@@ -22,13 +22,6 @@ namespace Drover.Engine.Sandboxes;
 /// </remarks>
 public sealed class SandboxSweep(RunScopes scopes, ISandboxProvider provider, TimeProvider time, ILogger<SandboxSweep> logger)
 {
-    #region Constants
-
-    /// <summary>The most sandboxes one pass handles. The rest wait for the next pass.</summary>
-    private const int MaxPerPass = 50;
-
-    #endregion
-
     #region Properties
 
     /// <summary>How long a row may stay creating before it counts as interrupted. A creation takes seconds.</summary>
@@ -205,4 +198,10 @@ public sealed class SandboxSweep(RunScopes scopes, ISandboxProvider provider, Ti
 
     #endregion
 
+    #region Constants
+
+    /// <summary>The most sandboxes one pass handles. The rest wait for the next pass.</summary>
+    private const int MaxPerPass = 50;
+
+    #endregion
 }

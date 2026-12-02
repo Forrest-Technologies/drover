@@ -2,12 +2,6 @@ namespace Drover.Adapters.Honcho;
 
 public sealed class HonchoOptions
 {
-    #region Constants
-
-    public const string Section = "Drover:Memory:Honcho";
-
-    #endregion
-
     #region Properties
 
     public string? BaseUrl { get; set; }
@@ -29,4 +23,9 @@ public sealed class HonchoOptions
 
     #endregion
 
+    #region Constants
+
+    public const string Section = "Drover:Memory:Honcho";
+
+    #endregion
 }

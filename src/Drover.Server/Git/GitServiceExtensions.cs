@@ -2,14 +2,6 @@ namespace Drover.Server.Git;
 
 public static class GitServiceExtensions
 {
-    #region Constants
-
-    public const string KeySetting = $"{GitHubOptions.Section}:PrivateKey";
-
-    public const string KeyFileSetting = $"{GitHubOptions.Section}:PrivateKeyFile";
-
-    #endregion
-
     #region Public Methods
 
     /// <summary>
@@ -37,6 +29,13 @@ public static class GitServiceExtensions
 
     #endregion
 
+    #region Constants
+
+    public const string KeySetting = $"{GitHubOptions.Section}:PrivateKey";
+
+    public const string KeyFileSetting = $"{GitHubOptions.Section}:PrivateKeyFile";
+
+    #endregion
 
     #region Private Methods
 

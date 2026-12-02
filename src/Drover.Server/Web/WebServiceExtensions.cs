@@ -2,12 +2,6 @@ namespace Drover.Server.Web;
 
 public static class WebServiceExtensions
 {
-    #region Constants
-
-    public const string SearchAddressSetting = "Drover:WebSearch:SearXng:BaseUrl";
-
-    #endregion
-
     #region Public Methods
 
     /// <summary>
@@ -54,4 +48,9 @@ public static class WebServiceExtensions
 
     #endregion
 
+    #region Constants
+
+    public const string SearchAddressSetting = "Drover:WebSearch:SearXng:BaseUrl";
+
+    #endregion
 }

@@ -18,16 +18,6 @@ public sealed class ConversationSearchLimiter
 
     #endregion
 
-    #region Constants
-
-    public const int MaxPerUser = 2;
-
-    public const int MaxPerSpace = 4;
-
-    public const int MaxGlobal = 16;
-
-    #endregion
-
     #region Public Methods
 
     /// <summary>
@@ -86,6 +76,15 @@ public sealed class ConversationSearchLimiter
 
     #endregion
 
+    #region Constants
+
+    public const int MaxPerUser = 2;
+
+    public const int MaxPerSpace = 4;
+
+    public const int MaxGlobal = 16;
+
+    #endregion
 
     #region Nested Types
 

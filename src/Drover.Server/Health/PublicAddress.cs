@@ -6,14 +6,6 @@ namespace Drover.Server.Health;
 /// </summary>
 public static class PublicAddress
 {
-    #region Constants
-
-    public const string Variable = "DROVER_PUBLIC_URL";
-
-    public const string Setting = "Drover:PublicUrl";
-
-    #endregion
-
     #region Public Methods
 
     public static Uri? Read(IConfiguration configuration) =>
@@ -23,6 +15,13 @@ public static class PublicAddress
 
     #endregion
 
+    #region Constants
+
+    public const string Variable = "DROVER_PUBLIC_URL";
+
+    public const string Setting = "Drover:PublicUrl";
+
+    #endregion
 }
 
 /// <summary>Where the key ring is kept, so the status page can say whether it is there and writable.</summary>

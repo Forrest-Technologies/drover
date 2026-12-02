@@ -22,9 +22,9 @@ public sealed class RegionsRequiredAnalyzer : DiagnosticAnalyzer
     private static readonly Dictionary<string, int> standardRanks = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Private Fields"] = 0,
-        ["Constants"] = 1,
+        ["Constants"] = 4,
         ["Constructors"] = 2,
-        ["Properties"] = 3,
+        ["Properties"] = 4,
         ["Public Methods"] = 4,
         ["Interface Implementations"] = 4,
         ["Overrides"] = 4,

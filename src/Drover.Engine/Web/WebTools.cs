@@ -24,14 +24,6 @@ public static class WebTools
 
     #endregion
 
-    #region Constants
-
-    public const string SearchName = "web.search";
-
-    public const string FetchName = "web.fetch";
-
-    #endregion
-
     #region Properties
 
     public static IReadOnlyList<string> Names { get; } = [SearchName, FetchName];
@@ -206,4 +198,11 @@ public static class WebTools
 
     #endregion
 
+    #region Constants
+
+    public const string SearchName = "web.search";
+
+    public const string FetchName = "web.fetch";
+
+    #endregion
 }

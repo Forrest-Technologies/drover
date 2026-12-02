@@ -6,21 +6,6 @@ namespace Drover.Engine.Files;
 /// </summary>
 internal sealed record PdfDecodeBudget(int StreamBytes, int TotalBytes, int Streams, bool PreviewFiltersOnly)
 {
-}
-
-/// <summary>
-/// The only filters the parser may use. Every Flate decode, including its row predictor, shares one document
-/// budget, and a filter whose output cannot be bounded is not offered.
-/// </summary>
-internal sealed class PdfPreviewFilters(PdfDecodeBudget budget, CancellationToken cancellationToken)
-    : PdfFilters.IFilterProvider
-{
-    #region Private Fields
-
-    private readonly PreviewFilterNames names = new(new BoundedFlate(budget, cancellationToken), budget);
-
-    #endregion
-
     #region Constants
 
     /// <summary>A native preview: one Flate or DCT filter per stream, small bounds.</summary>
@@ -39,6 +24,20 @@ internal sealed class PdfPreviewFilters(PdfDecodeBudget budget, CancellationToke
         128 * 1024 * 1024,
         int.MaxValue,
         PreviewFiltersOnly: false);
+
+    #endregion
+}
+
+/// <summary>
+/// The only filters the parser may use. Every Flate decode, including its row predictor, shares one document
+/// budget, and a filter whose output cannot be bounded is not offered.
+/// </summary>
+internal sealed class PdfPreviewFilters(PdfDecodeBudget budget, CancellationToken cancellationToken)
+    : PdfFilters.IFilterProvider
+{
+    #region Private Fields
+
+    private readonly PreviewFilterNames names = new(new BoundedFlate(budget, cancellationToken), budget);
 
     #endregion
 

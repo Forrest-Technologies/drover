@@ -7,13 +7,6 @@ namespace Drover.Engine.Policy;
 /// </summary>
 public sealed class PolicyService(IOptions<DeploymentPolicyOptions> options, AccountRepository accounts)
 {
-    #region Constants
-
-    /// <summary>The most days a retired sandbox is kept by default, before the sweep destroys it.</summary>
-    public const int DefaultSandboxRetentionDays = 7;
-
-    #endregion
-
     #region Properties
 
     public string Preset => options.Value.Preset;
@@ -106,4 +99,10 @@ public sealed class PolicyService(IOptions<DeploymentPolicyOptions> options, Acc
 
     #endregion
 
+    #region Constants
+
+    /// <summary>The most days a retired sandbox is kept by default, before the sweep destroys it.</summary>
+    public const int DefaultSandboxRetentionDays = 7;
+
+    #endregion
 }

@@ -11,13 +11,6 @@ public static class MemorySectionFields
 
     #endregion
 
-    #region Constants
-
-    /// <summary>The choice that gives the start as a number of tokens instead of a share of the model's context.</summary>
-    public const string TokensChoice = "tokens";
-
-    #endregion
-
     #region Properties
 
     public static string Note =>
@@ -106,4 +99,10 @@ public static class MemorySectionFields
 
     #endregion
 
+    #region Constants
+
+    /// <summary>The choice that gives the start as a number of tokens instead of a share of the model's context.</summary>
+    public const string TokensChoice = "tokens";
+
+    #endregion
 }

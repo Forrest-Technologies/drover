@@ -2,16 +2,6 @@ namespace Drover.Server.Sandboxes;
 
 public static class SandboxServiceExtensions
 {
-    #region Constants
-
-    public const string KeySetting = "Drover:Sandbox:E2B:ApiKey";
-
-    public const string KeyFileSetting = "Drover:Sandbox:E2B:ApiKeyFile";
-
-    private const string Section = "Drover:Sandbox:E2B";
-
-    #endregion
-
     #region Public Methods
 
     /// <summary>
@@ -82,4 +72,13 @@ public static class SandboxServiceExtensions
 
     #endregion
 
+    #region Constants
+
+    public const string KeySetting = "Drover:Sandbox:E2B:ApiKey";
+
+    public const string KeyFileSetting = "Drover:Sandbox:E2B:ApiKeyFile";
+
+    private const string Section = "Drover:Sandbox:E2B";
+
+    #endregion
 }

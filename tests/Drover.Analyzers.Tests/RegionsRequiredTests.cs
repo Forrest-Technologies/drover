@@ -291,18 +291,18 @@ public sealed class RegionsRequiredTests
 
                 #endregion
 
-                #region Constants
-
-                private const int Maximum = 10;
-
-                #endregion
-
                 #region Constructors
 
                 public ThreadService(int count)
                 {
                     this.count = count;
                 }
+
+                #endregion
+
+                #region Constants
+
+                private const int Maximum = 10;
 
                 #endregion
 

@@ -9,12 +9,6 @@ namespace Drover.Server.Accounts;
 /// </summary>
 public static class PasswordResetCommand
 {
-    #region Constants
-
-    public const string Argument = "--reset-password";
-
-    #endregion
-
     #region Public Methods
 
     /// <summary>Connects as the server would, issues the code, and returns the process exit code.</summary>
@@ -52,4 +46,9 @@ public static class PasswordResetCommand
 
     #endregion
 
+    #region Constants
+
+    public const string Argument = "--reset-password";
+
+    #endregion
 }

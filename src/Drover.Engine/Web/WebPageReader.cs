@@ -26,17 +26,6 @@ public sealed class WebPageReader(HttpClient client, IOptions<DeploymentPolicyOp
 
     #endregion
 
-    #region Constants
-
-    public const string HttpClientName = "Drover.WebPages";
-
-    public const int MaxRedirects = 5;
-
-    /// <summary>The most characters of a page's text a bot is given, so one page cannot fill a model's context.</summary>
-    public const int MaxTextCharacters = 20_000;
-
-    #endregion
-
     #region Public Methods
 
     /// <summary>The page at the address, or a refusal in words the model can act on.</summary>
@@ -189,4 +178,14 @@ public sealed class WebPageReader(HttpClient client, IOptions<DeploymentPolicyOp
 
     #endregion
 
+    #region Constants
+
+    public const string HttpClientName = "Drover.WebPages";
+
+    public const int MaxRedirects = 5;
+
+    /// <summary>The most characters of a page's text a bot is given, so one page cannot fill a model's context.</summary>
+    public const int MaxTextCharacters = 20_000;
+
+    #endregion
 }

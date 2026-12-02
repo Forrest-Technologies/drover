@@ -20,14 +20,6 @@ public enum VoiceSlot
 /// </summary>
 public sealed record ServerVoiceOptions
 {
-    #region Constants
-
-    public const string DefaultSpeechModel = "kokoro";
-
-    public const string DefaultSpeechVoice = "af_heart";
-
-    #endregion
-
     #region Properties
 
     public Uri? SpeechAddress { get; init; }
@@ -42,6 +34,13 @@ public sealed record ServerVoiceOptions
 
     #endregion
 
+    #region Constants
+
+    public const string DefaultSpeechModel = "kokoro";
+
+    public const string DefaultSpeechVoice = "af_heart";
+
+    #endregion
 }
 
 
