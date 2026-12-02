@@ -424,7 +424,7 @@ public sealed class LookSectionView : EditorPart
                 Sheet = part.AnimationSheet,
                 SheetUrl = part.AnimationSheetAddress,
             };
-            AutomationProperties.SetName(head, $"{name}, {frames.Count} frames");
+            AutomationProperties.SetName(head, $"{name}, {BotLookState.FramesName(frames.Count)}");
             var again = new IconButton { Icon = IconName.Play, Label = "Play again" };
             again.Click += (_, _) => head.Replay();
             stateTiles.Children.Add(BotParts.Column("DvSpace1", head, Styles.Text(name, "DvTextCaption"), again));
@@ -534,7 +534,7 @@ internal sealed class AnimatedStateTile : StackPanel
         once = state.State == BotLookStates.Idle;
         still = state.State == BotLookStates.Rest;
         clock = new AvatarSheetClock(Next);
-        AutomationProperties.SetName(this, $"{state.State}, {pictures.Count} frames");
+        AutomationProperties.SetName(this, $"{state.State}, {BotLookState.FramesName(pictures.Count)}");
         Children.Add(preview);
         Children.Add(Styles.Text(state.State, "DvTextCaption"));
         if (state.Note is { } note)

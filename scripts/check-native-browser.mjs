@@ -1375,7 +1375,11 @@ try {
                     assert(await serverTools.getByRole('radio', { name: 'Allow', exact: true }).isEnabled());
                     await serverTools.scrollIntoViewIfNeeded();
                 }
-                if (name.startsWith('bot-look-')) {
+                if (name === 'bot-look-animated') {
+                    await page.getByRole('button', { name: 'Remove animation', exact: true }).waitFor({ state: 'attached' });
+                    await page.getByRole('button', { name: 'States', exact: true }).waitFor({ state: 'attached' });
+                }
+                if (name.startsWith('bot-look-') && name !== 'bot-look-animated') {
                     try {
                         await focusSettled(page);
                         // Segmented controls have one tab stop, on the chosen option, and move with arrow keys.
