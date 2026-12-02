@@ -176,6 +176,9 @@ public sealed class RunSession(
     /// </summary>
     public bool Tainted { get; private set; } = run.Tainted;
 
+    /// <summary>The first tool whose untrusted text tainted this execution, for provenance kept with later writes.</summary>
+    public string? TaintSource { get; private set; }
+
     #endregion
 
     #region Interface Implementations
@@ -440,9 +443,13 @@ public sealed class RunSession(
     public GrantEffect EffectNow(RunTool tool, GrantEffect granted) =>
         granted is GrantEffect.Allow && tool.Builtin is { AlwaysAsks: true } ? GrantEffect.Ask : granted;
 
-    /// <summary>Records that the run read untrusted text, on the row as well, so a later execution of the run still shows it.</summary>
-    public async Task Taint()
+    /// <summary>
+    /// Records that the run read untrusted text, on the row as well, so a later execution of the run still shows it.
+    /// The first source is kept for plan entries, which name the tool whose text tainted the run.
+    /// </summary>
+    public async Task Taint(string? source = null)
     {
+        TaintSource ??= source;
         if (Tainted)
         {
             return;

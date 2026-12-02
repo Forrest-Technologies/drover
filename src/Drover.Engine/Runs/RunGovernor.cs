@@ -514,7 +514,7 @@ public sealed class RunGovernor(
             ToolCallIds.For(session.RunId, toolCall.CallId),
             session.Tenant,
             chunk => session.ToolOutput(toolCall.CallId, chunk),
-            session.Taint,
+            () => session.Taint(SourceName(toolCall)),
             images.Add)
         {
             ModelSeesImages = modelSeesImages,
@@ -528,6 +528,7 @@ public sealed class RunGovernor(
             RedactJson = session.Redactor.Redact,
             RememberSecret = session.Redactor.Remember,
             IsTainted = () => session.Tainted,
+            TaintSource = () => session.TaintSource,
             AnnounceMessage = session.AnnounceChangedMessage,
         };
 
@@ -593,7 +594,7 @@ public sealed class RunGovernor(
 
         if (connection.Trust is TrustLevel.Untrusted)
         {
-            await session.Taint();
+            await session.Taint(tool.Tool.Name);
         }
 
         var scrubbed = new Redactor(resolved.Secrets).Redact(session.Redactor.Redact(outcome.Result));
@@ -709,6 +710,12 @@ public sealed class RunGovernor(
         { InputTokens: > 0, Pricing.InputPerMillion: null } or { OutputTokens: > 0, Pricing.OutputPerMillion: null } => null,
         _ => ((usage.InputTokens * (usage.Pricing.InputPerMillion ?? 0)) + (usage.OutputTokens * (usage.Pricing.OutputPerMillion ?? 0))) / 1_000_000m,
     };
+
+    /// <summary>The tool's own name, as a plan entry records the origin of what a run read.</summary>
+    private string SourceName(ToolCallRequest toolCall) =>
+        toolCall.ToolId is { } toolId && session.FindTool(toolId) is { } tool
+            ? tool.Tool.Name
+            : toolCall.ToolName;
 
     #endregion
 }

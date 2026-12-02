@@ -424,7 +424,8 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("boolean")
                     .HasDefaultValue(true)
-                    .HasColumnName("initiative_allowed");
+                    .HasColumnName("initiative_allowed")
+                    .HasSentinel(true);
 
                 b.Property<string>("MemorySettings")
                     .IsRequired()

@@ -1,6 +1,6 @@
 namespace Drover.Native.Chat;
 
-/// <summary>One person's initiative settings and game plan beside the conversation with a bot.</summary>
+/// <summary>One person's initiative settings and game plan on a bot's page.</summary>
 public sealed class InitiativeRail : Grid
 {
     #region Private Fields
@@ -8,8 +8,6 @@ public sealed class InitiativeRail : Grid
     private readonly InitiativeRailViewModel model;
 
     private readonly Batch batch;
-
-    private readonly ListWindow<PlanEntryBody> planWindow = new(entry => entry.Id.ToString());
 
     private readonly StackPanel column = new()
     {
@@ -68,11 +66,7 @@ public sealed class InitiativeRail : Grid
 
     private readonly StackPanel planEntries = new() { Spacing = Tokens.Number("DvSpace2") };
 
-    private readonly FlowPanel planPaging = new() { Gap = Tokens.Number("DvSpace2") };
-
-    private readonly Button earlier = new() { Content = "Show earlier entries" };
-
-    private readonly Button later = new() { Content = "Show later entries" };
+    private ScrollViewer? scroller;
 
     private readonly Select newList = new() { Label = "List" };
 
@@ -132,6 +126,16 @@ public sealed class InitiativeRail : Grid
 
     #endregion
 
+    #region Public Methods
+
+    public void UseScroll(ScrollViewer scroll)
+    {
+        scroller = scroll;
+        scroll.ViewChanged += (_, _) => RevealPlanNearEdge();
+    }
+
+    #endregion
+
     #region Private Methods
 
     private void Build()
@@ -170,22 +174,9 @@ public sealed class InitiativeRail : Grid
                 newText.Value = string.Empty;
             }
         };
-        earlier.Click += (_, _) =>
-        {
-            planWindow.ShowEarlier();
-            DrawPlan();
-        };
-        later.Click += (_, _) =>
-        {
-            planWindow.ShowLater();
-            DrawPlan();
-        };
         quiet.Children.Add(quietStart);
         quiet.Children.Add(quietEnd);
-        planPaging.Children.Add(earlier);
-        planPaging.Children.Add(later);
         planBody.Children.Add(planEntries);
-        planBody.Children.Add(planPaging);
         planBody.Children.Add(newList);
         planBody.Children.Add(newText);
         planBody.Children.Add(add);
@@ -207,13 +198,7 @@ public sealed class InitiativeRail : Grid
         column.Children.Add(saveProblem);
         column.Children.Add(save);
         column.Children.Add(gamePlan);
-        Children.Add(new ScrollViewer
-        {
-            Content = column,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollMode = ScrollMode.Disabled,
-            IsTabStop = false,
-        });
+        Children.Add(column);
     }
 
     private async void Apply()
@@ -282,7 +267,6 @@ public sealed class InitiativeRail : Grid
             saveProblem.Text = model.SaveProblem;
             save.IsEnabled = !model.Saving;
             gamePlan.Shown(model.Plan.Count > 0 || model.Level is not "off");
-            planWindow.Show(model.Plan);
             DrawPlan();
         }
         finally
@@ -294,7 +278,7 @@ public sealed class InitiativeRail : Grid
     private void DrawPlan()
     {
         planEntries.Children.Clear();
-        foreach (var entry in planWindow.Shown)
+        foreach (var entry in model.ShownPlan)
         {
             var row = new StackPanel { Spacing = Tokens.Number("DvSpace2") };
             if (editing == entry.Id)
@@ -339,9 +323,32 @@ public sealed class InitiativeRail : Grid
                 Children = { row },
             });
         }
+    }
 
-        earlier.Visibility = Shown(planWindow.Earlier > 0);
-        later.Visibility = Shown(planWindow.Later > 0);
+    private void RevealPlanNearEdge()
+    {
+        if (!gamePlan.Open || planEntries.ActualHeight <= 0 || scroller is not { } scroll)
+        {
+            return;
+        }
+
+        var top = planEntries.TransformToVisual(scroll).TransformPoint(new()).Y;
+        var bottom = top + planEntries.ActualHeight;
+        var changed = false;
+        if (top < 64)
+        {
+            changed = model.RevealEarlierPlanEntries();
+        }
+
+        if (bottom > scroll.ViewportHeight - 64)
+        {
+            changed = model.RevealLaterPlanEntries() || changed;
+        }
+
+        if (changed)
+        {
+            DrawPlan();
+        }
     }
 
     private static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;

@@ -582,6 +582,25 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
     #region Lifecycle
 
     [Fact]
+    public async Task Cloning_a_bot_with_initiative_off_keeps_it_off()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        await PutFor<BotDetail>(
+            client,
+            $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition",
+            Nothing() with { InitiativeAllowed = false });
+
+        var copy = await PostFor<BotDetail>(
+            client,
+            $"{Space(alice.SpaceId)}/bots/{bot.Id}/duplicate",
+            HttpStatusCode.Created);
+
+        copy.InitiativeAllowed.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task A_bot_is_duplicated_paused_resumed_and_removed_and_its_row_stays()
     {
         var alice = await SeedPerson("alice");
