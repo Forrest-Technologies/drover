@@ -349,7 +349,7 @@ public sealed class SharedFileTests(PostgresServer postgres)
 
     #endregion
 
-    #region Helpers
+    #region Protocol Fixtures
 
     private async Task<RunWorld> SandboxWorld(
         FakeSandboxProvider provider,

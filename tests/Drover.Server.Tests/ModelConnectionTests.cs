@@ -530,7 +530,7 @@ public sealed class ModelConnectionTests(PostgresServer postgres) : ServerTestBa
 
     #endregion
 
-    #region Helpers
+    #region Protocol Fixtures
 
     private static string Path(Guid spaceId) => $"/api/spaces/{spaceId}/model-connections";
 

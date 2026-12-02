@@ -302,7 +302,7 @@ public sealed class ScreenReaderTests(PostgresServer postgres)
 
     #endregion
 
-    #region Helpers
+    #region Protocol Fixtures
 
     private async Task<ReaderSetup> ReaderWorld(
         ScriptedModel bot,

@@ -468,7 +468,7 @@ internal sealed class AnthropicChatClient(
             return later;
         }
 
-        Dictionary<string, long> merged = new(earlier, StringComparer.Ordinal);
+        var merged = new Dictionary<string, long>(earlier, StringComparer.Ordinal);
         foreach (var (name, count) in later)
         {
             merged[name] = Math.Max(count, merged.GetValueOrDefault(name));

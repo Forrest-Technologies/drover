@@ -31,7 +31,7 @@ public abstract class PhoneCallerConformance
 
     #endregion
 
-    #region Helpers
+    #region Adapter Fixtures
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

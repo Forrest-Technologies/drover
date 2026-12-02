@@ -70,6 +70,7 @@ public static class EngineServiceExtensions
         services.AddSingleton<SpaceDecisionModels>();
         services.AddSingleton<FindDecisionModel>(provider => provider.GetRequiredService<SpaceDecisionModels>().Find);
         services.AddScoped<DecisionConnectionService>();
+        services.AddScoped<PhoneConnectionService>();
         services.AddSingleton<RunDispatcher>();
         services.AddScoped<ToolCatalog>();
         services.AddScoped<ToolConnectionService>();
@@ -104,6 +105,7 @@ public static class EngineServiceExtensions
         services.AddScoped<PushService>();
         services.AddScoped<AppearanceService>();
         services.AddScoped<ThreadLine>();
+        services.AddScoped<HandoffNotes>();
         services.AddScoped<RunService>();
         services.AddScoped<CardAnswers>();
         services.AddScoped<UsageService>();

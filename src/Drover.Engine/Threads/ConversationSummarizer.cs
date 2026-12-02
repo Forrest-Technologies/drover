@@ -277,6 +277,7 @@ public sealed class ConversationSummarizer(
         ReasoningPart reasoning => TokenEstimate.Text(reasoning.Text),
         ToolCallPart call => TokenEstimate.Text(call.Arguments.GetRawText()),
         ToolResultPart result => TokenEstimate.Text(result.Result.GetRawText()),
+        HandoffPart handoff => TokenEstimate.Text(HandoffReference.Text(handoff)),
         ImagePart => 1600,
         FilePart file => TokenEstimate.Text(file.Preview),
         _ => 0,
@@ -329,6 +330,11 @@ public sealed class ConversationSummarizer(
         if (said.Length > 0)
         {
             yield return $"{speaker}: {Escape(Cut(said))}";
+        }
+
+        foreach (var handoff in message.Parts.OfType<HandoffPart>())
+        {
+            yield return $"{speaker}: {Escape(HandoffReference.Text(handoff))}";
         }
 
         foreach (var name in message.Parts.OfType<ToolCallPart>().Select(call => call.ToolName).Distinct(StringComparer.Ordinal))

@@ -201,7 +201,7 @@ public sealed class RulePatternCostTests
 
     #endregion
 
-    #region Helpers
+    #region Assertions
 
     private static RuleCondition Matches(string pattern) => new() { Kind = RuleConditionKind.TextMatches, Pattern = pattern };
 

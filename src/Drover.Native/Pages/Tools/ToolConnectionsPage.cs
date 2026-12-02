@@ -13,6 +13,10 @@ public sealed class ToolConnectionsPage : Screen
 
     private readonly ToolConnectionsViewModel model = Make<ToolConnectionsViewModel>();
 
+    private readonly PhoneConnectionViewModel phones = Make<PhoneConnectionViewModel>();
+
+    private readonly Navigator navigator = ((App)Application.Current).Services.GetRequiredService<Navigator>();
+
     private Drover.Ui.Tools.ConnectionDraft draft = new();
 
     private readonly Sheet addSheet = new() { Title = "Add a tool server" };
@@ -229,6 +233,7 @@ public sealed class ToolConnectionsPage : Screen
     protected override async Task Opened(RouteMatch<Type> route)
     {
         await model.Open(route.QueryValue("sign-in"), Guid.TryParse(route.QueryValue("connection"), out var id) ? id : null, route.QueryValue("ticket"));
+        await phones.Load();
         Refresh();
     }
 
@@ -256,6 +261,9 @@ public sealed class ToolConnectionsPage : Screen
             Text = model.Notice,
             Kind = model.NoticeIsProblem ? NoteKind.Danger : NoteKind.Ok,
         });
+        headerContent.Children.Add(PageParts.CardTitle("Apps"));
+        headerContent.Children.Add(PhoneApp());
+        headerContent.Children.Add(PageParts.CardTitle("Tool servers"));
 
         if (model.LoadProblem is { } problem)
         {
@@ -290,6 +298,53 @@ public sealed class ToolConnectionsPage : Screen
         replaceDialog.Open = model.ReplacingHeader is not null;
         removeDialog.Open = model.Removing is not null;
         removeServer.IsEnabled = model.Removing is not null && !model.ChangePending;
+    }
+
+    private ListCard PhoneApp()
+    {
+        var icon = new Icon { NameOfIcon = IconName.Phone, Size = 20, VerticalAlignment = VerticalAlignment.Center };
+        icon.WhenShownOrRethemed(() => icon.Foreground = Tokens.Brush(icon, "DvText2"));
+        var card = new ListCard
+        {
+            LinkAutomationId = "OpenPhoneConnections",
+            Leading = icon,
+            Title = "Phone",
+            Facts = phones.SummaryFacts(),
+            Status = PhoneStatusBadge(),
+        };
+        card.Opened += () => navigator.NavigateTo(Addresses.Phone);
+        return card;
+    }
+
+    private Badge? PhoneStatusBadge()
+    {
+        if (phones.State is null)
+        {
+            return null;
+        }
+
+        if (!phones.PhoneCallsAllowed)
+        {
+            return new Badge { Text = "Turned off", Kind = BadgeKind.Neutral };
+        }
+
+        var readyCount = phones.Connections.Count(connection => connection.Status is "ready");
+        if (readyCount > 0)
+        {
+            return new Badge { Text = readyCount == 1 ? "Connected" : $"{readyCount} connected", Kind = BadgeKind.Ok };
+        }
+
+        if (phones.Connections.Any(connection => connection.Status is "failed"))
+        {
+            return new Badge { Text = "Test failed", Kind = BadgeKind.Danger };
+        }
+
+        if (phones.Connections.Count > 0)
+        {
+            return new Badge { Text = "Needs a test", Kind = BadgeKind.Warn };
+        }
+
+        return new Badge { Text = "Not connected", Kind = BadgeKind.Neutral };
     }
 
     private UIElement Empty()

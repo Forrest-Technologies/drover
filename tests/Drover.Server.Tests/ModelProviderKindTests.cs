@@ -5,6 +5,21 @@ namespace Drover.Server.Tests;
 /// </summary>
 public sealed class ModelProviderKindTests(PostgresServer postgres) : ServerTestBase(postgres)
 {
+    #region Constants
+
+    private const string Route = "/api/model-provider-kinds";
+
+    private const string Venice = "venice";
+
+    private const string OpenAI = "openai";
+
+    private const string Anthropic = "anthropic";
+    private const string Gemini = "gemini";
+
+    private const string OpenAIPlan = "openai_signin";
+
+    #endregion
+
     #region Public Methods
 
     [Fact]
@@ -192,21 +207,6 @@ public sealed class ModelProviderKindTests(PostgresServer postgres) : ServerTest
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
-
-    #endregion
-
-    #region Constants
-
-    private const string Route = "/api/model-provider-kinds";
-
-    private const string Venice = "venice";
-
-    private const string OpenAI = "openai";
-
-    private const string Anthropic = "anthropic";
-    private const string Gemini = "gemini";
-
-    private const string OpenAIPlan = "openai_signin";
 
     #endregion
 

@@ -657,7 +657,7 @@ public sealed class ScreenGestureTests
 
     #endregion
 
-    #region Helpers
+    #region API Fixtures
 
     private static TimeSpan Ms(int milliseconds) => TimeSpan.FromMilliseconds(milliseconds);
 

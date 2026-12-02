@@ -453,6 +453,9 @@ const screens = [
     ['tools', '/tools', 'Tool connections'],
     ['tools-add', '/tools', 'Tool connections'],
     ['tools-review', '/tools', 'Tool connections'],
+    ['phone', '/tools/phone', 'Phone'],
+    ['phone-connected', '/tools/phone', 'Phone'],
+    ['phone-off', '/tools/phone', 'Phone'],
     ['usage-empty', '/usage', 'Usage'],
     ['usage', '/usage?period=30d', 'Usage'],
     ['extensions-empty', '/extensions', 'Extensions'],
@@ -1176,6 +1179,22 @@ try {
                 else if (address.endsWith(`/usage/bots/${botId}/runs`)) { body = { botId, currency: 'usd', runs: [] }; }
                 else if (address.endsWith('/tool-connections')) { body = current === 'tools-empty' || current === 'tools-add' ? [] : [{ id: connectionId, name: 'Sample tools', slug: 'sample-tools', url: 'https://tools.example.test/mcp', authKind: 'header', trust: 'untrusted', protocolMode: 'automatic', status: 'ready', negotiatedProtocol: null, lastListedAt: null, lastError: null, signInScope: 'space', signIn: null }]; }
                 else if (address.endsWith(`/tool-connections/${connectionId}/tools`)) { body = current === 'tools-review' ? [{ id: botId, connectionId, name: 'sample', modelName: 'sample__sample', title: 'Sample tool', description: 'Sample changed description', sensitivity: 'read', state: 'available', lastSeenAt: '2026-11-18T00:00:00Z', needsReview: true, definitionHash: 'sample-current', reviewed: { title: 'Sample tool', description: 'Sample original description', inputSchema: '{}' } }] : []; }
+                // The phone app on the tool connections page reads this beside the tool servers, and its own screen
+                // reads it again. The tools a ready provider adds are the plain words the server would offer bots.
+                else if (address.endsWith('/phone-connections')) {
+                    const bland = {
+                        kind: 'bland', displayName: 'Bland', keyHint: 'Made in your Bland account, under API keys.',
+                        capabilities: ['calls'],
+                        tools: ['Place a phone call', 'Check a phone call', 'Read a call transcript'],
+                    };
+                    body = {
+                        connections: current === 'phone-connected'
+                            ? [{ ...bland, hasKey: true, status: 'ready', testedAt: '2026-11-28T14:05:00Z', lastError: null }]
+                            : [],
+                        kinds: [bland],
+                        phoneCallsAllowed: current !== 'phone-off',
+                    };
+                }
                 else if (address === `/api/spaces/${spaceId}/threads` && method === 'GET') {
                     body = projectMoved ? [{ ...projectOutsideThread, projectId }] : [projectOutsideThread];
                 }
@@ -1354,6 +1373,18 @@ try {
                 if (name === 'tools-add') {
                     await page.getByRole('button', { name: 'Add a tool server', exact: true }).dispatchEvent('click');
                     await page.getByRole('heading', { name: 'Add a tool server', exact: true }).waitFor({ state: 'attached' });
+                }
+                if (name === 'phone') {
+                    await page.getByRole('heading', { name: 'No phone provider yet', exact: true }).waitFor({ state: 'attached' });
+                    await page.getByRole('button', { name: 'Connect a phone provider', exact: true }).waitFor({ state: 'attached' });
+                }
+                if (name === 'phone-connected') {
+                    await page.getByText('Bland', { exact: true }).waitFor({ state: 'attached' });
+                    await page.getByText('Place a phone call', { exact: true }).waitFor({ state: 'attached' });
+                    await page.getByRole('button', { name: 'More for Bland', exact: true }).waitFor({ state: 'attached' });
+                }
+                if (name === 'phone-off') {
+                    await page.getByText('Phone calls are turned off on this server.', { exact: true }).waitFor({ state: 'attached' });
                 }
                 if (name === 'extensions') {
                     await page.getByRole('heading', { name: 'Tool server: Sample helpdesk', exact: true })

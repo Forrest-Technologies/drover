@@ -120,7 +120,7 @@ public sealed class UsageApiTests(PostgresServer postgres) : ServerTestBase(post
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 
