@@ -3097,21 +3097,22 @@ async function checkMessageReply(page, width, theme) {
     // Adding or removing a composer quote moves the messages. Pointer input must use the settled canvas layout.
     async function messageBounds(text) {
         await showOnCanvas(page, text);
-        await text.evaluate(element => {
-            window.droverReplyBounds = { element, bounds: '', since: performance.now() };
-        });
-        await page.waitForFunction(() => {
-            const state = window.droverReplyBounds;
-            if (!state.element.isConnected) { return false; }
-            const rectangle = state.element.getBoundingClientRect();
-            const bounds = JSON.stringify([rectangle.x, rectangle.y, rectangle.width, rectangle.height]);
-            if (state.bounds !== bounds) {
-                state.bounds = bounds;
-                state.since = performance.now();
+        const deadline = Date.now() + 10000;
+        let previous;
+        let since = Date.now();
+        while (true) {
+            // Uno can replace a semantic text node while revealing the message's actions. Resolve the locator
+            // again on each check so a detached node cannot keep the waiter alive after the layout has settled.
+            const rectangle = await text.boundingBox();
+            const bounds = JSON.stringify(rectangle);
+            if (!rectangle || previous !== bounds) {
+                previous = bounds;
+                since = Date.now();
             }
-            return performance.now() - state.since >= 300;
-        }, null, { polling: 50 });
-        return text.boundingBox();
+            if (rectangle && Date.now() - since >= 300) { return rectangle; }
+            assert(Date.now() < deadline, 'The message text did not keep a stable position.');
+            await page.waitForTimeout(50);
+        }
     }
 
     for (const [index, source] of replySources.entries()) {
