@@ -109,6 +109,12 @@ public sealed class SandboxBroker(
     internal Action? LeaseHeld { get; set; }
 
     /// <summary>
+    /// Runs when a use reaches the sandbox's network rules, before it reads them or waits for the network lock. A test
+    /// uses it to know the use has got that far while a pause holds the lock. Not used outside tests.
+    /// </summary>
+    internal Action? BeforeNetworkApply { get; set; }
+
+    /// <summary>
     /// Runs as a person's pause, rebuild or turn off begins to look for the sandbox it acts on, inside the screen's
     /// gate, so a test can end the request during that lookup. Not used outside tests.
     /// </summary>
@@ -1519,6 +1525,7 @@ public sealed class SandboxBroker(
         TimeSpan? keepFor,
         CancellationToken cancellationToken)
     {
+        BeforeNetworkApply?.Invoke();
         var (current, wanted) = await ReadNetworkState(caller, sandboxId, cancellationToken);
 
         if (wanted is not null && Covers(current, wanted, time.GetUtcNow()))

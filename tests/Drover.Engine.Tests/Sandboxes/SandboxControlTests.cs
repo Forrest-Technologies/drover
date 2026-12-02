@@ -1273,10 +1273,11 @@ public sealed class SandboxControlTests(PostgresServer postgres)
     {
         var pausing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var atTheGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var applying = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var provider = DesktopProvider();
         await using var world = await ControlWorld(provider, desktop: true);
         var control = Control(world);
+        var broker = world.Hosts[^1].Services.GetRequiredService<SandboxBroker>();
         await StartDesktop(world, control, provider);
         await control.Input(world.SpaceId, world.UserId, world.BotId, new("down", X: 5, Y: 6), RunWorld.Token);
         provider.BeforePause = async (_, cancellationToken) =>
@@ -1284,17 +1285,19 @@ public sealed class SandboxControlTests(PostgresServer postgres)
             pausing.TrySetResult();
             await finish.Task.WaitAsync(cancellationToken);
         };
-        control.Holds.Waiting = () => atTheGate.TrySetResult();
+        broker.BeforeNetworkApply = () => applying.TrySetResult();
 
         var pause = control.Pause(world.SpaceId, world.UserId, world.BotId, RunWorld.Token);
-        await pausing.Task.WaitAsync(RunWorld.Token);
+        await pausing.Task.WaitAsync(TimeSpan.FromSeconds(30), RunWorld.Token);
         var press = control.Input(
             world.SpaceId,
             world.UserId,
             world.BotId,
             new("down", X: 7, Y: 8, Button: "right"),
             RunWorld.Token);
-        await atTheGate.Task.WaitAsync(RunWorld.Token);
+        // A press now applies the rules before it takes the command lock and the screen's gate, so it waits on the
+        // network lock the pause holds here, not at the gate. It is still refused by the power fence once it gets in.
+        await applying.Task.WaitAsync(TimeSpan.FromSeconds(30), RunWorld.Token);
         Pointer(provider).Select(arguments => arguments.Contains("mousedown")).Should().Equal(
             [true, false],
             "only the first press, and its release, reached the display while the pause was under way");
@@ -1346,10 +1349,11 @@ public sealed class SandboxControlTests(PostgresServer postgres)
     {
         var pausing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var atTheGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var applying = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var provider = DesktopProvider();
         await using var world = await ControlWorld(provider, desktop: true);
         var control = Control(world);
+        var broker = world.Hosts[^1].Services.GetRequiredService<SandboxBroker>();
         await StartDesktop(world, control, provider);
         using var request = new CancellationTokenSource();
         provider.BeforePause = async (_, cancellationToken) =>
@@ -1358,17 +1362,17 @@ public sealed class SandboxControlTests(PostgresServer postgres)
             await finish.Task.WaitAsync(cancellationToken);
             await request.CancelAsync();
         };
-        control.Holds.Waiting = () => atTheGate.TrySetResult();
+        broker.BeforeNetworkApply = () => applying.TrySetResult();
 
         var pause = control.Pause(world.SpaceId, world.UserId, world.BotId, request.Token);
-        await pausing.Task.WaitAsync(RunWorld.Token);
+        await pausing.Task.WaitAsync(TimeSpan.FromSeconds(30), RunWorld.Token);
         var press = control.Input(
             world.SpaceId,
             world.UserId,
             world.BotId,
             new("down", X: 7, Y: 8),
             RunWorld.Token);
-        await atTheGate.Task.WaitAsync(RunWorld.Token);
+        await applying.Task.WaitAsync(TimeSpan.FromSeconds(30), RunWorld.Token);
         finish.SetResult();
         var paused = async () => await pause;
 
@@ -1555,9 +1559,9 @@ public sealed class SandboxControlTests(PostgresServer postgres)
         control.Holds.Waiting = () => atTheGate.TrySetResult();
 
         var resume = control.Resume(world.SpaceId, world.UserId, world.BotId, RunWorld.Token);
-        await resuming.Task.WaitAsync(RunWorld.Token);
+        await resuming.Task.WaitAsync(TimeSpan.FromSeconds(30), RunWorld.Token);
         var press = control.Input(world.SpaceId, world.UserId, world.BotId, new("down", X: 5, Y: 6), RunWorld.Token);
-        await Task.WhenAny(atTheGate.Task, press).WaitAsync(RunWorld.Token);
+        await Task.WhenAny(atTheGate.Task, press).WaitAsync(TimeSpan.FromSeconds(30), RunWorld.Token);
         finish.SetResult();
 
         (await resume).Refusal.Should().Be(SandboxControlRefusal.None);
@@ -1571,10 +1575,11 @@ public sealed class SandboxControlTests(PostgresServer postgres)
     {
         var pausing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var atTheGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var applying = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var provider = DesktopProvider();
         await using var world = await ControlWorld(provider, desktop: true);
         var control = Control(world);
+        var broker = world.Hosts[^1].Services.GetRequiredService<SandboxBroker>();
         await StartDesktop(world, control, provider);
         await control.Input(world.SpaceId, world.UserId, world.BotId, new("down", X: 5, Y: 6), RunWorld.Token);
         provider.BeforePause = async (_, cancellationToken) =>
@@ -1582,13 +1587,13 @@ public sealed class SandboxControlTests(PostgresServer postgres)
             pausing.TrySetResult();
             await finish.Task.WaitAsync(cancellationToken);
         };
+        broker.BeforeNetworkApply = () => applying.TrySetResult();
 
         var pause = control.Pause(world.SpaceId, world.UserId, world.BotId, RunWorld.Token);
-        await pausing.Task.WaitAsync(RunWorld.Token);
-        control.Holds.Waiting = () => atTheGate.TrySetResult();
+        await pausing.Task.WaitAsync(TimeSpan.FromSeconds(30), RunWorld.Token);
         var move = control.Input(world.SpaceId, world.UserId, world.BotId, new("move", X: 7, Y: 8), RunWorld.Token);
         var up = control.Input(world.SpaceId, world.UserId, world.BotId, new("up", X: 7, Y: 8), RunWorld.Token);
-        await Task.WhenAny(atTheGate.Task, move).WaitAsync(RunWorld.Token);
+        await applying.Task.WaitAsync(TimeSpan.FromSeconds(30), RunWorld.Token);
         finish.SetResult();
 
         (await pause).Refusal.Should().Be(SandboxControlRefusal.None);
@@ -2112,7 +2117,7 @@ public sealed class SandboxControlTests(PostgresServer postgres)
             "rebuild" => control.Rebuild(world.SpaceId, admin, world.BotId, RunWorld.Token),
             _ => control.TurnOff(world.SpaceId, admin, world.BotId, RunWorld.Token),
         };
-        await atTheGate.Task.WaitAsync(RunWorld.Token);
+        await atTheGate.Task.WaitAsync(TimeSpan.FromSeconds(30), RunWorld.Token);
         control.Holds.Waiting = null;
         await Demote(world, admin);
         finish.SetResult();
@@ -2172,7 +2177,7 @@ public sealed class SandboxControlTests(PostgresServer postgres)
             "rebuild" => control.Rebuild(world.SpaceId, world.UserId, world.BotId, RunWorld.Token),
             _ => control.TurnOff(world.SpaceId, world.UserId, world.BotId, RunWorld.Token),
         };
-        await atTheGate.Task.WaitAsync(RunWorld.Token);
+        await atTheGate.Task.WaitAsync(TimeSpan.FromSeconds(30), RunWorld.Token);
         control.Holds.Waiting = null;
         await MoveUnderGroup(world);
         finish.SetResult();
