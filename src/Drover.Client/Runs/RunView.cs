@@ -80,6 +80,7 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
 
     public int? Position { get; init; }
 
+    /// <summary>True when a rule kept the message from the bot. It is shown, but it takes no reaction.</summary>
     public bool Withheld { get; init; }
 
     public bool Steers { get; init; }
@@ -102,9 +103,6 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
 
     /// <summary>The person who wrote a stored message of a person's.</summary>
     public Guid? AuthorUserId { get; init; }
-
-    /// <summary>True when a rule kept the message from the bot. It is shown, but it takes no reaction.</summary>
-    public bool Withheld { get; init; }
 
     /// <summary>How each reaction key stands on the message, in reaction key order.</summary>
     public IReadOnlyList<ReactionSummary> Reactions { get; init; } = [];
@@ -152,7 +150,6 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
             Model = stored.Model,
             Edited = stored.Edited,
             AuthorUserId = stored.AuthorUserId,
-            Withheld = stored.Withheld,
             Reactions = stored.Reactions ?? [],
             Versions = stored.Versions,
             Suggestion = stored.Suggestion,
