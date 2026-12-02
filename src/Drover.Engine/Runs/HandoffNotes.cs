@@ -36,14 +36,10 @@ public sealed class HandoffNotes(
             ?? throw new InvalidOperationException($"The parent of child run {child.Id} was not found.");
         var asking = await bots.FindBot(parent.BotId, cancellationToken)
             ?? throw new InvalidOperationException($"The bot that began child run {child.Id} was not found.");
-        var trigger = child.TriggerMessageId is { } triggerId
+        var trigger = (child.TriggerMessageId is { } triggerId
             ? await messages.FindMessage(triggerId, cancellationToken)
-            : null;
-
-        if (trigger is null)
-        {
-            throw new InvalidOperationException($"The task for child run {child.Id} was not found.");
-        }
+            : null)
+            ?? throw new InvalidOperationException($"The task for child run {child.Id} was not found.");
 
         var now = time.GetUtcNow();
         await threads.AddMainThread(child.BotId, child.PrincipalUserId, now, cancellationToken);
