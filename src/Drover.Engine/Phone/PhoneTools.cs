@@ -5,7 +5,7 @@ namespace Drover.Engine.Phone;
 /// </summary>
 public static class PhoneTools
 {
-    #region Constants
+    #region Private Fields
 
     private const string CallDescription =
         """
@@ -13,6 +13,9 @@ public static class PhoneTools
         The task and optional first sentence are the words the caller may speak. Emergency and premium-rate numbers
         are refused. Omit provider when only one ready provider can place calls; otherwise name its kind.
         """;
+
+    private const string RecordUnavailableNote =
+        "The call was placed, but its record could not be saved, so the activity view will not show it.";
 
     private const string StatusDescription =
         """
@@ -40,15 +43,15 @@ public static class PhoneTools
 
     private const int MaxTranscriptCharacters = 20_000;
 
+    #endregion
+
+    #region Properties
+
     public const string CallName = "phone.call";
 
     public const string StatusName = "phone.status";
 
     public const string TranscriptName = "phone.transcript";
-
-    #endregion
-
-    #region Properties
 
     public static IReadOnlyList<string> Names { get; } = [CallName, StatusName, TranscriptName];
 
@@ -59,13 +62,15 @@ public static class PhoneTools
     public static IServiceCollection AddPhoneTools(this IServiceCollection services) =>
         services.AddSingleton(provider =>
             PlaceCall(
-                provider.GetRequiredService<IOptions<DeploymentPolicyOptions>>().Value.Rules.MaxPhoneCallMinutes))
+                provider.GetRequiredService<IOptions<DeploymentPolicyOptions>>()
+                    .Value.Rules.MaxPhoneCallMinutes,
+                provider.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(PhoneTools))))
             .AddSingleton(_ => Status())
             .AddSingleton(_ => Transcript());
 
     public static bool IsPhoneTool(string name) => Names.Contains(name, StringComparer.Ordinal);
 
-    public static BuiltinTool PlaceCall(int maxDurationMinutes) =>
+    public static BuiltinTool PlaceCall(int maxDurationMinutes, ILogger logger) =>
         new(
             CallName,
             "Place a phone call",
@@ -121,13 +126,7 @@ public static class PhoneTools
                     Status = placed.Status,
                 };
 
-                await call.Tenant.Transact(
-                    services =>
-                    {
-                        services.GetRequiredService<PhoneCallService>().Record(row, call.BotId);
-                        return Task.FromResult(true);
-                    },
-                    CancellationToken.None);
+                var recorded = await TryRecordCall(call, row, logger);
 
                 return JsonSerializer.SerializeToElement(new
                 {
@@ -140,12 +139,15 @@ public static class PhoneTools
                     first_sentence = plan.FirstSentence,
                     voice = plan.Voice,
                     max_duration_minutes = plan.Request.MaxDurationMinutes,
+                    note = recorded ? null : RecordUnavailableNote,
                 });
             })
         {
+            RefuseBeforeAsking = (call, _) => Task.FromResult(RefusalFor(call.Arguments, maxDurationMinutes)),
             PrepareApproval = async (call, cancellationToken) =>
             {
                 var plan = Read(call.Arguments, maxDurationMinutes);
+                EnsureCallable(plan.PhoneNumber);
 
                 try
                 {
@@ -252,6 +254,50 @@ public static class PhoneTools
     #endregion
 
     #region Private Methods
+
+    /// <summary>
+    /// Why the call is refused before a person is asked, or null when it may be dialed. The same rules the tool runs,
+    /// checked on the arguments a person would see, so nobody is asked to approve a call that would be refused.
+    /// </summary>
+    private static string? RefusalFor(JsonElement arguments, int maxDurationMinutes)
+    {
+        try
+        {
+            EnsureCallable(Read(arguments, maxDurationMinutes).PhoneNumber);
+            return null;
+        }
+        catch (BuiltinToolException exception)
+        {
+            return exception.Message;
+        }
+    }
+
+    /// <summary>
+    /// Saves the call's row and its audit entry. A provider that accepted a call has already dialed, so a record that
+    /// cannot be saved is reported as a note on the placed call, never as a failed call the bot would dial again.
+    /// </summary>
+    private static async Task<bool> TryRecordCall(BuiltinToolCall call, PhoneCall row, ILogger logger)
+    {
+        try
+        {
+            await call.Tenant.Transact(
+                services =>
+                {
+                    services.GetRequiredService<PhoneCallService>().Record(row, call.BotId);
+                    return Task.FromResult(true);
+                },
+                CancellationToken.None);
+            return true;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning(
+                exception,
+                "The phone call {ProviderCallId} was placed but its record could not be saved",
+                row.ProviderCallId);
+            return false;
+        }
+    }
 
     private static List<ToolApprovalDetail> Describe(PhoneCallPlan plan, string provider)
     {

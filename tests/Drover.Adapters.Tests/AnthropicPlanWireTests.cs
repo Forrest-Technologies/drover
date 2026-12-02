@@ -105,6 +105,36 @@ public sealed class AnthropicPlanWireTests
 
     #endregion
 
+    #region Replies
+
+    [Fact]
+    public async Task Anthropic_and_AnthropicPlan_streamed_replies_record_positive_input_and_output_tokens()
+    {
+        var server = new MessagesServer(stream: true);
+        var provider = new AnthropicPlanProvider(
+            new FixtureHttpClientFactory(server.Handler),
+            new SettableOptions<AnthropicPlanSignInOptions>(new AnthropicPlanSignInOptions()));
+        List<ModelChatUpdate> updates = [];
+
+        await foreach (var update in provider
+            .CreateChatClient(connection, TestKeys.Generate(), Model, new ModelSettings())
+            .GetStreamingResponse(Prompt("Say hello.", null), Token))
+        {
+            updates.Add(update);
+        }
+
+        var usage = updates.SelectMany(update => update.Contents)
+            .OfType<ModelTokenUsage>()
+            .Should()
+            .ContainSingle()
+            .Subject;
+        usage.InputTokens.Should().Be(12);
+        usage.OutputTokens.Should().Be(9);
+        updates.Last().FinishReason.Should().Be("stop");
+    }
+
+    #endregion
+
     #region Protocol Fixtures
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -121,6 +151,8 @@ public sealed class AnthropicPlanWireTests
     {
         #region Private Fields
 
+        private readonly bool stream;
+
         private static readonly object entry = new
         {
             type = "model",
@@ -135,7 +167,11 @@ public sealed class AnthropicPlanWireTests
 
         #region Constructors
 
-        public MessagesServer() => Handler = new ScriptedHandler(Answer);
+        public MessagesServer(bool stream = false)
+        {
+            this.stream = stream;
+            Handler = new ScriptedHandler(Answer);
+        }
 
         #endregion
 
@@ -163,6 +199,46 @@ public sealed class AnthropicPlanWireTests
             }
 
             Messages.Add(JsonElement.Parse(await request.Content!.ReadAsStringAsync(cancellation)));
+            if (stream)
+            {
+                var body = new StringBuilder();
+                Add("message_start", new
+                {
+                    type = "message_start",
+                    message = new
+                    {
+                        id = "msg_plan_stream",
+                        type = "message",
+                        role = "assistant",
+                        model = Model,
+                        content = Array.Empty<object>(),
+                        usage = new { input_tokens = 12, output_tokens = 1 },
+                    },
+                });
+                Add("content_block_start", new
+                {
+                    type = "content_block_start",
+                    index = 0,
+                    content_block = new { type = "text", text = string.Empty },
+                });
+                Add("content_block_delta", new
+                {
+                    type = "content_block_delta",
+                    index = 0,
+                    delta = new { type = "text_delta", text = "Hello." },
+                });
+                Add("content_block_stop", new { type = "content_block_stop", index = 0 });
+                Add(
+                    "message_delta",
+                    new { type = "message_delta", delta = new { stop_reason = "end_turn" }, usage = new { output_tokens = 9 } });
+                Add("message_stop", new { type = "message_stop" });
+                var content = new StreamContent(new NonSeekableStream(new MemoryStream(Encoding.UTF8.GetBytes(body.ToString()))));
+                content.Headers.ContentType = new("text/event-stream");
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+
+                void Add(string name, object data) => body.Append($"event: {name}\ndata: {JsonSerializer.Serialize(data)}\n\n");
+            }
+
             return ScriptedHandler.Json(HttpStatusCode.OK, JsonSerializer.Serialize(new
             {
                 id = "msg_plan_1",

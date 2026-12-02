@@ -21,6 +21,7 @@ global using System.Text.Json.Serialization;
 global using System.Threading;
 global using System.Threading.Tasks;
 global using AwesomeAssertions;
+global using Drover.Adapters.Anthropic;
 global using Drover.Adapters.Conformance.Agents;
 global using Drover.Adapters.DataProtection;
 global using Drover.Adapters.E2B;

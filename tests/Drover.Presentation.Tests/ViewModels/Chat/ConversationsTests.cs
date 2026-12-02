@@ -266,6 +266,30 @@ public sealed class ConversationsTests
     }
 
     [Fact]
+    public void ConversationStatus_shows_tokens_for_finished_reply_without_text_and_when_cost_is_unknown()
+    {
+        var run = Guid.CreateVersion7();
+        var user = Guid.CreateVersion7();
+        var call = Guid.CreateVersion7();
+        var reply = Message(
+            "assistant",
+            false,
+            new PartView("tool_call", ToolCallId: call, ToolName: "conversation.show", Arguments: "{}")) with
+        {
+            RunId = run,
+            RunPrincipalUserId = user,
+        };
+
+        var shown = new[] { reply }.ToChatMessages(reader: new UsageReader(user, IsSpaceAdmin: false)).Single();
+
+        shown.Text.Should().BeEmpty();
+        shown.Tools.Should().ContainSingle();
+        shown.RunId.Should().Be(run);
+        shown.FinishesReply.Should().BeTrue();
+        shown.EndsReply.Should().BeTrue();
+    }
+
+    [Fact]
     public void A_messages_versions_are_switched_at_the_message_and_a_replys_at_its_last_words()
     {
         var earlier = Guid.CreateVersion7();

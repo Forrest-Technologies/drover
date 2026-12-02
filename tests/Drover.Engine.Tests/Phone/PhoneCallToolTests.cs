@@ -259,6 +259,7 @@ public sealed class PhoneCallToolTests(PostgresServer postgres)
         var provider = new FakePhoneCallerProvider();
         var first = CallArguments();
         var second = CallArguments(phoneNumber: "+15555550101");
+        second.Should().NotBe(first, "the two scripted calls must ask for different numbers");
         var script = new ScriptedModel(
             [new ToolCallOutput("call-a", "phone_call", first)],
             [new ToolCallOutput("call-b", "phone_call", second)],
@@ -270,21 +271,20 @@ public sealed class PhoneCallToolTests(PostgresServer postgres)
 
         var runId = await world.Post(await world.NewThread(), "Call two offices.");
         await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Failed);
-        var firstCall = (await world.ReadToolCalls(runId)).Single(call => call.ModelCallId == "call-a");
-        firstCall.Arguments.GetProperty("phone_number").GetString().Should().Be("+15555550100");
+        var firstCall = (await world.ReadToolCalls(runId)).Single();
         await world.Decide(firstCall.Id, approved: true);
-        await world.WaitForEvent(
+        var askedAgain = await world.WaitForEvent(
             runId,
             stored => stored.Type == RunEventTypes.ToolApprovalRequested
                 && RunWorld.Data<ToolApprovalRequested>(stored).CallId == "call-b");
         var secondWait = await world.WaitForStatus(runId, RunStatus.Waiting);
 
         secondWait.Status.Should().Be(RunStatus.Waiting);
+        var secondDetails = RunWorld.Data<ToolApprovalRequested>(askedAgain).Details ?? [];
+        secondDetails.Should().ContainSingle(detail => detail.Name == "phone_number" && detail.Text == "+15555550101");
         var calls = await world.ReadToolCalls(runId);
         calls.Should().HaveCount(2);
-        var secondCall = calls.Single(call => call.ModelCallId == "call-b");
-        calls.Single(call => call.ModelCallId == "call-a").Arguments.GetProperty("phone_number")
-            .GetString().Should().Be("+15555550100");
+        var secondCall = calls.Single(call => call.Id != firstCall.Id);
         secondCall.Status.Should().Be(ToolCallStatus.PendingApproval);
         secondCall.Arguments.GetProperty("phone_number").GetString().Should().Be("+15555550101");
         provider.Calls.Should().ContainSingle();
@@ -417,6 +417,108 @@ public sealed class PhoneCallToolTests(PostgresServer postgres)
         events.Should().NotContain(provider.ApiKey);
         calls.Should().NotContain(provider.ApiKey);
         modelRequests.Should().NotContain(provider.ApiKey);
+    }
+
+    #endregion
+
+    #region Records
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Deleting_a_conversation_with_a_placed_phone_call_removes_it(bool keepUsage)
+    {
+        var provider = new FakePhoneCallerProvider();
+        await using var world = await RunWorld.Create(postgres, CallThenText(CallArguments()), everyHost: EveryHost(provider));
+        await Connect(world, provider);
+        await world.Grant(PhoneTools.CallName, GrantEffect.Allow);
+        world.StartHost();
+
+        var threadId = await world.NewThread();
+        var run = await world.WaitForStatus(
+            await world.Post(threadId, "Call the office."),
+            RunStatus.Completed,
+            RunStatus.Failed);
+        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
+        (await world.Read(db => db.PhoneCalls.AsNoTracking().CountAsync(call => call.ThreadId == threadId, RunWorld.Token)))
+            .Should().Be(1);
+
+        var removedFiles = await world.Transact(services =>
+            services.GetRequiredService<ThreadRepository>().Delete(threadId, keepUsage, RunWorld.Token));
+
+        removedFiles.Should().BeEmpty();
+        (await world.Read(db => db.PhoneCalls.AsNoTracking().CountAsync(call => call.ThreadId == threadId, RunWorld.Token)))
+            .Should().Be(0);
+        (await world.Read(db => db.Threads.AsNoTracking().CountAsync(thread => thread.Id == threadId, RunWorld.Token)))
+            .Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_call_whose_record_cannot_be_saved_reports_the_placed_call_instead_of_failing()
+    {
+        var provider = new FakePhoneCallerProvider();
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel(), everyHost: EveryHost(provider));
+        await Connect(world, provider);
+        var host = world.StartHost();
+        var call = DirectCall(world, host, CallArguments());
+
+        // The call is placed for a conversation the record's foreign keys cannot find, so the insert fails after the
+        // provider accepted the call. The tool must still report the call the provider placed.
+        var placed = await Tool(host).Run(call, RunWorld.Token);
+
+        provider.Calls.Should().ContainSingle();
+        placed.GetProperty("call_id").GetString().Should().Be(provider.Calls.Single().Id);
+        placed.GetProperty("note").GetString().Should().Contain("could not be saved");
+        host.Log.Tail().Should().Contain("could not be saved", "the failure is logged, never swallowed");
+        (await world.Read(db => db.PhoneCalls.AsNoTracking().CountAsync(RunWorld.Token))).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_phone_call_asked_again_with_the_same_id_is_not_dialed_twice()
+    {
+        var provider = new FakePhoneCallerProvider();
+        var script = new ScriptedModel(
+            [new ToolCallOutput("phone-call", "phone_call", CallArguments())],
+            [new ToolCallOutput("phone-call", "phone_call", CallArguments())],
+            [new TextOutput("The call is complete.")]);
+        await using var world = await RunWorld.Create(postgres, script, everyHost: EveryHost(provider));
+        await Connect(world, provider);
+        await world.Grant(PhoneTools.CallName, GrantEffect.Allow);
+        world.StartHost();
+
+        var runId = await world.Post(await world.NewThread(), "Call the office.");
+        var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
+
+        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
+        provider.Calls.Should().ContainSingle("a call the row has already settled is never dialed again");
+        (await world.ReadToolCalls(runId)).Single().Status.Should().Be(ToolCallStatus.Completed);
+    }
+
+    [Theory]
+    [InlineData("911", "emergency or premium-rate")]
+    [InlineData("+19005550100", "emergency or premium-rate")]
+    [InlineData("(555) 555-0100", "E.164")]
+    public async Task A_call_that_would_be_refused_asks_nobody_and_is_refused(string phoneNumber, string refusal)
+    {
+        var provider = new FakePhoneCallerProvider();
+        var script = new ScriptedModel(
+            [new ToolCallOutput("call-1", "phone_call", CallArguments(phoneNumber: phoneNumber))],
+            [new TextOutput("That number cannot be dialed.")]);
+        await using var world = await RunWorld.Create(postgres, script, everyHost: EveryHost(provider));
+        await Connect(world, provider);
+        await world.Grant(PhoneTools.CallName, GrantEffect.Ask);
+        world.StartHost();
+
+        var runId = await world.Post(await world.NewThread(), "Call this number.");
+        var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
+
+        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
+        provider.Calls.Should().BeEmpty();
+        (await world.ReadEvents(runId)).Should().NotContain(stored => stored.Type == RunEventTypes.ToolApprovalRequested);
+        (await world.Read(db => db.PhoneCalls.AsNoTracking().CountAsync(RunWorld.Token))).Should().Be(0);
+        var call = (await world.ReadToolCalls(runId)).Single();
+        call.Status.Should().Be(ToolCallStatus.Failed);
+        call.Result!.Value.GetProperty("error").GetString().Should().Contain(refusal);
     }
 
     #endregion

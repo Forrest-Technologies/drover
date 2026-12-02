@@ -138,10 +138,7 @@ Notes:
 - `tools.state` is `available` or `missing`. A tool that disappears from a server keeps its row and its grants, marked missing.
 - `tool_connections.auth_kind` is `none`, `header`, or `oauth`. `credential_scope` is `space` or `per_user`.
 - A `tool_connection_credentials` row whose audience is everyone is a credential shared by the whole space. A row whose audience is one user is readable only inside a transaction running for that user. That is how a bot acting for one person cannot use another person's sign-in: the database will not return the row.
-- A `phone_calls` row points back to its bot, thread, and run with foreign keys that include `space_id`. The provider
-  call itself runs with no tenant scope open; a new short scope writes this row and its `phone.call_placed` audit entry
-  after the provider answers. Status and transcript reads look up the provider call id in this space's rows before
-  asking the provider. A status read writes the refreshed state and time in a later short scope.
+- A `phone_calls` row points back to its bot, thread, and run with foreign keys that include `space_id`, so deleting a conversation deletes its call rows with the rest of its conversation-owned rows. The provider call itself runs with no tenant scope open; a new short scope writes this row and its `phone.call_placed` audit entry after the provider answers. Status and transcript reads look up the provider call id in this space's rows before asking the provider. A status read writes the refreshed state and time in a later short scope.
 
 ## Conversations and runs
 
@@ -215,7 +212,7 @@ Notes:
 
 | Table | Class | Key columns |
 | --- | --- | --- |
-| `sandboxes` | Space-owned | `id`, `owner_bot_id`, `policy`, `provider`, `provider_sandbox_id`, `state`, `access_secret_id`, `last_used_at`, `expires_at`, `retire_after null`, `tainted` (no longer written or read; it stays only until a migration drops it) |
+| `sandboxes` | Space-owned | `id`, `owner_bot_id`, `policy`, `provider`, `provider_sandbox_id`, `state`, `access_secret_id`, `last_used_at`, `expires_at`, `retire_after null`, `applied_network jsonb null` (the network rules the provider is known to have in force; null means unknown and the next use sets them), `tainted` (no longer written or read; it stays only until a migration drops it) |
 | `files` | Space-owned with an audience, inherited from the thread or shared in a project | `id`, `audience_user_id`, `thread_id null`, `project_id null`, `message_id null`, `storage_key`, `name`, `content_type`, `size`, `sha256`, `width null`, `height null`, `preview null`, `reading_note null`, `created_by_user_id null`, `created_by_bot_id null`, `created_at` |
 | `file_byte_reservations` | Space-owned | `id`, `bytes`, `created_at` |
 | `pending_file_deletions` | Space-owned | `id`, `project_id`, `storage_key`, `size`, `cleanup_claim_until null`, `created_at` |
@@ -236,6 +233,8 @@ Notes:
 `sandbox_secrets` holds credentials a person gives bots for their sandboxes; the value is in `secrets` (kind `sandbox_environment`), named by the plain column `secret_id`. `mode` is `brokered` or `raw`, `scope` is `space`, `bots` or `project`; see [08-auth-and-secrets.md](08-auth-and-secrets.md#sandbox-secrets).
 
 `sandboxes.state` is `creating`, `running`, `paused`, `retiring`, or `destroyed`.
+
+`sandboxes.applied_network` is a `jsonb` column holding the normalized network rules the provider is known to have in force (`access`, `allowed_hosts`; hosts trimmed, lower-cased, de-duplicated, sorted), or null when unknown. Null rows get their rules set again before their next use; it is never read as permission to skip setting them, only as permission to skip calling the provider. See [07-sandbox.md](07-sandbox.md).
 
 Notes on `files`:
 

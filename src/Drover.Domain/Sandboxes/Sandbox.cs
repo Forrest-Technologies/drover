@@ -29,6 +29,13 @@ public sealed class Sandbox : ISpaceOwned
     public DateTimeOffset? RetireAfter { get; set; }
 
     /// <summary>
+    /// The network rules the provider is known to have in force, as last recorded by the broker, or null when they
+    /// are unknown and must be set again before the sandbox is used. Null before any use and after any failure to
+    /// set them, so the next use applies them again.
+    /// </summary>
+    public NetworkPolicy? AppliedNetwork { get; set; }
+
+    /// <summary>
     /// Not written and not read. Before an owner decision of 2026-11-20 it made every read from the sandbox taint the
     /// run, and a clean run's command ask. The column stays so the schema needs no migration; dropping it is a
     /// migration, which is for the owner to decide.

@@ -2778,6 +2778,10 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("id");
 
+                b.Property<string>("AppliedNetwork")
+                    .HasColumnType("jsonb")
+                    .HasColumnName("applied_network");
+
                 b.Property<Guid?>("AccessSecretId")
                     .HasColumnType("uuid")
                     .HasColumnName("access_secret_id");

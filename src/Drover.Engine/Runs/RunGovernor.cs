@@ -219,6 +219,16 @@ public sealed class RunGovernor(
         session.FindToolByModelName(modelName) is { } tool
         && await RuleFor(callId, tool, arguments, cancellationToken) is { Effect: RuleEffect.Block or RuleEffect.Stop };
 
+    /// <summary>Why the tool itself refuses a held call, or null when a person is asked. Reads only, with no tenant scope open.</summary>
+    public Task<string?> RefusesBeforeAsking(string callId, string toolName, JsonElement arguments, CancellationToken cancellationToken) =>
+        session.FindToolByModelName(toolName)?.Builtin is { RefuseBeforeAsking: { } refuse }
+            ? refuse(
+                BuiltinCall(
+                    new ToolCallRequest { RunId = session.RunId, CallId = callId, ToolName = toolName, Arguments = arguments },
+                    []),
+                cancellationToken)
+            : Task.FromResult<string?>(null);
+
     /// <summary>
     /// True when a held call may go on with no person. A rule must have reached the tool when it was offered.
     /// The live grant must allow the call and the rules must ask nothing about these arguments.
@@ -303,6 +313,16 @@ public sealed class RunGovernor(
         Func<BuiltinToolCall, CancellationToken, Task<ToolApprovalPreparation>> prepare,
         CancellationToken cancellationToken)
     {
+        var arguments = await session.Tenant.Transact(
+            async services =>
+            {
+                var id = ToolCallIds.For(session.RunId, call.CallId);
+                var requested = await services.GetRequiredService<ToolCallRepository>()
+                    .GetToolCall(id, cancellationToken);
+                return requested?.Arguments ?? call.Arguments;
+            },
+            cancellationToken);
+        call = call with { Arguments = arguments };
         var prepared = await prepare(BuiltinCall(call, []), cancellationToken);
         await session.Tenant.Transact(
             async services =>
@@ -311,8 +331,7 @@ public sealed class RunGovernor(
                 var row = await services.GetRequiredService<ToolCallRepository>()
                     .GetToolCallForUpdate(id, cancellationToken);
 
-                if (row is not { Status: ToolCallStatus.PendingApproval }
-                    || !JsonElement.DeepEquals(row.Arguments, call.Arguments))
+                if (row is not { Status: ToolCallStatus.PendingApproval })
                 {
                     throw new InvalidOperationException("The approval call changed before its arguments were bound.");
                 }
