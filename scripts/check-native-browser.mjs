@@ -3330,7 +3330,6 @@ async function checkApprovalKeepsPosition(page, width, theme) {
     };
 
     await approves.first().focus();
-    await approves.first().scrollIntoViewIfNeeded();
     await page.waitForTimeout(600);
     const scrollArea = await approves.first().evaluate(button => {
         const port = button.closest('.uno-semantic-scroll-port');
@@ -3342,19 +3341,22 @@ async function checkApprovalKeepsPosition(page, width, theme) {
     const x = scrollArea.x + scrollArea.width / 2;
     const y = scrollArea.y + scrollArea.height / 2;
     await page.mouse.move(x, y);
-    let firstButton = await approves.first().boundingBox();
-    for (let attempt = 0; attempt < 12; attempt++) {
-        assert.ok(firstButton, 'The first approval is laid out.');
-        if (firstButton.y >= scrollArea.y - 1
-            && firstButton.y + firstButton.height <= scrollArea.y + scrollArea.height + 1) {
-            break;
+    const buttonBox = () => approves.first().boundingBox().catch(() => null);
+    const inside = box => box
+        && box.y >= scrollArea.y - 1
+        && box.y + box.height <= scrollArea.y + scrollArea.height + 1;
+    let firstButton = await buttonBox();
+    for (let attempt = 0; attempt < 12 && !inside(firstButton); attempt++) {
+        if (firstButton) {
+            const distance = firstButton.y - (scrollArea.y + scrollArea.height * 0.6);
+            await page.mouse.wheel(0, Math.max(-260, Math.min(260, distance)));
         }
 
-        const distance = firstButton.y - (scrollArea.y + scrollArea.height * 0.6);
-        await page.mouse.wheel(0, Math.max(-260, Math.min(260, distance)));
         await page.waitForTimeout(350);
-        firstButton = await approves.first().boundingBox();
+        firstButton = await buttonBox();
     }
+    assert.ok(inside(firstButton),
+        `The first approval is inside the conversation: ${JSON.stringify({ firstButton, scrollArea })}.`);
     const anchor = await page.evaluate(() => {
         const inView = [...document.querySelectorAll('[role="group"]')].find(node => {
             const box = node.getBoundingClientRect();
@@ -3366,10 +3368,12 @@ async function checkApprovalKeepsPosition(page, width, theme) {
     });
     assert.ok(anchor, 'a message of the conversation is in view above the waiting requests.');
 
-    const visible = await approves.first().boundingBox();
-    assert.ok(visible
-        && visible.y >= scrollArea.y - 1
-        && visible.y + visible.height <= scrollArea.y + scrollArea.height + 1,
+    let visible = await buttonBox();
+    for (let attempt = 0; attempt < 10 && !inside(visible); attempt++) {
+        await page.waitForTimeout(100);
+        visible = await buttonBox();
+    }
+    assert.ok(inside(visible),
         `The first approval is visible in the conversation: ${JSON.stringify({ visible, scrollArea })}.`);
 
     const decided = () => page.waitForResponse(response => response.request().method() === 'POST'
