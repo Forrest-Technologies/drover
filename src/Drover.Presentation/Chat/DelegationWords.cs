@@ -57,6 +57,10 @@ public sealed record DelegationItem(
 
     public string? ChildPicture { get; init; }
 
+    public string? ChildSheetAddress { get; init; }
+
+    public SpriteSheetBody? ChildSheet { get; init; }
+
     /// <summary>The handoff count and cap when the server refused for the bot's handoff limit.</summary>
     public DelegationLimit? RefusalLimit { get; init; }
 

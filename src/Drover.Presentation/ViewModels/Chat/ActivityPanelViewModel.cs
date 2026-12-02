@@ -135,7 +135,11 @@ public sealed class ActivityPanelViewModel(
                         Bots.Select(bot => new TimelineBot(
                             bot.Id,
                             bot.Name,
-                            bot.Avatar?.FileId is { } fileId ? api.FileAddress(SpaceId, fileId) : null)),
+                            bot.Avatar?.FileId is { } fileId ? api.FileAddress(SpaceId, fileId) : null)
+                        {
+                            SheetAddress = bot.Avatar?.SheetFileId is { } sheet ? api.FileAddress(SpaceId, sheet) : null,
+                            Sheet = bot.Avatar?.Sheet,
+                        }),
                         results));
             }
 
