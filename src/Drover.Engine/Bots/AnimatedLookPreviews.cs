@@ -107,6 +107,8 @@ public sealed class AnimatedLookPreviews(TimeProvider time)
 /// <summary>One preview of an animated look, before anything is stored.</summary>
 public sealed record AnimatedLookPreview
 {
+    #region Properties
+
     public required string Id { get; init; }
 
     public required Guid SpaceId { get; init; }
@@ -130,6 +132,8 @@ public sealed record AnimatedLookPreview
     public required Dictionary<string, AnimatedLookStateFrames> States { get; init; }
 
     public required DateTimeOffset ExpiresAt { get; init; }
+
+    #endregion
 }
 
 /// <summary>One state's frames made for a preview, and whether its background was kept.</summary>

@@ -7,6 +7,8 @@ namespace Drover.Domain.Bots;
 /// </summary>
 public sealed record BotAvatar
 {
+    #region Properties
+
     public string? Emoji { get; init; }
 
     public Guid? FileId { get; init; }
@@ -14,4 +16,6 @@ public sealed record BotAvatar
     public Guid? SheetFileId { get; init; }
 
     public SpriteSheet? Sheet { get; init; }
+
+    #endregion
 }
