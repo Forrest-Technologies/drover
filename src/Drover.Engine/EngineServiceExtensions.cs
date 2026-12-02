@@ -107,6 +107,7 @@ public static class EngineServiceExtensions
         services.AddScoped<RunService>();
         services.AddScoped<CardAnswers>();
         services.AddScoped<UsageService>();
+        services.AddScoped<InitiativeService>();
         services.AddScoped<ApprovalService>();
         services.AddScoped<FileAbilityReader>();
         services.AddSingleton<UploadCleanup>();

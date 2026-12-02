@@ -14,6 +14,7 @@ public sealed class BotMapping : IEntityTypeConfiguration<Bot>
         builder.Property(bot => bot.HandleChosen).HasDefaultValue(false);
         builder.Property(bot => bot.AcceptsBotRequests).HasDefaultValue(true);
         builder.Property(bot => bot.SuggestRules).HasDefaultValue(true);
+        builder.Property(bot => bot.InitiativeAllowed).HasDefaultValue(true);
         builder.Property(bot => bot.Model).HasMaxLength(200);
         builder.Property(bot => bot.Avatar).HasJsonRecord();
         builder.Property(bot => bot.ModelSettings).HasJsonRecord();
