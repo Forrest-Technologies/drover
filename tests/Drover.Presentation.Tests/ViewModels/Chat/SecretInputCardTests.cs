@@ -68,7 +68,7 @@ public sealed class SecretInputCardTests
 
     #endregion
 
-    #region Helpers
+    #region Card Models
 
     private static SecretInputCallViewModel Model(Guid id) =>
         new()

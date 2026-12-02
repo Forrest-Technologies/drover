@@ -356,7 +356,7 @@ public sealed class SecretInputTests(PostgresServer postgres)
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static ScriptedModel Script() =>
         new(
