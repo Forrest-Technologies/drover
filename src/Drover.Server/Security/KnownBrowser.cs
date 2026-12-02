@@ -16,6 +16,12 @@ public static class KnownBrowser
 
     #endregion
 
+    #region Constants
+
+    public const string CookieName = "__Host-Drover.Known";
+
+    #endregion
+
     #region Properties
 
     public static TimeSpan Lifetime { get; } = TimeSpan.FromDays(30);
@@ -82,9 +88,4 @@ public static class KnownBrowser
 
     #endregion
 
-    #region Constants
-
-    public const string CookieName = "__Host-Drover.Known";
-
-    #endregion
 }

@@ -10,6 +10,18 @@ public sealed class SignInRateLimitOptions
 
 public static class SecurityServiceExtensions
 {
+    #region Constants
+
+    public const string SignInRateLimit = "sign-in";
+
+    public const string PushTestRateLimit = "push-test";
+
+    public const string AntiforgeryHeader = "X-XSRF-TOKEN";
+
+    public const string AntiforgeryCookie = "XSRF-TOKEN";
+
+    #endregion
+
     #region Public Methods
 
     /// <summary>
@@ -47,17 +59,6 @@ public static class SecurityServiceExtensions
 
     #endregion
 
-    #region Constants
-
-    public const string SignInRateLimit = "sign-in";
-
-    public const string PushTestRateLimit = "push-test";
-
-    public const string AntiforgeryHeader = "X-XSRF-TOKEN";
-
-    public const string AntiforgeryCookie = "XSRF-TOKEN";
-
-    #endregion
 
     #region Private Methods
 

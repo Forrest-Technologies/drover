@@ -10,6 +10,7 @@ namespace Drover.Adapters.Tests;
 [Trait("Live", "true")]
 public sealed class CopilotLiveTests
 {
+
     #region Constants
 
     private const string TokenVariable = "DROVER_TEST_COPILOT_GITHUB_TOKEN";

@@ -12,6 +12,14 @@ public sealed class AllowAllService(
     TimeProvider time,
     ILogger<AllowAllService> logger)
 {
+    #region Constants
+
+    public const string StartedAction = "allow_all.started";
+
+    public const string EndedAction = "allow_all.ended";
+
+    #endregion
+
     #region Public Methods
 
     /// <summary>
@@ -193,11 +201,4 @@ public sealed class AllowAllService(
 
     #endregion
 
-    #region Constants
-
-    public const string StartedAction = "allow_all.started";
-
-    public const string EndedAction = "allow_all.ended";
-
-    #endregion
 }

@@ -10,6 +10,7 @@ namespace Drover.Adapters.Tests;
 [Trait("Live", "true")]
 public sealed class VeniceLiveTests
 {
+
     #region Constants
 
     private const string KeyVariable = "DROVER_TEST_VENICE_KEY";

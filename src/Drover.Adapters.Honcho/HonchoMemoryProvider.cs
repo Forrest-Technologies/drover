@@ -10,6 +10,21 @@ public sealed class HonchoMemoryProvider(
 
     #endregion
 
+    #region Constants
+
+    public const string ProviderKind = "honcho";
+
+    internal const string HttpClientName = "HonchoMemory";
+
+    private const int MessageCharacters = 25_000;
+
+    // The API echoes the batch. Bound its JSON size even when every character must be escaped.
+    private const int MessagesPerBatch = 4;
+
+    private const int MaxSourceThreads = 1000;
+
+    #endregion
+
     #region Properties
 
     public string Kind => ProviderKind;
@@ -140,20 +155,6 @@ public sealed class HonchoMemoryProvider(
 
     #endregion
 
-    #region Constants
-
-    public const string ProviderKind = "honcho";
-
-    internal const string HttpClientName = "HonchoMemory";
-
-    private const int MessageCharacters = 25_000;
-
-    // The API echoes the batch. Bound its JSON size even when every character must be escaped.
-    private const int MessagesPerBatch = 4;
-
-    private const int MaxSourceThreads = 1000;
-
-    #endregion
 
     #region Private Methods
 

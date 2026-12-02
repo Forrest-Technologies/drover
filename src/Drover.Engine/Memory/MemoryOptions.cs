@@ -22,17 +22,6 @@ public sealed class MemoryOptions
 
     #endregion
 
-    #region Constants
-
-    public const string Section = "Drover:Memory";
-
-    public const int DefaultRecallMaxCharacters = 4000;
-
-    public const int DefaultRecallTimeoutSeconds = 5;
-
-    public const int DefaultRememberTimeoutSeconds = 5;
-
-    #endregion
 }
 
 
@@ -45,6 +34,18 @@ public sealed class MemoryOptionsValidator(
     #region Private Fields
 
     private int loggedPolicyOff;
+
+    #endregion
+
+    #region Constants
+
+    public const string Section = "Drover:Memory";
+
+    public const int DefaultRecallMaxCharacters = 4000;
+
+    public const int DefaultRecallTimeoutSeconds = 5;
+
+    public const int DefaultRememberTimeoutSeconds = 5;
 
     #endregion
 

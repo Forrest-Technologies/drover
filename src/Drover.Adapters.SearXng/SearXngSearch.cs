@@ -8,6 +8,12 @@ namespace Drover.Adapters.SearXng;
 /// </summary>
 public sealed class SearXngSearch(IHttpClientFactory clients, IOptions<SearXngOptions> options, ILogger<SearXngSearch> logger) : IWebSearch
 {
+    #region Constants
+
+    public const string HttpClientName = "Drover.WebSearch.SearXng";
+
+    #endregion
+
     #region Properties
 
     public string Kind => "searxng";
@@ -139,9 +145,4 @@ public sealed class SearXngSearch(IHttpClientFactory clients, IOptions<SearXngOp
 
     #endregion
 
-    #region Constants
-
-    public const string HttpClientName = "Drover.WebSearch.SearXng";
-
-    #endregion
 }

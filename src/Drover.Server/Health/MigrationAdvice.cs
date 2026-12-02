@@ -6,19 +6,6 @@ namespace Drover.Server.Health;
 /// </summary>
 public static class MigrationAdvice
 {
-    #region Public Methods
-
-    /// <summary>The description readiness carries. Null when the database is up to date.</summary>
-    public static string? Readiness(MigrationState state) =>
-        state.Verdict switch
-        {
-            MigrationVerdict.UpToDate => null,
-            MigrationVerdict.Ahead => AheadReadiness,
-            _ => BehindReadiness,
-        };
-
-    #endregion
-
     #region Constants
 
     /// <summary>The fix for a database that is behind the build, or has never been initialized.</summary>
@@ -40,4 +27,18 @@ public static class MigrationAdvice
         "The database's migrations are newer than this build knows. Deploy the build that carries them, or a newer one; --initialize-database cannot undo a migration.";
 
     #endregion
+
+    #region Public Methods
+
+    /// <summary>The description readiness carries. Null when the database is up to date.</summary>
+    public static string? Readiness(MigrationState state) =>
+        state.Verdict switch
+        {
+            MigrationVerdict.UpToDate => null,
+            MigrationVerdict.Ahead => AheadReadiness,
+            _ => BehindReadiness,
+        };
+
+    #endregion
+
 }

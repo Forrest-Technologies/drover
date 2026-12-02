@@ -13,6 +13,16 @@ public sealed record PolicyRule(
     bool IsLocked = true,
     Func<DeploymentPolicy, bool>? IsDefined = null)
 {
+    #region Constants
+
+    /// <summary>How a limit reads when it is the largest number, which stands for none.</summary>
+    public const string NoLimit = "No limit";
+
+    /// <summary>How a list of names reads when it is empty.</summary>
+    public const string NoNames = "None";
+
+    #endregion
+
     #region Properties
 
     /// <summary>
@@ -34,15 +44,6 @@ public sealed record PolicyRule(
 
     #endregion
 
-    #region Constants
-
-    /// <summary>How a limit reads when it is the largest number, which stands for none.</summary>
-    public const string NoLimit = "No limit";
-
-    /// <summary>How a list of names reads when it is empty.</summary>
-    public const string NoNames = "None";
-
-    #endregion
 
     #region Public Methods
 

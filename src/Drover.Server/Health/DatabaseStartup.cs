@@ -28,6 +28,21 @@ public static class DatabaseStartup
 
     #endregion
 
+    #region Constants
+
+    /// <summary>The superuser password. Only the one-off initialization reads it.</summary>
+    public const string AdminPassword = "Database:Password";
+
+    /// <summary>The migration owner's password. Only the one-off initialization reads it.</summary>
+    public const string OwnerPassword = "Database:OwnerPassword";
+
+    public const string AppPassword = "Database:AppPassword";
+
+    /// <summary>The setting that names a file holding the password instead.</summary>
+    public const string FileSuffix = "File";
+
+    #endregion
+
     #region Public Methods
 
     public static string ApplicationConnection(IConfiguration configuration, bool allowCustomRole = false)
@@ -78,20 +93,6 @@ public static class DatabaseStartup
 
     #endregion
 
-    #region Constants
-
-    /// <summary>The superuser password. Only the one-off initialization reads it.</summary>
-    public const string AdminPassword = "Database:Password";
-
-    /// <summary>The migration owner's password. Only the one-off initialization reads it.</summary>
-    public const string OwnerPassword = "Database:OwnerPassword";
-
-    public const string AppPassword = "Database:AppPassword";
-
-    /// <summary>The setting that names a file holding the password instead.</summary>
-    public const string FileSuffix = "File";
-
-    #endregion
 
     #region Private Methods
 

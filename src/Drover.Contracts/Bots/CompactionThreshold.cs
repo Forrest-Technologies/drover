@@ -8,6 +8,23 @@ namespace Drover.Contracts.Bots;
 public static class CompactionThreshold
 {
 
+    #region Constants
+
+    /// <summary>The share of the model's usable input at which shortening starts when a bot says nothing else.</summary>
+    public const int DefaultPercent = 50;
+
+    /// <summary>The newest messages left alone when a bot says nothing else.</summary>
+    public const int DefaultKeepRecentMessages = 6;
+
+    /// <summary>The room kept for the answer when neither the bot nor the model says how long it may be.</summary>
+    public const int DefaultReserveTokens = 4096;
+
+    public const int MaxPercent = 100;
+
+    public const int MaxTokens = 10_000_000;
+
+    #endregion
+
     #region Public Methods
 
     /// <summary>
@@ -39,20 +56,4 @@ public static class CompactionThreshold
 
     #endregion
 
-    #region Constants
-
-    /// <summary>The share of the model's usable input at which shortening starts when a bot says nothing else.</summary>
-    public const int DefaultPercent = 50;
-
-    /// <summary>The newest messages left alone when a bot says nothing else.</summary>
-    public const int DefaultKeepRecentMessages = 6;
-
-    /// <summary>The room kept for the answer when neither the bot nor the model says how long it may be.</summary>
-    public const int DefaultReserveTokens = 4096;
-
-    public const int MaxPercent = 100;
-
-    public const int MaxTokens = 10_000_000;
-
-    #endregion
 }

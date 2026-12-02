@@ -5,12 +5,7 @@ namespace Drover.Contracts.Files;
 /// most one format payload or a <see cref="NativePreviewRefusal"/>.
 /// </summary>
 public sealed record NativeFilePreview(
-    string? Markdown = null,
-    NativePreviewRefusal? Refusal = null,
-    byte[]? Image = null,
-    IReadOnlyList<NativePdfPage>? Pages = null,
-    NativeDiagram? Diagram = null)
-{
+
     #region Constants
 
     public const int MaxImageBytes = 1024 * 1024;
@@ -58,6 +53,12 @@ public sealed record NativeFilePreview(
     public const int MaxDiagramLabelLength = 120;
 
     #endregion
+    string? Markdown = null,
+    NativePreviewRefusal? Refusal = null,
+    byte[]? Image = null,
+    IReadOnlyList<NativePdfPage>? Pages = null,
+    NativeDiagram? Diagram = null)
+{
 }
 
 /// <summary>One page of a bounded PDF preview.</summary>

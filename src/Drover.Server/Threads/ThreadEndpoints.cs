@@ -8,6 +8,12 @@ namespace Drover.Server.Threads;
 /// </summary>
 public static class ThreadEndpoints
 {
+    #region Constants
+
+    private const long SearchBodyLimit = 4 * 1024;
+
+    #endregion
+
     #region Public Methods
 
     public static IEndpointRouteBuilder MapThreadEndpoints(this RouteGroupBuilder space)
@@ -464,9 +470,4 @@ public static class ThreadEndpoints
 
     #endregion
 
-    #region Constants
-
-    private const long SearchBodyLimit = 4 * 1024;
-
-    #endregion
 }

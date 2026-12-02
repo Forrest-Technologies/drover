@@ -13,6 +13,13 @@ public sealed class SandboxRepository(DroverDbContext db)
 
     #endregion
 
+    #region Constants
+
+    /// <summary>The partial unique index on the owner of every sandbox that is not retiring or destroyed.</summary>
+    public const string OneLivePerOwner = "ux_sandboxes_one_live_per_owner";
+
+    #endregion
+
     #region Public Methods
 
     /// <summary>The owner's sandbox that is being created, running, or paused, if it has one.</summary>
@@ -129,10 +136,4 @@ public sealed class SandboxRepository(DroverDbContext db)
 
     #endregion
 
-    #region Constants
-
-    /// <summary>The partial unique index on the owner of every sandbox that is not retiring or destroyed.</summary>
-    public const string OneLivePerOwner = "ux_sandboxes_one_live_per_owner";
-
-    #endregion
 }

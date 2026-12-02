@@ -23,12 +23,6 @@ public sealed record ConversationExport(
     DateTimeOffset ExportedAt,
     IReadOnlyList<ExportedMessage> Messages)
 {
-    #region Constants
-
-    /// <summary>The version of the export this server writes.</summary>
-    public const int CurrentVersion = 1;
-
-    #endregion
 }
 
 /// <summary>
@@ -58,6 +52,13 @@ public sealed record ExportedAttachment(string Name, string MediaType, long Size
 /// <summary>The values of <see cref="ExportedToolCall.Outcome"/>.</summary>
 public static class ExportedToolOutcomes
 {
+    #region Constants
+
+    /// <summary>The version of the export this server writes.</summary>
+    public const int CurrentVersion = 1;
+
+    #endregion
+
     #region Outcomes
 
     public const string Succeeded = "succeeded";

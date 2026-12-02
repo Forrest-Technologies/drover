@@ -7,82 +7,6 @@ namespace Drover.Domain.Policy;
 /// </summary>
 public sealed record DeploymentPolicy
 {
-    #region Public Methods
-
-    /// <summary>
-    /// The rules whose value is looser than the preset allows. A rule the operator may set freely never counts, and
-    /// with <paramref name="limitsAreDefaults"/>, as on a self-hosted server, neither does a limit (there a limit is
-    /// a safe starting value the operator may raise, never a ceiling on what they can do with their own server) or a
-    /// rule the self-hosted preset lets its operator loosen.
-    /// </summary>
-    public IReadOnlyList<string> FindLoosenedRules(DeploymentPolicy preset, bool limitsAreDefaults = false) =>
-    [
-        .. Rules
-            .Where(rule => rule.IsLocked && !(limitsAreDefaults && (rule.IsLimit || rule.SelfHostedMayLoosen)) && rule.Looseness(this) > rule.Looseness(preset))
-            .Select(rule => rule.Name),
-    ];
-
-    /// <summary>
-    /// Every reason this policy cannot run on this server, each naming its rule. Empty means the server may start.
-    /// </summary>
-    public IReadOnlyList<string> FindProblems(
-        string presetName,
-        DeploymentPolicy preset,
-        string? termsVersion,
-        ServerFacts facts)
-    {
-        List<string> problems =
-        [
-            .. Rules
-                .Where(rule => !rule.HasDefinedValue(this))
-                .Select(rule => $"{rule.Name} is not one of the values this rule has."),
-            .. FindLoosenedRules(preset, limitsAreDefaults: presetName == SelfHostedName).Select(name => $"{name} is set looser than the '{presetName}' preset allows."),
-        ];
-
-        // Each requirement is checked when either the preset or the policy asks for the strict value, so no
-        // configured value, however odd, switches a check off.
-        if ((preset.KeyRingProtection is KeyRingProtection.CertificateOrKeyService
-            || KeyRingProtection != KeyRingProtection.FilePermissions)
-            && !facts.KeyRingProtectedByCertificate)
-        {
-            problems.Add(
-                $"{nameof(KeyRingProtection)} requires a certificate: set DataProtection:CertificatePath and DataProtection:CertificateKeyPath.");
-        }
-
-        if ((!preset.AllowMigrationCredentialInServer || !AllowMigrationCredentialInServer) && facts.HoldsMigrationCredential)
-        {
-            problems.Add(
-                $"{nameof(AllowMigrationCredentialInServer)} is off, so the serving process must not be given ConnectionStrings:DroverOwner, Database:Password, Database:PasswordFile, Database:OwnerPassword or Database:OwnerPasswordFile. Give them only to the one-off --initialize-database run.");
-        }
-
-        if (OpenRegistration && (preset.RequireTermsAcceptance || RequireTermsAcceptance) && string.IsNullOrWhiteSpace(termsVersion))
-        {
-            problems.Add(
-                $"{nameof(RequireTermsAcceptance)} is on with open registration, so Drover:Policy:TermsVersion must name the version people accept.");
-        }
-
-        // Strangers who register get a space of their own and can add connections, so they must not be able to aim the
-        // server at its private network. A self-hoster who opens registration keeps local models by naming them
-        // elsewhere or by giving up open registration; the server does not guess which.
-        if (OpenRegistration && AllowPrivateAddresses)
-        {
-            problems.Add(
-                $"{nameof(OpenRegistration)} is on while {nameof(AllowPrivateAddresses)} is on, so anyone who registers could aim a connection at this server's private network. Set Drover:Policy:Rules:{nameof(AllowPrivateAddresses)} to false, or set Drover:Policy:Rules:{nameof(OpenRegistration)} to false.");
-        }
-
-        return problems;
-    }
-
-    /// <summary>Whether this deployment offers a kind of decision model: every kind under All, the listed ones otherwise.</summary>
-    public bool OffersDecisionModel(string kind) =>
-        DecisionModelKinds is ModelProviderSet.All || AllowedDecisionModelKinds.Contains(kind, StringComparer.Ordinal);
-
-    /// <summary>Whether this deployment offers a kind of model provider: every kind under All, the listed ones otherwise.</summary>
-    public bool OffersModelProvider(string kind) =>
-        ModelProviders is ModelProviderSet.All || AllowedModelProviderKinds.Contains(kind, StringComparer.Ordinal);
-
-    #endregion
-
     #region Constants
 
     public const string SelfHostedName = "self_hosted";
@@ -261,6 +185,83 @@ public sealed record DeploymentPolicy
     public const int HostedMaxPushTestsPerMinute = 3;
 
     #endregion
+
+    #region Public Methods
+
+    /// <summary>
+    /// The rules whose value is looser than the preset allows. A rule the operator may set freely never counts, and
+    /// with <paramref name="limitsAreDefaults"/>, as on a self-hosted server, neither does a limit (there a limit is
+    /// a safe starting value the operator may raise, never a ceiling on what they can do with their own server) or a
+    /// rule the self-hosted preset lets its operator loosen.
+    /// </summary>
+    public IReadOnlyList<string> FindLoosenedRules(DeploymentPolicy preset, bool limitsAreDefaults = false) =>
+    [
+        .. Rules
+            .Where(rule => rule.IsLocked && !(limitsAreDefaults && (rule.IsLimit || rule.SelfHostedMayLoosen)) && rule.Looseness(this) > rule.Looseness(preset))
+            .Select(rule => rule.Name),
+    ];
+
+    /// <summary>
+    /// Every reason this policy cannot run on this server, each naming its rule. Empty means the server may start.
+    /// </summary>
+    public IReadOnlyList<string> FindProblems(
+        string presetName,
+        DeploymentPolicy preset,
+        string? termsVersion,
+        ServerFacts facts)
+    {
+        List<string> problems =
+        [
+            .. Rules
+                .Where(rule => !rule.HasDefinedValue(this))
+                .Select(rule => $"{rule.Name} is not one of the values this rule has."),
+            .. FindLoosenedRules(preset, limitsAreDefaults: presetName == SelfHostedName).Select(name => $"{name} is set looser than the '{presetName}' preset allows."),
+        ];
+
+        // Each requirement is checked when either the preset or the policy asks for the strict value, so no
+        // configured value, however odd, switches a check off.
+        if ((preset.KeyRingProtection is KeyRingProtection.CertificateOrKeyService
+            || KeyRingProtection != KeyRingProtection.FilePermissions)
+            && !facts.KeyRingProtectedByCertificate)
+        {
+            problems.Add(
+                $"{nameof(KeyRingProtection)} requires a certificate: set DataProtection:CertificatePath and DataProtection:CertificateKeyPath.");
+        }
+
+        if ((!preset.AllowMigrationCredentialInServer || !AllowMigrationCredentialInServer) && facts.HoldsMigrationCredential)
+        {
+            problems.Add(
+                $"{nameof(AllowMigrationCredentialInServer)} is off, so the serving process must not be given ConnectionStrings:DroverOwner, Database:Password, Database:PasswordFile, Database:OwnerPassword or Database:OwnerPasswordFile. Give them only to the one-off --initialize-database run.");
+        }
+
+        if (OpenRegistration && (preset.RequireTermsAcceptance || RequireTermsAcceptance) && string.IsNullOrWhiteSpace(termsVersion))
+        {
+            problems.Add(
+                $"{nameof(RequireTermsAcceptance)} is on with open registration, so Drover:Policy:TermsVersion must name the version people accept.");
+        }
+
+        // Strangers who register get a space of their own and can add connections, so they must not be able to aim the
+        // server at its private network. A self-hoster who opens registration keeps local models by naming them
+        // elsewhere or by giving up open registration; the server does not guess which.
+        if (OpenRegistration && AllowPrivateAddresses)
+        {
+            problems.Add(
+                $"{nameof(OpenRegistration)} is on while {nameof(AllowPrivateAddresses)} is on, so anyone who registers could aim a connection at this server's private network. Set Drover:Policy:Rules:{nameof(AllowPrivateAddresses)} to false, or set Drover:Policy:Rules:{nameof(OpenRegistration)} to false.");
+        }
+
+        return problems;
+    }
+
+    /// <summary>Whether this deployment offers a kind of decision model: every kind under All, the listed ones otherwise.</summary>
+    public bool OffersDecisionModel(string kind) =>
+        DecisionModelKinds is ModelProviderSet.All || AllowedDecisionModelKinds.Contains(kind, StringComparer.Ordinal);
+
+    /// <summary>Whether this deployment offers a kind of model provider: every kind under All, the listed ones otherwise.</summary>
+    public bool OffersModelProvider(string kind) =>
+        ModelProviders is ModelProviderSet.All || AllowedModelProviderKinds.Contains(kind, StringComparer.Ordinal);
+
+    #endregion
+
 
     #region Presets
 

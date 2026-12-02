@@ -3,6 +3,7 @@ namespace Drover.Server.Files;
 /// <summary>The two origins that keep the application and untrusted HTML on separate sites.</summary>
 public sealed record PreviewOrigin(Uri App, Uri Preview)
 {
+
     #region Constants
 
     public const string Variable = "DROVER_PREVIEW_URL";
