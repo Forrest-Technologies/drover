@@ -123,13 +123,11 @@ public sealed class WorkLedger : Grid
             {
                 if (Summed && !open)
                 {
-                    toggle.TakeFocus();
-                }
-                else
-                {
-                    ((LedgerRow)rows.Children[index]).TakeFocus();
+                    chosen = true;
+                    Paint();
                 }
 
+                ((LedgerRow)rows.Children[index]).OpenAndTakeFocus();
                 return true;
             }
         }
