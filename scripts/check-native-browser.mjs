@@ -2559,7 +2559,7 @@ async function checkBotRequests(page, width, theme) {
         }
         await page.waitForTimeout(100);
     }
-    assert(enabled, 'The accept requests change did not make the bot editor dirty.');
+    assert(enabled, `The accept requests change did not make the bot editor dirty (checked: ${await accepts.getAttribute('aria-checked')}).`);
     const [reply] = await Promise.all([
         page.waitForResponse(response => response.request().method() === 'PUT'
             && new URL(response.url()).pathname === `/api/spaces/${spaceId}/bots/${botId}/definition`),

@@ -69,6 +69,8 @@ public sealed class InitiativeRail : Grid
 
     private ScrollViewer? scroller;
 
+    private EventHandler<ScrollViewerViewChangedEventArgs>? viewChanged;
+
     private readonly Select newList = new() { Label = "List" };
 
     private readonly TextArea newText = new() { Label = "New plan entry", Rows = 2 };
@@ -132,7 +134,9 @@ public sealed class InitiativeRail : Grid
     public void UseScroll(ScrollViewer scroll)
     {
         scroller = scroll;
-        scroll.ViewChanged += (_, _) => RevealPlanNearEdge();
+        viewChanged = (_, _) => RevealPlanNearEdge();
+        scroll.ViewChanged += viewChanged;
+        Unloaded += (_, _) => scroll.ViewChanged -= viewChanged;
     }
 
     #endregion
@@ -326,9 +330,9 @@ public sealed class InitiativeRail : Grid
         }
     }
 
-    private void RevealPlanNearEdge()
+    private void RevealPlanNearEdge(object? sender, ScrollViewerViewChangedEventArgs args)
     {
-        if (!gamePlan.Open || planEntries.ActualHeight <= 0 || scroller is not { } scroll)
+        if (!IsLoaded || !gamePlan.Open || planEntries.ActualHeight <= 0 || scroller is not { IsLoaded: true } scroll)
         {
             return;
         }
