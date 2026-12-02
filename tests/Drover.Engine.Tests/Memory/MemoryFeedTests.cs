@@ -642,7 +642,11 @@ public sealed class MemoryFeedTests(PostgresServer postgres)
         (await world.Read(db => db.Runs.AsNoTracking().CountAsync(run => allRunIds.Contains(run.Id), RunWorld.Token))).Should().Be(0);
         (await world.Read(db => db.RunEvents.AsNoTracking().CountAsync(stored => allRunIds.Contains(stored.RootRunId), RunWorld.Token))).Should().Be(0);
         (await world.Read(db => db.ToolCalls.AsNoTracking().CountAsync(call => allThreadIds.Contains(call.ThreadId) || allRunIds.Contains(call.RunId), RunWorld.Token))).Should().Be(0);
-        (await world.Read(db => db.UsageRecords.AsNoTracking().CountAsync(record => allRunIds.Contains(record.RunId), RunWorld.Token))).Should().Be(0);
+        var usage = await world.Read(db => db.UsageRecords.AsNoTracking()
+            .CountAsync(
+                record => record.RunId.HasValue && allRunIds.Contains(record.RunId.Value),
+                RunWorld.Token));
+        usage.Should().Be(0);
         (await world.Read(db => db.AgentSessions.AsNoTracking().CountAsync(session => allThreadIds.Contains(session.ThreadId), RunWorld.Token))).Should().Be(0);
 
         var notes = await world.Read(db => db.Memories.AsNoTracking().ToListAsync(RunWorld.Token));
