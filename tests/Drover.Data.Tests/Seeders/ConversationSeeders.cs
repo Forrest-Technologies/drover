@@ -44,6 +44,7 @@ public sealed class MessageSeeder : PlainSeeder<Message>
             ["position"] = Interlocked.Increment(ref position),
             ["role"] = "assistant",
             ["author_bot_id"] = botId,
+            ["run_id"] = seed.Parent("runs"),
             ["parts"] = $$"""
                 [{
                   "type": "handoff",
