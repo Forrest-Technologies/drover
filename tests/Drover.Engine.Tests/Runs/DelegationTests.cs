@@ -645,6 +645,28 @@ public sealed class DelegationTests(PostgresServer postgres)
     #region Usage and Visibility
 
     [Fact]
+    public async Task A_finished_handoff_writes_one_note_to_the_target_bots_main_chat()
+    {
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel());
+        var childId = await world.NewBotBeneath(world.BotId, "Finder");
+        await world.Grant(DelegateTool.Name, GrantEffect.Allow);
+        world.Script.Then(
+            [Delegate("d1", childId, "Find the answer.")],
+            [new TextOutput("The answer is 42.")],
+            [new TextOutput("Finder says 42.")]);
+        world.StartHost();
+
+        var rootId = await world.Post(await world.NewThread(), "Ask Finder.");
+        await world.WaitForStatus(rootId, RunStatus.Completed);
+
+        var targetMain = await world.Transact(
+            services => services.GetRequiredService<ThreadRepository>().FindMainThread(childId, world.UserId, RunWorld.Token));
+        targetMain.Should().NotBeNull("the handoff returns to the target bot's main conversation");
+        (await world.ReadMessages(targetMain!.Id)).Should().ContainSingle(
+            "one completed handoff adds one note to the target bot's main conversation");
+    }
+
+    [Fact]
     public async Task Subtree_usage_on_every_ancestor_is_its_own_usage_and_the_sum_of_its_descendants()
     {
         await using var world = await RunWorld.Create(postgres, new ScriptedModel());
