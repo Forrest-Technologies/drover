@@ -19,12 +19,12 @@ public sealed class InitiativeApiTests(PostgresServer postgres) : ServerTestBase
         var saved = await aliceApi.SetBotInitiative(
             alice.SpaceId,
             bot.Id,
-            Settings("off"),
+            InitiativeSettings("off"),
             Token);
         await adminApi.SetBotInitiative(
             alice.SpaceId,
             bot.Id,
-            Settings("suggest", timeZone: "Europe/Berlin"),
+            InitiativeSettings("suggest", timeZone: "Europe/Berlin"),
             Token);
         var aliceAgain = await aliceApi.GetBotInitiative(alice.SpaceId, bot.Id, "UTC", Token);
         var adminAgain = await adminApi.GetBotInitiative(alice.SpaceId, bot.Id, "Europe/Berlin", Token);
@@ -94,7 +94,7 @@ public sealed class InitiativeApiTests(PostgresServer postgres) : ServerTestBase
 
     #region Helpers
 
-    private static UpdateInitiativeRequest Settings(string level, string timeZone = "UTC") =>
+    private static UpdateInitiativeRequest InitiativeSettings(string level, string timeZone = "UTC") =>
         new(
             level,
             ["conversations", "notes", "tool_reads"],
