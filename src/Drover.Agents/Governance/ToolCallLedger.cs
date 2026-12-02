@@ -132,6 +132,24 @@ public sealed class ToolCallLedger(RunContext run)
             cancellationToken);
 
     /// <summary>
+    /// Ends a call the tool itself refused before a person was asked, with the refusal as its result, so the model is
+    /// told why and no card is shown. The framework answers the held request no in the same execution.
+    /// </summary>
+    public Task RefuseHeld(string callId, string reason, CancellationToken cancellationToken) =>
+        run.Database.Transact(
+            async services =>
+            {
+                var row = await services.GetRequiredService<ToolCallRepository>()
+                    .GetToolCall(ToolCallIds.For(run.Execution.RunId, callId), cancellationToken);
+
+                if (row is { Status: ToolCallStatus.PendingApproval })
+                {
+                    Complete(row, ToolCallStatus.Failed, Error(reason));
+                }
+            },
+            cancellationToken);
+
+    /// <summary>
     /// Records that a rule check let a held call go on with no person, and when. It holds for this call id and the
     /// arguments the row was written with, and nothing else: a call some person decided, one that started, or the
     /// same id with other arguments is refused. It never counts as a person's approval (see

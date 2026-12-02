@@ -213,6 +213,16 @@ public sealed class RunGovernor(
         session.FindToolByModelName(modelName) is { } tool
         && await RuleFor(callId, tool, arguments, cancellationToken) is { Effect: RuleEffect.Block or RuleEffect.Stop };
 
+    /// <summary>Why the tool itself refuses a held call, or null when a person is asked. Reads only, with no tenant scope open.</summary>
+    public Task<string?> RefusesBeforeAsking(string callId, string toolName, JsonElement arguments, CancellationToken cancellationToken) =>
+        session.FindToolByModelName(toolName)?.Builtin is { RefuseBeforeAsking: { } refuse }
+            ? refuse(
+                BuiltinCall(
+                    new ToolCallRequest { RunId = session.RunId, CallId = callId, ToolName = toolName, Arguments = arguments },
+                    []),
+                cancellationToken)
+            : Task.FromResult<string?>(null);
+
     /// <summary>
     /// True when a held call may go on with no person. A rule must have reached the tool when it was offered.
     /// The live grant must allow the call and the rules must ask nothing about these arguments.
