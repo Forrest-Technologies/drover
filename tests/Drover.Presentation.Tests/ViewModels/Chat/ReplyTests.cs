@@ -47,7 +47,7 @@ public sealed class ReplyTests
     [Fact]
     public void A_quote_of_the_readers_own_message_says_you_even_when_the_source_is_gone()
     {
-        var quote = Draw(Source(), Guid.NewGuid()).Last().Quote!;
+        var quote = Draw(Source(), Guid.NewGuid())[^1].Quote!;
         quote.Author.Should().Be("You");
         quote.Reachable.Should().BeFalse();
     }
@@ -116,8 +116,8 @@ public sealed class ReplyTests
         ];
         var run = RunReducer.Apply(RunView.Start(runId), events);
         var live = run.Messages.ToChatMessages(cardReader: reader);
-        live.Last().Quote.Should().Be(reopened.Last().Quote);
-        live.Last().Quote!.Reachable.Should().BeTrue();
+        live[^1].Quote.Should().Be(reopened[^1].Quote);
+        live[^1].Quote!.Reachable.Should().BeTrue();
     }
 
     [Fact]
@@ -125,8 +125,8 @@ public sealed class ReplyTests
     {
         var old = Guid.NewGuid();
         var source = Source() with { Versions = [old] };
-        Draw(source, old).Last().Quote!.Note.Should().Be("From an earlier version");
-        Draw(source, Guid.NewGuid()).Last().Quote!.Note.Should().Be("Not in this conversation any more");
+        Draw(source, old)[^1].Quote!.Note.Should().Be("From an earlier version");
+        Draw(source, Guid.NewGuid())[^1].Quote!.Note.Should().Be("Not in this conversation any more");
     }
 
     #endregion
