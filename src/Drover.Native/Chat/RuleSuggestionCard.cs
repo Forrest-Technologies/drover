@@ -168,9 +168,14 @@ public sealed class RuleSuggestionCard : Grid
             return;
         }
 
-        UpdateLayout();
-        line.TakeFocus();
-        list?.PutBack();
+        // Android cannot focus the newly visible line until its native view has been laid out.
+        Pieces.FocusWhenShown(line, () =>
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                UpdateLayout();
+                line.TakeFocus();
+                list?.PutBack();
+            }));
     }
 
     private void Draw(bool announce)

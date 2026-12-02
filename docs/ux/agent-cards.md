@@ -539,6 +539,10 @@ While it waits, Yes is the one primary button and No is quiet. The keyboard reac
 
 ## Settings and defaults
 
+The suggestion card hands focus to its collapsed line after that line is loaded and laid out, including on Android.
+The conversation holds its scroll offset through that focus move. The shared native screen check requires focus
+inside the line and an unchanged scroll offset after No is pressed.
+
 This spec adds none. Cards are not an extra (`conversation-display.md`), so no setting hides them, and `A bot's work in the conversation` never hides a card.
 
 ## Issues
