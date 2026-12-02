@@ -219,6 +219,16 @@ public sealed class RunGovernor(
         session.FindToolByModelName(modelName) is { } tool
         && await RuleFor(callId, tool, arguments, cancellationToken) is { Effect: RuleEffect.Block or RuleEffect.Stop };
 
+    /// <summary>Why the tool itself refuses a held call, or null when a person is asked. Reads only, with no tenant scope open.</summary>
+    public Task<string?> RefusesBeforeAsking(string callId, string toolName, JsonElement arguments, CancellationToken cancellationToken) =>
+        session.FindToolByModelName(toolName)?.Builtin is { RefuseBeforeAsking: { } refuse }
+            ? refuse(
+                BuiltinCall(
+                    new ToolCallRequest { RunId = session.RunId, CallId = callId, ToolName = toolName, Arguments = arguments },
+                    []),
+                cancellationToken)
+            : Task.FromResult<string?>(null);
+
     /// <summary>
     /// True when a held call may go on with no person. A rule must have reached the tool when it was offered.
     /// The live grant must allow the call and the rules must ask nothing about these arguments.
@@ -265,7 +275,8 @@ public sealed class RunGovernor(
         JsonElement arguments,
         CancellationToken cancellationToken)
     {
-        if (session.FindToolByModelName(modelName)?.Builtin is not { DescribeForApproval: { } describe })
+        if (session.FindToolByModelName(modelName)?.Builtin is not { } builtin
+            || builtin is { PrepareApproval: null, DescribeForApproval: null })
         {
             return null;
         }
@@ -273,7 +284,9 @@ public sealed class RunGovernor(
         try
         {
             var call = new ToolCallRequest { RunId = session.RunId, CallId = callId, ToolName = modelName, Arguments = arguments };
-            var details = await describe(BuiltinCall(call, []), cancellationToken);
+            var details = builtin.PrepareApproval is { } prepare
+                ? await PrepareApproval(call, prepare, cancellationToken)
+                : await builtin.DescribeForApproval!(BuiltinCall(call, []), cancellationToken);
             return [.. details.Select(detail => detail with { Text = session.Redactor.Redact(detail.Text) })];
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -294,6 +307,41 @@ public sealed class RunGovernor(
     #endregion
 
     #region Gate
+
+    private async Task<IReadOnlyList<ToolApprovalDetail>> PrepareApproval(
+        ToolCallRequest call,
+        Func<BuiltinToolCall, CancellationToken, Task<ToolApprovalPreparation>> prepare,
+        CancellationToken cancellationToken)
+    {
+        var arguments = await session.Tenant.Transact(
+            async services =>
+            {
+                var id = ToolCallIds.For(session.RunId, call.CallId);
+                var requested = await services.GetRequiredService<ToolCallRepository>()
+                    .GetToolCall(id, cancellationToken);
+                return requested?.Arguments ?? call.Arguments;
+            },
+            cancellationToken);
+        call = call with { Arguments = arguments };
+        var prepared = await prepare(BuiltinCall(call, []), cancellationToken);
+        await session.Tenant.Transact(
+            async services =>
+            {
+                var id = ToolCallIds.For(session.RunId, call.CallId);
+                var row = await services.GetRequiredService<ToolCallRepository>()
+                    .GetToolCallForUpdate(id, cancellationToken);
+
+                if (row is not { Status: ToolCallStatus.PendingApproval })
+                {
+                    throw new InvalidOperationException("The approval call changed before its arguments were bound.");
+                }
+
+                row.Arguments = prepared.Arguments;
+                return true;
+            },
+            cancellationToken);
+        return prepared.Details;
+    }
 
     private async Task<ToolGateDecision> DecideNow(ToolCallRequest toolCall, CancellationToken cancellationToken)
     {
@@ -521,6 +569,7 @@ public sealed class RunGovernor(
             BeginModelCall = session.BeginToolModelCall,
             RecordModelUsage = Record,
             ThreadId = session.Thread.Id,
+            AudienceUserId = session.Thread.AudienceUserId,
             IsDelegated = session.RootRunId != session.RunId,
             Approved = toolCall.Approved,
             EarlierCallsOfSameTool = toolCall.EarlierCallsOfSameTool,

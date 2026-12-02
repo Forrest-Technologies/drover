@@ -9,6 +9,8 @@ public sealed class AgentEventTranslator(RunContext run)
 
     private readonly List<(string RequestId, FunctionCallContent Call)> cleared = [];
 
+    private readonly List<(string RequestId, FunctionCallContent Call, string Reason)> refused = [];
+
     #endregion
 
     #region Properties
@@ -39,8 +41,10 @@ public sealed class AgentEventTranslator(RunContext run)
 
     /// <summary>
     /// Decides, for each call the framework held for approval since the last time, whether a person is asked. A call
-    /// the governor clears is recorded as cleared on its row and goes on as a plain call, with no approval event; any
-    /// other waits for a person. Asked once the held calls are recorded and the session saved.
+    /// the governor clears is recorded as cleared on its row and goes on as a plain call, with no approval event. A
+    /// call the tool itself refuses is ended with the refusal as its result and answered no, with no approval event
+    /// either, so nobody is asked about a call that would be refused. Any other waits for a person. Asked once the
+    /// held calls are recorded and the session saved.
     /// </summary>
     public async Task<IReadOnlyList<AgentEvent>> SettleHeldCalls(CancellationToken cancellationToken)
     {
@@ -59,6 +63,16 @@ public sealed class AgentEventTranslator(RunContext run)
                 continue;
             }
 
+            if (await run.Governor.RefusesBeforeAsking(call.CallId, call.Name, arguments, cancellationToken) is { } refusal)
+            {
+                await ledger.RefuseHeld(call.CallId, refusal, cancellationToken);
+                run.MarkFinished(call.Name, call.CallId);
+                refused.Add((requestId, call, refusal));
+                events.Add(new ToolCallRequested(call.CallId, call.Name, arguments));
+                events.Add(new ToolCallFinished(call.CallId, IsError: true, MessageParts.ToJson(new { error = refusal })));
+                continue;
+            }
+
             Waiting = true;
             events.Add(new ApprovalRequested(requestId, call.CallId, call.Name, arguments));
         }
@@ -68,19 +82,27 @@ public sealed class AgentEventTranslator(RunContext run)
     }
 
     /// <summary>
-    /// The framework's answers for the calls cleared since the last time, taken once. Answered only when no call of
-    /// the same stop waits for a person: the framework rejects a held call left out of an answer, so a cleared call
-    /// that shares a stop with one a person is asked about is answered with the person's answer instead.
+    /// The framework's answers for the calls cleared or refused since the last time, taken once. Answered only when no
+    /// call of the same stop waits for a person: the framework rejects a held call left out of an answer, so a call
+    /// answered here that shares a stop with one a person is asked about waits for that person's turn instead.
     /// </summary>
-    public List<ChatMessage> TakeClearedAnswers()
+    public List<ChatMessage> TakeAnswers()
     {
-        if (Waiting || cleared.Count == 0)
+        if (Waiting || (cleared.Count == 0 && refused.Count == 0))
         {
             return [];
         }
 
-        List<AIContent> answers = [.. cleared.Select(clear => new ToolApprovalResponseContent(clear.RequestId, true, new FunctionCallContent(clear.Call.CallId, string.Empty)))];
+        List<AIContent> answers =
+        [
+            .. cleared.Select(clear => new ToolApprovalResponseContent(clear.RequestId, true, new FunctionCallContent(clear.Call.CallId, string.Empty))),
+            .. refused.Select(refusal => new ToolApprovalResponseContent(refusal.RequestId, false, new FunctionCallContent(refusal.Call.CallId, string.Empty))
+            {
+                Reason = refusal.Reason,
+            }),
+        ];
         cleared.Clear();
+        refused.Clear();
         return [new ChatMessage(ChatRole.User, answers)];
     }
 

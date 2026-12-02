@@ -179,6 +179,8 @@ The log prints a one-time setup code. Open [localhost:8080/setup](http://localho
 
 **Connect a tool server.** In Tool connections (`/tools`), add the server's MCP address. Choose no authentication, a header, or a sign-in. Then grant its tools to a bot in the bot editor (`/bots`).
 
+**Connect a phone provider.** In Tool connections (`/tools`), add a phone provider and test its key. Grant **Place a phone call** to a bot, choosing **Ask me first** or **Call without asking**. The person sees the exact number and spoken task before an Ask call is placed. Calls are off in the hosted preset.
+
 **Reach it from another device.** Point a domain at the machine, open ports 80 and 443, and start DroverHand behind the bundled HTTPS proxy:
 
 ```sh

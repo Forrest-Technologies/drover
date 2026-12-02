@@ -121,6 +121,7 @@ A bot's instructions are assembled by the engine from an ordered list of instruc
 | `model_connections` | Space-owned | `id`, `name`, `kind`, `base_url`, `auth_kind`, `credential_scope`, `secret_id null`, `default_model`, `status`, `balance jsonb`, `last_checked_at` |
 | `decision_connections` | Space-owned | `id`, `kind`, `address null`, `account null`, `model`, `key_secret_id null` (a plain column, like a model connection's), `status` (`pending`, `ready`, `failed`), `tested_at null`, `last_error null`, `input_price_per_million null`, `created_by_user_id null`. At most one a space (unique on `space_id`): the decision model that judges rules written as a sentence ([15-model-providers.md](15-model-providers.md#a-spaces-decision-model)) |
 | `phone_connections` | Space-owned | `id`, `kind`, `key_secret_id null` (a plain column, like a model connection's), `status` (`pending`, `ready`, `failed`), `tested_at null`, `last_error null`, `created_by_user_id null`, `created_at`, `updated_at`. Unique per space and kind (`(space_id, kind)`): the phone providers connected to a space ([#1227]) |
+| `phone_calls` | Space-owned with an audience | `id`, `bot_id`, `thread_id`, `audience_user_id`, `run_id`, `principal_user_id`, `provider_kind`, `provider_call_id`, `phone_number`, `task_summary`, `status`, `created_at`, `updated_at`. One row for every outbound call the provider accepted ([#1228]) |
 | `model_connection_credentials` | Space-owned with an audience, always one person | `id`, `model_connection_id`, `audience_user_id`, `secret_id`, `account_label null`, `expires_at null`, `renewed_at null`, `renew_attempted_at null`, `status` |
 | `model_catalog` | Space-owned | `model_connection_id`, `model`, `display_name`, `capabilities jsonb`, `pricing jsonb`, `operator_capabilities jsonb null`, `operator_pricing jsonb null`, `privacy_mode`, `traits`, `state`, `last_seen_at` |
 | `tool_connections` | Space-owned | `id`, `name`, `slug`, `url`, `transport`, `auth_kind`, `credential_scope`, `oauth jsonb`, `trust`, `status`, `last_listed_at`, `last_error` |
@@ -137,6 +138,7 @@ Notes:
 - `tools.state` is `available` or `missing`. A tool that disappears from a server keeps its row and its grants, marked missing.
 - `tool_connections.auth_kind` is `none`, `header`, or `oauth`. `credential_scope` is `space` or `per_user`.
 - A `tool_connection_credentials` row whose audience is everyone is a credential shared by the whole space. A row whose audience is one user is readable only inside a transaction running for that user. That is how a bot acting for one person cannot use another person's sign-in: the database will not return the row.
+- A `phone_calls` row points back to its bot, thread, and run with foreign keys that include `space_id`, so deleting a conversation deletes its call rows with the rest of its conversation-owned rows. The provider call itself runs with no tenant scope open; a new short scope writes this row and its `phone.call_placed` audit entry after the provider answers.
 
 ## Conversations and runs
 

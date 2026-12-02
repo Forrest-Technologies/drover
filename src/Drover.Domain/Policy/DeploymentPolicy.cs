@@ -923,12 +923,12 @@ public sealed record DeploymentPolicy
         PolicyRule.Permission(
             nameof(AllowPhoneCalls),
             policy => policy.AllowPhoneCalls,
-            Enforcement.Now("PhoneConnectionService, on every phone connection route; later the phone.call built-in tool")),
+            Enforcement.Now("PhoneConnectionService, RunExecutor, and PhoneTools")),
         PolicyRule.Limit(
             nameof(MaxPhoneCallMinutes),
             policy => policy.MaxPhoneCallMinutes,
             HostedMaxPhoneCallMinutes,
-            Enforcement.Later("the phone.call built-in tool and the phone adapters")),
+            Enforcement.Now("PhoneTools, before a provider is asked to place a call")),
         PolicyRule.Permission(
             nameof(AllowHostStdioMcp),
             policy => policy.AllowHostStdioMcp,
