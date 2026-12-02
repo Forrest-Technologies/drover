@@ -351,15 +351,29 @@ public sealed class MessageRepository(DroverDbContext db)
             LIMIT 1
             """).AsNoTracking().FirstOrDefaultAsync(cancellationToken);
 
-    /// <summary>True once someone posted after the card or an answer to that same card already exists.</summary>
+    /// <summary>
+    /// True once someone posted after the card or an answer to that same card already exists. An answer to another
+    /// card of the same run does not count: only the card's own answer, or a message that is more than an answer to
+    /// that run's cards, closes it.
+    /// </summary>
     public Task<bool> HasMessageAfterCard(Message card, Guid callId, CancellationToken cancellationToken) =>
         db.Messages.FromSql($"""
             SELECT * FROM messages
             WHERE thread_id = {card.ThreadId}
               AND role = 'user'
-              AND ((shelved_at IS NULL AND
-                    (position > {card.Position} OR (position IS NULL AND created_at >= {card.CreatedAt})))
-                   OR parts @> jsonb_build_array(jsonb_build_object('type', 'answer', 'tool_call_id', {callId})))
+              AND (parts @> jsonb_build_array(jsonb_build_object('type', 'answer', 'tool_call_id', {callId}))
+                   OR (shelved_at IS NULL
+                       AND (position > {card.Position} OR (position IS NULL AND created_at >= {card.CreatedAt}))
+                       AND NOT (EXISTS (
+                                SELECT 1 FROM jsonb_array_elements(parts) AS part
+                                WHERE part ->> 'type' = 'answer')
+                            AND NOT EXISTS (
+                                SELECT 1 FROM jsonb_array_elements(parts) AS part
+                                WHERE part ->> 'type' NOT IN ('answer', 'text')
+                                   OR (part ->> 'type' = 'answer' AND NOT EXISTS (
+                                           SELECT 1 FROM tool_calls AS entry
+                                           WHERE entry.id::text = part ->> 'tool_call_id'
+                                             AND entry.run_id = {card.RunId}))))))
             """).AnyAsync(cancellationToken);
 
     /// <summary>The tool calls of a thread that have a result in the conversation.</summary>

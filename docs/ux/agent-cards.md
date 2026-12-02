@@ -162,7 +162,7 @@ A few short answers under a reply. Pressing one sends it.
 
 - The one kind drawn without the frame's edge and padding: only its action row, directly under the bot's bubble, 8 px below it. The bot's reply above is the question, so the card has no title on screen; its `title` is its accessible name and its fallback.
 - Each reply is a `Quiet` button with its label. No primary.
-- Shown only while it can still be used: on the newest reply, while no message from a person came after it. Pressed, or once anyone writes, the row is removed, and it is not drawn again when the conversation is reopened. The person's message shows what was chosen.
+- Shown only while it can still be used: on the newest reply, while no message from a person came after it, other than an answer to another card from the same run. Pressed, or once anyone writes something that is not an answer to a card of the same run, the row is removed, and it is not drawn again when the conversation is reopened. The person's message shows what was chosen.
 - No `Something else`: the message field is right there.
 
 ### 3.2 A picker (`choices`)
@@ -347,7 +347,7 @@ Every card of section 3 has these states. A slot card maps its own states onto t
 | Answered | This person answered | the body is replaced by one line in `text-2` | `You chose {labels}.`, `You answered: {text}`, `You chose {labels} and answered: {text}`, `You sent this form.` with the facts under it |
 | Answered on another device | The answer arrived from elsewhere while this card was open | the answered line, and the note (`Info`) | `Answered on another device.` |
 | Answered by someone else | In a conversation shared with other people, the person the run acts for answered, and this viewer is someone else there | the line | `{person} chose {labels}.`, `{person} answered: {text}`, `{person} sent this form.` |
-| Closed | A `conversation.show` card no one answered, and a message from a person came after it | the body without the action row, options drawn as text, and the line | `Closed. The conversation went on.` |
+| Closed | A `conversation.show` card no one answered, and a person sent a message after it that is not an answer to a card of the same run | the body without the action row, options drawn as text, and the line | `Closed. The conversation went on.` |
 | Expired | An `ask.person` card whose run ended (stopped, failed, or past the wait limit of #485) before an answer | the body without the action row, and the line | `Expired. The run ended before an answer.` |
 | Skipped | An `ask.person` card the person skipped | the line | `You skipped this question.` |
 | Failed | The answer could not be sent | the body as it was, what was typed kept, the note (`Danger`) and `Try again` (`Quiet`) in the action row after `Send answer` | `DroverHand could not send your answer. {failure sentence}` |
@@ -368,7 +368,7 @@ A card is drawn from what the server stored, live and later alike. There is no c
 
 | Kind | Where the card comes from | Where its state comes from |
 | --- | --- | --- |
-| `conversation.show` | the call's `tool_result` part: the validated card as JSON, with `fallback` | an `answer` part in a later person message names the call: Answered. Any later person message without one: Closed. Otherwise Waiting |
+| `conversation.show` | the call's `tool_result` part: the validated card as JSON, with `fallback` | an `answer` part in a later person message names the call: Answered. A later person message that is not an answer to another card of the same run: Closed. Otherwise Waiting |
 | `ask.person` | the call's arguments and its `tool.approval_requested` event (#544) | the call's status and result: waiting is Waiting, answered is Answered, skipped is Skipped; the run ended while waiting is Expired |
 | Slot cards | as each issue says | as each issue says |
 
@@ -377,7 +377,7 @@ A card is drawn from what the server stored, live and later alike. There is no c
 - A reopened conversation shows the same cards in the same places, with the same answers, from `GET .../messages` and the run's stored events. A test replays a recorded event log and compares the two drawings (`AgentCardTests.A_reopened_conversation_draws_the_same_cards_and_answers`).
 - A card belongs to the message version it was sent in. When a person edits an earlier message or asks for another reply, the cards of the version not shown are not shown either.
 - An answer sent from another device arrives as a person message (`conversation.show`) or as the call's change (`ask.person`), and the open card changes to Answered on another device.
-- The server refuses a second answer, and an answer after a later person message, with 409 and the sentence `This card was already answered or the conversation went on.` The client then shows the state the server holds.
+- The server refuses a second answer, and an answer after a later person message that is not an answer to another card of the same run, with 409 and the sentence `This card was already answered or the conversation went on.` The client then shows the state the server holds.
 - Search (#703 and after) finds a card by its fallback text. The Markdown and JSON exports write the fallback and the answer.
 
 ## 7. Contracts
@@ -483,7 +483,7 @@ No new run event type. A card travels in the standard tool events and the stored
 | The call | `ToolCallId` is not a completed `conversation.show` call in this `threadId` of this `spaceId`, in the message version shown (section 6) |
 | The kind | the stored card is not `replies`, `choices` or `form`. A `checklist`, `table`, `board` or unknown kind has no answer |
 | The sender | not the run's `PrincipalUserId` (403, above) |
-| Once | the card was already answered, or a person's message came after it (409, section 6) |
+| Once | the card was already answered, or a person's message that is not an answer to another card of the same run came after it (409, section 6) |
 | Choices | an index outside the stored list, an index given twice, more than one index for `replies` or when `Multiple` is false, or none at all without `Text` |
 | Something else | `Text` on a kind that does not offer it, or `Text` over the message length limit |
 | Form values | a key the stored form does not declare, a required field missing, a `number` outside its finite `min` and `max` range, a date that is not a real `yyyy-mm-dd` day, or a value outside the shown choices. When a choice field uses `Something else`, its key is in `otherFields` and its value is single-line plain text |
@@ -570,6 +570,7 @@ Built bottom up. Each issue is one pull request.
 - [ ] Bot text with markdown, a link or an emoji code is drawn as that literal text (`AgentCardTests.Bot_text_is_plain_text`).
 - [ ] Every state of section 5 has its exact words (`AgentCardTests.Each_state_has_its_exact_words`, one case per row).
 - [ ] A reopened conversation draws the same cards with the same answers (`AgentCardTests.A_reopened_conversation_draws_the_same_cards_and_answers`).
+- [ ] An answer to one card leaves the other cards of the same run answerable, and a typed message closes every unanswered card (`tests/Drover.Engine.Tests`, `CardAnswersTests.Answering_one_of_three_cards_from_a_run_leaves_the_other_two_answerable`, `CardAnswersTests.A_typed_message_after_the_cards_closes_every_unanswered_card`; `tests/Drover.Presentation.Tests`, `AgentCardsTests.Sibling_cards_stay_open_in_the_client_after_one_is_answered`).
 - [ ] Every card in `src/Drover.Native/Chat` is drawn in `CardFrame` (`NativeInterfaceRuleTests.Every_card_in_a_conversation_uses_the_card_frame`).
 - [ ] At 360 px every kind fits with no sideways scroll of the conversation, by keyboard and touch, at 200 percent text (`tests/Drover.Native.UITests`, `AgentCardChecks.Every_kind_fits_at_360_and_works_by_keyboard`).
 - [ ] No card uses `ion` or `violet`, and nothing on a card animates.
