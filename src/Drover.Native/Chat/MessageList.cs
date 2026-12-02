@@ -532,6 +532,7 @@ public sealed class MessageList : Grid
             Delete = list.OnDelete is null ? null : list.Delete,
             ChangeText = list.OnChangeText is null ? null : list.ChangeText,
             Answered = answered,
+            FocusAnswer = callId => FocusAnswer(callId, null),
         };
 
         return parameters = now == parameters ? parameters : now;

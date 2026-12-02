@@ -107,8 +107,22 @@
   {
     "seq": 16,
     "runId": "0196f1a0-0000-7000-8000-000000000131",
+    "type": "message.delivered",
+    "data": "{\"message\":{\"id\":\"0196f1a0-0000-7000-8000-000000000137\",\"threadId\":\"0196f1a0-0000-7000-8000-000000000132\",\"position\":137,\"role\":\"user\",\"runId\":null,\"runPrincipalUserId\":null,\"parts\":[{\"kind\":\"text\",\"text\":\"Day: 2026-12-12\"},{\"kind\":\"answer\",\"answer\":{\"toolCallId\":\"0196f1a0-0000-7000-8000-000000000152\",\"values\":{\"day\":\"2026-12-12\"}}}],\"createdAt\":\"2026-11-28T12:00:01Z\"}}",
+    "createdAt": "2026-11-28T12:00:01Z"
+  },
+  {
+    "seq": 17,
+    "runId": "0196f1a0-0000-7000-8000-000000000131",
+    "type": "message.delivered",
+    "data": "{\"message\":{\"id\":\"0196f1a0-0000-7000-8000-000000000138\",\"threadId\":\"0196f1a0-0000-7000-8000-000000000132\",\"position\":138,\"role\":\"user\",\"runId\":null,\"runPrincipalUserId\":null,\"parts\":[{\"kind\":\"text\",\"text\":\"Continue\"},{\"kind\":\"answer\",\"answer\":{\"toolCallId\":\"0196f1a0-0000-7000-8000-000000000150\",\"choices\":[0]}}],\"createdAt\":\"2026-11-28T12:00:02Z\"}}",
+    "createdAt": "2026-11-28T12:00:02Z"
+  },
+  {
+    "seq": 18,
+    "runId": "0196f1a0-0000-7000-8000-000000000131",
     "type": "run.completed",
     "data": "{\"status\":\"completed\",\"attempt\":1}",
-    "createdAt": "2026-11-28T12:00:00Z"
+    "createdAt": "2026-11-28T12:00:02Z"
   }
 ]

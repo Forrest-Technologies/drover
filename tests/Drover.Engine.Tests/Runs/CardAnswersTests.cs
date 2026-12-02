@@ -42,6 +42,21 @@ public sealed class CardAnswersTests(PostgresServer postgres)
         typed.Message!.Parts.OfType<TextPart>().Single().Text.Should().Be("All three\nfor this month");
     }
 
+    [Fact]
+    public async Task The_words_of_an_answer_are_unchanged_by_the_quote()
+    {
+        var (world, threadId, cardId) = await Show(Picker);
+        await using var owned = world;
+        var answer = new CardAnswer(cardId, Choices: [1]);
+        var card = JsonSerializer.Deserialize<CardSpec>(Picker)!;
+
+        (await Post(world, threadId, answer)).Problem.Should().Be(PostProblem.None);
+        var stored = (await world.ReadMessages(threadId)).Single(message => message.Parts.OfType<AnswerPart>().Any());
+
+        stored.Parts.OfType<TextPart>().Single().Text.Should().Be(CardText.Words(card, answer));
+        stored.Parts.OfType<TextPart>().Single().Text.Should().Be("Returns");
+    }
+
     [Theory]
     [InlineData(8, false)]
     [InlineData(-1, false)]

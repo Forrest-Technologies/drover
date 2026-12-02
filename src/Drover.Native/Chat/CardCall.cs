@@ -112,6 +112,9 @@ internal sealed class CardCall : Grid
         model.Show(card);
     }
 
+    /// <summary>Gives an answered card the focus after its quote was pressed.</summary>
+    public void TakeFocus() => answer.TakeFocus();
+
     #endregion
 
     #region Private Methods

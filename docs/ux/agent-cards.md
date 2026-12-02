@@ -46,7 +46,7 @@ What stays markdown: prose, code fences, pipe tables, task lists and diagram fen
 
 ### 1.2 What a press does: sends exactly the shown words, or answers the waiting call
 
-- **`conversation.show`.** A press on a quick reply, or `Send answer` on a picker or a form, posts the person's own message through the normal send route. The client sends only which options were chosen and what the person typed (`CardAnswer`). The server writes the words from the stored, validated card: a quick reply's label, the chosen labels joined with `, `, or one line per form field, `{label}: {value}`. The person's message shows in the conversation as their bubble, and the card shows its answered state.
+- **`conversation.show`.** A press on a quick reply, or `Send answer` on a picker or a form, posts the person's own message through the normal send route. The client sends only which options were chosen and what the person typed (`CardAnswer`). The server writes the words from the stored, validated card: a quick reply's label, the chosen labels joined with `, `, or one line per form field, `{label}: {value}`. The person's message shows in the conversation as their bubble, with the card's title quoted above it. The title falls back to the card's text, then to `{bot}'s question`; a card no longer drawn has a plain quote, and a card still drawn is the way back to it. The card itself shows its answered state.
 - **`ask.person`.** `Send answer` answers the waiting call through `POST .../tool-calls/{id}/answer` (#544). The answer is the call's result and is shown on the card. No bubble is added.
 
 Bot text never becomes an instruction on its own:
@@ -162,7 +162,7 @@ A few short answers under a reply. Pressing one sends it.
 
 - The one kind drawn without the frame's edge and padding: only its action row, directly under the bot's bubble, 8 px below it. The bot's reply above is the question, so the card has no title on screen; its `title` is its accessible name and its fallback.
 - Each reply is a `Quiet` button with its label. No primary.
-- Shown only while it can still be used: on the newest reply, while no message from a person came after it. Pressed, or once anyone writes, the row is removed, and it is not drawn again when the conversation is reopened. The person's message shows what was chosen.
+- Shown only while it can still be used: on the newest reply, while no message from a person came after it. Pressed, or once anyone writes, the row is removed, and it is not drawn again when the conversation is reopened. The person's message shows what was chosen, with the card's title quoted above it.
 - No `Something else`: the message field is right there.
 
 ### 3.2 A picker (`choices`)
@@ -344,7 +344,7 @@ Every card of section 3 has these states. A slot card maps its own states onto t
 | --- | --- | --- | --- |
 | Waiting | The card can be answered by this person | the body and the action row. Edge `warn`. Badge | `Waiting for you` |
 | Sending | After `Send answer` or a quick reply, until the server answers | every control disabled, the line in `text-3` in the note's place | `Sending your answer.` |
-| Answered | This person answered | the body is replaced by one line in `text-2` | `You chose {labels}.`, `You answered: {text}`, `You chose {labels} and answered: {text}`, `You sent this form.` with the facts under it |
+| Answered | This person answered | the body is replaced by one line in `text-2`, and the person's bubble quotes the card's title above its words | `You chose {labels}.`, `You answered: {text}`, `You chose {labels} and answered: {text}`, `You sent this form.` with the facts under it |
 | Answered on another device | The answer arrived from elsewhere while this card was open | the answered line, and the note (`Info`) | `Answered on another device.` |
 | Answered by someone else | In a conversation shared with other people, the person the run acts for answered, and this viewer is someone else there | the line | `{person} chose {labels}.`, `{person} answered: {text}`, `{person} sent this form.` |
 | Closed | A `conversation.show` card no one answered, and a message from a person came after it | the body without the action row, options drawn as text, and the line | `Closed. The conversation went on.` |
@@ -358,7 +358,7 @@ A card the server refused is never drawn: the call is a failed step in the bot's
 
 A `table`, a `checklist` and a `board` have no answer, so they have only Waiting (drawn without badge or edge, as content) and Not shown.
 
-Quick replies have Waiting, Sending and Failed only. After Sending they are removed (3.1). A failure brings the row back with the note under it.
+Quick replies have Waiting, Sending and Failed only. After Sending they are removed (3.1), while the person's answer keeps the card's title above its bubble. A failure brings the row back with the note under it.
 
 Announcements: a new card that waits for this person is announced once, politely: `{bot} asks: {title}`. A failure is announced assertively. The answered, closed and expired lines are not announced, because the person's message or the run's end already is.
 

@@ -89,7 +89,9 @@ public static class Conversations
         MarkReplyEnds(conversation, run, entry => reader?.MayRead(principals.GetValueOrDefault(entry.Key)) ?? false);
 
         AddUnplaced(conversation, unplaced, run, handover);
+        var applyQuotes = CardQuotes.Apply(conversation, shown);
         CardStates.Apply(conversation, shown, cardReader);
+        applyQuotes();
         PlaceVersions(conversation, shown);
         return LeadToRuns(conversation, shown);
     }

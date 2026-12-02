@@ -442,6 +442,7 @@ const screens = [
     ...Object.keys(displayCalls).map(name => [name, `/talk/${botId}`, 'Sample bot']),
     ['conversation-picker-answered-elsewhere', `/talk/${botId}`, 'Sample bot'],
     ['conversation-quick-replies', `/talk/${botId}`, 'Sample bot'],
+    ['conversation-card-answer-quote', `/talk/${botId}`, 'Sample bot'],
     ['conversation-load-failed', `/talk/${botId}`, 'Sample bot'],
     ['share-empty', '/share', 'Share to DroverHand'],
     ['models', '/models', 'Model connections'],
@@ -1022,7 +1023,8 @@ try {
                     }
 
                     const sideChat = address.endsWith(`/threads/${sideLinkThread.id}/messages`);
-                    body = current === 'conversation-picker' ? cardConversation(pickerCall)
+                    body = current === 'conversation-card-answer-quote' ? cardFixture
+                        : current === 'conversation-picker' ? cardConversation(pickerCall)
                         : current === 'conversation-form' ? cardConversation(formCall)
                         : Object.hasOwn(displayCalls, current)
                             ? cardConversation(displayCalls[current], current === 'conversation-unknown-card' ? unknownCard : null)
@@ -1269,6 +1271,7 @@ try {
                     || name === 'sentence-rule-reply'
                     || name === 'conversation-load-failed'
                     || name === 'conversation-picker' || name === 'conversation-quick-replies'
+                    || name === 'conversation-card-answer-quote'
                     || name === 'conversation-picker-answered-elsewhere' || name === 'conversation-approval' || name === 'conversation-form'
                     || Object.hasOwn(displayCalls, name)) {
                     // A fresh runtime, so the conversation reads from the start and meets the failed answer.
@@ -1592,6 +1595,9 @@ try {
                 }
                 if (name === 'conversation-picker' || name === 'conversation-quick-replies') {
                     await checkCardResponse(page, width, theme, name === 'conversation-picker');
+                }
+                if (name === 'conversation-card-answer-quote') {
+                    await checkCardAnswerQuote(page, width);
                 }
                 if (name === 'conversation-form') {
                     await checkCardForm(page, width, theme);
@@ -2982,6 +2988,45 @@ async function checkCardResponse(page, width, theme, picker) {
         assert.deepEqual(body.answer.choices, [0]);
         await quick.waitFor({ state: 'hidden' });
     }
+}
+
+async function checkCardAnswerQuote(page, width) {
+    const quickTitle = page.getByText('Next', { exact: true });
+    const quickAnswer = page.getByText('Continue', { exact: true });
+    const pickerTitle = pickerCard.title;
+    const pickerQuote = page.getByRole('button', { name: `Show the question: ${pickerTitle}`, exact: true });
+    const pickerAnswer = page.getByRole('group', { name: `Answer to ${pickerTitle}. You said`, exact: true })
+        .getByText('Returns', { exact: true });
+
+    await quickTitle.waitFor({ state: 'attached', timeout: 10000 });
+    await quickAnswer.waitFor({ state: 'attached', timeout: 10000 });
+    await pickerQuote.waitFor({ state: 'attached', timeout: 10000 });
+    await pickerAnswer.waitFor({ state: 'attached', timeout: 10000 });
+    assert.equal(await page.getByRole('button', { name: 'Show the question: Next', exact: true }).count(), 0,
+        'A quick-replies quote is plain text after the card is gone.');
+
+    for (const [title, answer] of [[quickTitle, quickAnswer], [pickerQuote, pickerAnswer]]) {
+        const titleBox = await title.boundingBox();
+        const answerBox = await answer.boundingBox();
+        assert(titleBox && answerBox, 'The quote and its answer must both have bounds.');
+        assert(titleBox.y + titleBox.height <= answerBox.y + 1, 'The question must stand above the answer bubble.');
+        assert(titleBox.x >= 0 && titleBox.x + titleBox.width <= width + 1,
+            'The quote must fit inside the conversation.');
+        assert(answerBox.x >= 0 && answerBox.x + answerBox.width <= width + 1,
+            'The answer must fit inside the conversation.');
+    }
+
+    await pickerQuote.press('Enter');
+    await page.waitForFunction(() =>
+        document.activeElement?.getAttribute('aria-label') === 'You chose Returns.',
+    null, { timeout: 10000 });
+    const cardTitle = page.getByRole('heading', { name: pickerTitle, exact: true });
+    await cardTitle.waitFor({ state: 'attached', timeout: 10000 });
+    const bounds = await cardTitle.boundingBox();
+    assert(bounds && bounds.y >= 0 && bounds.y + bounds.height <= page.viewportSize().height,
+        'Pressing the quote brings the picker card into view.');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
+        'Card-answer quotes must not make the conversation scroll sideways.');
 }
 
 async function checkCardForm(page, width, theme) {
