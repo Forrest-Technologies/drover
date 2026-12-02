@@ -3135,7 +3135,9 @@ async function checkMessageReply(page, width, theme) {
         await reply.press('Enter');
         await remove.waitFor({ state: 'attached' });
         const words = `Sample reply ${index + 1}`;
+        await focusWhenSettled(page, field, 'Message to Sample bot');
         await field.pressSequentially(words);
+        assert.equal(await field.inputValue(), words);
         const posted = page.waitForRequest(request => request.method() === 'POST'
             && new URL(request.url()).pathname === `/api/spaces/${spaceId}/threads/${thread.id}/messages`);
         await page.getByRole('button', { name: 'Send', exact: true }).press('Enter');
@@ -3144,8 +3146,18 @@ async function checkMessageReply(page, width, theme) {
         const quote = page.getByRole('button', { name: `Show ${author}'s message: ${source.parts[0].text}`, exact: true });
         await quote.waitFor({ state: 'attached' });
         await page.screenshot({ path: path.join(pictures, `reply-sent-${index}-${width}-${theme}.png`) });
-        await quote.press('Enter');
-        await page.waitForFunction(id => document.activeElement?.id === id, await message.getAttribute('id'));
+        await focusWhenSettled(page, quote, 'The sent reply quote');
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(id => document.activeElement?.id === id, await message.getAttribute('id'))
+            .catch(async error => {
+                await page.screenshot({ path: path.join(pictures, `reply-source-failed-${index}-${width}-${theme}.png`) });
+                const state = await page.evaluate(() => ({
+                    focus: document.activeElement?.outerHTML,
+                    messages: [...document.querySelectorAll('[elementtype="ChatEntry"]')]
+                        .map(message => ({ id: message.id, name: message.getAttribute('aria-label') })),
+                }));
+                throw new Error(`The quote did not focus its source: ${JSON.stringify(state)}`, { cause: error });
+            });
         const landed = await message.boundingBox();
         assert(landed && landed.y >= 0 && landed.y + landed.height <= page.viewportSize().height);
         await page.reload();
