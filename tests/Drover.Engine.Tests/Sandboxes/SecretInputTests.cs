@@ -217,17 +217,12 @@ public sealed class SecretInputTests(PostgresServer postgres)
     [Fact]
     public async Task A_focus_change_after_the_click_refuses_and_types_nothing()
     {
-        var activeWindow = "42";
+        var activeWindowReads = 0;
         var provider = SecretProvider();
-        var baseBehaviour = provider.Behaviour;
-        provider.Behaviour = (command, token, cancellationToken) =>
-            ClickChangesFocus(
-                command,
-                token,
-                () => activeWindow = "43",
-                baseBehaviour,
-                cancellationToken);
-        await using var world = await SecretWorld(provider, Script(), activeWindow: () => activeWindow);
+        await using var world = await SecretWorld(
+            provider,
+            Script(),
+            activeWindow: () => activeWindowReads++ == 0 ? "42" : "43");
         var host = world.StartHost();
         var (_, call) = await Ask(world);
         provider.Commands.Clear();
@@ -461,21 +456,6 @@ public sealed class SecretInputTests(PostgresServer postgres)
         {
             yield return output;
         }
-    }
-
-    private static IAsyncEnumerable<CommandOutput> ClickChangesFocus(
-        CommandRequest command,
-        string token,
-        Action change,
-        Func<CommandRequest, string, CancellationToken, IAsyncEnumerable<CommandOutput>> baseBehaviour,
-        CancellationToken cancellationToken)
-    {
-        if (command.Program == "xdotool" && command.Arguments.Contains("click"))
-        {
-            change();
-        }
-
-        return baseBehaviour(command, token, cancellationToken);
     }
 
     private static async IAsyncEnumerable<CommandOutput> Hold(
