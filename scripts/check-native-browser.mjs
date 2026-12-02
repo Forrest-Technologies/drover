@@ -3600,14 +3600,17 @@ async function checkReactions(page, width, theme) {
     const replyBox = await reply.boundingBox();
     const personBox = await person.boundingBox();
     assert.ok(replyBox && personBox, 'The two messages are laid out.');
-    await page.mouse.move(replyBox.x + replyBox.width / 2, replyBox.y + replyBox.height / 2);
+    // Press the bubble's own edge, not the selectable words, so the hold opens the menu and selects nothing.
+    const pressX = replyBox.x + replyBox.width + 4;
+    const pressY = replyBox.y + replyBox.height / 2;
+    await page.mouse.move(pressX, pressY);
     await page.mouse.down();
     await page.waitForTimeout(900);
     await page.mouse.up();
 
     const love = page.getByRole('button', { name: 'Love', exact: true });
     if (await love.count() === 0) {
-        await page.mouse.click(replyBox.x + replyBox.width / 2, replyBox.y + replyBox.height / 2, { button: 'right' });
+        await page.mouse.click(pressX, pressY, { button: 'right' });
     }
 
     await love.waitFor({ state: 'attached', timeout: 10000 });
