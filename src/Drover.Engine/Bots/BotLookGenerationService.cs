@@ -17,7 +17,7 @@ public sealed class BotLookGenerationService(
 {
     #region Private Fields
 
-    private const int MaxDescriptionCharacters = 1500;
+    internal const int MaxDescriptionCharacters = 1500;
 
     #endregion
 
@@ -88,38 +88,20 @@ public sealed class BotLookGenerationService(
         List<GeneratedBotLookOption> options = [];
         for (var number = 1; number <= request.Count; number++)
         {
-            ModelImageResult generated;
-            try
+            var (generated, failure) = await GenerateOnce(
+                prepared,
+                ready,
+                description,
+                "1024x1024",
+                null,
+                userId,
+                cancellationToken);
+            if (failure is not null)
             {
-                using var outbound = OutboundAttempt.Begin(prepared.Policy!);
-                generated = await prepared.Generator!.Generate(
-                    ready.For(
-                        new ModelEndpoint(prepared.Connection!.Kind, prepared.Address!)
-                        {
-                            Limits = new DiscoveryLimits(
-                                deployment.Value.Rules.MaxModelListBytes,
-                                deployment.Value.Rules.MaxModelsPerConnection),
-                        }),
-                    ready.Value,
-                    new ModelImageRequest(
-                        description,
-                        prepared.Model!,
-                        "1024x1024",
-                        deployment.Value.Rules.MaxFileBytes),
-                    cancellationToken);
-            }
-            catch (ModelProviderException failure)
-            {
-                logger.LogWarning(
-                    "Generating a bot picture failed through connection {ConnectionId}: {Failure}",
-                    prepared.Connection!.Id,
-                    failure.Failure);
-                return (null, $"Drover could not generate options. {failure.Message}");
+                return (null, $"Drover could not generate options. {failure}");
             }
 
-            await RecordUsage(prepared, generated, userId, cancellationToken);
-
-            var clean = AvatarImage.Clean(generated.Data, deployment.Value.Rules.MaxFileBytes);
+            var clean = AvatarImage.Clean(generated!.Data, deployment.Value.Rules.MaxFileBytes);
             if (clean.Bytes is not { } bytes)
             {
                 return (null, $"Drover could not generate options. {clean.Refusal}");
@@ -135,9 +117,105 @@ public sealed class BotLookGenerationService(
         return (new GeneratedBotLookOptions(options), null);
     }
 
+    /// <summary>
+    /// Makes one frame of an animated look from the same character description, with the accepted picture as the
+    /// reference where the model connection takes one. Usage is recorded for the space like any generated picture.
+    /// </summary>
+    public async Task<(ModelImageResult? Frame, string? Problem)> GenerateFrame(
+        Guid botId,
+        string description,
+        string prompt,
+        string size,
+        Guid userId,
+        ModelReferenceImage? reference,
+        CancellationToken cancellationToken)
+    {
+        if (!deployment.Value.Rules.AllowImageGeneration)
+        {
+            return (null, "This server does not allow generating pictures.");
+        }
+
+        var character = description.Trim();
+        if (character.Length > MaxDescriptionCharacters)
+        {
+            return (null, $"Write a description of up to {MaxDescriptionCharacters} characters.");
+        }
+
+        if (RealPersonLook.Refuses(character))
+        {
+            return (
+                null,
+                string.Join(
+                    ' ',
+                    [
+                        "DroverHand cannot generate a likeness of a real, named person.",
+                        "Describe a made-up person or character.",
+                    ]));
+        }
+
+        var prepared = await Prepare(botId, 1, cancellationToken);
+        if (prepared.Problem is { } problem)
+        {
+            return (null, problem);
+        }
+
+        var ready = await credentials.Ready(prepared.Credential!, cancellationToken);
+        if (ready.Problem is not null)
+        {
+            return (null, $"The image could not be generated. {ready.Message}");
+        }
+
+        return await GenerateOnce(prepared, ready, prompt, size, reference, userId, cancellationToken);
+    }
+
     #endregion
 
     #region Private Methods
+
+    private async Task<(ModelImageResult? Generated, string? Problem)> GenerateOnce(
+        Prepared prepared,
+        ModelCredential ready,
+        string prompt,
+        string size,
+        ModelReferenceImage? reference,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        ModelImageResult generated;
+        try
+        {
+            using var outbound = OutboundAttempt.Begin(prepared.Policy!);
+            generated = await prepared.Generator!.Generate(
+                ready.For(
+                    new ModelEndpoint(prepared.Connection!.Kind, prepared.Address!)
+                    {
+                        Limits = new DiscoveryLimits(
+                            deployment.Value.Rules.MaxModelListBytes,
+                            deployment.Value.Rules.MaxModelsPerConnection),
+                    }),
+                ready.Value,
+                new ModelImageRequest(
+                    prompt,
+                    prepared.Model!,
+                    size,
+                    deployment.Value.Rules.MaxFileBytes)
+                {
+                    Reference = prepared.Generator.AcceptsReferenceImage ? reference : null,
+                },
+                cancellationToken);
+        }
+        catch (ModelProviderException failure)
+        {
+            logger.LogWarning(
+                "Generating a bot look picture failed through connection {ConnectionId}: {Failure}",
+                prepared.Connection!.Id,
+                failure.Failure);
+            return (null, failure.Message);
+        }
+
+        await RecordUsage(prepared, generated, userId, cancellationToken);
+        return (generated, null);
+    }
 
     private async Task<Prepared> Prepare(
         Guid botId,

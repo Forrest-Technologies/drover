@@ -108,6 +108,32 @@ public abstract class PolicyMatrixTests(PostgresServer postgres, string preset) 
     }
 
     [Fact]
+    public void MaxLookFramesPerState_is_a_hosted_preset_rule()
+    {
+        var rules = Services.GetRequiredService<IOptions<DeploymentPolicyOptions>>().Value.Rules;
+
+        rules.MaxLookFramesPerState.Should().Be(
+            int.Parse(Setting(nameof(DeploymentPolicy.MaxLookFramesPerState)), CultureInfo.InvariantCulture));
+        if (preset == DeploymentPolicy.HostedName)
+        {
+            rules.MaxLookFramesPerState.Should().Be(DeploymentPolicy.HostedMaxLookFramesPerState);
+        }
+    }
+
+    [Fact]
+    public void MaxLookFrameEdgePixels_is_a_hosted_preset_rule()
+    {
+        var rules = Services.GetRequiredService<IOptions<DeploymentPolicyOptions>>().Value.Rules;
+
+        rules.MaxLookFrameEdgePixels.Should().Be(
+            int.Parse(Setting(nameof(DeploymentPolicy.MaxLookFrameEdgePixels)), CultureInfo.InvariantCulture));
+        if (preset == DeploymentPolicy.HostedName)
+        {
+            rules.MaxLookFrameEdgePixels.Should().Be(DeploymentPolicy.HostedMaxLookFrameEdgePixels);
+        }
+    }
+
+    [Fact]
     public async Task AllowPrivateAddresses_decides_whether_an_outbound_client_may_reach_a_private_address()
     {
         using var target = new TestWebServer(_ => TestWebServer.Ok("reached"));

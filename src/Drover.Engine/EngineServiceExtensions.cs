@@ -87,6 +87,8 @@ public static class EngineServiceExtensions
         services.AddScoped<BotService>();
         services.AddScoped<BotAvatarService>();
         services.AddScoped<BotLookGenerationService>();
+        services.AddSingleton<AnimatedLookPreviews>();
+        services.AddScoped<AnimatedLookService>();
         services.AddScoped<ModelFallbackService>();
         services.AddScoped<BotFileService>();
         services.AddScoped<ExtensionService>();

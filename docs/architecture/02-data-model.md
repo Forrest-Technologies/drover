@@ -94,10 +94,11 @@ Notes:
 - `spaces.settings.model_fallbacks` holds the space's ordered list of up to five fallback models. A bot uses it only when its own list is empty and `use_space_fallbacks` is true. Fallback entries must name a catalog model on a connection of the same space, cannot name a `missing` model, and cannot repeat.
 - `spaces.settings.voice` holds which model writes down speech, reads aloud and holds live calls for the space (`listen`, `speak`, `live`: a connection, a model, and optionally a voice). A slot left out is chosen by the server ([15-model-providers.md](15-model-providers.md#voice)). No table and no migration: recordings and audio are never stored.
 - `memory_settings` holds `enabled`, `compaction` (`summarization`, the default, or `sliding_window`), `compact_at_tokens`, `compact_at_percent`, `keep_recent_messages`, `max_note_characters`, and `max_notes_characters`. They are stored and edited now. `enabled` turns the bot's notes about its person on (see `memories` below); off, its memory tools are not offered and nothing is recalled. `max_note_characters` and `max_notes_characters` narrow the server's limits on notes; the editor does not show them yet and saves them back unchanged. Shortening starts where `compact_at_tokens` says; without it, at `compact_at_percent` (default 50) of what the model can read, which is its context less the room kept for the answer (`CompactionThreshold`, shared by the server and the editor, which says the resulting size under the choice). A sliding window drops the oldest messages from the outgoing history at that point; summarization uses a main thread's stored summary and the messages after it. `keep_recent_messages` (default 6) are always left alone by both. Earlier releases also stored `none`, `truncation` and `tool_results`: a migration rewrote them (`none` and `tool_results` to `summarization`, `truncation` to `sliding_window`), and the code reads any such word, or an unknown one, as the nearest strategy left, so a bot always loads. A request that still posts one is accepted the same way. Whatever the strategy, the final request to the model is also fitted to the model's context (`RequestCompaction`) as a last resort, and the transcript is never changed.
-- `avatar` holds an optional `emoji` and `file_id`. A picture id names a square raster file of the same space. With
-  neither, the interface draws the bot's character from its name and id. Changing to the character or replacing the
-  picture clears the old bot-owned file row only after no other bot refers to it; the durable deletion receipt then
-  removes its blob.
+- `avatar` holds an optional `emoji`, `file_id`, `sheet_file_id`, and a `sheet` object with the frame size and each
+  state's frames and timing. A picture id names a square raster file of the same space. A sheet id names a PNG of the
+  same space that belongs to this bot. With neither, the interface draws the bot's character from its name and id.
+  Changing to the character or replacing the picture or sheet clears the old bot-owned file row only after no other
+  bot refers to it; the durable deletion receipt then removes its blob.
 - Every column of `bots` that a person may set has a path through the API, and a test walks the entity to hold that. `id`, `parent_bot_id`, `depth`, and the two `created_by` columns are set by the server; `status` changes through pause, resume, and remove, and remove is soft: the row and its history stay.
 - A schedule's `next_run_at` is computed when the schedule is saved, in UTC, from its cron expression and time zone, and again each time it comes due, counted from that moment. A schedule that is off has none. While the scheduler holds a claim on it, it is the end of that claim ([03-run-lifecycle.md](03-run-lifecycle.md#schedules)). `last_run_id`, `last_run_at`, and `last_outcome` say what happened the last time it was due; `last_run_id` has no foreign key, so a run can be removed without touching the schedule that started it; a status read for a run that is gone is simply not shown.
 - `messages.schedule_id` names the schedule that sent a message for its author, who did not type it. It has no foreign key, so the message still reads as sent by a schedule after the schedule is removed.
@@ -247,6 +248,10 @@ Notes on `files`:
   the upload and writing it again at no more than 256 pixels on each edge, so source metadata cannot reach a client
   and a phone photo does not become a large stored file. PNG, JPEG and WebP are the only accepted formats. The upload,
   decode, and file-store read or write run with no tenant scope open.
+- A bot's animation sheet has `bot_id` set and the space-wide audience, and `avatar.sheet_file_id` names it. It is a
+  clean PNG laid out as a grid of frames, so every frame index lies inside the image. The server checks the sheet and
+  its description when the bot is saved: every run state is present, an optional expression state falls back to its run
+  state, a frame lasts at least 40 ms, and the frame count and edge stay within the deployment and space rules.
 - At most one of `thread_id`, `project_id`, and `bot_id` is present. Removing a bot-owned picture row records the
   same durable deletion receipt as another upload. Its quota is released in the database transaction, and the blob is
   removed after commit.
