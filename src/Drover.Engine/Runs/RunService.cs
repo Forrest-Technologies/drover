@@ -409,7 +409,7 @@ public sealed partial class RunService(
         CardAnswer? answer,
         IReadOnlyList<MessagePart>? referenced)
     {
-        IReadOnlyList<MessagePart> words = referenced is { Count: > 0 } ? referenced : BuildTextPart(text);
+        var words = referenced is { Count: > 0 } ? referenced : BuildTextPart(text);
         return new()
         {
             Role = MessageRole.User,
@@ -504,12 +504,21 @@ public sealed partial class RunService(
     private static string? ChooseFirstTitle(
         string text,
         IReadOnlyList<StoredFile> attached,
-        IReadOnlyList<MessagePart>? referenced) =>
-        !string.IsNullOrWhiteSpace(text)
-            ? text
-            : attached.FirstOrDefault()?.Name
-                ?? referenced?.OfType<ThreadReferencePart>().FirstOrDefault()?.Title
-                ?? referenced?.OfType<BotMentionPart>().FirstOrDefault()?.BotName;
+        IReadOnlyList<MessagePart>? referenced)
+    {
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            return text;
+        }
+
+        if (attached.Count > 0)
+        {
+            return attached[0].Name;
+        }
+
+        return referenced?.OfType<ThreadReferencePart>().FirstOrDefault()?.Title
+            ?? referenced?.OfType<BotMentionPart>().FirstOrDefault()?.BotName;
+    }
 
     private static void TitleFromFirstMessage(ChatThread thread, string? text)
     {

@@ -99,11 +99,11 @@ public static class MessageParts
         MessagePart part,
         IReadOnlyDictionary<Guid, FileForModel>? files,
         IReadOnlySet<Guid>? readableThreads) => part switch
-    {
-        ImagePart image => ToContents(image.FileId, image.Name ?? "a picture", files),
-        FilePart file => ToContents(file.FileId, file.Name, files),
-        _ => ToContent(part, readableThreads) is { } content ? [content] : [],
-    };
+        {
+            ImagePart image => ToContents(image.FileId, image.Name ?? "a picture", files),
+            FilePart file => ToContents(file.FileId, file.Name, files),
+            _ => ToContent(part, readableThreads) is { } content ? [content] : [],
+        };
 
     private static IEnumerable<AIContent> ToContents(Guid fileId, string name, IReadOnlyDictionary<Guid, FileForModel>? files)
     {
