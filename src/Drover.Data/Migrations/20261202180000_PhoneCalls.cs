@@ -16,6 +16,7 @@ public partial class PhoneCalls : Migration
             {
                 id = table.Column<Guid>(type: "uuid", nullable: false),
                 space_id = table.Column<Guid>(type: "uuid", nullable: false),
+                audience_user_id = table.Column<Guid>(type: "uuid", nullable: false),
                 bot_id = table.Column<Guid>(type: "uuid", nullable: false),
                 thread_id = table.Column<Guid>(type: "uuid", nullable: false),
                 run_id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -59,9 +60,9 @@ public partial class PhoneCalls : Migration
             columns: new[] { "space_id", "bot_id" });
 
         migrationBuilder.CreateIndex(
-            name: "ix_phone_calls_space_id_thread_id",
+            name: "ix_phone_calls_space_id_thread_id_audience_user_id",
             table: "phone_calls",
-            columns: new[] { "space_id", "thread_id" });
+            columns: new[] { "space_id", "thread_id", "audience_user_id" });
 
         migrationBuilder.CreateIndex(
             name: "ix_phone_calls_principal_user_id",
@@ -82,11 +83,11 @@ public partial class PhoneCalls : Migration
             onDelete: ReferentialAction.Restrict);
 
         migrationBuilder.AddForeignKey(
-            name: "fk_phone_calls_threads_space_id_thread_id",
+            name: "fk_phone_calls_threads_space_id_thread_id_audience_user_id",
             table: "phone_calls",
-            columns: new[] { "space_id", "thread_id" },
+            columns: new[] { "space_id", "thread_id", "audience_user_id" },
             principalTable: "threads",
-            principalColumns: new[] { "space_id", "id" },
+            principalColumns: new[] { "space_id", "id", "audience_user_id" },
             onDelete: ReferentialAction.Restrict);
 
         migrationBuilder.AddForeignKey(
@@ -105,7 +106,7 @@ public partial class PhoneCalls : Migration
             principalColumn: "id",
             onDelete: ReferentialAction.Restrict);
 
-        migrationBuilder.IsolateBySpace("phone_calls");
+        migrationBuilder.IsolateBySpace("phone_calls", audience: true);
     }
 
     /// <inheritdoc />

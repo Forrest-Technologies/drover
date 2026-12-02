@@ -281,11 +281,13 @@ public sealed class PhoneCallToolTests(PostgresServer postgres)
         secondWait.Status.Should().Be(RunStatus.Waiting);
         var calls = await world.ReadToolCalls(runId);
         calls.Should().HaveCount(2);
-        calls.Single(call => call.Id != firstCall.Id).Status.Should().Be(ToolCallStatus.PendingApproval);
+        var secondCall = calls.Single(call => call.Id != firstCall.Id);
+        secondCall.Status.Should().Be(ToolCallStatus.PendingApproval);
+        secondCall.Arguments.GetProperty("phone_number").GetString().Should().Be("+15555550101");
         provider.Calls.Should().ContainSingle();
         provider.Calls.Single().Request.PhoneNumber.Should().Be("+15555550100");
 
-        await world.Decide(calls.Single(call => call.Id != firstCall.Id).Id, approved: true);
+        await world.Decide(secondCall.Id, approved: true);
         var done = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
         done.Status.Should().Be(RunStatus.Completed, done.Error?.Message);
         provider.Calls.Select(call => call.Request.PhoneNumber)

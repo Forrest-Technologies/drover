@@ -18,7 +18,7 @@ public sealed class PhoneCallMapping : IEntityTypeConfiguration<PhoneCall>
         builder.HasEnumColumn(call => call.Status);
         builder.HasIndex(call => new { call.SpaceId, call.RunId });
         builder.WithinSpace<PhoneCall, Bot>(nameof(PhoneCall.BotId));
-        builder.WithinSpace<PhoneCall, ChatThread>(nameof(PhoneCall.ThreadId));
+        builder.WithinSpace<PhoneCall, ChatThread>(nameof(PhoneCall.ThreadId), audience: true);
         builder.WithinSpace<PhoneCall, Run>(nameof(PhoneCall.RunId));
         builder.ReferencesUser(nameof(PhoneCall.PrincipalUserId));
     }

@@ -30,7 +30,7 @@ public sealed class ToolCardsTests
 
         var card = call.ToCard();
 
-        card.Label.Should().Be("Placing a phone call");
+        card.Label.Should().Be("Place a phone call");
         card.Request.Should().Be("place a phone call");
         card.Summary.Should().Be("+15555550100");
         card.Facts.Select(fact => (fact.Name, fact.Value)).Should().Equal(

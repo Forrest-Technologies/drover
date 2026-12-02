@@ -37,7 +37,15 @@ public static class PhoneTools
             ToolSensitivity.Write,
             async (call, cancellationToken) =>
             {
-                var plan = Read(call.Arguments, maxDurationMinutes);
+                var storedArguments = await call.Tenant.Transact(
+                    async services =>
+                    {
+                        var row = await services.GetRequiredService<ToolCallRepository>()
+                            .GetToolCall(call.ToolCallId, cancellationToken);
+                        return row?.Arguments ?? call.Arguments;
+                    },
+                    cancellationToken);
+                var plan = Read(storedArguments, maxDurationMinutes);
                 EnsureCallable(plan.PhoneNumber);
                 var prepared = await call.Tenant.Transact(
                     services => services.GetRequiredService<PhoneCallService>()
@@ -66,6 +74,7 @@ public static class PhoneTools
                 {
                     BotId = call.BotId,
                     ThreadId = threadId,
+                    AudienceUserId = call.AudienceUserId,
                     RunId = call.RunId,
                     PrincipalUserId = call.Tenant.UserId,
                     ProviderKind = prepared.Provider.Kind,

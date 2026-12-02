@@ -544,6 +544,7 @@ public sealed class RunGovernor(
             BeginModelCall = session.BeginToolModelCall,
             RecordModelUsage = Record,
             ThreadId = session.Thread.Id,
+            AudienceUserId = session.Thread.AudienceUserId,
             IsDelegated = session.RootRunId != session.RunId,
             Approved = toolCall.Approved,
             EarlierCallsOfSameTool = toolCall.EarlierCallsOfSameTool,

@@ -1711,6 +1711,10 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Drover.Domain.Phone.PhoneCall", b =>
             {
+                b.Property<Guid>("AudienceUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("audience_user_id");
+
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid")
                     .HasColumnName("id");
@@ -1789,8 +1793,8 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("SpaceId", "RunId")
                     .HasDatabaseName("ix_phone_calls_space_id_run_id");
 
-                b.HasIndex("SpaceId", "ThreadId")
-                    .HasDatabaseName("ix_phone_calls_space_id_thread_id");
+                b.HasIndex("SpaceId", "ThreadId", "AudienceUserId")
+                    .HasDatabaseName("ix_phone_calls_space_id_thread_id_audience_user_id");
 
                 b.ToTable("phone_calls", t =>
                     {
@@ -3994,11 +3998,11 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
 
                 b.HasOne("Drover.Domain.Threads.ChatThread", null)
                     .WithMany()
-                    .HasForeignKey("SpaceId", "ThreadId")
-                    .HasPrincipalKey("SpaceId", "Id")
+                    .HasForeignKey("SpaceId", "ThreadId", "AudienceUserId")
+                    .HasPrincipalKey("SpaceId", "Id", "AudienceUserId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
-                    .HasConstraintName("fk_phone_calls_threads_space_id_thread_id");
+                    .HasConstraintName("fk_phone_calls_threads_space_id_thread_id_audience_user_id");
             });
 
         modelBuilder.Entity("Drover.Domain.Runs.RunEvent", b =>

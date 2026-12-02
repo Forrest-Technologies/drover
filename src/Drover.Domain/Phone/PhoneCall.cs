@@ -3,13 +3,15 @@ namespace Drover.Domain.Phone;
 /// <summary>
 /// One outbound call placed for a bot's run in a space. Its provider-specific id is scoped to that space.
 /// </summary>
-public sealed class PhoneCall : ISpaceOwned
+public sealed class PhoneCall : ISpaceOwned, IAudienceScoped
 {
     #region Properties
 
     public Guid Id { get; set; } = Guid.CreateVersion7();
 
     public Guid SpaceId { get; set; }
+
+    public Guid AudienceUserId { get; set; }
 
     public Guid BotId { get; set; }
 
