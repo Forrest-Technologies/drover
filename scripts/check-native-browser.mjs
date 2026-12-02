@@ -3456,8 +3456,9 @@ async function checkReactions(page, width, theme) {
     await page.getByRole('button', { name: 'Bad, you', exact: true }).dispatchEvent('click');
     await page.getByRole('button', { name: 'Bad, you', exact: true }).waitFor({ state: 'detached', timeout: 10000 });
 
-    // A save the server refuses puts the chip back, and a toast says why.
-    await page.mouse.click(replyBox.x + replyBox.width / 2, replyBox.y + replyBox.height / 2, { button: 'right' });
+    // A save the server refuses puts the chip back, and a toast says why. The person's message is at the foot of
+    // the conversation and keeps its More button, so the menu opens there without depending on a stale position.
+    await page.getByRole('button', { name: 'More actions for your message', exact: true }).dispatchEvent('click');
     await love.waitFor({ state: 'attached', timeout: 5000 });
     await page.getByRole('button', { name: 'Question', exact: true }).dispatchEvent('click');
     await page.locator('[aria-label^="DroverHand could not save that reaction"]').first()
