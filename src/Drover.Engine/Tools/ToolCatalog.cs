@@ -55,13 +55,18 @@ public sealed class ToolCatalog(ToolRepository tools, ToolConnectionRepository c
         return true;
     }
 
-    /// <summary>Adds the rows that are missing, refreshes the ones whose definition changed, and returns all of them.</summary>
+    /// <summary>
+    /// Adds the rows that are missing, refreshes the ones whose definition changed, and returns all of them. When any
+    /// built-in is added, flushes pending changes in the open transaction (including anything else the caller has
+    /// tracked) so queries that follow see the new rows.
+    /// </summary>
     public async Task<IReadOnlyList<Tool>> EnsureBuiltins(CancellationToken cancellationToken)
     {
         await tools.LockCatalog(cancellationToken);
         var existing = (await tools.ListBuiltinTools(cancellationToken)).ToDictionary(tool => tool.Name, StringComparer.Ordinal);
         var now = time.GetUtcNow();
         List<Tool> rows = [];
+        var added = false;
 
         foreach (var builtin in registered)
         {
@@ -81,6 +86,7 @@ public sealed class ToolCatalog(ToolRepository tools, ToolConnectionRepository c
                     LastSeenAt = now,
                 };
                 tools.Add(row);
+                added = true;
 
                 if (IsBackfilledToExistingBots(builtin))
                 {
@@ -99,6 +105,11 @@ public sealed class ToolCatalog(ToolRepository tools, ToolConnectionRepository c
             }
 
             rows.Add(row);
+        }
+
+        if (added)
+        {
+            await tools.SaveChanges(cancellationToken);
         }
 
         return rows;

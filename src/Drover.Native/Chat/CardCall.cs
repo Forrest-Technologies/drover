@@ -61,7 +61,7 @@ internal sealed class CardCall : Grid
                 BuildQuickReplies(replies);
                 break;
             case ChoicesSpec options:
-                choices.SetChoices(options.Title, options.Choices, options.Multiple);
+                choices.SetChoices(options.Title, options.Choices, options.Multiple ?? false);
                 choices.Chosen += Choose;
                 other.RegisterPropertyChangedCallback(Field.ValueProperty, (_, _) => ChangeOtherText());
                 other.Submitted += async (_, _) => await Post();
@@ -166,7 +166,7 @@ internal sealed class CardCall : Grid
         other.Error = null;
         if (model.Card is ChoicesSpec options && index == options.Choices.Count)
         {
-            if (options.Multiple && model.OtherOpen)
+            if (options.Multiple is true && model.OtherOpen)
             {
                 model.Back();
             }

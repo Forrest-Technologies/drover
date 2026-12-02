@@ -1079,7 +1079,12 @@ public sealed partial class RunExecutor(
 
     private static ToolCompleted Settled(RunSession session, Guid callId, ToolCall? row) =>
         row is { Result: { } result, Status: not ToolCallStatus.Running }
-            ? new ToolCompleted(callId, row.Status.ToString().ToLowerInvariant(), row.IsError, session.Preview(result), Duration(row))
+            ? new ToolCompleted(
+                callId,
+                row.Status.ToString().ToLowerInvariant(),
+                row.IsError,
+                session.Preview(result, session.FindTool(row.ToolId)?.ModelName),
+                Duration(row))
             : new ToolCompleted(callId, "interrupted", true, "interrupted, outcome unknown", 0);
 
     private static long Duration(ToolCall row) =>

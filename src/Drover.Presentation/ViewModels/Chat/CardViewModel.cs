@@ -98,7 +98,7 @@ public sealed class CardViewModel(ToolCard tool, Func<CardAnswer, Task<string?>>
             return;
         }
 
-        if (!choices.Multiple)
+        if (choices.Multiple is not true)
         {
             selected.Clear();
             OtherOpen = false;
@@ -119,7 +119,7 @@ public sealed class CardViewModel(ToolCard tool, Func<CardAnswer, Task<string?>>
             return;
         }
 
-        if (!choices.Multiple)
+        if (choices.Multiple is not true)
         {
             selected.Clear();
         }
@@ -210,7 +210,7 @@ public sealed class CardViewModel(ToolCard tool, Func<CardAnswer, Task<string?>>
     {
         if (string.IsNullOrWhiteSpace(value))
         {
-            return showRequired && field.Required ? $"{field.Label} is needed." : null;
+            return showRequired && field.Required is true ? $"{field.Label} is needed." : null;
         }
 
         if (value.Any(char.IsControl))
