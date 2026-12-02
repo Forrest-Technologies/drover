@@ -131,7 +131,13 @@ public sealed class RunGovernor(
         await session.Writer.Append(
             session.RunId,
             RunEventTypes.DelegationCompleted,
-            new DelegationCompleted(toolCallId, child.RunId, child.BotId, report.Outcome.ToString().ToLowerInvariant(), session.Preview(outcome.Result)));
+            new DelegationCompleted(
+                toolCallId,
+                child.RunId,
+                child.BotId,
+                report.Outcome.ToString().ToLowerInvariant(),
+                session.Preview(outcome.Result),
+                report.HandoffMessageId));
         await session.CompleteTool(callId, outcome);
         return outcome;
     }

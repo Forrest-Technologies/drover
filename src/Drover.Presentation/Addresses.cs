@@ -75,6 +75,10 @@ public static class Addresses
     public static string Moment(Guid botId, Guid threadId, Guid messageId, bool inMainConversation) =>
         $"{(inMainConversation ? Talk(botId) : SideChat(botId, threadId))}#{MessageAnchors.Anchor(messageId)}";
 
+    /// <summary>A message in a bot's main conversation.</summary>
+    public static string Moment(Guid botId, Guid messageId) =>
+        $"{Talk(botId)}#{MessageAnchors.Anchor(messageId)}";
+
     /// <summary>The side chats a person has with a bot.</summary>
     public static string SideChats(Guid botId) => $"/talk/{botId}/side";
 

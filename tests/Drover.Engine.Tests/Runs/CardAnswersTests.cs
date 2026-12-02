@@ -30,6 +30,47 @@ public sealed class CardAnswersTests(PostgresServer postgres)
     }
 
     [Fact]
+    public async Task Answering_one_of_three_cards_from_a_run_leaves_the_other_two_answerable()
+    {
+        var (world, threadId, cards) = await ShowThree();
+        await using var owned = world;
+
+        (await Post(world, threadId, new CardAnswer(cards[1], Choices: [1]))).Problem.Should().Be(PostProblem.None);
+        (await Post(world, threadId, new CardAnswer(cards[0], Choices: [0]))).Problem.Should().Be(PostProblem.None);
+        (await Post(world, threadId, new CardAnswer(cards[2], Choices: [2]))).Problem.Should().Be(PostProblem.None);
+
+        var answered = (await world.ReadMessages(threadId)).SelectMany(message => message.Parts).OfType<AnswerPart>()
+            .Select(part => part.ToolCallId);
+        answered.Should().BeEquivalentTo(cards);
+    }
+
+    [Fact]
+    public async Task A_typed_message_after_the_cards_closes_every_unanswered_card()
+    {
+        var (world, threadId, cards) = await ShowThree();
+        await using var owned = world;
+
+        await world.Post(threadId, "I want to do something else.");
+        var answers = await Task.WhenAll(cards.Select((card, index) =>
+            Post(world, threadId, new CardAnswer(card, Choices: [index]))));
+
+        answers.Should().OnlyContain(answer => answer.Problem == PostProblem.Closed);
+    }
+
+    [Fact]
+    public async Task A_card_cannot_be_answered_twice()
+    {
+        var (world, threadId, cardId) = await Show(Picker);
+        await using var owned = world;
+
+        var first = await Post(world, threadId, new CardAnswer(cardId, Choices: [0]));
+        var second = await Post(world, threadId, new CardAnswer(cardId, Choices: [1]));
+
+        first.Problem.Should().Be(PostProblem.None);
+        second.Problem.Should().Be(PostProblem.Closed);
+    }
+
+    [Fact]
     public async Task Something_else_uses_the_typed_words()
     {
         var (world, threadId, cardId) = await Show(Picker);
@@ -147,6 +188,31 @@ public sealed class CardAnswersTests(PostgresServer postgres)
     #endregion
 
     #region Private Methods
+
+    private async Task<(RunWorld World, Guid ThreadId, IReadOnlyList<Guid> CardIds)> ShowThree()
+    {
+        var world = await RunWorld.Create(postgres, new ScriptedModel(
+            [
+                new ToolCallOutput("card0", "conversation_show", Picker),
+                new ToolCallOutput("card1", "conversation_show", Picker),
+                new ToolCallOutput("card2", "conversation_show", Picker),
+            ],
+            [new TextOutput("Choose the next step.")],
+            [new TextOutput("Got it.")],
+            [new TextOutput("Got it.")],
+            [new TextOutput("Got it.")]));
+        world.StartHost();
+        var threadId = await world.NewThread();
+        var runId = await world.Post(threadId, "Show three cards.");
+        await world.WaitForStatus(runId, RunStatus.Completed);
+
+        var calls = await world.ReadToolCalls(runId);
+        calls.Should().HaveCount(3);
+        calls.Should().OnlyContain(call => call.Status == ToolCallStatus.Completed && !call.IsError);
+        var cards = new[] { ToolCallIds.For(runId, "card0"), ToolCallIds.For(runId, "card1"), ToolCallIds.For(runId, "card2") };
+        calls.Select(call => call.Id).Should().BeEquivalentTo(cards);
+        return (world, threadId, cards);
+    }
 
     private async Task<(RunWorld World, Guid ThreadId, Guid CardId)> Show(string card, bool shared = false)
     {
