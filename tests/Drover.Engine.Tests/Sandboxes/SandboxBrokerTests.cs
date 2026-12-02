@@ -1089,17 +1089,11 @@ public sealed class SandboxBrokerTests(PostgresServer postgres)
     {
         var provider = ComputerToolsTests.DesktopProvider();
         await using var world = await SandboxWorld(provider);
-        await GiveSandbox(world, world.BotId, SandboxPolicy.Private, NetworkAccess.Off);
-        await world.Read(async db =>
-        {
-            var bot = await db.Bots.SingleAsync(found => found.Id == world.BotId, RunWorld.Token);
-            bot.SandboxSettings = new SandboxSettings { Network = NetworkAccess.Off, Desktop = true };
-            return true;
-        });
+        await GiveDesktopSandbox(world, world.BotId, NetworkAccess.Off);
         var host = world.StartHost();
         var broker = host.Services.GetRequiredService<SandboxBroker>();
         await broker.Run(Call(world, world.BotId), null, "true", null, null, RunWorld.Token);
-        await GiveSandbox(world, world.BotId, SandboxPolicy.Private, NetworkAccess.Open);
+        await GiveDesktopSandbox(world, world.BotId, NetworkAccess.Open);
         var locks = host.Services.GetRequiredService<SandboxCommandLocks>();
         List<SandboxCommandGate> held = [];
 
@@ -1131,16 +1125,10 @@ public sealed class SandboxBrokerTests(PostgresServer postgres)
     {
         var provider = ComputerToolsTests.DesktopProvider();
         await using var world = await SandboxWorld(provider);
-        await GiveSandbox(world, world.BotId, SandboxPolicy.Private, NetworkAccess.Off);
-        await world.Read(async db =>
-        {
-            var bot = await db.Bots.SingleAsync(found => found.Id == world.BotId, RunWorld.Token);
-            bot.SandboxSettings = new SandboxSettings { Network = NetworkAccess.Off, Desktop = true };
-            return true;
-        });
+        await GiveDesktopSandbox(world, world.BotId, NetworkAccess.Off);
         var broker = world.StartHost().Services.GetRequiredService<SandboxBroker>();
         await broker.Run(Call(world, world.BotId), null, "true", null, null, RunWorld.Token);
-        await GiveSandbox(world, world.BotId, SandboxPolicy.Private, NetworkAccess.Open);
+        await GiveDesktopSandbox(world, world.BotId, NetworkAccess.Open);
         var person = new SandboxCaller(world.Hosts[^1].Services.GetRequiredService<RunScopes>().For(world.SpaceId, world.UserId), world.BotId);
 
         await broker.Screenshot(person, wake: false, RunWorld.Token);
@@ -1204,6 +1192,21 @@ public sealed class SandboxBrokerTests(PostgresServer postgres)
         (await world.WithService<AccountService, bool>(accounts => accounts.MakeShared(world.SpaceId, world.UserId, RunWorld.Token))).Should().BeTrue();
         return await world.AddMember(MembershipRole.Admin);
     }
+
+    /// <summary>Sets the bot's sandbox to a desktop sandbox with the given network rules, as the editor would.</summary>
+    private static Task<bool> GiveDesktopSandbox(RunWorld world, Guid botId, NetworkAccess network) =>
+        world.Read(async db =>
+        {
+            var bot = await db.Bots.SingleAsync(found => found.Id == botId, RunWorld.Token);
+            bot.SandboxPolicy = SandboxPolicy.Private;
+            bot.SandboxSettings = new SandboxSettings
+            {
+                Network = network,
+                AllowedHosts = network is NetworkAccess.Allowlist ? ["example.com"] : [],
+                Desktop = true,
+            };
+            return true;
+        });
 
     /// <summary>Sets the bot's allowed hosts, in the order and case given, and an allowlist network.</summary>
     private static Task<bool> SetAllowedHosts(RunWorld world, Guid botId, params string[] hosts) =>
