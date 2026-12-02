@@ -1,6 +1,6 @@
 # Voice
 
-Issues: #413 (a spoken message, read aloud, the Voice page), #500 slice 2 (the call surface), #1227 (the phone connection section).
+Issues: #413 (a spoken message, read aloud, the Voice page), #500 slice 2 (the call surface).
 
 Wording follows the [copy guide](copy-guide.md). Every string is in `VoiceWords` (`src/Drover.Presentation/Chat/VoiceWords.cs`), which the controls, the view models and their tests all read.
 
@@ -105,33 +105,6 @@ A member sees the rows disabled and `An owner or admin of the space can change t
 | Nothing connected | `Voice needs a speech model.` and the link `Connect one` |
 | A save refused | The server's sentence in a `StatusNote` (`Danger`); the row goes back |
 | No sound in this build | `Voice is not available in this app on this device yet. These settings still apply to the space.` above the rows |
-
-## The phone calls section
-
-Below the rows, the Voice page carries one section titled `Phone calls`: how this space places real phone calls. It appears for everyone; a member sees the state without actions, an owner or admin can connect one.
-
-| State | What shows |
-| --- | --- |
-| Loading | `Loading the phone connection.` |
-| Failed | `DroverHand could not load the phone connection.`, the cause, `Try again` |
-| Phone calls off on the server | `Phone calls are turned off on this server.` |
-| Nothing connected | `No phone caller is connected. A bot needs one to call a person.`, `Connect` for an owner or admin |
-| Connected | `{provider} · key stored · Connected` / `Needs a test` / `Test failed` (with `Last tested {time}` under it) |
-| A test failed | The server's sentence in a `StatusNote` (`Danger`); the test keeps the key field's state |
-| Server unreachable on an action | The server's sentence in a `StatusNote` (`Danger`) |
-
-An owner or admin on a connected space sees `Test`, `Replace key` and `Disconnect`. A member sees the state and `An owner or admin of the space can change these.` The member note is the same sentence the voice rows use.
-
-**Connect** opens a sheet, `Connect a phone caller`:
-
-| Element | Words |
-| --- | --- |
-| Provider | `Select` labeled `Provider`. One choice today: `Bland` |
-| Key hint | `Made in your Bland account, under API keys.` |
-| Key field | `API key`, a password field. Under it, `The key is stored encrypted and is never shown again.` |
-| Submit | `Connect` (saves, then tests the connection; the sheet stays open with the failure when it fails) |
-
-`Replace key` opens a dialog, `Replace key`, with a `New key` password field and `Save key`; the connection goes back to needs-a-test until it passes again. `Disconnect` asks `Disconnect the phone connection?` with `Keep connection` and `Disconnect`; disconnecting removes the key from this space. The key is never shown, in the sheet, the dialogs, the rows, or any error message.
 
 ## Settings and defaults
 

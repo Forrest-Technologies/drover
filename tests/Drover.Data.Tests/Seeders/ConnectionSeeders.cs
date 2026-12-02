@@ -120,7 +120,7 @@ public sealed class PhoneConnectionSeeder : PlainSeeder<PhoneConnection>
     protected override Dictionary<string, object?> Columns(SeedRow seed) => new()
     {
         ["id"] = Guid.CreateVersion7(),
-        ["kind"] = "bland",
+        ["kind"] = seed.Unique("phone"),
         ["status"] = "ready",
     };
 }

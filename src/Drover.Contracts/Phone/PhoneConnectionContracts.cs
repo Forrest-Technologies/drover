@@ -1,26 +1,34 @@
 namespace Drover.Contracts.Phone;
 
 /// <summary>
-/// Input only: connects the space's phone caller, or replaces the connection it has. The key never comes back in
-/// any response, and no response says anything but whether one is stored.
+/// Input only: connects one phone provider to the space. The key never comes back in any response, and no response
+/// says anything but whether one is stored.
 /// </summary>
 public sealed record SetPhoneConnectionRequest(string? Kind, string? ApiKey)
 {
     public override string ToString() => nameof(SetPhoneConnectionRequest);
 }
 
-/// <summary>Input only: the new key for the space's phone connection. Never part of a response.</summary>
+/// <summary>Input only: the new key for one phone connection of the space. Never part of a response.</summary>
 public sealed record ReplacePhoneKeyRequest(string? ApiKey)
 {
     public override string ToString() => nameof(ReplacePhoneKeyRequest);
 }
 
-/// <summary>A kind of phone caller this server offers. The key hint says where the key is made, never its value.</summary>
-public sealed record PhoneConnectionKindResponse(string Kind, string DisplayName, string KeyHint);
+/// <summary>
+/// A kind of phone provider this server offers, its key hint (never a key), what capabilities it declares, and the
+/// plain-language tools a ready connection of this kind adds to the space.
+/// </summary>
+public sealed record PhoneConnectionKindResponse(
+    string Kind,
+    string DisplayName,
+    string KeyHint,
+    IReadOnlyList<string> Capabilities,
+    IReadOnlyList<string> Tools);
 
 /// <summary>
-/// The space's phone connection. <see cref="HasKey"/> says a key is stored; the key is never returned. The status is
-/// "pending", "ready" or "failed"; only "ready" offers a call.
+/// One phone provider connected to the space. <see cref="HasKey"/> says a key is stored; the key is never returned.
+/// The status is "pending", "ready" or "failed"; <see cref="Tools"/> is populated only while the status is "ready".
 /// </summary>
 public sealed record PhoneConnectionResponse(
     string Kind,
@@ -28,14 +36,16 @@ public sealed record PhoneConnectionResponse(
     bool HasKey,
     string Status,
     DateTimeOffset? TestedAt,
-    string? LastError);
+    string? LastError,
+    IReadOnlyList<string> Capabilities,
+    IReadOnlyList<string> Tools);
 
 /// <summary>
-/// What the phone setup screen needs: the connection, or null when there is none; the kinds this server offers; and
-/// whether this server allows phone calls at all (deployment rule AllowPhoneCalls).
+/// What the phone setup screen needs: every connected provider in the space, every provider kind this server offers,
+/// and whether this server allows phone calls at all (deployment rule AllowPhoneCalls).
 /// </summary>
 public sealed record PhoneConnectionViewResponse(
-    PhoneConnectionResponse? Connection,
+    IReadOnlyList<PhoneConnectionResponse> Connections,
     IReadOnlyList<PhoneConnectionKindResponse> Kinds,
     bool PhoneCallsAllowed);
 

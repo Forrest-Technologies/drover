@@ -1,11 +1,14 @@
 namespace Drover.Tests.Common;
 
 /// <summary>
-/// A phone caller kind for tests: a fixed address, a key it is given, and a test that answers from a script. It records
-/// each test's key and whether a tenant scope was open while it was asked, so a test can prove none was. It never
-/// places a call.
+/// A phone caller kind for tests: a fixed address, a key it is given, declared capabilities, and a test that answers
+/// from a script. It records each test's key and whether a tenant scope was open while it was asked, so a test can
+/// prove none was. It never places a call.
 /// </summary>
-public sealed class ScriptedPhoneCallerProvider : IPhoneCallerProvider
+public sealed class ScriptedPhoneCallerProvider(
+    string kind = ScriptedPhoneCallerProvider.ConnectionKind,
+    string displayName = "Scripted phone",
+    PhoneCapabilities capabilities = PhoneCapabilities.Calls) : IPhoneCallerProvider
 {
     #region Private Fields
 
@@ -17,15 +20,17 @@ public sealed class ScriptedPhoneCallerProvider : IPhoneCallerProvider
 
     #region Properties
 
-    public string Kind => ConnectionKind;
+    public string Kind => kind;
 
-    public string DisplayName => "Scripted phone";
+    public string DisplayName => displayName;
+
+    public PhoneCapabilities Capabilities => capabilities;
 
     public Uri FixedAddress => new("https://phone.example.test/v1/");
 
     public string KeyHint => "Made in your scripted provider account.";
 
-    public ConnectionTestResult TestResult { get; set; } = ConnectionTestResult.Ok("Connected to scripted phone.");
+    public ConnectionTestResult TestResult { get; set; } = ConnectionTestResult.Ok($"Connected to {displayName}.");
 
     /// <summary>Each test: the key it was given, and whether a tenant scope was open in the flow that asked.</summary>
     public IReadOnlyList<(string Key, bool ScopeOpen)> Tests => [.. tests];

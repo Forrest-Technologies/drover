@@ -1,16 +1,24 @@
 namespace Drover.Engine.Phone;
 
-/// <summary>The result of a change to the space's phone connection. With neither a connection nor a problem, there is none.</summary>
-public sealed record PhoneConnectionChange(PhoneConnection? Connection, string? Problem)
+/// <summary>
+/// The result of a change to one phone connection of the space. With neither a connection nor a problem, no connection
+/// of that kind exists.
+/// </summary>
+public sealed record PhoneConnectionChange(PhoneConnection? Connection, string? Problem, bool IsConflict = false)
 {
     public static PhoneConnectionChange NotFound { get; } = new(null, null);
 
     public static PhoneConnectionChange Invalid(string problem) => new(null, problem);
+
+    public static PhoneConnectionChange Conflict(string problem) => new(null, problem, IsConflict: true);
 }
 
-/// <summary>What the phone setup screen reads: the connection, the kinds this server offers, and whether the server allows phone calls at all.</summary>
+/// <summary>
+/// What the phone setup screen reads: every connected provider in the space, the kinds this server offers, and whether
+/// the server allows phone calls at all.
+/// </summary>
 public sealed record PhoneConnectionView(
-    PhoneConnection? Connection,
+    IReadOnlyList<PhoneConnection> Connections,
     IReadOnlyList<IPhoneCallerProvider> Kinds,
     bool PhoneCallsAllowed);
 
@@ -21,11 +29,12 @@ public sealed record PhoneConnectionView(
 public sealed record PhoneConnectionTest(ConnectionTestResult? Result, PhoneConnection? Connection, string? Problem);
 
 /// <summary>
-/// The space's one phone connection: connected, re-keyed, tested and disconnected by an owner or admin. Set,
-/// re-key, disconnect and read run in the tenant scope the endpoint filter opened. A test waits on the provider,
-/// so it opens its own short scopes: read what is needed and close, ask the provider, then open a new scope to
-/// write, and write nothing when the key or the kind changed meanwhile. The key goes to the vault and is never
-/// returned, logged, or written to an audit entry. No route works when the deployment does not allow phone calls.
+/// The space's phone connections, unique per space and provider kind: connected, re-keyed, tested and disconnected by
+/// an owner or admin. Connect, re-key, disconnect and read run in the tenant scope the endpoint filter opened. A test
+/// waits on the provider, so it opens its own short scopes: read what is needed and close, ask the provider, then open
+/// a new scope to write, and write nothing when the key or the kind changed meanwhile. The key goes to the vault and is
+/// never returned, logged, or written to an audit entry. No mutating route works when the deployment does not allow
+/// phone calls.
 /// </summary>
 public sealed class PhoneConnectionService(
     PhoneConnectionRepository connections,
@@ -42,7 +51,7 @@ public sealed class PhoneConnectionService(
 
     public const int MaxKeyLength = 512;
 
-    public const string NotConnected = "This space has no phone connection.";
+    public const string NotConnected = "This space has no phone connection of that kind.";
 
     /// <summary>What every refusing route says when the deployment does not allow phone calls.</summary>
     public const string RefusedByPolicy = "The operator of this server has not allowed phone calls (deployment rule AllowPhoneCalls).";
@@ -56,15 +65,45 @@ public sealed class PhoneConnectionService(
 
     public async Task<PhoneConnectionView> Read(CancellationToken cancellationToken) =>
         new(
-            await connections.FindConnection(cancellationToken),
+            await connections.ListConnections(cancellationToken),
             OfferedKinds(),
             policy.Deployment.AllowPhoneCalls);
 
     /// <summary>
-    /// Connects the space's phone caller, or replaces the connection it has. The connection is pending until it is
-    /// tested. The key is always given again on a set: there is nothing else on a phone connection to update.
+    /// Capabilities declared by providers that currently have a ready connection in this space. Tools for a capability
+    /// are offered only when this includes it.
     /// </summary>
-    public async Task<PhoneConnectionChange> Set(SetPhoneConnectionRequest request, Guid actorUserId, CancellationToken cancellationToken)
+    public async Task<PhoneCapabilities> ReadyCapabilities(CancellationToken cancellationToken)
+    {
+        if (!policy.Deployment.AllowPhoneCalls)
+        {
+            return PhoneCapabilities.None;
+        }
+
+        var ready = await connections.ListConnections(cancellationToken);
+        var capabilities = PhoneCapabilities.None;
+
+        foreach (var connection in ready)
+        {
+            if (connection.Status is not ConnectionStatus.Ready)
+            {
+                continue;
+            }
+
+            if (providers.FirstOrDefault(provider => provider.Kind == connection.Kind) is { } provider)
+            {
+                capabilities |= provider.Capabilities;
+            }
+        }
+
+        return capabilities;
+    }
+
+    /// <summary>
+    /// Connects one phone provider kind to the space. Each kind may be connected at most once per space; connecting
+    /// an already-connected kind is refused as a conflict. The new connection is pending until it is tested.
+    /// </summary>
+    public async Task<PhoneConnectionChange> Connect(SetPhoneConnectionRequest request, Guid actorUserId, CancellationToken cancellationToken)
     {
         if (!policy.Deployment.AllowPhoneCalls)
         {
@@ -83,34 +122,30 @@ public sealed class PhoneConnectionService(
             return PhoneConnectionChange.Invalid(keyProblem);
         }
 
+        if (await connections.FindByKind(kind, cancellationToken) is not null)
+        {
+            return PhoneConnectionChange.Conflict($"{provider.DisplayName} is already connected in this space.");
+        }
+
         var key = request.ApiKey!.Trim();
-        var existing = await connections.GetConnection(cancellationToken);
-        var before = existing is null ? null : Snapshot(existing);
         var now = time.GetUtcNow();
-        var connection = existing ?? new PhoneConnection { Kind = kind, CreatedByUserId = actorUserId, CreatedAt = now };
-        var oldKey = existing?.KeySecretId;
-        connection.Kind = kind;
-        connection.KeySecretId = await vault.Store(SecretKind.PhoneCallerKey, key, null, cancellationToken);
-        connection.UpdatedAt = now;
+        var connection = new PhoneConnection
+        {
+            Kind = kind,
+            KeySecretId = await vault.Store(SecretKind.PhoneCallerKey, key, null, cancellationToken),
+            CreatedByUserId = actorUserId,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
         MarkUntested(connection);
-
-        if (oldKey is { } old)
-        {
-            await vault.Delete(old, cancellationToken);
-        }
-
-        if (existing is null)
-        {
-            connections.Add(connection);
-        }
-
-        audit.Record(actorUserId, "phone_caller.connected", AuditTargets.PhoneCaller, connection.Id, before, Snapshot(connection));
-        logger.LogInformation("Phone connection {ConnectionId} of kind {Kind} set", connection.Id, kind);
-        return new PhoneConnectionChange(connection, null);
+        connections.Add(connection);
+        audit.Record(actorUserId, "phone_caller.connected", AuditTargets.PhoneCaller, connection.Id, null, Snapshot(connection));
+        logger.LogInformation("Phone connection {ConnectionId} of kind {Kind} connected", connection.Id, kind);
+        return new(connection, null);
     }
 
     /// <summary>Stores a new key as a new secret and deletes the old one. The connection is pending until it is tested again.</summary>
-    public async Task<PhoneConnectionChange> ReplaceKey(string? apiKey, Guid actorUserId, CancellationToken cancellationToken)
+    public async Task<PhoneConnectionChange> ReplaceKey(string kind, string? apiKey, Guid actorUserId, CancellationToken cancellationToken)
     {
         if (!policy.Deployment.AllowPhoneCalls)
         {
@@ -122,7 +157,7 @@ public sealed class PhoneConnectionService(
             return PhoneConnectionChange.Invalid(keyProblem);
         }
 
-        if (await connections.GetConnection(cancellationToken) is not { } connection)
+        if (await connections.GetByKind(kind.Trim(), cancellationToken) is not { } connection)
         {
             return PhoneConnectionChange.NotFound;
         }
@@ -138,19 +173,19 @@ public sealed class PhoneConnectionService(
         connection.UpdatedAt = time.GetUtcNow();
         MarkUntested(connection);
         audit.Record(actorUserId, "phone_caller.key_replaced", AuditTargets.PhoneCaller, connection.Id, null, null);
-        logger.LogInformation("Phone connection {ConnectionId} has a new key", connection.Id);
-        return new PhoneConnectionChange(connection, null);
+        logger.LogInformation("Phone connection {ConnectionId} of kind {Kind} has a new key", connection.Id, connection.Kind);
+        return new(connection, null);
     }
 
-    /// <summary>Removes the space's phone connection and its key. A problem naming the deployment rule when calls are off.</summary>
-    public async Task<PhoneConnectionChange> Disconnect(Guid actorUserId, CancellationToken cancellationToken)
+    /// <summary>Removes one phone connection and its key from the space. A problem naming the deployment rule when calls are off.</summary>
+    public async Task<PhoneConnectionChange> Disconnect(string kind, Guid actorUserId, CancellationToken cancellationToken)
     {
         if (!policy.Deployment.AllowPhoneCalls)
         {
             return PhoneConnectionChange.Invalid(RefusedByPolicy);
         }
 
-        if (await connections.GetConnection(cancellationToken) is not { } connection)
+        if (await connections.GetByKind(kind.Trim(), cancellationToken) is not { } connection)
         {
             return PhoneConnectionChange.NotFound;
         }
@@ -162,31 +197,33 @@ public sealed class PhoneConnectionService(
 
         connections.Remove(connection);
         audit.Record(actorUserId, "phone_caller.disconnected", AuditTargets.PhoneCaller, connection.Id, Snapshot(connection), null);
-        logger.LogInformation("Phone connection {ConnectionId} disconnected", connection.Id);
-        return new PhoneConnectionChange(connection, null);
+        logger.LogInformation("Phone connection {ConnectionId} of kind {Kind} disconnected", connection.Id, connection.Kind);
+        return new(connection, null);
     }
 
     /// <summary>
     /// Asks the provider the one read-only question that places no call. Records ready, or failed with the mapped
     /// reason; a rate limit leaves the status as it was. <c>Problem</c> is set when the deployment does not allow
-    /// phone calls, null when the space has no connection. No scope is open while the provider answers.
+    /// phone calls, null when the space has no connection of that kind. No scope is open while the provider answers.
     /// </summary>
-    public async Task<PhoneConnectionTest?> Test(CancellationToken cancellationToken)
+    public async Task<PhoneConnectionTest?> Test(string kind, CancellationToken cancellationToken)
     {
         if (!policy.Deployment.AllowPhoneCalls)
         {
-            return new PhoneConnectionTest(null, null, RefusedByPolicy);
+            return new(null, null, RefusedByPolicy);
         }
 
-        if (await ReadForTest(cancellationToken) is not { } read)
+        var normalized = kind.Trim();
+
+        if (await ReadForTest(normalized, cancellationToken) is not { } read)
         {
             return null;
         }
 
         var result = await Ask(read, cancellationToken);
         var connection = await Record(read.Connection, result, cancellationToken) ?? read.Connection;
-        logger.LogInformation("Phone connection {ConnectionId} tested: succeeded {Succeeded}, failure {Failure}", read.Connection.Id, result.Succeeded, result.Failure);
-        return new PhoneConnectionTest(result, connection, null);
+        logger.LogInformation("Phone connection {ConnectionId} of kind {Kind} tested: succeeded {Succeeded}, failure {Failure}", read.Connection.Id, read.Connection.Kind, result.Succeeded, result.Failure);
+        return new(result, connection, null);
     }
 
     #endregion
@@ -203,11 +240,11 @@ public sealed class PhoneConnectionService(
     #region Testing
 
     /// <summary>First scope: the connection and its key. Closed when this returns.</summary>
-    private async Task<ReadConnection?> ReadForTest(CancellationToken cancellationToken)
+    private async Task<ReadConnection?> ReadForTest(string kind, CancellationToken cancellationToken)
     {
         await using var work = await scope.Begin(cancellationToken);
 
-        if (await connections.FindConnection(cancellationToken) is not { } connection)
+        if (await connections.FindByKind(kind, cancellationToken) is not { } connection)
         {
             return null;
         }
@@ -216,7 +253,7 @@ public sealed class PhoneConnectionService(
         var effective = await policy.GetEffective(spaceId, cancellationToken);
         var key = connection.KeySecretId is { } secret ? await vault.Reveal(secret, cancellationToken) : null;
         await work.Commit(cancellationToken);
-        return new ReadConnection(connection, key, effective);
+        return new(connection, key, effective);
     }
 
     /// <summary>No scope is open here. The adapter's requests carry the space's outbound rule.</summary>
@@ -241,7 +278,7 @@ public sealed class PhoneConnectionService(
     {
         await using var work = await scope.Begin(cancellationToken);
 
-        if (await connections.GetConnection(cancellationToken) is not { } connection || HasChanged(connection, asked))
+        if (await connections.GetByKind(asked.Kind, cancellationToken) is not { } connection || HasChanged(connection, asked))
         {
             return null;
         }
@@ -265,7 +302,7 @@ public sealed class PhoneConnectionService(
 
     #region Private Methods
 
-    private void MarkUntested(PhoneConnection connection)
+    private static void MarkUntested(PhoneConnection connection)
     {
         connection.Status = ConnectionStatus.Pending;
         connection.TestedAt = null;

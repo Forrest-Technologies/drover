@@ -7,7 +7,7 @@ namespace Drover.Adapters.Bland;
 /// </summary>
 public sealed class BlandPhoneCaller(HttpClient http, string apiKey) : IPhoneCaller
 {
-    #region Constants
+    #region Private Fields
 
     private static readonly Uri baseAddress = new("https://api.bland.ai/v1/");
 
@@ -62,7 +62,7 @@ public sealed class BlandPhoneCaller(HttpClient http, string apiKey) : IPhoneCal
 
         if (answer.TryGetProperty("call_id", out var callId) && CallIdOf(callId) is { Length: > 0 } id)
         {
-            return new PlacedPhoneCall(id, PhoneCallStatus.Queued);
+            return new(id, PhoneCallStatus.Queued);
         }
 
         throw new PhoneCallerException(PhoneCallerFailure.ProviderError, "Bland's answer did not name the call it placed.");
@@ -84,13 +84,10 @@ public sealed class BlandPhoneCaller(HttpClient http, string apiKey) : IPhoneCal
         await EnsureAnswered(response, cancellationToken);
         var answer = await ReadJson(response, cancellationToken);
 
-        var id = answer.TryGetProperty("call_id", out var given) ? CallIdOf(given) : null;
-        if (id is null)
-        {
-            throw new PhoneCallerException(PhoneCallerFailure.ProviderError, "Bland's answer did not name the call.");
-        }
+        var id = (answer.TryGetProperty("call_id", out var given) ? CallIdOf(given) : null)
+            ?? throw new PhoneCallerException(PhoneCallerFailure.ProviderError, "Bland's answer did not name the call.");
 
-        return new PhoneCallDetails(
+        return new(
             id,
             MapStatus(Text(answer, "status") ?? Text(answer, "queue_status")),
             answer.TryGetProperty("completed", out var completed) && completed.ValueKind is JsonValueKind.True,
@@ -206,7 +203,7 @@ public sealed class BlandPhoneCaller(HttpClient http, string apiKey) : IPhoneCal
         _ => PhoneCallStatus.Unknown,
     };
 
-    private static IReadOnlyList<PhoneCallTurn> Transcript(JsonElement answer)
+    private static List<PhoneCallTurn> Transcript(JsonElement answer)
     {
         if (!answer.TryGetProperty("transcripts", out var transcripts) || transcripts.ValueKind is not JsonValueKind.Array)
         {
@@ -229,7 +226,7 @@ public sealed class BlandPhoneCaller(HttpClient http, string apiKey) : IPhoneCal
                 continue;
             }
 
-            turns.Add(new PhoneCallTurn(Text(entry, "user") ?? "unknown", text, SpokenAt(entry)));
+            turns.Add(new(Text(entry, "user") ?? "unknown", text, SpokenAt(entry)));
         }
 
         return turns;

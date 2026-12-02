@@ -44,9 +44,9 @@ public partial class PhoneConnections : Migration
             sql: "kind IN ('model_key', 'tool_header', 'oauth_tokens', 'oauth_client_secret', 'sandbox_provider_key', 'sandbox_token', 'push_key', 'sandbox_environment', 'decision_key', 'git_token', 'phone_caller_key')");
 
         migrationBuilder.CreateIndex(
-            name: "ix_phone_connections_space_id",
+            name: "ix_phone_connections_space_id_kind",
             table: "phone_connections",
-            column: "space_id",
+            columns: new[] { "space_id", "kind" },
             unique: true);
 
         // Space-owned: one space never reads or writes another's phone connection, whatever the code above it does.

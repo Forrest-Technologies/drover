@@ -1,8 +1,8 @@
 namespace Drover.Domain.Phone;
 
 /// <summary>
-/// The space's one way to place phone calls, which provider it uses, and the key in the vault. Only a connection
-/// that passed its last test is offered to a call. Space-owned; one per space.
+/// One phone provider connected to a space, its kind, and its key in the vault. Only a connection that passed its
+/// last test offers tools for its provider's capabilities. Space-owned; unique per space and kind.
 /// </summary>
 public sealed class PhoneConnection : ISpaceOwned
 {

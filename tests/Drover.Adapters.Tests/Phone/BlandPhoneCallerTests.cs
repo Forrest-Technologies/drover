@@ -2,8 +2,8 @@ namespace Drover.Adapters.Tests.Phone;
 
 /// <summary>
 /// The Bland phone caller against recorded, hand-written answers of its documented API: offline, no real key, no real
-/// call. The shared conformance suite runs against the same rig, and the two tests below read what the adapter put
-/// on the wire.
+/// call. The shared conformance suite runs against the same rig, and the tests below read what the adapter puts on the
+/// wire and declares as capabilities.
 /// </summary>
 public sealed class BlandPhoneCallerTests : PhoneCallerConformance
 {
@@ -23,6 +23,20 @@ public sealed class BlandPhoneCallerTests : PhoneCallerConformance
     #endregion
 
     #region The Wire
+
+    [Fact]
+    public void Bland_provider_declares_calls_capability()
+    {
+        var handler = new RecordedHandler(RecordedFixture.Load("bland", "valid"));
+        var provider = new BlandPhoneCallerProvider(new FixtureHttpClientFactory(handler));
+
+        provider.Kind.Should().Be("bland");
+        provider.DisplayName.Should().Be("Bland");
+        provider.Capabilities.Should().Be(PhoneCapabilities.Calls);
+        provider.Capabilities.HasFlag(PhoneCapabilities.Calls).Should().BeTrue();
+        provider.Capabilities.HasFlag(PhoneCapabilities.Sms).Should().BeFalse();
+        provider.Capabilities.HasFlag(PhoneCapabilities.Mms).Should().BeFalse();
+    }
 
     [Fact]
     public async Task Bland_place_call_sends_authorization_header_and_maps_call_id()
@@ -83,7 +97,10 @@ public sealed class BlandPhoneCallerTests : PhoneCallerConformance
 
         var call = async () => await caller.PlaceCall(new PlacePhoneCallRequest("+14155552671", "Say hello."), TestContext.Current.CancellationToken);
 
-        (await call.Should().ThrowAsync<PhoneCallerException>()).Which.Failure.Should().Be(PhoneCallerFailure.RateLimited);
+        var thrown = (await call.Should().ThrowAsync<PhoneCallerException>()).Which;
+        thrown.Failure.Should().Be(PhoneCallerFailure.RateLimited);
+        thrown.Message.Should().NotContain(key);
+        thrown.ToString().Should().NotContain(key);
         counting.CallsPlaced.Should().Be(0);
     }
 

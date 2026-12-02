@@ -9,7 +9,7 @@ public sealed class PhoneConnectionMapping : IEntityTypeConfiguration<PhoneConne
         builder.ToTable("phone_connections");
         builder.HasKey(connection => connection.Id);
         builder.Property(connection => connection.Id).ValueGeneratedNever();
-        builder.HasIndex(connection => connection.SpaceId).IsUnique();
+        builder.HasIndex(connection => new { connection.SpaceId, connection.Kind }).IsUnique();
         builder.Property(connection => connection.Kind).HasMaxLength(64);
         builder.Property(connection => connection.LastError).HasMaxLength(1000);
         builder.Property(connection => connection.CreatedAt).HasDefaultValueSql("now()");

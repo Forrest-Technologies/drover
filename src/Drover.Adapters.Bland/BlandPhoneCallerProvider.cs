@@ -6,7 +6,7 @@ namespace Drover.Adapters.Bland;
 /// </summary>
 public sealed class BlandPhoneCallerProvider(IHttpClientFactory clients) : IPhoneCallerProvider
 {
-    #region Constants
+    #region Private Fields
 
     /// <summary>The one client every call to Bland goes through. The server puts the checked outbound handler on it.</summary>
     public const string HttpClientName = "Drover.Phone.Bland";
@@ -21,6 +21,8 @@ public sealed class BlandPhoneCallerProvider(IHttpClientFactory clients) : IPhon
     public string Kind => "bland";
 
     public string DisplayName => "Bland";
+
+    public PhoneCapabilities Capabilities => PhoneCapabilities.Calls;
 
     public Uri? FixedAddress => new("https://api.bland.ai/v1/");
 
@@ -59,15 +61,22 @@ public sealed class BlandPhoneCallerProvider(IHttpClientFactory clients) : IPhon
                 _ => ConnectionTestResult.Failed(ModelFailure.Unreachable, $"Bland answered with status {(int)response.StatusCode}."),
             };
         }
-        catch (HttpRequestException failure) when (failure is OutboundBlockedException || failure.InnerException is OutboundBlockedException)
+        catch (HttpRequestException failure)
         {
-            var blocked = failure as OutboundBlockedException ?? (OutboundBlockedException)failure.InnerException!;
-            return ConnectionTestResult.Failed(ModelFailure.Unreachable, blocked.Message);
+            return FailedToReach(failure);
         }
-        catch (HttpRequestException)
-        {
-            return ConnectionTestResult.Failed(ModelFailure.Unreachable, "Bland could not be reached. Check the server's network, then try again.");
-        }
+    }
+
+    #endregion
+
+    #region Private Methods
+
+    private static ConnectionTestResult FailedToReach(HttpRequestException failure)
+    {
+        var blocked = failure as OutboundBlockedException ?? failure.InnerException as OutboundBlockedException;
+        return ConnectionTestResult.Failed(
+            ModelFailure.Unreachable,
+            blocked?.Message ?? "Bland could not be reached. Check the server's network, then try again.");
     }
 
     #endregion

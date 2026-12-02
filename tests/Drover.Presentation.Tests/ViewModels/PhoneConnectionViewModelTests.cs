@@ -4,11 +4,24 @@ public sealed class PhoneConnectionViewModelTests : IDisposable
 {
     #region Private Fields
 
-    private static readonly string path = $"/api/spaces/{Samples.Session().Spaces[0].Id}/phone-connection";
+    private static readonly string path = $"/api/spaces/{Samples.Session().Spaces[0].Id}/phone-connections";
+
+    private static readonly string[] callTools =
+    [
+        "Place a phone call",
+        "Check a phone call",
+        "Read a call transcript",
+    ];
 
     private static readonly PhoneConnectionKindResponse[] kinds =
     [
-        new("bland", "Bland", "Made in your Bland account, under API keys."),
+        new("bland", "Bland", "Made in your Bland account, under API keys.", ["calls"], callTools),
+    ];
+
+    private static readonly PhoneConnectionKindResponse[] twoKinds =
+    [
+        new("bland", "Bland", "Made in your Bland account, under API keys.", ["calls"], callTools),
+        new("other", "Other phone", "Made in your Other phone account.", ["calls", "sms"], callTools),
     ];
 
     private static readonly DateTimeOffset testedAt = new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
@@ -27,11 +40,11 @@ public sealed class PhoneConnectionViewModelTests : IDisposable
         var key = SampleKey();
         var newKey = SampleKey();
         var model = Open();
-        server.Answer("GET", path, new PhoneConnectionViewResponse(null, kinds, true));
-        server.Answer("PUT", path, Pending());
-        server.Answer("POST", $"{path}/test", new PhoneConnectionTestResponse(true, null, "Connected to Bland.", Ready()));
-        server.Answer("POST", $"{path}/key", Pending());
-        server.Answer("DELETE", path, HttpStatusCode.NoContent);
+        server.Answer("GET", path, new PhoneConnectionViewResponse([], kinds, true));
+        server.Answer("POST", path, Pending());
+        server.Answer("POST", $"{path}/bland/test", new PhoneConnectionTestResponse(true, null, "Connected to Bland.", Ready()));
+        server.Answer("POST", $"{path}/bland/key", Pending());
+        server.Answer("DELETE", $"{path}/bland", HttpStatusCode.NoContent);
 
         await model.Load();
         model.OpenConnect();
@@ -41,67 +54,92 @@ public sealed class PhoneConnectionViewModelTests : IDisposable
 
         model.Editing.Should().BeFalse("a successful test closes the sheet");
         model.Key.Should().BeEmpty("the key is kept nowhere after it is saved");
-        model.Connection.Should().NotBeNull();
-        model.Connection!.HasKey.Should().BeTrue();
-        model.Connection.Status.Should().Be("ready");
+        var connected = model.Connections.Should().ContainSingle().Subject;
+        connected.HasKey.Should().BeTrue();
+        connected.Status.Should().Be("ready");
         model.TestMessage.Should().Be("Connected to Bland.");
 
-        model.OpenReplacement();
+        await model.OpenReplacement(connected);
+        model.Replacing.Should().Be(connected);
         model.NewKey.Should().BeEmpty();
         model.NewKey = newKey;
         await model.ReplaceKey();
 
         model.NewKey.Should().BeEmpty();
-        model.Connection!.Status.Should().Be("pending");
-        model.Connection.TestedAt.Should().BeNull();
+        model.Replacing.Should().BeNull();
+        model.Connections.Should().ContainSingle().Which.Status.Should().Be("pending");
+        model.Connections[0].TestedAt.Should().BeNull();
 
-        server.Answer("POST", $"{path}/test", new PhoneConnectionTestResponse(true, null, "Connected to Bland.", Ready()));
-        await model.Test();
-        model.Connection!.Status.Should().Be("ready");
+        server.Answer("POST", $"{path}/bland/test", new PhoneConnectionTestResponse(true, null, "Connected to Bland.", Ready()));
+        await model.Test("bland");
+        model.Connections[0].Status.Should().Be("ready");
 
-        await model.OpenDisconnect();
-        model.ConfirmingDisconnect.Should().BeTrue();
+        await model.OpenDisconnect(model.Connections[0]);
+        model.Disconnecting.Should().NotBeNull();
         await model.Disconnect();
-        model.Connection.Should().BeNull();
+        model.Connections.Should().BeEmpty();
+        model.Disconnecting.Should().BeNull();
 
         var keySent = server.Requests
             .Where(request => request.Body.Contains(key) || request.Body.Contains(newKey))
             .Select(request => (request.Method, request.Path))
             .ToList();
-        keySent.Should().Equal(("PUT", path), ("POST", $"{path}/key"));
+        keySent.Should().Equal(("POST", path), ("POST", $"{path}/bland/key"));
     }
 
     [Fact]
     public async Task Member_sees_read_only_state_without_mutation_actions()
     {
-        var model = Open("member", Connection("ready"));
+        var ready = Ready();
+        var model = Open("member", [ready]);
         await model.Load();
 
-        model.Connection.Should().NotBeNull();
+        model.Connections.Should().ContainSingle();
         model.CanEdit.Should().BeFalse();
-        model.CanConfigure.Should().BeFalse();
+        model.CanConnect.Should().BeFalse();
         model.CanTest.Should().BeFalse();
         model.CanReplaceKey.Should().BeFalse();
         model.OpenConnect();
         model.Editing.Should().BeFalse();
-        model.OpenReplacement();
-        model.Replacing.Should().BeFalse();
-        await model.OpenDisconnect();
-        model.ConfirmingDisconnect.Should().BeFalse();
-        await model.Test();
+        await model.OpenReplacement(ready);
+        model.Replacing.Should().BeNull();
+        await model.OpenDisconnect(ready);
+        model.Disconnecting.Should().BeNull();
+        await model.Test(ready.Kind);
         await model.ConnectAndTest();
         server.Requests.Should().ContainSingle().Which.Method.Should().Be("GET");
     }
 
     [Fact]
+    public async Task Phone_setup_lists_the_tools_a_ready_provider_adds()
+    {
+        var pending = Pending();
+        var model = Open(connections: [pending], availableKinds: twoKinds);
+        await model.Load();
+
+        model.OfferedTools.Should().BeEmpty("tools are not offered before a connection passes its test");
+        model.ToolsFor(pending).Should().BeEmpty();
+        model.AvailableKinds.Select(kind => kind.Kind).Should().Equal("other");
+
+        var ready = Ready();
+        server.Answer("POST", $"{path}/bland/test", new PhoneConnectionTestResponse(true, null, "Connected to Bland.", ready));
+        await model.Test("bland");
+
+        model.OfferedTools.Should().Equal("Place a phone call", "Check a phone call", "Read a call transcript");
+        model.ToolsFor(model.Connections[0]).Should().Equal("Place a phone call", "Check a phone call", "Read a call transcript");
+        model.ToolsForKind("bland").Should().Equal("Place a phone call", "Check a phone call", "Read a call transcript");
+    }
+
+    [Fact]
     public async Task Phone_calls_turned_off_shows_one_line_and_no_action()
     {
-        var model = Open(connection: Connection("ready"), allowed: false);
+        var model = Open(connections: [Ready()], allowed: false);
         await model.Load();
 
         model.PhoneCallsAllowed.Should().BeFalse();
+        model.OfferedTools.Should().BeEmpty();
         model.CanEdit.Should().BeFalse();
-        model.CanConfigure.Should().BeFalse();
+        model.CanConnect.Should().BeFalse();
         model.CanTest.Should().BeFalse();
         model.CanReplaceKey.Should().BeFalse();
     }
@@ -111,10 +149,10 @@ public sealed class PhoneConnectionViewModelTests : IDisposable
     {
         const string Message = "Bland refused that key. Check it in your Bland account, then paste it again.";
         var model = Open();
-        server.Answer("GET", path, new PhoneConnectionViewResponse(null, kinds, true));
-        server.Answer("PUT", path, Pending());
+        server.Answer("GET", path, new PhoneConnectionViewResponse([], kinds, true));
+        server.Answer("POST", path, Pending());
         var failed = Connection("failed") with { LastError = Message, TestedAt = testedAt };
-        server.Answer("POST", $"{path}/test", new PhoneConnectionTestResponse(false, "invalid_key", Message, failed));
+        server.Answer("POST", $"{path}/bland/test", new PhoneConnectionTestResponse(false, "invalid_key", Message, failed));
 
         await model.Load();
         model.OpenConnect();
@@ -123,25 +161,38 @@ public sealed class PhoneConnectionViewModelTests : IDisposable
 
         model.Editing.Should().BeTrue("the sheet stays open so the key can be fixed");
         model.Problem.Should().Be(Message);
-        model.Connection!.Status.Should().Be("failed");
-        model.Connection.LastError.Should().Be(Message);
+        model.Connections.Should().ContainSingle().Which.Status.Should().Be("failed");
+        model.Connections[0].LastError.Should().Be(Message);
+        model.OfferedTools.Should().BeEmpty();
     }
 
     #endregion
 
     #region Private Methods
 
-    private PhoneConnectionViewModel Open(string role = "owner", PhoneConnectionResponse? connection = null, bool allowed = true)
+    private PhoneConnectionViewModel Open(
+        string role = "owner",
+        IReadOnlyList<PhoneConnectionResponse>? connections = null,
+        bool allowed = true,
+        IReadOnlyList<PhoneConnectionKindResponse>? availableKinds = null)
     {
         var api = server.CreateApi();
         var session = new SessionState(api, new ShareInbox());
         session.Begin(Samples.Session(role));
-        server.Answer("GET", path, new PhoneConnectionViewResponse(connection, kinds, allowed));
+        server.Answer("GET", path, new PhoneConnectionViewResponse(connections ?? [], availableKinds ?? kinds, allowed));
         return new(api, session, NullLogger<PhoneConnectionViewModel>.Instance);
     }
 
     private static PhoneConnectionResponse Connection(string status) =>
-        new("bland", "Bland", true, status, testedAt, status == "failed" ? "The key was refused." : null);
+        new(
+            "bland",
+            "Bland",
+            true,
+            status,
+            testedAt,
+            status == "failed" ? "The key was refused." : null,
+            ["calls"],
+            status == "ready" ? callTools : []);
 
     private static PhoneConnectionResponse Pending() => Connection("pending") with { TestedAt = null, LastError = null };
 
