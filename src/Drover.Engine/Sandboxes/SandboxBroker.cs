@@ -994,7 +994,7 @@ public sealed class SandboxBroker(
 
     private static string ClipWindowTitle(string title)
     {
-        var clean = new string(title.Trim().Where(character => !char.IsControl(character)).ToArray());
+        var clean = new string([.. title.Trim().Where(character => !char.IsControl(character))]);
         return clean.Length <= 120 ? clean : clean[..120];
     }
 

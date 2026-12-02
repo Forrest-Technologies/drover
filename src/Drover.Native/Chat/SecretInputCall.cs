@@ -211,7 +211,11 @@ public sealed class SecretInputCall : Grid
         await model.Send(value, targetX, targetY);
     }
 
-    private static Control MakeInput()
+#if ANDROID
+    private static AndroidTextEditor MakeInput()
+#else
+    private static PasswordBox MakeInput()
+#endif
     {
 #if ANDROID
         var editor = new AndroidTextEditor(
@@ -304,12 +308,6 @@ internal sealed class SecretInputPicture : Grid
 
     #endregion
 
-    #region Properties
-
-    public event Action<int, int>? TargetChanged;
-
-    #endregion
-
     #region Constructors
 
     public SecretInputPicture()
@@ -319,6 +317,12 @@ internal sealed class SecretInputPicture : Grid
         AutomationProperties.SetName(this, "Screen target. Tap to move where the value will be typed.");
         IsTabStop = true;
     }
+
+    #endregion
+
+    #region Properties
+
+    public event Action<int, int>? TargetChanged;
 
     #endregion
 

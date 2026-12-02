@@ -173,7 +173,7 @@ public sealed class ToolCallLedger(RunContext run)
         {
             if (row is not null)
             {
-                Complete(row,                 ToolCallStatus.Interrupted, Interrupted);
+                Complete(row, ToolCallStatus.Interrupted, Interrupted);
             }
 
             return Interrupted;

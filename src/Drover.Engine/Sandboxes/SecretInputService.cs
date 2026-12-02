@@ -129,6 +129,9 @@ public sealed class SecretInputService(
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            logger.LogInformation(
+                "The secret input request for tool call {ToolCallId} was cancelled; its outcome is unknown",
+                call.Id);
             note = "The value was not confirmed typed.";
         }
 
@@ -337,8 +340,12 @@ public sealed class SecretInputService(
                 {
                     return new Found(call, run, thread, ComputerTools.ReadSecret(call.Arguments));
                 }
-                catch (BuiltinToolException)
+                catch (BuiltinToolException refused)
                 {
+                    logger.LogInformation(
+                        refused,
+                        "Secret request {ToolCallId} has an invalid target",
+                        toolCallId);
                     return Found.Invalid("The secret request has an invalid target.");
                 }
             },
