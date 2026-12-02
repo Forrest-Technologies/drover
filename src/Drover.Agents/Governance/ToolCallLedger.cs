@@ -67,16 +67,16 @@ public sealed class ToolCallLedger(RunContext run)
 
     /// <summary>The arguments stored with a person's approval, never the arguments a later call presents.</summary>
     public Task<JsonElement?> ArgumentsApprovedByAPerson(string callId, CancellationToken cancellationToken) =>
-        run.Database.Transact(
+        run.Database.Transact<JsonElement?>(
             async services =>
             {
                 var row = await services.GetRequiredService<ToolCallRepository>()
                     .GetToolCall(ToolCallIds.For(run.Execution.RunId, callId), cancellationToken);
                 return row is
-                    {
-                        DecidedByUserId: not null,
-                        Status: not (ToolCallStatus.PendingApproval or ToolCallStatus.Denied),
-                    }
+                {
+                    DecidedByUserId: not null,
+                    Status: not (ToolCallStatus.PendingApproval or ToolCallStatus.Denied),
+                }
                     ? row.Arguments
                     : null;
             },

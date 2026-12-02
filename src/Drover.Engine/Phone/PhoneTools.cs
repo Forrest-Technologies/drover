@@ -69,7 +69,7 @@ public static class PhoneTools
                     RunId = call.RunId,
                     PrincipalUserId = call.Tenant.UserId,
                     ProviderKind = prepared.Provider.Kind,
-                    ProviderCallId = placed.Id,
+                    ProviderCallId = placed.CallId,
                     PhoneNumber = plan.PhoneNumber,
                     TaskSummary = plan.Task,
                     Status = placed.Status,
@@ -85,7 +85,7 @@ public static class PhoneTools
 
                 return JsonSerializer.SerializeToElement(new
                 {
-                    call_id = placed.Id,
+                    call_id = placed.CallId,
                     status = Words.Of(placed.Status),
                     provider = prepared.Provider.Kind,
                     provider_display_name = prepared.Provider.DisplayName,
@@ -125,7 +125,7 @@ public static class PhoneTools
 
     #region Private Methods
 
-    private static IReadOnlyList<ToolApprovalDetail> Describe(PhoneCallPlan plan, string provider)
+    private static List<ToolApprovalDetail> Describe(PhoneCallPlan plan, string provider)
     {
         List<ToolApprovalDetail> details =
         [
