@@ -1168,6 +1168,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
 
     [Theory]
     [InlineData("memory", SideView.Memory, "Memory", "Marshal's notes about you", "Close memory")]
+    [InlineData("initiative", SideView.Initiative, "Initiative", "Initiative for Marshal", "Close initiative")]
     [InlineData("files", SideView.Files, "Files", "Files exchanged with Marshal", "Close the files")]
     [InlineData("activity", SideView.Activity, "Activity", "Activity of Marshal and its crew in a run", "Close the activity")]
     public async Task Each_thing_beside_the_conversation_has_its_title_its_name_and_its_way_to_close(
@@ -1185,6 +1186,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
     [Theory]
     [InlineData("summary", SideView.Summary)]
     [InlineData("memory", SideView.Memory)]
+    [InlineData("initiative", SideView.Initiative)]
     [InlineData("files", SideView.Files)]
     [InlineData("activity", SideView.Activity)]
     [InlineData("side", SideView.List)]
@@ -1282,6 +1284,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
 
     [Theory]
     [InlineData("memory", SideView.Memory)]
+    [InlineData("initiative", SideView.Initiative)]
     [InlineData("side", SideView.List)]
     public async Task Escape_in_a_non_composer_rail_closes_the_rail(string path, SideView opener)
     {
@@ -1305,6 +1308,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
 
     [Theory]
     [InlineData(SideView.Summary, SideView.Summary)]
+    [InlineData(SideView.Initiative, SideView.Initiative)]
     [InlineData(SideView.Chat, SideView.List)]
     [InlineData(SideView.New, SideView.List)]
     [InlineData(SideView.Work, null)]
