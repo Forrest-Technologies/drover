@@ -511,6 +511,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #26 ui: bot characters and the DroverHand mark
 - #404 feat: store a bot's chosen head, visor, top, mark, tilt and color
 - #405 feat: pick a bot's look part by part in the native client
+- #1291 fix: discover image models across connections and choose a generated look model in place
 - #425 feat: Signal Room, Paper Ledger and Workbench themes
 - #426 feat: Blueprint, Quiet Hours and Foundry themes
 - #514 feat: the first bot greets a new owner and offers things to set up, at no model cost
@@ -577,7 +578,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 16 Sandbox experience
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/16) · 41 issues
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/16) · 42 issues
 
 **Goal.** See, watch and take over a sandbox with nothing to set up, work with its files, and give a bot a credential it can use without reading it.
 
@@ -613,6 +614,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #658 feat: Docker sandboxes reach the internet with no setup, by named hosts or open without private ranges
 - #659 feat: bots on Docker sandboxes get a screen with no setup, from the DroverHand-owned desktop image
 - #660 feat: another hosted sandbox provider, turned on by pasting one key
+- #1253 feat: a secure input card types one secret into a sandbox screen without the bot seeing it
 - #663 design: a bot's sandbox a person can see, watch and take over with nothing to set up
 - #664 feat: see a bot's sandbox state wherever the bot appears, and open it in one press
 - #665 feat: the sandbox page says what state the machine is in, why, and the one thing to do next

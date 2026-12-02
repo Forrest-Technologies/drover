@@ -76,16 +76,22 @@ If a conversation fails to load, choose **Try again**. The message field stays d
 
 Sometimes a model replies with raw tool-call markup. DroverHand shows an unusable tool request in the conversation or handoff answer without running a command, even when the markup ends mid-request. Expand the original reply to inspect or copy it. It stays available in exports and activity. Choose **Try again** when the reply can be regenerated.
 
+A bot's Look section can generate picture options through an existing image-capable connection. It chooses a model
+from the bot's connection first, then the lowest known price, then catalog order. Tap the quiet **Made with** line
+to choose another image model in place. If none is available, provider links open **Add connection** with that
+provider selected. Key-based OpenAI, Google Gemini, Venice, and compatible image endpoints are supported; plan
+sign-in does not provide image generation.
+
 ### Tools
 
 You can connect an MCP server without authentication or use a header or sign-in. DroverHand encrypts stored headers. If a server changes a tool's definition, DroverHand marks that tool's grants for review.
 
 Built-in tools include time, web page reading, memory notes, a private game plan, handoffs, crew management, and
-outbound phone calls. Web search uses the search service you configure. Image creation uses the bot's model.
+outbound phone calls. Web search uses the search service you configure. Image creation uses an image-capable model from any connection in the space.
 
 To enable sandboxes, add the provider key to `.env` and restart. The status page confirms setup or tells you which setting is missing. A bot with a sandbox can run commands, read and write files, and send files back to you.
 
-If the sandbox has a screen, the bot can use it and hand it over when you need to act, such as signing in. You can click or drag with a mouse or touch, long-press to right-click, and scroll with two fingers. Held buttons release after 10 seconds idle or 60 seconds total. The screen queues up to eight waiting touches and limits input per person and space.
+If the sandbox has a screen, the bot can use it and hand it over when you need to act, such as signing in. For one value in one field, the bot asks in a secure card instead: the value goes straight to the sandbox screen and never enters the conversation or the bot's model context. You can click or drag with a mouse or touch, long-press to right-click, and scroll with two fingers. Held buttons release after 10 seconds idle or 60 seconds total. The screen queues up to eight waiting touches and limits input per person and space.
 
 Open a bot's sandbox page to watch its screen, use its terminal, pause or resume it, rebuild it, or turn it off. Uploads need a writable directory. If the destination is unavailable, DroverHand returns HTTP 503 with `storage_unavailable` and asks you to contact the server administrator. When upgrading, check that `Files__Path` points to the persistent upload volume.
 

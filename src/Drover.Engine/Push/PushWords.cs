@@ -5,13 +5,17 @@ public static class PushWords
 {
     #region Public Methods
 
-    public static bool Knows(string kind) => kind is PushKinds.RunFinished or PushKinds.RunFailed or PushKinds.ApprovalWaiting;
+    public static bool Knows(string kind) => kind is PushKinds.RunFinished
+        or PushKinds.RunFailed
+        or PushKinds.ApprovalWaiting
+        or PushKinds.SecretInputWaiting;
 
     public static string? Sentence(string kind, string botName) => kind switch
     {
         PushKinds.RunFinished => $"{botName} finished.",
         PushKinds.RunFailed => $"{botName} could not finish. Open the conversation to see why.",
         PushKinds.ApprovalWaiting => $"{botName} is waiting for you to approve a step.",
+        PushKinds.SecretInputWaiting => $"{botName} needs a value typed on the screen.",
         _ => null,
     };
 

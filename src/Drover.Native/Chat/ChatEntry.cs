@@ -10,6 +10,8 @@ public sealed record ChatEntryParameters(string BotName, int BotHue)
     /// <summary>The bot that wrote what a person would have written here, on a bot's side of work handed to it.</summary>
     public string? Asker { get; init; }
 
+    public Guid BotId { get; init; }
+
     public string? BotPicture { get; init; }
 
     public MessageTimeFormat TimeFormat { get; init; }
@@ -943,6 +945,7 @@ public sealed class ChatEntry : ContentControl
     {
         ToolCardShape.Delegation => new DelegationCard(),
         ToolCardShape.Takeover => new TakeoverCall(),
+        ToolCardShape.SecretInput => new SecretInputCall(),
         ToolCardShape.Card => new CardCall(tool),
         _ => new ToolCallCard(),
     };
@@ -958,6 +961,12 @@ public sealed class ChatEntry : ContentControl
             case TakeoverCall call when tool.Takeover is { } takeover && parameters.Takeovers is { } takeovers:
                 call.Takeover = takeover;
                 call.BotName = parameters.BotName;
+                call.Takeovers = takeovers;
+                break;
+            case SecretInputCall call when tool.SecretInput is { } secret && parameters.Takeovers is { } takeovers:
+                call.Secret = secret;
+                call.BotName = parameters.BotName;
+                call.BotId = parameters.BotId;
                 call.Takeovers = takeovers;
                 break;
             case CardCall cardCall:
@@ -982,6 +991,7 @@ public sealed class ChatEntry : ContentControl
         var column = kept ?? new StackPanel { Spacing = Tokens.Number("DvSpace2") };
         var beneath = new ChatEntryParameters(work.ChildName, BotIdentity.Hue(work.ChildId))
         {
+            BotId = work.ChildId,
             BotPicture = work.ChildPicture,
             Compact = true,
             TimeFormat = parameters.TimeFormat,

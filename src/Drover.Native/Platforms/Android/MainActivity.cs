@@ -33,6 +33,8 @@ public sealed class MainActivity : Uno.UI.Runtime.Android.ApplicationActivity
     /// </summary>
     internal static readonly StreamPresence Streams = new();
 
+    private int secretCards;
+
     #endregion
 
     #region Public Methods
@@ -72,6 +74,24 @@ public sealed class MainActivity : Uno.UI.Runtime.Android.ApplicationActivity
         {
             using var controller = AndroidX.Core.View.WindowCompat.GetInsetsController(window, window.DecorView);
             controller?.AppearanceLightNavigationBars = light;
+        }
+    }
+
+    internal static void SetSecretCardOpen(bool open)
+    {
+        if (Uno.UI.ContextHelper.Current is MainActivity activity)
+        {
+            activity.secretCards = Math.Max(0, activity.secretCards + (open ? 1 : -1));
+            if (activity.secretCards > 0)
+            {
+                activity.Window?.SetFlags(
+                    Android.Views.WindowManagerFlags.Secure,
+                    Android.Views.WindowManagerFlags.Secure);
+            }
+            else
+            {
+                activity.Window?.ClearFlags(Android.Views.WindowManagerFlags.Secure);
+            }
         }
     }
 

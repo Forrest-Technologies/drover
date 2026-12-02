@@ -267,3 +267,16 @@ Nothing else here is optional.
 - [ ] A member sees no menu, no `Edit what this model can do`, and a disabled `Runs on`.
 - [ ] On a server with one runtime, the bot editor's Model section is pixel-for-pixel what it is today.
 - [ ] All forms pass the screen checks at 360 px, dark and light.
+
+## Generating a bot picture
+
+The Look section's job is to choose how this bot looks. Generate chooses an available image model automatically.
+A single quiet line says `Made with {model}`. When several image models are available, pressing the line opens
+`Choose an image model`, with a field labeled `Model` that lists only image-capable choices and their connection
+names. Choosing one closes the dialog. The line is disabled while generation is running. A long model name is
+cut to the available width and keeps its full accessible name.
+
+Only when no connection can make pictures, the section says `Generating a picture needs a model that makes images.`
+and shows short provider links. Each opens Add connection with that provider selected. The links come from the
+server's offered image adapters, so a plan sign-in that cannot generate images is never suggested. When generation
+is disabled by policy, the existing sentence remains and there are no setup links or description field.

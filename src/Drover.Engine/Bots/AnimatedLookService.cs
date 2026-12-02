@@ -105,7 +105,9 @@ public sealed class AnimatedLookService(
             "image/png",
             pictureFileId,
             pictureEdge,
-            edge);
+            edge,
+            request.ConnectionId,
+            request.Model);
         return (ToBody(preview), null);
     }
 
@@ -152,6 +154,8 @@ public sealed class AnimatedLookService(
                 AnimatedLookFrames.Prompt(preview.Description, named, index, count),
                 FrameSize,
                 userId,
+                preview.ConnectionId,
+                preview.Model,
                 model,
                 cancellationToken);
             if (failure is not null)

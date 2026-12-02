@@ -207,7 +207,7 @@ public sealed class ToolCallLedger(RunContext run)
     /// <summary>The outcome a call's row settled on, for a call history has no result for. Null while it waits for a human.</summary>
     public static ToolOutcome? SettledOutcome(ToolCall? row)
     {
-        if (row?.Status is ToolCallStatus.PendingApproval or ToolCallStatus.Approved)
+        if (row?.Status is ToolCallStatus.PendingApproval or ToolCallStatus.Claimed or ToolCallStatus.Approved)
         {
             return null;
         }
@@ -232,9 +232,21 @@ public sealed class ToolCallLedger(RunContext run)
         string reason,
         CancellationToken cancellationToken)
     {
-        foreach (var row in await calls.ListPendingApprovals(threadId, cancellationToken))
+        foreach (var row in await calls.ListUnfinishedHumanCalls(threadId, cancellationToken))
         {
-            Complete(row, ToolCallStatus.Denied, Error(reason));
+            if (row.Status is ToolCallStatus.Claimed)
+            {
+                Complete(
+                    row,
+                    ToolCallStatus.Denied,
+                    new ToolOutcome(
+                        MessageParts.ToJson(new { typed = false, note = "The value was not confirmed typed." }),
+                        false));
+            }
+            else
+            {
+                Complete(row, ToolCallStatus.Denied, Error(reason));
+            }
         }
     }
 
@@ -268,7 +280,7 @@ public sealed class ToolCallLedger(RunContext run)
             return result;
         }
 
-        if (row.Status is ToolCallStatus.PendingApproval or ToolCallStatus.Approved)
+        if (row.Status is ToolCallStatus.PendingApproval or ToolCallStatus.Claimed or ToolCallStatus.Approved)
         {
             Complete(row, ToolCallStatus.Denied, new ToolOutcome(MessageParts.ToJson(result.Result), true));
             return MessageParts.ToolResult(result.CallId, MessageParts.ToJson(result.Result), true);
@@ -283,7 +295,7 @@ public sealed class ToolCallLedger(RunContext run)
     // its approval is handed over again after a restart.
     private ToolOutcome? Settle(ToolCall row, ToolDefinition tool) => row.Status switch
     {
-        ToolCallStatus.PendingApproval or ToolCallStatus.Approved => null,
+        ToolCallStatus.PendingApproval or ToolCallStatus.Claimed or ToolCallStatus.Approved => null,
         _ when row.StartedAt is null && row.Status is ToolCallStatus.Running => null,
         ToolCallStatus.Running when tool.MayRunAgainAfterInterruption && row.RunId == run.Execution.RunId => null,
         _ => SettledOutcome(row),

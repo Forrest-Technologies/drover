@@ -27,7 +27,9 @@ public sealed class AnimatedLookPreviews(TimeProvider time)
         string mediaType,
         Guid? pictureFileId,
         int pictureEdge,
-        int edge)
+        int edge,
+        Guid? connectionId,
+        string? model)
     {
         var id = Guid.CreateVersion7().ToString("N");
         var preview = new AnimatedLookPreview
@@ -42,6 +44,8 @@ public sealed class AnimatedLookPreviews(TimeProvider time)
             PictureFileId = pictureFileId,
             PictureEdge = pictureEdge,
             Edge = edge,
+            ConnectionId = connectionId,
+            Model = model,
             States = [],
             ExpiresAt = time.GetUtcNow() + lifetime,
         };
@@ -126,6 +130,10 @@ public sealed record AnimatedLookPreview
     public required int PictureEdge { get; init; }
 
     public required int Edge { get; init; }
+
+    public Guid? ConnectionId { get; init; }
+
+    public string? Model { get; init; }
 
     public required Dictionary<string, AnimatedLookStateFrames> States { get; init; }
 

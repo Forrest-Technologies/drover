@@ -55,6 +55,8 @@ public sealed class MessageListViewModel : ObservableObject
 
     public string BotName { get; set; } = string.Empty;
 
+    public Guid BotId { get; set; }
+
     public int BotHue { get; set; }
 
     public string? BotPicture { get; set; }

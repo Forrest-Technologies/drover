@@ -374,7 +374,7 @@ public sealed partial class RunService(
 
             foreach (var call in await toolCalls.ListPendingApprovals(run.ThreadId, cancellationToken))
             {
-                ToolDecisions.Deny(call, CancelledBeforeApproval, time.GetUtcNow());
+                ToolDecisions.Expire(call, CancelledBeforeApproval, time.GetUtcNow());
             }
         }
     }

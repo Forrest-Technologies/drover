@@ -47,6 +47,16 @@ public sealed class LookSectionViewModel(
 
     public BotLookOffer? Offer { get; private set; }
 
+    public IReadOnlyList<BotLookModel> ImageModels => Offer?.ImageModels ?? [];
+
+    public BotLookModel? ImageModel { get; private set; }
+
+    public string? MadeWith => ImageModel is { } model ? $"Made with {model.DisplayName}" : null;
+
+    public bool CanChooseImageModel => CanGenerate && ImageModels.Count > 1;
+
+    public IReadOnlyList<BotLookProvider> ProvidersToAdd => MissingImageModel ? Offer?.Providers ?? [] : [];
+
     public string Description { get; set; } = string.Empty;
 
     public bool Generating { get; private set; }
@@ -80,6 +90,7 @@ public sealed class LookSectionViewModel(
         try
         {
             Offer = await api.GetBotLookOptions(editor.SpaceId, editor.BotId);
+            ImageModel = ImageModels.Count > 0 ? ImageModels[0] : null;
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
@@ -90,6 +101,15 @@ public sealed class LookSectionViewModel(
         editor.Notify();
     }
 
+    public void ChooseImageModel(BotLookModel model)
+    {
+        if (ImageModels.Contains(model) && !Generating)
+        {
+            ImageModel = model;
+            editor.Notify();
+        }
+    }
+
     public void Reset()
     {
         pending = null;
@@ -98,6 +118,7 @@ public sealed class LookSectionViewModel(
         avatarBeforeUpload = null;
         loaded = false;
         Offer = null;
+        ImageModel = null;
         Options = [];
         SelectedOption = null;
         Problem = null;
@@ -158,7 +179,11 @@ public sealed class LookSectionViewModel(
             var generated = await api.GenerateBotLookOptions(
                 editor.SpaceId,
                 editor.BotId,
-                new GenerateBotLookRequest(Description, count));
+                new GenerateBotLookRequest(Description, count)
+                {
+                    ConnectionId = ImageModel?.ConnectionId,
+                    Model = ImageModel?.Model,
+                });
             Options = generated.Options;
         }
         catch (Exception exception) when (Failures.IsReportable(exception))

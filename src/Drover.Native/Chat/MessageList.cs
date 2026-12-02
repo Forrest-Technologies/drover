@@ -516,6 +516,7 @@ public sealed class MessageList : Grid
 
         var now = new ChatEntryParameters(list.BotName, list.BotHue)
         {
+            BotId = list.BotId,
             BotPicture = list.BotPicture,
             Asker = list.Asker,
             TimeFormat = display.MessageTimes,

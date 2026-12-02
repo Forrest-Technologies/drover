@@ -20,15 +20,26 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
         var (client, _, spaceId) = await SeedOwner("animated-describe");
         var bot = await CreateBot(client, spaceId);
         var description = "a cheerful made-up robot in a square portrait";
+        var offer = await Read<BotLookOffer>(
+            await client.Get($"{Space(spaceId)}/bots/{bot.Id}/look/options"));
+        var chosen = offer.ImageModels[0];
 
         var options = await Read<GeneratedBotLookOptions>(
             await client.Post(
                 $"{Space(spaceId)}/bots/{bot.Id}/look/generate",
-                new GenerateBotLookRequest(description, 1)));
+                new GenerateBotLookRequest(description, 1)
+                {
+                    ConnectionId = chosen.ConnectionId,
+                    Model = chosen.Model,
+                }));
         var preview = await Read<AnimatedLookPreviewBody>(
             await client.Post(
                 $"{Space(spaceId)}/bots/{bot.Id}/look/animation",
-                new StartAnimatedLookRequest(description, options.Options[0].Data, null)));
+                new StartAnimatedLookRequest(description, options.Options[0].Data, null)
+                {
+                    ConnectionId = chosen.ConnectionId,
+                    Model = chosen.Model,
+                }));
         preview.States.Should().BeEmpty();
         preview.MissingStates.Should().BeEquivalentTo(BotLookStates.Run);
 
@@ -42,7 +53,8 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
 
         generator.Requests
             .Where(request => request.Prompt.Contains("state.", StringComparison.Ordinal))
-            .Should().OnlyContain(request => request.Prompt.Contains(description, StringComparison.Ordinal));
+            .Should().OnlyContain(request =>
+                request.Prompt.Contains(description, StringComparison.Ordinal) && request.Model == chosen.Model);
         (await Files(spaceId, bot.Id)).Should().Be(0L, "a preview is not stored");
         (await Definition(client, spaceId, bot.Id)).Avatar.SheetFileId.Should().BeNull();
 

@@ -86,6 +86,7 @@ public static class EngineServiceExtensions
         services.AddScoped<AllowAllService>();
         services.AddScoped<BotService>();
         services.AddScoped<BotAvatarService>();
+        services.AddScoped<ImageModelLookup>();
         services.AddScoped<BotLookGenerationService>();
         services.AddSingleton<AnimatedLookPreviews>();
         services.AddScoped<AnimatedLookService>();
@@ -117,6 +118,7 @@ public static class EngineServiceExtensions
         services.AddScoped<UsageService>();
         services.AddScoped<InitiativeService>();
         services.AddScoped<ApprovalService>();
+        services.AddScoped<SecretInputService>();
         services.AddScoped<FileAbilityReader>();
         services.AddSingleton<UploadCleanup>();
         services.AddSingleton<NativePictureCache>();
