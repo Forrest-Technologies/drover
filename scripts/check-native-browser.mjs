@@ -558,7 +558,6 @@ try {
             await context.addInitScript(theme => {
                 if (window === window.top) {
                     localStorage.setItem('drover.theme', theme);
-                    window.open = () => ({ opener: null });
                 }
             }, theme);
             const page = await context.newPage();
@@ -1506,6 +1505,7 @@ try {
                     await page.getByRole('button', { name: 'Approve', exact: true }).first().waitFor({ state: 'attached', timeout: 20000 });
                 }
                 if (name.startsWith('model-sign-in-')) {
+                    await page.evaluate(() => { window.open = () => null; });
                     await page.getByRole('button', { name: 'Continue with Sample', exact: true })
                         .dispatchEvent('click');
                     if (name === 'model-sign-in-waiting') {
