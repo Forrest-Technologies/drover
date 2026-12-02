@@ -2976,21 +2976,9 @@ async function checkCardResponse(page, width, theme, picker) {
         await firstChoice.waitFor({ state: 'attached' });
         assert.ok(await page.getByRole('radio').count() <= 30, 'Only the first window of choices is drawn.');
         const otherChoice = page.getByRole('radio', { name: 'Something else', exact: true });
-        const endDeadline = Date.now() + 20000;
-        while (!await otherChoice.evaluate(option => option === document.activeElement).catch(() => false)) {
-            assert(Date.now() < endDeadline,
-                `End did not move focus to the last picker choice; focus is ${await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName)}.`);
-            if (await firstChoice.count() > 0) {
-                // Pressing the option focuses it and sends the key to it in one action.
-                await firstChoice.press('End');
-            } else {
-                // The window moved; its last row takes focus on the next dispatcher pass.
-                await page.waitForTimeout(200);
-                await page.keyboard.press('End');
-            }
-
-            await page.waitForTimeout(100);
-        }
+        await firstChoice.press('End');
+        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Something else',
+            null, { timeout: 10000 });
 
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         assert.equal(await otherChoice.evaluate(option => option === document.activeElement), true, 'Focus stays on the newly drawn option.');

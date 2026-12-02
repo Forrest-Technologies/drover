@@ -391,7 +391,7 @@ public sealed class ChatEntry : ContentControl
         }
 
         var card = tools.Children.OfType<CardCall>()
-            .FirstOrDefault(entry => entry.Tag is Guid id && id == callId);
+            .FirstOrDefault(entry => entry.CallId == callId);
         card?.TakeFocus();
         return card is not null;
     }
@@ -973,7 +973,6 @@ public sealed class ChatEntry : ContentControl
 
     private static void Tell(FrameworkElement card, ToolCard tool, ChatEntryParameters parameters)
     {
-        card.Tag = tool.Id;
         switch (card)
         {
             case DelegationCard handed when tool.Delegation is { } work:
