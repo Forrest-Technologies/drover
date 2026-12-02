@@ -420,6 +420,12 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .HasColumnName("instructions");
 
+                b.Property<bool>("InitiativeAllowed")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(true)
+                    .HasColumnName("initiative_allowed");
+
                 b.Property<string>("MemorySettings")
                     .IsRequired()
                     .ValueGeneratedOnAdd()
@@ -1175,6 +1181,153 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Drover.Domain.Initiative.BotInitiative", b =>
+            {
+                b.Property<Guid>("SpaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("space_id");
+
+                b.Property<Guid>("BotId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("bot_id");
+
+                b.Property<Guid>("AudienceUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("audience_user_id");
+
+                b.Property<string>("ActAfterUntrusted")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("act_after_untrusted")
+                    .HasDefaultValue("ask");
+
+                b.Property<TimeOnly>("BriefTime")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("time without time zone")
+                    .HasColumnName("brief_time")
+                    .HasDefaultValue(new TimeOnly(8, 0));
+
+                b.Property<string>("DailyBudget")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("daily_budget")
+                    .HasDefaultValueSql("'{}'::jsonb");
+
+                b.Property<string>("DreamApply")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("dream_apply")
+                    .HasDefaultValue("review");
+
+                b.Property<string>("Kinds")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("kinds")
+                    .HasDefaultValueSql(
+                        "'{\"morning_brief\":true,\"heads_up\":true,\"ready_draft\":true}'::jsonb");
+
+                b.Property<string>("Level")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("level")
+                    .HasDefaultValue("draft")
+                    .HasSentinel("-1");
+
+                b.Property<string>("MutedTopics")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("muted_topics")
+                    .HasDefaultValueSql("'[]'::jsonb");
+
+                b.Property<DateTimeOffset?>("NextBriefAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("next_brief_at");
+
+                b.Property<DateTimeOffset?>("NextCheckAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("next_check_at");
+
+                b.Property<DateTimeOffset?>("PausedUntil")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("paused_until");
+
+                b.Property<string>("QuietHours")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("quiet_hours")
+                    .HasDefaultValueSql(
+                        "'{\"start\":\"21:00:00\",\"end\":\"07:00:00\",\"time_zone\":\"UTC\"}'::jsonb");
+
+                b.Property<string>("Sources")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("sources")
+                    .HasDefaultValueSql("'[\"conversations\",\"notes\",\"tool_reads\"]'::jsonb");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at")
+                    .HasDefaultValueSql("now()");
+
+                b.HasKey("SpaceId", "BotId", "AudienceUserId")
+                    .HasName("pk_bot_initiative");
+
+                b.ToTable("bot_initiative", t =>
+                    {
+                        t.HasCheckConstraint("ck_bot_initiative_act_after_untrusted", "act_after_untrusted IN ('ask', 'allow')");
+
+                        t.HasCheckConstraint("ck_bot_initiative_dream_apply", "dream_apply IN ('review', 'auto')");
+
+                        t.HasCheckConstraint("ck_bot_initiative_level", "level IN ('off', 'suggest', 'draft', 'act')");
+                    });
+            });
+
+        modelBuilder.Entity("Drover.Domain.Initiative.BotPlan", b =>
+            {
+                b.Property<Guid>("SpaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("space_id");
+
+                b.Property<Guid>("BotId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("bot_id");
+
+                b.Property<Guid>("AudienceUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("audience_user_id");
+
+                b.Property<string>("Content")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("content")
+                    .HasDefaultValueSql(
+                        "'{\"goals\":[],\"upcoming\":[],\"loops\":[],\"ideas\":[]}'::jsonb");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at")
+                    .HasDefaultValueSql("now()");
+
+                b.HasKey("SpaceId", "BotId", "AudienceUserId")
+                    .HasName("pk_bot_plans");
+
+                b.ToTable("bot_plans");
+            });
+
         modelBuilder.Entity("Drover.Domain.Memory.MemoryForgetRequest", b =>
             {
                 b.Property<Guid>("Id")
@@ -1225,6 +1378,28 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
 
                         t.HasCheckConstraint("ck_memory_forget_requests_scope", "(kind = 'conversation' AND bot_id IS NOT NULL AND thread_id IS NOT NULL) OR (kind = 'person' AND bot_id IS NULL AND thread_id IS NULL)");
                     });
+            });
+
+        modelBuilder.Entity("Drover.Domain.Initiative.BotInitiative", b =>
+            {
+                b.HasOne("Drover.Domain.Bots.Bot", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "BotId")
+                    .HasPrincipalKey("SpaceId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_bot_initiative_bots_space_id_bot_id");
+            });
+
+        modelBuilder.Entity("Drover.Domain.Initiative.BotPlan", b =>
+            {
+                b.HasOne("Drover.Domain.Bots.Bot", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "BotId")
+                    .HasPrincipalKey("SpaceId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_bot_plans_bots_space_id_bot_id");
             });
 
         modelBuilder.Entity("Drover.Domain.Memory.MemoryNote", b =>

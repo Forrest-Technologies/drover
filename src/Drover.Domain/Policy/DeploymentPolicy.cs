@@ -646,6 +646,9 @@ public sealed record DeploymentPolicy
     /// </summary>
     public bool AllowMemoryService { get; init; } = true;
 
+    /// <summary>Whether bots on this server may keep and use initiative plans for their people.</summary>
+    public bool AllowInitiative { get; init; } = true;
+
     /// <summary>
     /// A bot granted the web tools may search the web and read a page by its address. Off in the hosted preset: every
     /// search and every page is a request from the operator's server, on the operator's address, made for a stranger.
@@ -1053,6 +1056,11 @@ public sealed record DeploymentPolicy
             nameof(AllowMemoryService),
             policy => policy.AllowMemoryService,
             Enforcement.Now("Memory service registration at server start, MemoryFeed, and RunExecutor")),
+        PolicyRule.Permission(
+            nameof(AllowInitiative),
+            policy => policy.AllowInitiative,
+            Enforcement.Now("RunExecutor, InitiativeService, and every plan tool"),
+            allowedWhenHosted: true),
         PolicyRule.Permission(
             nameof(AllowWebTools),
             policy => policy.AllowWebTools,

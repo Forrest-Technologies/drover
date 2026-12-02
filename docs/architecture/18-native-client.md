@@ -362,6 +362,7 @@ The ledger still names the tool and its outcome in words. Check the new icon in 
 | `ExchangedFiles` | `Bot`, `Version` | |
 | `MemoryPanel` | `State`, `BotName`, `Notes`, `NearlyFull`, `Problem`, `EditorHref`, `OnAdd`, `OnChange`; `FocusNote(id)` | `Remove`, `Retry` |
 | `MemoryRail` | `Bot`, `Version` | |
+| `InitiativeRail` | `Bot`, `Version`; compact settings and a paged game plan opened by disclosure | `Add`, `Change`, `Remove`, `Retry` |
 | `SummaryPanel` | `Bot`, `Version` | |
 | `ScreenPanel` | `Bot`, `Takeover` | `HandedBack` |
 
@@ -612,7 +613,9 @@ framework:
 
 The conversation pane gives the status bar its own row below the composer. The model button opens the picker
 for the current conversation's allowed catalog. The latest completed reply's input, output, and cost share a
-separate usage action. The composer plus opens an anchored flyout without changing the height of the composer.
+separate usage action. The last assistant message of a finished run is eligible even when it holds only a card or
+tool call, and a usage read that finishes after the line was empty still fills its figures. The composer plus opens
+an anchored flyout without changing the height of the composer.
 A device preference in Appearance hides the bar, skips its usage read, and moves the model action into that flyout.
 
 The conversation's "More" menu ends with "Save conversation as Markdown" and "Save conversation as JSON". The server

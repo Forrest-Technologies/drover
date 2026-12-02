@@ -15,6 +15,7 @@
     <ProjectReference Include="..\..\src\Drover.Engine\Drover.Engine.csproj" />
     <!-- The run engine is tested with the real agent runtime and the real vault, as the server composes them. -->
     <ProjectReference Include="..\..\src\Drover.Agents\Drover.Agents.csproj" />
+    <ProjectReference Include="..\..\src\Drover.Adapters.Anthropic\Drover.Adapters.Anthropic.csproj" />
     <ProjectReference Include="..\..\src\Drover.Adapters.DataProtection\Drover.Adapters.DataProtection.csproj" />
     <!-- The explicit live test drives a real run against E2B. -->
     <ProjectReference Include="..\..\src\Drover.Adapters.E2B\Drover.Adapters.E2B.csproj" />

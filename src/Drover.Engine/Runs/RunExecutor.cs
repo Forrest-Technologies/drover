@@ -341,6 +341,14 @@ public sealed partial class RunExecutor(
         var memory = bot is null || thread is null || run.IsBotRequest || reviewsConversation
             ? null
             : await services.GetRequiredService<MemoryService>().Recall(bot, thread, run.PrincipalUserId, cancellationToken);
+        var plan = bot is null || thread is null || run.IsBotRequest || reviewsConversation
+            ? null
+            : await services.GetRequiredService<InitiativeService>().Recall(
+                bot,
+                thread,
+                run.PrincipalUserId,
+                services.GetRequiredService<MemoryService>(),
+                cancellationToken);
         var memoryUnavailableNoted = (await events.ListEventsOfRun(runId, [RunEventTypes.MemoryServiceUnavailable], cancellationToken)).Count > 0;
         var latestPersonMessage = bot is { MemorySettings.Enabled: true }
             && thread is { Origin: not ThreadOrigin.Delegation }
@@ -378,6 +386,7 @@ public sealed partial class RunExecutor(
             toolModelNames,
             entry?.EffectiveCapabilities,
             memory,
+            plan,
             memoryUnavailableNoted,
             latestPersonMessage,
             children,
@@ -675,6 +684,11 @@ public sealed partial class RunExecutor(
             // that person's own, so it is never kept from a conversation other people read.
             if (MemoryTools.IsMemoryTool(granted.Tool.Name)
                 && !(bot is { MemorySettings.Enabled: true } && loaded.Thread?.AudienceUserId == loaded.Run.PrincipalUserId))
+            {
+                return null;
+            }
+
+            if (PlanTools.IsPlanTool(granted.Tool.Name) && loaded.Plan is null)
             {
                 return null;
             }
@@ -978,6 +992,7 @@ public sealed partial class RunExecutor(
             Memory = OfferedMemoryTools(session, loaded) is { Count: > 0 } offered && loaded.Memory is { } memory
                 ? memory with { CanList = offered.Contains("memory.list") }
                 : null,
+            Plan = loaded.Plan,
             ServiceMemory = serviceMemory,
             Project = loaded.Project is null
                 ? null
@@ -1566,6 +1581,7 @@ public sealed partial class RunExecutor(
         IReadOnlyDictionary<Guid, string> ToolModelNames,
         ModelCapabilities? Capabilities,
         RecalledMemory? Memory,
+        RecalledPlan? Plan,
         bool MemoryUnavailableNoted,
         string? LatestPersonMessage,
         IReadOnlyList<Bot> Children,
