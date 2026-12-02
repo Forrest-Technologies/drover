@@ -6,8 +6,6 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Drover.Data.Migrations;
 
 /// <inheritdoc />
-[DbContext(typeof(DroverDbContext))]
-[Migration("20261202090000_PhoneConnections")]
 public partial class PhoneConnections : Migration
 {
     /// <inheritdoc />
