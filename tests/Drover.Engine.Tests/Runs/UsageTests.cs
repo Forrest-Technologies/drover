@@ -606,16 +606,45 @@ public sealed class UsageTests(PostgresServer postgres)
 
     private sealed class StaticHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
     {
-        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+        #region Private Fields
+
+        private readonly IHttpClientFactory clients = Build(handler);
+
+        #endregion
+
+        #region Interface Implementations
+
+        public HttpClient CreateClient(string name) => clients.CreateClient(name);
+
+        #endregion
+
+        #region Private Methods
+
+        private static IHttpClientFactory Build(HttpMessageHandler handler)
+        {
+            var services = new ServiceCollection();
+            services.ConfigureHttpClientDefaults(builder => builder.ConfigurePrimaryHttpMessageHandler(() => handler));
+            return services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>();
+        }
+
+        #endregion
     }
 
     private sealed class StaticOptionsMonitor<T>(T current) : IOptionsMonitor<T>
     {
+        #region Properties
+
         public T CurrentValue => current;
+
+        #endregion
+
+        #region Interface Implementations
 
         public T Get(string? name) => current;
 
         public IDisposable? OnChange(Action<T, string?> listener) => null;
+
+        #endregion
     }
 
     #endregion
