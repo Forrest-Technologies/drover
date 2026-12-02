@@ -19,7 +19,7 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
     {
         var (client, _, spaceId) = await SeedOwner("animated-describe");
         var bot = await CreateBot(client, spaceId);
-        const string description = "a cheerful made-up robot in a square portrait";
+        var description = "a cheerful made-up robot in a square portrait";
 
         var options = await Read<GeneratedBotLookOptions>(
             await client.Post(
@@ -122,7 +122,7 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
         State(preview, BotLookStates.Thinking).Frames.Should().NotBeEquivalentTo(thinking.Frames);
         generator.Requests
             .Where(request => request.Prompt.Contains(BotLookStates.Thinking, StringComparison.Ordinal))
-            .Should().OnlyContain(request => request.Reference is not null);
+            .Should().OnlyContain(request => request.Reference != null);
 
         var kept = await Read<BotDetail>(
             await client.Post(
