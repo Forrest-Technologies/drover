@@ -40,7 +40,7 @@ public sealed class ImageDiscoveryTests
     [InlineData("sample-image-reader", false)]
     public async Task OpenAI_compatible_image_model_ids_are_marked_able_to_make_images(string id, bool expected)
     {
-        var handler = BuildModels($$"""{"data":[{"id":"{{id}}"}]}""");
+        var handler = BuildModels($$$$"""{"data":[{"id":"{{{{id}}}}"}]}""");
         var provider = new OpenAICompatibleProvider(new FixtureHttpClientFactory(handler));
         var models = await provider.ListModels(new(provider.Kind, CompatibleRig.Address), null, Token);
 
@@ -53,7 +53,7 @@ public sealed class ImageDiscoveryTests
     public async Task Provider_type_overrides_the_image_name_rule(string id, string type, bool expected)
     {
         var provider = new OpenAICompatibleProvider(new FixtureHttpClientFactory(
-            BuildModels($$"""{"data":[{"id":"{{id}}","type":"{{type}}"}]}""")));
+            BuildModels($$$$"""{"data":[{"id":"{{{{id}}}}","type":"{{{{type}}}}"}]}""")));
         var models = await provider.ListModels(new(provider.Kind, CompatibleRig.Address), null, Token);
 
         models.Should().ContainSingle().Which.Capabilities.ImageGeneration.Should().Be(expected);
@@ -63,12 +63,12 @@ public sealed class ImageDiscoveryTests
     public async Task Gemini_connection_can_generate_a_look_picture()
     {
         var png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZzB8AAAAASUVORK5CYII=";
-        var handler = ReadFixture($$"""
+        var handler = ReadFixture($$$$"""
             {"exchanges":[
               {"path":"/v1beta/models","body":{"models":[
                 {"name":"models/gemini-2.5-flash-image","supportedGenerationMethods":["generateContent"]}]}},
               {"method":"POST","path":":generateContent","body":{
-                "candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"image/png","data":"{{png}}"}}]}}],
+                "candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"image/png","data":"{{{{png}}}}"}}]}}],
                 "usageMetadata":{"promptTokenCount":3,"candidatesTokenCount":5}}}
             ]}
             """);
@@ -94,9 +94,9 @@ public sealed class ImageDiscoveryTests
     public async Task Compatible_image_requests_use_inline_legacy_output_and_accept_xai_jpeg()
     {
         byte[] jpeg = [0xFF, 0xD8, 0xFF, 0xE0];
-        var handler = ReadFixture($$"""
+        var handler = ReadFixture($$$$"""
             {"exchanges":[{"method":"POST","path":"/images/generations",
-              "body":{"data":[{"b64_json":"{{Convert.ToBase64String(jpeg)}}"}]}}]}
+              "body":{"data":[{"b64_json":"{{{{Convert.ToBase64String(jpeg)}}}}"}]}}]}
             """);
         var provider = new OpenAICompatibleProvider(new FixtureHttpClientFactory(handler));
         var result = await provider.Generate(new(provider.Kind, CompatibleRig.Address), TestKeys.Generate(),
@@ -128,9 +128,9 @@ public sealed class ImageDiscoveryTests
     [InlineData(1024, "not-base64")]
     public async Task Gemini_refuses_oversized_or_malformed_image_responses(int maximum, string data)
     {
-        var handler = ReadFixture($$"""
+        var handler = ReadFixture($$$$"""
             {"exchanges":[{"method":"POST","path":":generateContent","body":{
-              "candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"image/png","data":"{{data}}"}}]}}]}
+              "candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"image/png","data":"{{{{data}}}}"}}]}}]}
             }]}
             """);
         var provider = new GeminiProvider(new FixtureHttpClientFactory(handler));
@@ -144,8 +144,8 @@ public sealed class ImageDiscoveryTests
 
     #region Private Methods
 
-    private static RecordedHandler BuildModels(string body) => ReadFixture($$"""
-        {"exchanges":[{"path":"/models","body":{{body}}}]}
+    private static RecordedHandler BuildModels(string body) => ReadFixture($$$$"""
+        {"exchanges":[{"path":"/models","body":{{{{body}}}}}]}
         """);
 
     private static RecordedHandler ReadFixture(string body)
