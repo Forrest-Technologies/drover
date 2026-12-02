@@ -6,7 +6,7 @@ namespace Drover.Domain.Threads;
 /// </summary>
 public static class ReactionKey
 {
-    #region Keys
+    #region Constants
 
     public const string Love = "love";
 
