@@ -254,17 +254,24 @@ internal sealed class AvatarSheetClock
 {
     #region Private Fields
 
-    private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    private readonly DispatcherTimer clock;
 
     #endregion
 
     #region Constructors
 
-    public AvatarSheetClock(Action tick) => clock.Tick += (_, _) => tick();
+    public AvatarSheetClock(Action tick)
+    {
+        clock = new() { Interval = Frame };
+        clock.Tick += (_, _) => tick();
+    }
 
     #endregion
 
     #region Public Methods
+
+    /// <summary>The time one frame of a sheet shows between clock ticks.</summary>
+    public static TimeSpan Frame => TimeSpan.FromMilliseconds(33);
 
     public void Start() => clock.Start();
 

@@ -232,7 +232,7 @@ public sealed class Avatar : ContentControl
         sheetPlayer.Show(State, Motion.IsReduced, Size);
         sheetClock ??= new AvatarSheetClock(() =>
         {
-            if (sheetPlayer?.Advance(TimeSpan.FromMilliseconds(33)) is true)
+            if (sheetPlayer?.Advance(AvatarSheetClock.Frame) is true)
             {
                 ShowSheetFrame();
             }
