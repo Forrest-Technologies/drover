@@ -35,6 +35,12 @@ public sealed record RunView
     /// <summary>The run's tool calls in the order the model asked for them.</summary>
     public ImmutableList<ToolCallView> ToolCalls { get; init; } = [];
 
+    /// <summary>
+    /// Suggestions this run offered while it worked, in the order they were stored. The sentence is on the message,
+    /// not here.
+    /// </summary>
+    public ImmutableList<RuleSuggested> OfferedRules { get; init; } = [];
+
     /// <summary>True until the run has completed, failed, or been cancelled.</summary>
     public bool IsActive => Status is "queued" or "running" or "waiting";
 
@@ -99,6 +105,9 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
     /// <summary>How each reaction key stands on the message, in reaction key order.</summary>
     public IReadOnlyList<ReactionSummary> Reactions { get; init; } = [];
 
+    /// <summary>A rule this person's message offered to keep, when the server sent one. Only that person is sent it.</summary>
+    public RuleSuggestionResponse? Suggestion { get; init; }
+
     /// <summary>
     /// Every version of the message's place, oldest first, this one among them, when there is more than one: the
     /// person edited it, or asked for another reply.
@@ -137,6 +146,7 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
             Withheld = stored.Withheld,
             Reactions = stored.Reactions ?? [],
             Versions = stored.Versions,
+            Suggestion = stored.Suggestion,
         };
 }
 

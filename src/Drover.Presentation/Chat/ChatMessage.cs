@@ -112,6 +112,12 @@ public sealed record ChatMessage(string Key, bool FromPerson, string Text, bool 
     /// <summary>How each reaction key stands on the message, in reaction key order, when it has any.</summary>
     public IReadOnlyList<ReactionSummary> Reactions { get; init; } = [];
 
+    /// <summary>
+    /// The rule DroverHand offered to keep from this person's own message. Null when there is none, and on anyone
+    /// else's message. The same card is kept across redraws.
+    /// </summary>
+    public RuleSuggestionCardViewModel? Suggestion { get; init; }
+
     #endregion
 }
 
