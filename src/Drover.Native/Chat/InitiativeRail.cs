@@ -330,7 +330,7 @@ public sealed class InitiativeRail : Grid
         }
     }
 
-    private void RevealPlanNearEdge(object? sender, ScrollViewerViewChangedEventArgs args)
+    private void RevealPlanNearEdge()
     {
         if (!IsLoaded || !gamePlan.Open || planEntries.ActualHeight <= 0 || scroller is not { IsLoaded: true } scroll)
         {
