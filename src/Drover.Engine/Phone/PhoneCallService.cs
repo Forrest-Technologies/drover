@@ -31,6 +31,14 @@ public sealed class PhoneCallService(
         string? providerKind,
         CancellationToken cancellationToken) => Select(providerKind, cancellationToken);
 
+    public async Task<PhoneCallRead> PrepareRead(string providerCallId, CancellationToken cancellationToken)
+    {
+        var stored = await calls.FindByProviderCallId(providerCallId, cancellationToken)
+            ?? throw new BuiltinToolException("This call was not placed in this space.");
+        var connection = await Prepare(stored.ProviderKind, cancellationToken);
+        return new(stored.Id, stored.ProviderCallId, connection);
+    }
+
     public void Record(PhoneCall call, Guid botId)
     {
         var now = time.GetUtcNow();
@@ -54,6 +62,14 @@ public sealed class PhoneCallService(
             call.Id,
             call.BotId,
             call.ProviderKind);
+    }
+
+    public async Task RecordStatus(Guid id, PhoneCallStatus status, CancellationToken cancellationToken)
+    {
+        var call = await calls.Get(id, cancellationToken)
+            ?? throw new InvalidOperationException("The phone call was removed before its status could be updated.");
+        call.Status = status;
+        call.UpdatedAt = time.GetUtcNow();
     }
 
     #endregion
@@ -130,3 +146,8 @@ public sealed record PhoneCallConnection(
     PhoneConnection Connection,
     EffectivePolicy Policy,
     string? ApiKey);
+
+/// <summary>
+/// A stored call and the ready connection used to read it, with its key available only for this request.
+/// </summary>
+public sealed record PhoneCallRead(Guid Id, string ProviderCallId, PhoneCallConnection Connection);
