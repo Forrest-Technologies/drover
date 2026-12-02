@@ -65,7 +65,25 @@ internal sealed partial class ScreenChecks
         var before = scroller.VerticalOffset;
         await Press("RuleSuggestionNo");
         var line = await Shown("RuleSuggestionLine");
-        await Until("focus on the collapsed line", () => IsFocused(line) ? line : null);
+        try
+        {
+            await Until("focus on the collapsed line", () => IsFocused(line) ? line : null);
+        }
+        catch (CheckFailedException exception)
+        {
+            var focused = window.Content?.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) : null;
+            var controls = Descendants(line).OfType<Control>().Select(control =>
+                $"{control.GetType().Name}: loaded={control.IsLoaded}, enabled={control.IsEnabled}, focus={control.FocusState}");
+            logger.LogError(
+                exception,
+                "Suggested rule focus failed: focused={Focused}; loaded={Loaded}; size={Width}x{Height}; controls={Controls}",
+                focused?.GetType().Name,
+                line.IsLoaded,
+                line.ActualWidth,
+                line.ActualHeight,
+                string.Join("; ", controls));
+            throw;
+        }
         var after = (Find("MessageList") as ScrollViewer)?.VerticalOffset ?? -1;
         Require(Math.Abs(after - before) <= 1, $"the list moved from {before:0.#} to {after:0.#}");
     }
