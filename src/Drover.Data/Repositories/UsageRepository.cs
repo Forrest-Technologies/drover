@@ -73,6 +73,14 @@ public sealed class UsageRepository(DroverDbContext db)
     public Task<string?> FindCurrency(IReadOnlyCollection<Guid> runIds, CancellationToken cancellationToken) =>
         Currency(db.UsageRecords.Where(usage => runIds.Contains(usage.RunId)), cancellationToken);
 
+    /// <summary>The currency of one bot's priced calls for one person since then.</summary>
+    public Task<string?> FindCurrency(
+        Guid botId,
+        Guid principalUserId,
+        DateTimeOffset since,
+        CancellationToken cancellationToken) =>
+        Currency(Calls(since, principalUserId).Where(usage => usage.BotId == botId), cancellationToken);
+
     /// <summary>Each bot that made a call since then, and what its calls add up to.</summary>
     public async Task<List<BotUsageSum>> ListBotSums(DateTimeOffset since, Guid? principalUserId, string currency, CancellationToken cancellationToken) =>
         [
@@ -155,6 +163,14 @@ public sealed class UsageRepository(DroverDbContext db)
     /// <summary>What the runs' calls add up to.</summary>
     public Task<UsageSum> SumRuns(IReadOnlyCollection<Guid> runIds, string currency, CancellationToken cancellationToken) =>
         Sum(db.UsageRecords.Where(usage => runIds.Contains(usage.RunId)), currency, cancellationToken);
+
+    public Task<UsageSum> SumForBot(
+        Guid botId,
+        Guid principalUserId,
+        DateTimeOffset since,
+        string currency,
+        CancellationToken cancellationToken) =>
+        Sum(Calls(since, principalUserId).Where(usage => usage.BotId == botId), currency, cancellationToken);
 
     #endregion
 

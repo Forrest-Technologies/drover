@@ -264,6 +264,7 @@ public sealed class BotService(
         bot.DescriptionForBots = edit.DescriptionForBots;
         bot.AcceptsBotRequests = edit.AcceptsBotRequests ?? bot.AcceptsBotRequests;
         bot.SuggestRules = edit.SuggestRules ?? bot.SuggestRules;
+        bot.InitiativeAllowed = edit.InitiativeAllowed ?? bot.InitiativeAllowed;
         bot.Instructions = edit.Instructions;
         bot.ModelConnectionId = edit.ModelConnectionId;
         bot.Model = edit.Model.Trim();
@@ -324,6 +325,7 @@ public sealed class BotService(
             RunLimits = source.RunLimits with { UncappedUsageAcknowledged = false },
             AcceptsBotRequests = source.AcceptsBotRequests,
             SuggestRules = source.SuggestRules,
+            InitiativeAllowed = source.InitiativeAllowed,
             CreatedByUserId = actorUserId,
         };
         var sharedWith = await bots.ListSandboxShares(id, cancellationToken);
@@ -493,6 +495,7 @@ public sealed class BotService(
             bot.RunLimits,
             bot.AcceptsBotRequests,
             bot.SuggestRules,
+            bot.InitiativeAllowed,
             bot.Status,
         });
 

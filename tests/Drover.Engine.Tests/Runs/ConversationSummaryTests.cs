@@ -29,7 +29,10 @@ public sealed class ConversationSummaryTests(PostgresServer postgres)
             return true;
         });
         // This small test window is for measuring the summary passes. Keep tools the fixture never calls out of it.
-        foreach (var tool in AutomationTools.AllowedByDefault.Concat(AutomationTools.AskedByDefault).Append(ConversationCards.ShowName))
+        foreach (var tool in AutomationTools.AllowedByDefault
+                     .Concat(AutomationTools.AskedByDefault)
+                     .Concat(PlanTools.Names)
+                     .Append(ConversationCards.ShowName))
         {
             await world.Revoke(tool);
         }

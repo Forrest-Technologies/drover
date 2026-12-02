@@ -363,6 +363,7 @@ The ledger still names the tool and its outcome in words. Check the new icon in 
 | `ExchangedFiles` | `Bot`, `Version` | |
 | `MemoryPanel` | `State`, `BotName`, `Notes`, `NearlyFull`, `Problem`, `EditorHref`, `OnAdd`, `OnChange`; `FocusNote(id)` | `Remove`, `Retry` |
 | `MemoryRail` | `Bot`, `Version` | |
+| `InitiativeRail` | `Bot`, `Version`; compact settings and a paged game plan opened by disclosure | `Add`, `Change`, `Remove`, `Retry` |
 | `SummaryPanel` | `Bot`, `Version` | |
 | `ScreenPanel` | `Bot`, `Takeover` | `HandedBack` |
 

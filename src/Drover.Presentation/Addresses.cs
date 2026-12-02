@@ -59,6 +59,9 @@ public static class Addresses
     /// <summary>What a bot remembers about the person, beside its main conversation.</summary>
     public static string Memory(Guid botId) => $"/talk/{botId}/memory";
 
+    /// <summary>A person's initiative settings and game plan for a bot.</summary>
+    public static string Initiative(Guid botId) => $"/talk/{botId}/initiative";
+
     /// <summary>A bot's sandbox screen, beside its main conversation.</summary>
     public static string Screen(Guid botId) => $"/talk/{botId}/screen";
 
