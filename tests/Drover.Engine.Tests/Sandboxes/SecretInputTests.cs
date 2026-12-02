@@ -351,6 +351,56 @@ public sealed class SecretInputTests(PostgresServer postgres)
     #region Recovery
 
     [Fact]
+    public async Task A_recovery_during_a_live_submit_does_not_expire_the_claim()
+    {
+        var provider = SecretProvider();
+        await using var world = await SecretWorld(provider, Script());
+        var first = world.StartHost();
+        var (runId, call) = await Ask(world);
+        await first.DisposeAsync();
+        var submitting = world.IdleHost();
+        var recovering = world.IdleHost();
+        var typed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Secrets(submitting).BeforeFinish = async cancellationToken =>
+        {
+            typed.TrySetResult();
+            await finish.Task.WaitAsync(cancellationToken);
+        };
+
+        var submit = Submit(submitting, world, call.Id, $"value-{Guid.NewGuid():N}");
+        ToolCall? during = null;
+        try
+        {
+            await typed.Task.WaitAsync(RunWorld.Token);
+            var claimed = await recovering.Services.GetRequiredService<RunScopes>().WithoutTenant(
+                services => services.GetRequiredService<RunRepository>().Claim(
+                    recovering.WorkerId, 1, RunWorld.Token),
+                RunWorld.Token);
+            claimed.Should().ContainSingle();
+            await recovering.Services.GetRequiredService<RunExecutor>().Execute(
+                claimed.Single(), recovering.WorkerId, RunWorld.Token);
+            during = (await world.ReadToolCalls(runId)).Single();
+        }
+        finally
+        {
+            finish.TrySetResult();
+            await submit;
+        }
+
+        during.Should().NotBeNull();
+        during!.Status.Should().Be(ToolCallStatus.Claimed);
+        during.Result.Should().BeNull();
+        var result = (await world.ReadToolCalls(runId)).Single().Result!.Value;
+        result.EnumerateObject().Select(property => property.Name).Should().Equal("typed");
+        result.GetProperty("typed").GetBoolean().Should().BeTrue();
+        provider.Commands.Count(command => command.StandardInput != null).Should().Be(1);
+        world.StartHost();
+        (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed)).Status
+            .Should().Be(RunStatus.Completed);
+    }
+
+    [Fact]
     public async Task A_claimed_secret_left_by_a_crash_is_answered_not_confirmed_typed_and_frees_the_screen()
     {
         var provider = SecretProvider();
