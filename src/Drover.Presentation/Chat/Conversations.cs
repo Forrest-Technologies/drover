@@ -105,6 +105,7 @@ public static class Conversations
         CardStates.Apply(conversation, shown, cardReader);
         applyQuotes();
         PlaceVersions(conversation, shown);
+        ReplyQuotes.Apply(conversation, shown, cardReader?.UserId);
         return LeadToRuns(conversation, shown);
     }
 
@@ -216,6 +217,7 @@ public static class Conversations
         var shown = new ChatMessage(message.Id.ToString(), fromPerson, words, message.IsStreaming, message.IsPending)
         {
             SentBy = SentBy(message),
+            MayReply = message.Position is not null && !message.IsStreaming && !message.IsPending && !message.Withheld,
             Reasoning = fromPerson ? null : Reasoning(message),
             Model = fromPerson ? null : message.Model,
             Edited = message.Edited,
@@ -490,6 +492,8 @@ public static class Conversations
             RefusalLimit = refusalLimit,
             LimitsHref = limitsHref,
             ChildPicture = handover.PictureOf(child),
+            ChildSheetAddress = handover.SheetPictureOf(child),
+            ChildSheet = handover.SheetOf(child),
             ChatHref = canOpenTargetChat && call.Delegation is { HandoffMessageId: { } note }
                 ? handover.HandoffAddress?.Invoke(child, note)
                 : null,

@@ -11,6 +11,14 @@ public static class BotLookState
     public static bool CanShowPicture(string? address, string? failedAddress) =>
         address is not null && address != failedAddress;
 
+    public static bool CanShowSheet(string? address, string? failedAddress) =>
+        address is not null && address != failedAddress;
+
+    public static string SheetName(string botName, AvatarState state) =>
+        $"{botName}'s animated look{StateWords(state)}";
+
+    public static string FramesName(int count) => count == 1 ? "1 frame" : $"{count} frames";
+
     public static string CharacterName(string botName, AvatarState state) =>
         $"{botName}{StateWords(state)}";
 

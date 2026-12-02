@@ -405,6 +405,8 @@ public sealed class Timeline : StackPanel
             BotName = bot.Name,
             Hue = BotIdentity.Hue(bot.Id),
             ImageUrl = bot.Picture,
+            SheetUrl = bot.SheetAddress,
+            Sheet = bot.Sheet,
             Size = 24,
             State = HeadState(lane),
         });

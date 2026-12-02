@@ -19,14 +19,33 @@ public sealed class PushKeyStoreTests : IDisposable
     [Fact]
     public async Task Servers_starting_at_once_all_end_up_with_the_one_pair_that_was_stored()
     {
+        for (var round = 0; round < 20; round++)
+        {
+            var folder = Path.Combine(keyRing, $"round-{round}");
+            Directory.CreateDirectory(folder);
+            var protection = Microsoft.AspNetCore.DataProtection.DataProtectionProvider.Create(new DirectoryInfo(Path.Combine(folder, "ring")));
+
+            var opened = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => Store(folder, protection).Open(Subject))));
+
+            opened.Select(availability => availability.PublicKey).Distinct().Should().ContainSingle().Which.Should().NotBeNull();
+            Directory.GetFiles(folder).Select(Path.GetFileName).Should().Equal(PushKeyStore.FileName);
+            Store(folder, protection).Open(Subject).PublicKey.Should().Be(opened[0].PublicKey, "a later start reads the same pair");
+        }
+    }
+
+    [Fact]
+    public void A_server_that_lost_the_insert_race_uses_the_stored_pair()
+    {
         Directory.CreateDirectory(keyRing);
-        var protection = Microsoft.AspNetCore.DataProtection.DataProtectionProvider.Create(new DirectoryInfo(Path.Combine(keyRing, "ring")));
+        var real = Microsoft.AspNetCore.DataProtection.DataProtectionProvider.Create(new DirectoryInfo(Path.Combine(keyRing, "ring")));
+        PushAvailability? stored = null;
+        var racing = new RacingProtection(real, () => stored = Store(real).Open(Subject));
 
-        var opened = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => Store(protection).Open(Subject))));
+        var lost = new PushKeyStore(keyRing, racing, NullLogger<PushKeyStore>.Instance).Open(Subject);
 
-        opened.Select(availability => availability.PublicKey).Distinct().Should().ContainSingle().Which.Should().NotBeNull();
+        stored!.PublicKey.Should().NotBeNull();
+        lost.PublicKey.Should().Be(stored.PublicKey, "the server that lost the insert reads the pair that won it");
         Directory.GetFiles(keyRing).Select(Path.GetFileName).Should().Equal(PushKeyStore.FileName);
-        Store(protection).Open(Subject).PublicKey.Should().Be(opened[0].PublicKey, "a later start reads the same pair");
     }
 
     [Fact]
@@ -88,7 +107,60 @@ public sealed class PushKeyStoreTests : IDisposable
     #region Private Methods
 
     private PushKeyStore Store(Microsoft.AspNetCore.DataProtection.IDataProtectionProvider protection) =>
-        new(keyRing, protection, NullLogger<PushKeyStore>.Instance);
+        Store(keyRing, protection);
+
+    private static PushKeyStore Store(string folder, Microsoft.AspNetCore.DataProtection.IDataProtectionProvider protection) =>
+        new(folder, protection, NullLogger<PushKeyStore>.Instance);
+
+    #endregion
+
+    #region Racing Protection
+
+    /// <summary>
+    /// A protection provider that makes the winning server create the pair at the moment the losing server is about
+    /// to insert its own, which is the window the insert has to close.
+    /// </summary>
+    private sealed class RacingProtection(
+        Microsoft.AspNetCore.DataProtection.IDataProtectionProvider inner,
+        Func<PushAvailability> win) : Microsoft.AspNetCore.DataProtection.IDataProtectionProvider
+    {
+        #region Public Methods
+
+        public Microsoft.AspNetCore.DataProtection.IDataProtector CreateProtector(string purpose) =>
+            new RacingProtector(inner.CreateProtector(purpose), win);
+
+        #endregion
+    }
+
+    private sealed class RacingProtector(
+        Microsoft.AspNetCore.DataProtection.IDataProtector inner,
+        Func<PushAvailability> win) : Microsoft.AspNetCore.DataProtection.IDataProtector
+    {
+        #region Private Fields
+
+        private int raced;
+
+        #endregion
+
+        #region Public Methods
+
+        public Microsoft.AspNetCore.DataProtection.IDataProtector CreateProtector(string purpose) =>
+            new RacingProtector(inner.CreateProtector(purpose), win);
+
+        public byte[] Protect(byte[] plaintext)
+        {
+            if (Interlocked.Exchange(ref raced, 1) == 0)
+            {
+                win();
+            }
+
+            return inner.Protect(plaintext);
+        }
+
+        public byte[] Unprotect(byte[] protectedData) => inner.Unprotect(protectedData);
+
+        #endregion
+    }
 
     #endregion
 }

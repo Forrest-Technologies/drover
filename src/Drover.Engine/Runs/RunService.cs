@@ -51,6 +51,7 @@ public sealed partial class RunService(
     RunEventRepository events,
     ToolCallRepository toolCalls,
     CardAnswers cardAnswers,
+    AccountRepository accounts,
     ThreadLine queue,
     RuleSuggestions suggestions,
     TenantScope scope,
@@ -116,9 +117,15 @@ public sealed partial class RunService(
         Guid userId,
         CancellationToken cancellationToken,
         CardAnswer? answer = null,
-        IReadOnlyList<MessageReferenceRequest>? references = null)
+        IReadOnlyList<MessageReferenceRequest>? references = null,
+        QuoteRequest? quote = null)
     {
         references ??= [];
+
+        if (quote is not null && answer is not null)
+        {
+            return new MessagePost(null, null, PostProblem.Invalid, "Only answer the fields shown on this card.");
+        }
 
         if (answer is not null && (text.Length > 0 || fileIds.Count > 0 || references.Count > 0))
         {
@@ -181,7 +188,17 @@ public sealed partial class RunService(
                 return new MessagePost(null, null, PostProblem.Invalid, referenceProblem);
             }
 
+            var quoted = quote is null ? null : await ReadQuote(thread, quote, cancellationToken);
+            if (quote is not null && quoted is null)
+            {
+                return new MessagePost(null, null, PostProblem.Invalid, "This message cannot be replied to.");
+            }
+
             message = NewUserMessage(text, attached.Files, userId, answer, referenced.Parts);
+            if (quoted is not null)
+            {
+                message.Parts = [quoted, .. message.Parts];
+            }
             thread.LastActivityAt = time.GetUtcNow();
 
             if (await runs.FindActiveRun(threadId, cancellationToken) is { } active)

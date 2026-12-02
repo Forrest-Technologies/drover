@@ -287,7 +287,7 @@ Every component of the retired web client has a control of the same name in `src
 | Control | Notes |
 | --- | --- |
 | `ArrowKeyZone` | Mark an item with `ArrowKeyZone.IsItem="True"`. Arrow keys, Home, End move among items |
-| `Avatar` | `BotName` (the web's `Name`; every element already has a `Name`), `Hue`, `Seed`, `Size`, `ImageUrl`, `State`. Drawn from `BotLook` |
+| `Avatar` | `BotName` (the web's `Name`; every element already has a `Name`), `Hue`, `Seed`, `Size`, `ImageUrl`, `SheetUrl`, `Sheet`, `State`. Drawn from `BotLook`, a picture, or the frames of a sprite sheet |
 | `Badge` | `Text`, `Kind`, `Wraps` |
 | `Button` | `Kind`, and everything a platform button has: `Content`, `Command`, `Click`, `IsEnabled` (the web's `Disabled`) |
 | `CodeBlock` | `Code`, `CodeLanguage` (the web's `Language`; every element already has a `Language`) |
@@ -328,6 +328,20 @@ Native only, because the web does these in CSS:
 | `LiveLight` | Live states: thinking (breathes), writing (lit, still), work passing between bots (one pulse), with bloom |
 | `LiveStrip` (chat) | The live edge of a conversation: the trail, the ticker and the live edge mark the person chose (`LivenessStyle`), from `MessageListViewModel.Live` ([ADR 0030](../adr/0030-liveness-is-a-trail-a-ticker-and-a-live-edge.md)). One element to assistive technology, named with the state and the steps so far |
 | `Motion` | `Breathe`, `Arrive`, `Pulse`, `FadeIn`, `Type`, `Settle`, `Rest`, `Duration`. With reduced motion each leaves its element still |
+
+### Animated looks
+
+The Look card's `Animated` choice gives a bot a sprite sheet beside its picture. The person makes it from the
+picture or describes a character, then picks one of the picture options. The server makes one state at a time and
+the preview dialog shows every state's frames before `Use this animation` keeps the sheet; `Discard`, `Stop`, closing
+the dialog, or leaving the section keeps nothing. Each tile has `Play again` and `Make again`, and says
+`This state has a background.` when the server kept an opaque frame. A kept sheet is shown in the card at 96 px with
+a closed `States` disclosure, `Replace animation` and `Remove animation`.
+
+`Avatar` plays the loop of its current state from the sheet. Each state has its own frames and timing; `Idle` plays
+once and holds its last frame, `Rest` holds one still frame, reduced motion shows one still frame per state, and
+below 24 px the avatar shows one still frame. The frame clock is in `AvatarCanvas.cs`, the file the interface rule
+allows to move.
 
 ### Rules a control follows
 
@@ -1102,3 +1116,9 @@ served as its Brotli copy.
 | XAML resource trimming (`UnoXamlResourcesTrimming`) | Files 50.5 to 46.2 MB, Brotli 15.3 to 14.5 MB, first load 12.1 to 11.2 MB (Uno.UI 2.12 to 1.58 MB, Uno.UI.FluentTheme 0.52 to 0.34 MB). Kept, for a Release build. Checked: sign-in, the workspace, bots, extensions, models, tools, usage and status drew with no console error and no policy violation |
 | Lazy assets | Fonts are fetched only when drawn: the 12 MB of Open Sans the platform ships are never fetched by DroverHand, whose text is Inter; the platform's symbol font (0.23 MB) is |
 | Bundled color emoji font | The modified Noto Color Emoji file is 5,044,436 bytes after its unused 20 MB OpenType SVG table was removed. It ships in every target's assets but is kept out of the worker's shell list, so a first visit does not fetch or store it; it will be fetched when drawing lands in a later layer. No Release publish measurement was made for this layer, because the font is not in the first-load path |
+
+### Reply from a message
+
+The conversation's job is to read messages and answer them. Reply is the first message-menu item for a placed message that is not streaming, pending or withheld. It uses the existing long press, right-click and Shift+F10 paths. Handed work has no menu, and editing hides Reply. Choosing it sets `ComposerViewModel.Quote` and focuses the field. The draft reuses `QuoteAbove` without the sent-bubble hook, with an author, two lines of excerpt and one Remove quote icon. Escape removes it from an empty field. A successful send clears it, a failed send retains it, and opening another conversation clears it.
+
+The sent quote uses the same surface and hook as card answers. Its button is named `Show {author}'s message: {excerpt}` and lands on the source through `MessageList.ShowMoment`. A missing source leaves the snapshot as plain text with `From an earlier version` or `Not in this conversation any more`. The reader's own quoted messages say `You` even after the source disappears. The message's accessible name begins `Replying to {author}: {excerpt}.` and includes its state note.

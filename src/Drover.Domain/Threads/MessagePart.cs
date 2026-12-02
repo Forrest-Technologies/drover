@@ -3,7 +3,7 @@ namespace Drover.Domain.Threads;
 /// <summary>
 /// One part of a message, in Drover's own shape. No vendor message type is ever serialized into the column. The
 /// <c>type</c> property names the part: text, reasoning, source, image, file, tool_call, tool_result, handoff,
-/// bot_mention, thread_reference, answer.
+/// bot_mention, thread_reference, answer, quote.
 /// </summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(TextPart), "text")]
@@ -17,7 +17,11 @@ namespace Drover.Domain.Threads;
 [JsonDerivedType(typeof(BotMentionPart), "bot_mention")]
 [JsonDerivedType(typeof(ThreadReferencePart), "thread_reference")]
 [JsonDerivedType(typeof(AnswerPart), "answer")]
+[JsonDerivedType(typeof(QuotePart), "quote")]
 public abstract record MessagePart;
+
+/// <summary>A reply's source and the server-written snapshot that survives changes to that source.</summary>
+public sealed record QuotePart(Guid MessageId, string AuthorLabel, string Excerpt, Guid? AuthorUserId) : MessagePart;
 
 public sealed record TextPart(string Text) : MessagePart;
 

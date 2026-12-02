@@ -176,6 +176,22 @@
     wrapSemanticUpdates();
     document.addEventListener('focusin', prepareSemanticSelection);
 
+    // Uno 7.0.65's generic semantic groups have no focus callback, unlike its buttons and fields. A message can
+    // receive DOM focus while XAML still routes keys to the previous control. Forward focus on the message itself
+    // through the same callback the typed semantic elements use; a child control keeps its own focus handling.
+    document.addEventListener('focusin', event => {
+        const message = event.target;
+        if (!(message instanceof Element)
+            || !message.matches('#uno-semantics-root [elementtype="ChatEntry"]')) {
+            return;
+        }
+
+        const handle = /^uno-semantics-(\d+)$/.exec(message.id);
+        if (handle) {
+            globalThis.Uno.UI.Runtime.Accessibility.getCallbacks().onFocus?.(Number(handle[1]));
+        }
+    });
+
     // A rebuilt semantic scroll port keeps its handle, but the old DOM node can still deliver a queued scroll event.
     // Detached nodes report zero offsets. Only pass on offsets that match the live port managed code will scroll.
     let reportLiveScroll;

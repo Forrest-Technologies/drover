@@ -8,14 +8,18 @@ namespace Drover.Contracts.Threads;
 /// with the message; a message with files may have no text. <see cref="Answer"/> answers a card, and the server
 /// writes its words from the stored card. <see cref="References"/> are the bots and conversations the sender chose
 /// as chips; each names its span in <see cref="Text"/>, and the server resolves the id, checks access, and stores the
-/// structured part.
+/// structured part. <see cref="Quote"/> names an earlier message whose author and preview the server snapshots.
 /// </summary>
 public sealed record SendMessageRequest(
     string? Text,
     string? WhenBusy = null,
     IReadOnlyList<Guid>? FileIds = null,
     CardAnswer? Answer = null,
-    IReadOnlyList<MessageReferenceRequest>? References = null);
+    IReadOnlyList<MessageReferenceRequest>? References = null,
+    QuoteRequest? Quote = null);
+
+/// <summary>The source of a reply, resolved by the server in the same conversation.</summary>
+public sealed record QuoteRequest(Guid ThreadId, Guid MessageId);
 
 /// <summary>
 /// A bot or conversation a person chose in the composer. <see cref="Start"/> and <see cref="Length"/> locate the chip
