@@ -114,6 +114,7 @@ public sealed class PushKeyStore(string keyRingPath, IDataProtectionProvider pro
             }
             catch (Exception exception) when (attempt < ReadAttempts && IsReadFailure(exception))
             {
+                logger.LogDebug(exception, "The server's Web Push keys are not ready to read yet; reading again");
                 Thread.Sleep(ReadPauseMilliseconds);
             }
             catch (Exception exception) when (IsReadFailure(exception))
