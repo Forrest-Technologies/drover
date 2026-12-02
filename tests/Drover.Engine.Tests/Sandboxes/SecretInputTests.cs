@@ -36,8 +36,8 @@ public sealed class SecretInputTests(PostgresServer postgres)
         messages.Select(message => JsonSerializer.Serialize(message))
             .Should().OnlyContain(text => !text.Contains(value));
         calls.Select(callRow => JsonSerializer.Serialize(callRow)).Should().OnlyContain(text => !text.Contains(value));
-        events.Select(stored => stored.Data.GetRawText()).Should().OnlyContain(text => !text.Contains(value));
-        audit.Select(entry => entry.Data).Should().OnlyContain(text => !text.Contains(value));
+        events.Select(stored => stored.Data).Should().OnlyContain(text => !text.Contains(value));
+        audit.Select(entry => entry.Data.GetRawText()).Should().OnlyContain(text => !text.Contains(value));
         host.Log.Tail().Should().NotContain(value);
     }
 
