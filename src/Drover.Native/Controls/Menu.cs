@@ -257,7 +257,7 @@ public sealed class Menu : Grid
         item.RaiseSelected();
     }
 
-    private Pressable? FirstOpen() => Items.FirstOrDefault(item => item.IsEnabled);
+    private MenuItem? FirstOpen() => Items.FirstOrDefault(item => item.IsEnabled);
 
     private Pressable? FirstFocus() => Header is ReactionBar bar ? bar.FirstItem() : FirstOpen();
 

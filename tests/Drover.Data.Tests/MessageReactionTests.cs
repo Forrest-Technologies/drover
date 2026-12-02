@@ -75,7 +75,7 @@ public sealed class MessageReactionTests(PostgresFixture postgres)
         }
 
         (await Count(provider, world, world.UserA1, message)).Should().Be(0);
-        (await Reactions(provider, world, world.UserA1, message)).Should().Be(0);
+        (await Reactions(provider, world, world.UserA1, message)).Should().BeEmpty();
     }
 
     #endregion

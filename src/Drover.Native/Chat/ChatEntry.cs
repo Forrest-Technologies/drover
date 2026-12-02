@@ -747,13 +747,15 @@ public sealed class ChatEntry : ContentControl
     private void ShowReactions(ChatMessage message, ChatEntryParameters parameters)
     {
         var takes = ChatRows.ReactionKeys(message).Count > 0;
-        var bar = takes && parameters.React is not null;
-        reactions.Show(message, parameters.React);
-        more.Header = bar ? reactionBar : null;
+        Func<string, Task>? react = takes && parameters.React is not null
+            ? key => ChooseReaction(message, key)
+            : null;
+        reactions.Show(message, react);
+        more.Header = react is null ? null : reactionBar;
 
-        if (bar)
+        if (react is not null)
         {
-            reactionBar.Show(message, key => ChooseReaction(message, key));
+            reactionBar.Show(message, react);
         }
     }
 
