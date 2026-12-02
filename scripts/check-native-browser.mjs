@@ -1532,8 +1532,20 @@ try {
                         await page.getByRole('link', { name: 'auth.example.test/authorize', exact: true })
                             .waitFor({ state: 'visible', timeout: 10000 });
                         if (name === 'model-sign-in-paste-refused') {
-                            await page.getByRole('textbox', { name: 'Code', exact: true }).fill('sample-refused-code');
-                            await page.getByRole('button', { name: 'Continue', exact: true }).dispatchEvent('click');
+                            const code = page.getByRole('textbox', { name: 'Code', exact: true });
+                            const sampleCode = 'sample-refused-code';
+                            const finishPath = `/api/spaces/${spaceId}/model-connections/sign-in/${modelSignInAttemptId}/finish`;
+                            const [finished] = await Promise.all([
+                                page.waitForResponse(response => response.request().method() === 'POST'
+                                    && new URL(response.url()).pathname === finishPath, { timeout: 10000 }),
+                                (async () => {
+                                    await code.focus();
+                                    await page.keyboard.type(sampleCode);
+                                    await page.keyboard.press('Enter');
+                                })(),
+                            ]);
+                            assert.equal(finished.request().postDataJSON()?.query, sampleCode);
+                            assert.equal(finished.status(), 400, 'The provider fixture must refuse the pasted code.');
                             await waitForShown(page, 'That code did not work. Copy it again from the browser page.');
                             assert.equal(modelSignInFinishes, 1,
                                 'Submitting a pasted code must send one finish request.');
