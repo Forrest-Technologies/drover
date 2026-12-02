@@ -120,7 +120,7 @@ public sealed class MessageList : Grid
 
     public MessageList()
     {
-        focusAnswer = callId => FocusAnswer(callId, null);
+        focusAnswer = callId => FocusAnswer(callId, null, showCard: true);
         AutomationProperties.SetAutomationId(scroller, "MessageList");
         BuildStart();
         BuildThinking();
@@ -671,12 +671,12 @@ public sealed class MessageList : Grid
                 ? callId
                 : null;
 
-    private void FocusAnswer(Guid callId, Action? restoreReadingPosition)
+    private void FocusAnswer(Guid callId, Action? restoreReadingPosition, bool showCard = false)
     {
         column.UpdateLayout();
         foreach (var entry in column.Children.OfType<ChatEntry>())
         {
-            if (entry.FocusAnsweredCall(callId, restoreReadingPosition is null ? ShowCard : null))
+            if (entry.FocusAnsweredCall(callId, showCard ? ShowCard : null))
             {
                 break;
             }

@@ -3420,6 +3420,11 @@ async function checkApprovalKeepsPosition(page, width, theme) {
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.includes('sample check 1'));
     assert.equal(await approves.count(), 2, 'the other two requests still wait below the answered one.');
 
+    // Focus and the queued reading-position restoration can reach the semantic tree on separate frames.
+    await page.waitForFunction(anchor => {
+        const top = document.getElementById(anchor.id)?.getBoundingClientRect().top;
+        return top !== undefined && Math.abs(top - anchor.top) <= 4;
+    }, anchor, { timeout: 5000 });
     const afterPointer = await page.evaluate(id => document.getElementById(id)?.getBoundingClientRect().top ?? null, anchor.id);
     assert.ok(afterPointer !== null, 'the message being read is still on the page after the card changed.');
     assert.ok(Math.abs(afterPointer - anchor.top) <= 4,
@@ -3435,6 +3440,11 @@ async function checkApprovalKeepsPosition(page, width, theme) {
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.includes('sample check 2'));
     assert.equal(await approves.count(), 1, 'one request is still waiting below the two answered ones.');
 
+    // Focus and the queued reading-position restoration can reach the semantic tree on separate frames.
+    await page.waitForFunction(anchor => {
+        const top = document.getElementById(anchor.id)?.getBoundingClientRect().top;
+        return top !== undefined && Math.abs(top - anchor.top) <= 4;
+    }, anchor, { timeout: 5000 });
     const afterKeyboard = await page.evaluate(id => document.getElementById(id)?.getBoundingClientRect().top ?? null, anchor.id);
     assert.ok(afterKeyboard !== null, 'the message being read is still on the page after the run events arrived.');
     assert.ok(Math.abs(afterKeyboard - anchor.top) <= 4,
