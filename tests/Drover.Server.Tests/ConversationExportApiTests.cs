@@ -427,6 +427,45 @@ public sealed class ConversationExportApiTests(PostgresServer postgres) : Server
         body.Should().Contain("> Helper: Earlier answer.\n\nMy reply");
     }
 
+    [Fact]
+    public async Task Quotes_survive_every_placed_and_pending_export_page()
+    {
+        var person = await SeedPerson("quote-pages");
+        var client = await SignIn(person.Email, person.Password);
+        var bot = await CreateBot(client, person.SpaceId);
+        var thread = await OpenMain(client, person.SpaceId, bot.Id);
+        await SeedLargeConversation(person.SpaceId, person.UserId, bot.Id, thread.Id, 201, 201);
+
+        await using (var scope = Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<TenantContext>().Set(person.SpaceId, person.UserId);
+            await using var work = await scope.ServiceProvider.GetRequiredService<TenantScope>().Begin(Token);
+            var db = scope.ServiceProvider.GetRequiredService<DroverDbContext>();
+            var messages = await db.Messages.Where(message => message.ThreadId == thread.Id).ToListAsync(Token);
+            var source = messages.Single(message => message.Position == 2);
+            foreach (var message in messages.Where(message => message.Role is MessageRole.User))
+            {
+                message.Parts = [new QuotePart(source.Id, "Helper", "Earlier answer.", null), .. message.Parts];
+            }
+
+            await db.SaveChangesAsync(Token);
+            await work.Commit(Token);
+        }
+
+        var jsonBody = await (await client.Get(ExportPath(person.SpaceId, thread.Id, "json")))
+            .Content.ReadAsStringAsync(Token);
+        var export = JsonSerializer.Deserialize<ConversationExport>(jsonBody, json)!;
+        var markdown = await (await client.Get(ExportPath(person.SpaceId, thread.Id, "markdown")))
+            .Content.ReadAsStringAsync(Token);
+
+        export.Messages.Should().HaveCount(402);
+        var replies = export.Messages.Where(message => message.Role is "user").ToList();
+        replies.Should().HaveCount(302);
+        replies.Should().OnlyContain(message =>
+            message.Text.StartsWith("> Helper: Earlier answer.\n\n", StringComparison.Ordinal));
+        markdown.Split("> Helper: Earlier answer.", StringSplitOptions.None).Should().HaveCount(303);
+    }
+
     #endregion
 
     #region Test Setup
