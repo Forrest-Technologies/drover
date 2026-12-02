@@ -145,6 +145,8 @@ public sealed class RunGovernor(
     public Task RecordUsage(ModelUsage usage, CancellationToken cancellationToken) =>
         Record(new ToolModelUsage(bot.ModelConnectionId, bot.Model, pricing, usage.InputTokens, usage.OutputTokens));
 
+    public Task Taint() => session.Taint();
+
     public JsonElement Redact(JsonElement value) => session.Redactor.Redact(value);
 
     public async Task<bool> HoldsReplies(CancellationToken cancellationToken) =>

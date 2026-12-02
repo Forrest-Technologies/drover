@@ -11,6 +11,12 @@ internal sealed class AndroidApp : IAppUnderCheck
 
     private static readonly TimeSpan patience = TimeSpan.FromMinutes(5);
 
+    // A device that dropped mid-run gets this long to answer adb again and finish booting. Past it the run fails as
+    // a dropped emulator rather than waiting out the job.
+    private static readonly TimeSpan deviceReturnPatience = TimeSpan.FromMinutes(2);
+
+    private static readonly AdbRetry adbRetry = new(WaitForDeviceToReturn);
+
     #endregion
 
     #region Properties
@@ -56,10 +62,8 @@ internal sealed class AndroidApp : IAppUnderCheck
     public static Task<string> Adb(string? serial, params string[] arguments)
     {
         var command = serial is null ? arguments : ["-s", serial, .. arguments];
-        return Adb(command);
+        return Run(command, withhold: false);
     }
-
-    public static Task<string> Adb(params string[] arguments) => Run(arguments, withhold: false);
 
     /// <summary>
     /// Runs adb for a command whose arguments hold a secret. A failure is reported without the device's error text,
@@ -124,7 +128,17 @@ internal sealed class AndroidApp : IAppUnderCheck
 
     #region Private Methods
 
-    private static async Task<string> Run(string[] arguments, bool withhold)
+    private static Task<string> Run(string[] arguments, bool withhold) =>
+        adbRetry.Run(FindSerial(arguments), () => RunOnce(arguments, withhold));
+
+    /// <summary>
+    /// The device a command names after -s, or null when it names none: a command with no device has nothing to wait
+    /// for, so it fails as it did.
+    /// </summary>
+    private static string? FindSerial(string[] arguments) =>
+        arguments is ["-s", var serial, ..] ? serial : null;
+
+    private static async Task<string> RunOnce(string[] arguments, bool withhold)
     {
         var start = new ProcessStartInfo("adb") { RedirectStandardOutput = true, RedirectStandardError = true };
 
@@ -140,13 +154,83 @@ internal sealed class AndroidApp : IAppUnderCheck
 
         if (adb.ExitCode != 0)
         {
-            throw new InvalidOperationException(
+            var failure = await error;
+            throw new AdbCommandFailedException(
                 withhold
                     ? $"adb {arguments[2]} {arguments[3]} failed with exit code {adb.ExitCode}; its output is withheld."
-                    : $"adb {string.Join(' ', arguments.Take(4))} failed: {await error}");
+                    : $"adb {string.Join(' ', arguments.Take(4))} failed: {failure}",
+                AdbCommandFailedException.IsDeviceLost(failure));
         }
 
         return await output;
+    }
+
+    /// <summary>
+    /// Waits for a device that dropped mid-run to answer adb again, then confirms it finished booting, inside one
+    /// bound. False when it did not, which the caller reports as a dropped emulator.
+    /// </summary>
+    private static async Task<bool> WaitForDeviceToReturn(string serial)
+    {
+        var watch = Stopwatch.StartNew();
+        if (await TryAdb(serial, deviceReturnPatience, "wait-for-device") is null)
+        {
+            return false;
+        }
+
+        while (watch.Elapsed < deviceReturnPatience)
+        {
+            var boot = await TryAdb(serial, TimeSpan.FromSeconds(30), "shell", "getprop", "sys.boot_completed");
+            if (boot?.Trim() is "1")
+            {
+                return true;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(2));
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Runs adb for a device and returns its output when it exits 0 within the limit, or null when it did not.
+    /// </summary>
+    private static async Task<string?> TryAdb(string serial, TimeSpan limit, params string[] arguments)
+    {
+        var start = new ProcessStartInfo("adb") { RedirectStandardOutput = true, RedirectStandardError = true };
+        string[] command = ["-s", serial, .. arguments];
+        foreach (var argument in command)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using var adb = Process.Start(start);
+        if (adb is null)
+        {
+            return null;
+        }
+
+        var output = adb.StandardOutput.ReadToEndAsync();
+        var exited = adb.WaitForExitAsync();
+        using var patience = new CancellationTokenSource();
+        var answered = await Task.WhenAny(exited, Task.Delay(limit, patience.Token)) == exited;
+
+        // The timer goes whether the device answered or ran out of time, so nothing keeps ticking behind the wait.
+        await patience.CancelAsync();
+
+        if (!answered)
+        {
+            // The device did not answer in the limit, so the wait adb started is ended here rather than left behind.
+            if (!adb.HasExited)
+            {
+                adb.Kill(entireProcessTree: true);
+            }
+
+            await exited;
+            return null;
+        }
+
+        await exited;
+        return adb.ExitCode is 0 ? await output : null;
     }
 
     private static async Task CapturePaintedSheet(string serial, Stream image)

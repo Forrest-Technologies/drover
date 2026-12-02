@@ -386,7 +386,14 @@ public static class ThreadEndpoints
         var access = context.GetSpaceAccess();
         var steer = request.WhenBusy is not BusyModes.Queue;
         var post = await runs.PostMessage(
-            threadId, request.Text ?? string.Empty, request.FileIds ?? [], steer, access.UserId, context.RequestAborted, request.Answer);
+            threadId,
+            request.Text ?? string.Empty,
+            request.FileIds ?? [],
+            steer,
+            access.UserId,
+            context.RequestAborted,
+            request.Answer,
+            request.References);
 
         if (post.Problem is not PostProblem.None)
         {
