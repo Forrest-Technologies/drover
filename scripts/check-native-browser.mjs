@@ -2550,10 +2550,16 @@ async function checkBotRequests(page, width, theme) {
     const accepts = page.getByLabel('Accept requests from other bots', { exact: true });
     await accepts.press('Space');
     const save = page.getByRole('button', { name: 'Save changes', exact: true });
-    await page.waitForFunction(() => {
-        const button = document.querySelector('[aria-label="Save changes"]');
-        return button && !button.disabled && button.getAttribute('aria-disabled') !== 'true';
-    });
+    const enabledAt = Date.now() + 15000;
+    let enabled = false;
+    while (Date.now() < enabledAt) {
+        if (await save.isEnabled()) {
+            enabled = true;
+            break;
+        }
+        await page.waitForTimeout(100);
+    }
+    assert(enabled, 'The accept requests change did not make the bot editor dirty.');
     const [reply] = await Promise.all([
         page.waitForResponse(response => response.request().method() === 'PUT'
             && new URL(response.url()).pathname === `/api/spaces/${spaceId}/bots/${botId}/definition`),
