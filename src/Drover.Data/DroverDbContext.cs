@@ -60,6 +60,8 @@ public sealed class DroverDbContext : IdentityUserContext<User, Guid, UserClaim,
 
     public DbSet<DecisionConnection> DecisionConnections => Set<DecisionConnection>();
 
+    public DbSet<PhoneConnection> PhoneConnections => Set<PhoneConnection>();
+
     public DbSet<ModelConnectionCredential> ModelConnectionCredentials => Set<ModelConnectionCredential>();
 
     public DbSet<ModelCatalogEntry> ModelCatalog => Set<ModelCatalogEntry>();

@@ -29,6 +29,7 @@ public static class DataServiceExtensions
         services.AddScoped<SecretRepository>();
         services.AddScoped<ModelConnectionRepository>();
         services.AddScoped<DecisionConnectionRepository>();
+        services.AddScoped<PhoneConnectionRepository>();
         services.AddScoped<ModelConnectionCredentialRepository>();
         services.AddScoped<MessageRepository>();
         services.AddScoped<AgentSessionRepository>();

@@ -12,6 +12,9 @@ public interface IPhoneCallerProvider
     /// <summary>The provider's display name, for example "Bland".</summary>
     string DisplayName { get; }
 
+    /// <summary>What this provider can do. Tools for a capability are offered only when a ready connection declares it.</summary>
+    PhoneCapabilities Capabilities { get; }
+
     /// <summary>The address every connection of this kind uses, or null when the connection supplies its own.</summary>
     Uri? FixedAddress => null;
 

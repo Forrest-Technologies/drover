@@ -737,6 +737,10 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #498 feat: tell your bots about yourself once, bring notes in from elsewhere, and see what each run is given
 - #500 feat: call a bot: a live spoken conversation you can interrupt
 - #501 feat: a bot calls you when it matters
+- #1225 feat: phone calling domain interface (IPhoneCaller), fake caller, and adapter conformance suite
+- #1227 feat: Bland phone-calling adapter and space setup with encrypted key storage
+- #1228 feat: consent-gated phone.call built-in tool using IPhoneCaller
+- #1229 feat: phone.status and phone.transcript built-in tools and documentation
 - #532 feat: a long conversation is shortened to fit the model's context, and a message that cannot fit says so
 - #533 feat: prompt caching where a provider offers it, with cached tokens in usage and cost
 - #535 feat: a bot can be given a required answer shape and advanced sampling settings

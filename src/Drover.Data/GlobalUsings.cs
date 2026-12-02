@@ -31,6 +31,7 @@ global using Drover.Domain.Initiative;
 global using Drover.Domain.Memory;
 global using Drover.Domain.Models;
 global using Drover.Domain.Permissions;
+global using Drover.Domain.Phone;
 global using Drover.Domain.Policy;
 global using Drover.Domain.Projects;
 global using Drover.Domain.Push;
