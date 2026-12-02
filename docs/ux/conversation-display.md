@@ -25,9 +25,9 @@ shows its current state alongside the model. Usage comes from the newest complet
 runs it handed to other bots. Unknown figures and figures the person may not read are omitted.
 
 Choose the model name to open the model picker, where the bot's default is a separate action. The picker
-shows recently selected models from this session first, then lists the full catalog the bot is allowed to use.
-Models with a provider namespace are grouped by it. Models without one appear under the bot's connection.
-Search matches the model's name, ID, or provider, and the current choice has a checkmark.
+shows recently selected models from this session first, then the models from every connected provider the
+person may use, each under its provider's name. The list loads more as the person scrolls to the end of it.
+Search matches the model's name, id, or provider, and the current choice has a checkmark.
 
 The composer's plus button opens Attach file in a popup above the button. Opening it leaves the composer
 in place. Selecting an action closes its popup. Escape and a press outside dismiss it as well.
@@ -89,8 +89,9 @@ The planned **Conversation** group on the Settings screen (#600) will also hold 
 
 ## Layout at each width
 
-The status bar stays on one line and the model name truncates first. The picker is bounded by the window size
-and pages long result lists. The popups use the same theme tokens as the conversation.
+The status bar stays on one line and the model name truncates first. The picker is bounded by the window size and
+loads more models as the person scrolls to the end; there is no cap on how many models it offers. The popups use the
+same theme tokens as the conversation.
 
 ## Accessibility
 

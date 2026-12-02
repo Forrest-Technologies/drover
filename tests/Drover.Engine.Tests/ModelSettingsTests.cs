@@ -150,4 +150,62 @@ public sealed class ModelSettingsTests
     }
 
     #endregion
+
+    #region Without Unsupported
+
+    [Fact]
+    public void WithoutUnsupported_drops_only_what_the_model_cannot_honor()
+    {
+        var settings = new ModelSettings
+        {
+            Temperature = 0.4,
+            MaxOutputTokens = 1_000,
+            ReasoningEffort = "high",
+            WebSearch = WebSearchMode.On,
+            StructuredOutput = true,
+        };
+        var entry = new ModelCatalogEntry
+        {
+            Model = "m",
+            DisplayName = "M",
+            Capabilities = new ModelCapabilities { MaxOutputTokens = 500 },
+        };
+
+        var kept = ModelSettingsRules.WithoutUnsupported(settings, entry);
+
+        kept.Temperature.Should().Be(0.4);
+        kept.MaxOutputTokens.Should().BeNull("the model writes less than the bot asked for");
+        kept.ReasoningEffort.Should().BeNull("the model offers no effort levels");
+        kept.WebSearch.Should().Be(WebSearchMode.Off);
+        kept.StructuredOutput.Should().BeFalse();
+    }
+
+    [Fact]
+    public void WithoutUnsupported_keeps_what_the_model_can_honor()
+    {
+        var settings = new ModelSettings
+        {
+            MaxOutputTokens = 1_000,
+            ReasoningEffort = "high",
+            WebSearch = WebSearchMode.On,
+            StructuredOutput = true,
+        };
+        var entry = new ModelCatalogEntry
+        {
+            Model = "m",
+            DisplayName = "M",
+            Capabilities = new ModelCapabilities
+            {
+                MaxOutputTokens = 2_000,
+                Reasoning = true,
+                ReasoningEfforts = ["high"],
+                WebSearch = true,
+                StructuredOutput = true,
+            },
+        };
+
+        ModelSettingsRules.WithoutUnsupported(settings, entry).Should().Be(settings);
+    }
+
+    #endregion
 }
