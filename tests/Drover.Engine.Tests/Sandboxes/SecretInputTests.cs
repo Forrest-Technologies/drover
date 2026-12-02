@@ -365,28 +365,20 @@ public sealed class SecretInputTests(PostgresServer postgres)
         var (runId, call) = await Ask(world);
         var value = $"value-{Guid.NewGuid():N}";
         var typed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var neverFinishes = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         Secrets(host).BeforeFinish = async cancellationToken =>
         {
             typed.TrySetResult();
-            await hold.Task.WaitAsync(cancellationToken);
+            await neverFinishes.Task.WaitAsync(cancellationToken);
         };
 
-        var submitting = Submit(host, world, call.Id, value);
+        _ = Submit(host, world, call.Id, value);
         await typed.Task.WaitAsync(RunWorld.Token);
         (await world.ReadToolCalls(runId)).Single().Status.Should().Be(ToolCallStatus.Claimed);
 
+        // The host dies with the claim committed and the value typed; its final write never happens.
         await host.Kill();
-        hold.TrySetResult();
-        try
-        {
-            await submitting.WaitAsync(TimeSpan.FromSeconds(5));
-        }
-        catch (Exception)
-        {
-            // The process died before its final write, as this test means it to.
-        }
 
         world.StartHost();
         var finished = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
