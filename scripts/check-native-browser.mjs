@@ -3175,7 +3175,8 @@ async function checkMessageReply(page, width, theme) {
         await remove.waitFor({ state: 'attached' });
         await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Message to Sample bot');
         await page.screenshot({ path: path.join(pictures, `reply-draft-${index}-${width}-${theme}.png`) });
-        await field.press('Escape');
+        await focusWhenSettled(page, field, 'Message to Sample bot');
+        await page.keyboard.press('Escape');
         await remove.waitFor({ state: 'detached' });
 
         const bounds = await messageBounds(text);
@@ -3189,7 +3190,8 @@ async function checkMessageReply(page, width, theme) {
         await reply.waitFor({ state: 'attached', timeout: 10000 });
         await reply.press('Enter');
         await remove.waitFor({ state: 'attached' });
-        await remove.press('Enter');
+        await focusWhenSettled(page, remove, 'Remove quote');
+        await page.keyboard.press('Enter');
         await remove.waitFor({ state: 'detached' });
 
         // The touch hold can leave selected text. A fresh click clears that selection before testing the
