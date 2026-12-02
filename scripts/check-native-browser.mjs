@@ -356,6 +356,8 @@ const editorTools = [
     editorTool('04', 'sample_update', 'Sample update', 'write', 'off', true),
 ];
 const cardFixture = JSON.parse(await fs.readFile(path.join(repository, 'tests/Drover.Presentation.Tests/Fixtures/agent-cards.messages.json'), 'utf8'));
+// Reopened answers keep their original choices; the interaction scenes expand their own card fixtures below.
+const quoteFixture = structuredClone(cardFixture);
 const pickerCall = cardFixture[0].parts[2].toolCallId;
 const quickReplyCall = cardFixture[0].parts[1].toolCallId;
 const formCall = cardFixture[0].parts[3].toolCallId;
@@ -1023,7 +1025,7 @@ try {
                     }
 
                     const sideChat = address.endsWith(`/threads/${sideLinkThread.id}/messages`);
-                    body = current === 'conversation-card-answer-quote' ? cardFixture
+                    body = current === 'conversation-card-answer-quote' ? quoteFixture
                         : current === 'conversation-picker' ? cardConversation(pickerCall)
                         : current === 'conversation-form' ? cardConversation(formCall)
                         : Object.hasOwn(displayCalls, current)
