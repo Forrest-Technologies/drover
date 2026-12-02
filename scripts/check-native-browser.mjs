@@ -3460,7 +3460,16 @@ async function checkReactions(page, width, theme) {
     // now, because a chip added or removed at the foot of the conversation can move it.
     const failureBox = await reply.boundingBox();
     assert.ok(failureBox, 'The reply is laid out for the failed save.');
-    await page.mouse.click(failureBox.x + failureBox.width / 2, failureBox.y + failureBox.height / 2, { button: 'right' });
+    const failureX = failureBox.x + failureBox.width / 2;
+    const failureY = failureBox.y + failureBox.height / 2;
+    await page.mouse.click(failureX, failureY, { button: 'right' });
+    await page.waitForTimeout(300);
+    if (await love.count() === 0) {
+        // A long press can leave the words selected, which keeps the platform's own menu. A press on the reply
+        // shows its row, and the row's More button opens the same menu.
+        await page.mouse.click(failureX, failureY);
+        await page.getByRole('button', { name: "More actions for Sample bot's reply", exact: true }).dispatchEvent('click');
+    }
     await love.waitFor({ state: 'attached', timeout: 5000 });
     await page.getByRole('button', { name: 'Question', exact: true }).dispatchEvent('click');
     await page.locator('[aria-label^="DroverHand could not save that reaction"]').first()
