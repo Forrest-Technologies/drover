@@ -96,13 +96,15 @@ public sealed class VeniceProvider(
         CancellationToken cancellation)
     {
         using var models = await Get("models?type=text", null, connection.Limits, cancellation);
+        using var images = await Get("models?type=image", null, connection.Limits, cancellation);
 
         // The trait list only adds the provider's picks. The models are usable without it.
         using var traits = await TryGetTraits(connection.Limits, cancellation);
 
         try
         {
-            return VeniceModelCatalog.Parse(models.RootElement, traits?.RootElement);
+            return [.. VeniceModelCatalog.Parse(models.RootElement, traits?.RootElement)
+                .Concat(VeniceModelCatalog.Parse(images.RootElement, null)).DistinctBy(model => model.Id)];
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException or KeyNotFoundException)
         {

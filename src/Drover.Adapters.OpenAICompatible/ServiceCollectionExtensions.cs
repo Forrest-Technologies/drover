@@ -35,6 +35,7 @@ public static class ServiceCollectionExtensions
     {
         services.AddModelHttpClient(OpenAIProvider.HttpClientName);
         services.AddSingleton<OpenAIProvider>();
+        services.AddSingleton<IModelImageGenerator>(provider => provider.GetRequiredService<OpenAIProvider>());
         services.AddSingleton<IModelClientProvider>(provider => provider.GetRequiredService<OpenAIProvider>());
         services.AddSingleton<ISpeechToText>(provider => provider.GetRequiredService<OpenAIProvider>());
         services.AddSingleton<ITextToSpeech>(provider => provider.GetRequiredService<OpenAIProvider>());

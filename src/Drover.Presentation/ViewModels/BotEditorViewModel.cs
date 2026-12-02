@@ -889,7 +889,12 @@ public sealed partial class BotEditorViewModel : ObservableObject
 
     private void OpenNamedSection(string? section)
     {
-        if (string.Equals(section, MemorySection, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(section, LookSection, StringComparison.OrdinalIgnoreCase))
+        {
+            open.Add(LookSection);
+            openedSection = LookSection;
+        }
+        else if (string.Equals(section, MemorySection, StringComparison.OrdinalIgnoreCase))
         {
             open.Add(MemorySection);
             openedSection = MemorySection;
