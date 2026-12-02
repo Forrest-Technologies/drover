@@ -99,10 +99,17 @@ public sealed class UsageRepository(DroverDbContext db)
                 where usage.BotId == botId && usage.RunId.HasValue
                 join run in db.Runs on usage.RunId equals (Guid?)run.Id
                 join thread in db.Threads on run.ThreadId equals thread.Id
-                group usage by new { usage.RunId, run.ThreadId, ThreadBotId = thread.BotId, thread.IsMain, thread.Title } into calls
+                group usage by new
+                {
+                    RunId = usage.RunId.GetValueOrDefault(),
+                    run.ThreadId,
+                    ThreadBotId = thread.BotId,
+                    thread.IsMain,
+                    thread.Title,
+                } into calls
                 select new
                 {
-                    RunId = calls.Key.RunId.Value,
+                    calls.Key.RunId,
                     calls.Key.ThreadId,
                     calls.Key.ThreadBotId,
                     calls.Key.IsMain,

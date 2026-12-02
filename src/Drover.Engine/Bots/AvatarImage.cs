@@ -53,7 +53,7 @@ internal static class AvatarImage
             return AvatarImageResult.Refuse("The picture could not be made ready.");
         }
 
-        var sourceRect = new SKRectI(
+        var sourceRect = new SKRect(
             (bitmap.Width - edge) / 2,
             (bitmap.Height - edge) / 2,
             (bitmap.Width + edge) / 2,

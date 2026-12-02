@@ -77,7 +77,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
     {
         (this.api, this.session, this.navigator, this.toasts, this.logger) = (api, session, navigator, toasts, logger);
         ModelPart = new(this);
-        LookPart = new(this, api);
+        LookPart = new(this, api, logger);
         ToolsPart = new(this, api, logger);
         RulesPart = new(this, api, session, logger);
         RoutinesPart = new(this, api, session, logger);

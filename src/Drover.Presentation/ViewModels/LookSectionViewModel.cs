@@ -1,7 +1,10 @@
 namespace Drover.Presentation.ViewModels;
 
 /// <summary>The three ways to choose a bot's look, held in the draft until the editor's save.</summary>
-public sealed class LookSectionViewModel(BotEditorViewModel editor, DroverApi api)
+public sealed class LookSectionViewModel(
+    BotEditorViewModel editor,
+    DroverApi api,
+    ILogger<BotEditorViewModel> logger)
 {
     #region Private Fields
 
@@ -71,6 +74,7 @@ public sealed class LookSectionViewModel(BotEditorViewModel editor, DroverApi ap
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
+            logger.LogWarning(exception, "The bot look options could not be loaded");
             Problem = Failures.Sentence(exception, "Check that the server is running.");
         }
 
@@ -150,6 +154,7 @@ public sealed class LookSectionViewModel(BotEditorViewModel editor, DroverApi ap
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
+            logger.LogWarning(exception, "The bot look options could not be generated");
             Problem = Failures.Sentence(exception);
         }
         finally

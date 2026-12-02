@@ -298,8 +298,7 @@ internal static class RealPersonLook
         var asksForPerson = personWords.Any(word => description.Contains(word, StringComparison.OrdinalIgnoreCase))
             || description.Contains("picture of ", StringComparison.OrdinalIgnoreCase)
             || description.Contains("image of ", StringComparison.OrdinalIgnoreCase);
-        return asksForPerson
-            && words.Where(IsCapitalizedName).Pairwise().Any(pair => pair.First && pair.Second);
+        return asksForPerson && HasAdjacentCapitalizedWords(words);
     }
 
     #endregion
@@ -311,27 +310,21 @@ internal static class RealPersonLook
         && char.IsUpper(word[0])
         && word.Skip(1).All(char.IsLetter);
 
-    #endregion
-}
-
-internal static class NamePairs
-{
-    #region Public Methods
-
-    public static IEnumerable<(bool First, bool Second)> Pairwise(this IEnumerable<bool> words)
+    private static bool HasAdjacentCapitalizedWords(IEnumerable<string> words)
     {
-        using var enumerator = words.GetEnumerator();
-        if (!enumerator.MoveNext())
+        var previous = false;
+        foreach (var word in words)
         {
-            yield break;
+            var capitalized = IsCapitalizedName(word);
+            if (previous && capitalized)
+            {
+                return true;
+            }
+
+            previous = capitalized;
         }
 
-        var first = enumerator.Current;
-        while (enumerator.MoveNext())
-        {
-            yield return (first, enumerator.Current);
-            first = enumerator.Current;
-        }
+        return false;
     }
 
     #endregion
