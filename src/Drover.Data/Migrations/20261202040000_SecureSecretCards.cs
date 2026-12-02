@@ -3,8 +3,6 @@
 namespace Drover.Data.Migrations;
 
 /// <inheritdoc />
-[DbContext(typeof(DroverDbContext))]
-[Migration("20261202040000_SecureSecretCards")]
 public partial class SecureSecretCards : Migration
 {
     #region Overrides
