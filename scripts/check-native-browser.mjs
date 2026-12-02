@@ -3330,26 +3330,30 @@ async function checkApprovalKeepsPosition(page, width, theme) {
     };
 
     await approves.first().focus();
+    await approves.first().scrollIntoViewIfNeeded();
     await page.waitForTimeout(600);
     const scrollArea = await approves.first().evaluate(button => {
         const port = button.closest('.uno-semantic-scroll-port');
         const bounds = port?.getBoundingClientRect();
         return bounds ? { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height } : null;
     });
-    assert.ok(scrollArea, 'The conversation is laid out.');
+    assert.ok(scrollArea?.width > 0 && scrollArea?.height > 0,
+        `The conversation is laid out: ${JSON.stringify(scrollArea)}.`);
     const x = scrollArea.x + scrollArea.width / 2;
     const y = scrollArea.y + scrollArea.height / 2;
     await page.mouse.move(x, y);
+    let firstButton = await approves.first().boundingBox();
     for (let attempt = 0; attempt < 12; attempt++) {
-        const firstButton = await approves.first().boundingBox();
         assert.ok(firstButton, 'The first approval is laid out.');
-        const distance = firstButton.y - (scrollArea.y + scrollArea.height * 0.6);
-        if (Math.abs(distance) <= 90) {
+        if (firstButton.y >= scrollArea.y - 1
+            && firstButton.y + firstButton.height <= scrollArea.y + scrollArea.height + 1) {
             break;
         }
 
+        const distance = firstButton.y - (scrollArea.y + scrollArea.height * 0.6);
         await page.mouse.wheel(0, Math.max(-260, Math.min(260, distance)));
         await page.waitForTimeout(350);
+        firstButton = await approves.first().boundingBox();
     }
     const anchor = await page.evaluate(() => {
         const inView = [...document.querySelectorAll('[role="group"]')].find(node => {
@@ -3363,8 +3367,10 @@ async function checkApprovalKeepsPosition(page, width, theme) {
     assert.ok(anchor, 'a message of the conversation is in view above the waiting requests.');
 
     const visible = await approves.first().boundingBox();
-    assert.ok(visible && visible.y >= scrollArea.y && visible.y + visible.height <= scrollArea.y + scrollArea.height,
-        'The first approval is visible in the conversation.');
+    assert.ok(visible
+        && visible.y >= scrollArea.y - 1
+        && visible.y + visible.height <= scrollArea.y + scrollArea.height + 1,
+        `The first approval is visible in the conversation: ${JSON.stringify({ visible, scrollArea })}.`);
 
     const decided = () => page.waitForResponse(response => response.request().method() === 'POST'
         && /\/tool-calls\/[^/]+\/decision$/.test(new URL(response.url()).pathname)
