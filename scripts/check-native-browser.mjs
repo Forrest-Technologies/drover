@@ -3456,10 +3456,10 @@ async function checkReactions(page, width, theme) {
     await page.getByRole('button', { name: 'Bad, you', exact: true }).dispatchEvent('click');
     await page.getByRole('button', { name: 'Bad, you', exact: true }).waitFor({ state: 'detached', timeout: 10000 });
 
-    // A save the server refuses puts the chip back, and a toast says why. The person's message is at the foot of
-    // the conversation, so its current position opens the menu directly.
-    const failureBox = await person.boundingBox();
-    assert.ok(failureBox, 'The person\'s message is laid out for the failed save.');
+    // A save the server refuses puts the chip back, and a toast says why. The reply is read again where it stands
+    // now, because a chip added or removed at the foot of the conversation can move it.
+    const failureBox = await reply.boundingBox();
+    assert.ok(failureBox, 'The reply is laid out for the failed save.');
     await page.mouse.click(failureBox.x + failureBox.width / 2, failureBox.y + failureBox.height / 2, { button: 'right' });
     await love.waitFor({ state: 'attached', timeout: 5000 });
     await page.getByRole('button', { name: 'Question', exact: true }).dispatchEvent('click');
