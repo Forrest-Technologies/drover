@@ -237,8 +237,19 @@ public sealed class InitiativeService(
     private static TimeZoneInfo TryZone(string name) =>
         TryZone(name, out var zone) ? zone : TimeZoneInfo.Utc;
 
-    private static bool TryZone(string name, out TimeZoneInfo zone) =>
-        TimeZoneInfo.TryFindSystemTimeZoneById(string.IsNullOrWhiteSpace(name) ? "UTC" : name.Trim(), out zone);
+    private static bool TryZone(string name, out TimeZoneInfo zone)
+    {
+        if (TimeZoneInfo.TryFindSystemTimeZoneById(
+                string.IsNullOrWhiteSpace(name) ? "UTC" : name.Trim(),
+                out var found))
+        {
+            zone = found;
+            return true;
+        }
+
+        zone = TimeZoneInfo.Utc;
+        return false;
+    }
 
     private static IReadOnlyList<RecalledPlanEntry> Read(PlanContent content, PlanList list) =>
     [
