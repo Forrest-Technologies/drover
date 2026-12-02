@@ -3834,6 +3834,9 @@ async function checkReactions(page, width, theme) {
     }
 
     await love.waitFor({ state: 'attached', timeout: 10000 });
+    for (const name of ['Love', 'Good', 'Bad', 'Laugh', 'Emphasize', 'Question']) {
+        await page.getByRole('button', { name, exact: true }).first().waitFor({ state: 'visible', timeout: 5000 });
+    }
     await page.screenshot({ path: path.join(pictures, `conversation-reactions-menu-${width}-${theme}.png`) });
     await love.dispatchEvent('click');
     await page.getByRole('button', { name: 'Love, you', exact: true }).waitFor({ state: 'attached', timeout: 10000 });
