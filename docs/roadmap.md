@@ -578,7 +578,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 16 Sandbox experience
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/16) · 42 issues
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/16) · 43 issues
 
 **Goal.** See, watch and take over a sandbox with nothing to set up, work with its files, and give a bot a credential it can use without reading it.
 
@@ -615,6 +615,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #659 feat: bots on Docker sandboxes get a screen with no setup, from the DroverHand-owned desktop image
 - #660 feat: another hosted sandbox provider, turned on by pasting one key
 - #1253 feat: a secure input card types one secret into a sandbox screen without the bot seeing it
+- #1323 fix: preserve live secret submissions during recovery and resume abandoned claims without retyping
 - #663 design: a bot's sandbox a person can see, watch and take over with nothing to set up
 - #664 feat: see a bot's sandbox state wherever the bot appears, and open it in one press
 - #665 feat: the sandbox page says what state the machine is in, why, and the one thing to do next

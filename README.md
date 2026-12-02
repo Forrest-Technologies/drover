@@ -93,6 +93,8 @@ To enable sandboxes, add the provider key to `.env` and restart. The status page
 
 If the sandbox has a screen, the bot can use it and hand it over when you need to act, such as signing in. For one value in one field, the bot asks in a secure card instead: the value goes straight to the sandbox screen and never enters the conversation or the bot's model context. You can click or drag with a mouse or touch, long-press to right-click, and scroll with two fingers. Held buttons release after 10 seconds idle or 60 seconds total. The screen queues up to eight waiting touches and limits input per person and space.
 
+A secure card keeps the run and shared screen waiting until its submission finishes. If the server stops after the value may have been typed, recovery reports that typing was not confirmed and never types the value again.
+
 Open a bot's sandbox page to watch its screen, use its terminal, pause or resume it, rebuild it, or turn it off. Uploads need a writable directory. If the destination is unavailable, DroverHand returns HTTP 503 with `storage_unavailable` and asks you to contact the server administrator. When upgrading, check that `Files__Path` points to the persistent upload volume.
 
 ### Models and cost

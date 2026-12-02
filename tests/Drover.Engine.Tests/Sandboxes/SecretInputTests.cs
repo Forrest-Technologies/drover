@@ -59,38 +59,10 @@ public sealed class SecretInputTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task Secret_is_typed_through_standard_input_only()
-    {
-        var provider = SecretProvider();
-        await using var world = await SecretWorld(provider, Script());
-        var host = world.StartHost();
-        var (_, call) = await Ask(world);
-        var value = $"value-{Guid.NewGuid():N}";
-
-        await Submit(host, world, call.Id, value);
-
-        var typed = provider.Commands.Single(command => command.StandardInput != null);
-        typed.Arguments.Should().OnlyContain(argument => !argument.Contains(value));
-        Encoding.UTF8.GetString(typed.StandardInput!.Value.ToArray()).Should().Be(value);
-    }
+    public Task Secret_is_typed_through_standard_input_only() => SuccessfulSubmission();
 
     [Fact]
-    public async Task The_tool_result_carries_no_value_length_or_hash()
-    {
-        var provider = SecretProvider();
-        await using var world = await SecretWorld(provider, Script());
-        var host = world.StartHost();
-        var (runId, call) = await Ask(world);
-        var value = $"value-{Guid.NewGuid():N}";
-
-        await Submit(host, world, call.Id, value);
-        await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
-
-        var result = (await world.ReadToolCalls(runId)).Single().Result!.Value;
-        result.EnumerateObject().Select(property => property.Name).Should().Equal("typed");
-        result.GetProperty("typed").GetBoolean().Should().BeTrue();
-        result.GetRawText().Should().NotContain(value).And.NotContain(value.Length.ToString());
-    }
+    public Task The_tool_result_carries_no_value_length_or_hash() => SuccessfulSubmission();
 
     [Fact]
     public async Task A_validation_failure_names_the_field_and_never_echoes_the_value()
@@ -350,8 +322,54 @@ public sealed class SecretInputTests(PostgresServer postgres)
 
     #region Recovery
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task A_recovery_during_a_live_submit_does_not_expire_the_claim(bool beforeTyping) =>
+        LiveSubmissionRecovery(beforeTyping);
+
     [Fact]
-    public async Task A_recovery_during_a_live_submit_does_not_expire_the_claim()
+    public Task A_claimed_secret_left_by_a_crash_is_answered_not_confirmed_typed_and_frees_the_screen() =>
+        AbandonedSubmissionRecovery();
+
+    [Fact]
+    public async Task Secret_submission_and_crash_recovery_remain_stable_across_twenty_iterations()
+    {
+        for (var iteration = 0; iteration < 20; iteration++)
+        {
+            await SuccessfulSubmission();
+            await LiveSubmissionRecovery(beforeTyping: iteration % 2 == 0);
+            await AbandonedSubmissionRecovery();
+        }
+    }
+
+    #endregion
+
+    #region Secret Scenarios
+
+    private async Task SuccessfulSubmission()
+    {
+        var provider = SecretProvider();
+        await using var world = await SecretWorld(provider, Script());
+        var host = world.StartHost();
+        var (runId, call) = await Ask(world);
+        var value = $"value-{Guid.NewGuid():N}";
+
+        var submitted = await Submit(host, world, call.Id, value);
+        submitted.Refusal.Should().Be(SandboxControlRefusal.None);
+        // Submit returns only after Finish commits. Inspect that result before waiting for the run to resume.
+        var result = (await world.ReadToolCalls(runId)).Single().Result!.Value;
+        result.EnumerateObject().Select(property => property.Name).Should().Equal("typed");
+        result.GetProperty("typed").GetBoolean().Should().BeTrue();
+        result.GetRawText().Should().NotContain(value).And.NotContain(value.Length.ToString());
+        var typed = provider.Commands.Single(command => command.StandardInput != null);
+        typed.Arguments.Should().OnlyContain(argument => !argument.Contains(value));
+        Encoding.UTF8.GetString(typed.StandardInput!.Value.ToArray()).Should().Be(value);
+        (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed)).Status
+            .Should().Be(RunStatus.Completed);
+    }
+
+    private async Task LiveSubmissionRecovery(bool beforeTyping)
     {
         var provider = SecretProvider();
         await using var world = await SecretWorld(provider, Script());
@@ -360,27 +378,42 @@ public sealed class SecretInputTests(PostgresServer postgres)
         await first.DisposeAsync();
         var submitting = world.IdleHost();
         var recovering = world.IdleHost();
-        var typed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var paused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Secrets(submitting).BeforeFinish = async cancellationToken =>
+        if (beforeTyping)
         {
-            typed.TrySetResult();
-            await finish.Task.WaitAsync(cancellationToken);
-        };
+            var baseBehaviour = provider.Behaviour;
+            provider.Behaviour = (command, token, cancellationToken) =>
+                command.Program == "xdotool" && command.Arguments.Contains("click")
+                    ? Hold(paused, finish, baseBehaviour, command, token, cancellationToken)
+                    : baseBehaviour(command, token, cancellationToken);
+        }
+        else
+        {
+            Secrets(submitting).BeforeFinish = async cancellationToken =>
+            {
+                paused.TrySetResult();
+                await finish.Task.WaitAsync(cancellationToken);
+            };
+        }
 
         var submit = Submit(submitting, world, call.Id, $"value-{Guid.NewGuid():N}");
-        ToolCall? during = null;
         try
         {
-            await typed.Task.WaitAsync(RunWorld.Token);
+            await paused.Task.WaitAsync(RunWorld.Token);
             var claimed = await recovering.Services.GetRequiredService<RunScopes>().WithoutTenant(
                 services => services.GetRequiredService<RunRepository>().Claim(
                     recovering.WorkerId, 1, RunWorld.Token),
                 RunWorld.Token);
-            claimed.Should().ContainSingle();
-            await recovering.Services.GetRequiredService<RunExecutor>().Execute(
-                claimed.Single(), recovering.WorkerId, RunWorld.Token);
-            during = (await world.ReadToolCalls(runId)).Single();
+            claimed.Should().BeEmpty("a live submission still holds this waiting run");
+            var during = (await world.ReadToolCalls(runId)).Single();
+            during.Status.Should().Be(ToolCallStatus.Claimed);
+            during.Result.Should().BeNull();
+            (await world.ReadRun(runId)).Status.Should().Be(RunStatus.Waiting);
+            (await world.ReadRun(runId)).StatusReason.Should().Be(RunReasons.AwaitingTakeover);
+            (await world.Transact(services => services.GetRequiredService<ToolCallRepository>()
+                .TryRecoverSecret(runId, RunWorld.Token))).Should().BeFalse();
+            provider.Commands.Count(command => command.StandardInput != null).Should().Be(beforeTyping ? 0 : 1);
         }
         finally
         {
@@ -388,9 +421,6 @@ public sealed class SecretInputTests(PostgresServer postgres)
             await submit;
         }
 
-        during.Should().NotBeNull();
-        during!.Status.Should().Be(ToolCallStatus.Claimed);
-        during.Result.Should().BeNull();
         var result = (await world.ReadToolCalls(runId)).Single().Result!.Value;
         result.EnumerateObject().Select(property => property.Name).Should().Equal("typed");
         result.GetProperty("typed").GetBoolean().Should().BeTrue();
@@ -400,8 +430,7 @@ public sealed class SecretInputTests(PostgresServer postgres)
             .Should().Be(RunStatus.Completed);
     }
 
-    [Fact]
-    public async Task A_claimed_secret_left_by_a_crash_is_answered_not_confirmed_typed_and_frees_the_screen()
+    private async Task AbandonedSubmissionRecovery()
     {
         var provider = SecretProvider();
         var script = new ScriptedModel(
@@ -420,15 +449,17 @@ public sealed class SecretInputTests(PostgresServer postgres)
         Secrets(host).BeforeFinish = async cancellationToken =>
         {
             typed.TrySetResult();
-            await neverFinishes.Task.WaitAsync(cancellationToken);
+            await neverFinishes.Task.WaitAsync(host.Stopping);
         };
 
-        _ = Submit(host, world, call.Id, value);
+        var submit = Submit(host, world, call.Id, value);
         await typed.Task.WaitAsync(RunWorld.Token);
         (await world.ReadToolCalls(runId)).Single().Status.Should().Be(ToolCallStatus.Claimed);
 
         // The host dies with the claim committed and the value typed; its final write never happens.
         await host.Kill();
+        var abandoned = async () => await submit;
+        await abandoned.Should().ThrowAsync<OperationCanceledException>();
 
         world.StartHost();
         var finished = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
