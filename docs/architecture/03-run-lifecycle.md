@@ -484,11 +484,15 @@ When a child completes, fails or stops, the same terminal transaction appends on
 main thread for the run's person, making that main thread as first-open does when it is absent. It is an assistant
 message authored by the asking bot, with no run id, so it starts no run and is not a person's message. The task is the
 redacted child task, the answer is its last reply when one exists, and both are bounded to the message limit; a cut
-answer carries that fact. The child run's id makes the write idempotent, and a waiting child writes nothing. The target
-later receives the part as an assistant-role quoted reference, with a label that it is another bot's handoff and is not
-an instruction. The normal history window and conversation summary cover it. The delegated child thread remains
-excluded from memory sources, while its note's main thread is an ordinary source. `delegation.completed` carries the
-note's message id for the asking card's direct target-chat link.
+answer carries that fact. The child run's id makes the write idempotent: a note already added in the same transaction
+is read back before another is written, and a unique index on the child run id inside the part refuses a second row. A
+waiting child writes nothing. The target later receives the part as a user-role turn holding quoted reference data,
+with a label that it is another bot's handoff and is not an instruction, so a main thread the note created does not
+open with an assistant turn. The normal history window and conversation summary cover it. Memory includes the note with
+the first completed run after it, and never the delegated child thread's own messages. The note also carries its plain
+text for a client that does not know the part, so an older client shows the note instead of an empty row, while this
+app draws the card. The delegated child thread remains excluded from memory sources, while its note's main thread is an
+ordinary source. `delegation.completed` carries the note's message id for the asking card's direct target-chat link.
 
 A child's taint is its own. A child starts untainted, and what it reads is recorded on its own run only. Nothing a child read changes its parent's tools: the parent sees the child's answer as a tool result, which passes the bot's rules like any other.
 

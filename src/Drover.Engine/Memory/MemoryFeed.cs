@@ -51,11 +51,11 @@ public sealed class MemoryFeed(
 
     /// <summary>
     /// Sends the person's triggering message and the bot's final reply (unless the run was tainted) from a completed
-    /// private conversation to the configured memory provider. A handoff note belongs to a normal main thread, so a
-    /// later run can keep it as conversation context; the delegated child thread itself stays excluded below. Runs
-    /// after the run commits, with no tenant transaction open and bounded by
-    /// <see cref="MemoryOptions.RememberTimeoutSeconds"/>. Failures and timeouts are logged without message text or
-    /// secrets and never change the run's outcome.
+    /// private conversation to the configured memory provider, with any handoff note that arrived since the person's
+    /// previous message. A handoff note belongs to a normal main thread, so a later run keeps it as conversation
+    /// context; the delegated child thread itself stays excluded below. Runs after the run commits, with no tenant
+    /// transaction open and bounded by <see cref="MemoryOptions.RememberTimeoutSeconds"/>. Failures and timeouts are
+    /// logged without message text or secrets and never change the run's outcome.
     /// </summary>
     public async Task Remember(RunTenant tenant, Run completedRun, CancellationToken cancellationToken)
     {
@@ -293,6 +293,16 @@ public sealed class MemoryFeed(
             && !await runs.HasEarlierCompletedRunForTrigger(thread.Id, triggerId, run.Id, cancellationToken)
             && await messages.FindMessage(triggerId, cancellationToken) is { Role: MessageRole.User, ScheduleId: null, Withheld: false, ShelvedAt: null } trigger)
         {
+            if (trigger.Position is { } triggerPosition)
+            {
+                foreach (var note in await messages.ListHandoffNotesBeforeTrigger(thread.Id, triggerPosition, cancellationToken))
+                {
+                    turns.AddRange(note.Parts
+                        .OfType<HandoffPart>()
+                        .Select(handoff => new MemoryTurn(MemorySpeaker.Bot, HandoffReference.Text(handoff), note.CreatedAt)));
+                }
+            }
+
             var text = SpokenText(trigger);
 
             if (text.Length > 0)

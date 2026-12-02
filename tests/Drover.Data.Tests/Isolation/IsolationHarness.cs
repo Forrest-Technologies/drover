@@ -90,7 +90,10 @@ public sealed class IsolationHarness : IAsyncDisposable
 
     #region Rows
 
-    /// <summary>Inserts a row, and first a row in each parent table, all placed the same way. Commits as the placement's user.</summary>
+    /// <summary>
+    /// Inserts a row, and first a row in each parent table, all placed the same way. A seeder that declares more row
+    /// shapes inserts those too, in the same transaction. Commits as the placement's user.
+    /// </summary>
     public async Task<SeededRow> Seed(TableUnderTest table, RowPlacement placement)
     {
         var parents = new Dictionary<string, SeededRow>();
@@ -101,10 +104,28 @@ public sealed class IsolationHarness : IAsyncDisposable
         }
 
         var values = await Compose(table, placement, parents);
+        var seed = new SeedRow(table.Name, placement, parents, CreateUser);
+        List<IReadOnlyDictionary<string, object?>> extras =
+        [
+            .. table.Seeder.ExtraRows(seed).Select(extra =>
+            {
+                var row = new Dictionary<string, object?>(extra);
+                Place(table, placement, row);
+                return (IReadOnlyDictionary<string, object?>)row;
+            }),
+        ];
         await using var session = await Open(placement.SpaceId, placement.User);
         var key = await table.Seeder.Insert(this, session, table, placement, values);
+        List<SeededRow> more = [];
+
+        foreach (var extra in extras)
+        {
+            var extraKey = await table.Seeder.Insert(this, session, table, placement, extra);
+            more.Add(new SeededRow(table.Name, extraKey, placement, parents));
+        }
+
         await session.Commit();
-        return new SeededRow(table.Name, key, placement, parents);
+        return new SeededRow(table.Name, key, placement, parents) { More = more };
     }
 
     /// <summary>The columns of a new row, from its seeder, with the discriminators set from the placement.</summary>
@@ -114,23 +135,7 @@ public sealed class IsolationHarness : IAsyncDisposable
         IReadOnlyDictionary<string, SeededRow> parents)
     {
         var row = new Dictionary<string, object?>(await table.Seeder.Row(new SeedRow(table.Name, placement, parents, CreateUser)));
-
-        if (table.Ownership.IsSpaceOwned)
-        {
-            row["space_id"] = placement.SpaceId;
-        }
-
-        if (table.Class is OwnershipClass.SpaceWithAudience)
-        {
-            var shared = placement.Audience == Domain.Tenancy.Audience.Everyone;
-            row["audience_user_id"] = table.Seeder.ForOnePersonOnly && shared ? placement.User : placement.Audience;
-        }
-
-        if (table.Class is OwnershipClass.User)
-        {
-            row["user_id"] = placement.User;
-        }
-
+        Place(table, placement, row);
         return row;
     }
 
@@ -201,6 +206,25 @@ public sealed class IsolationHarness : IAsyncDisposable
         session.Db.Users.Add(TenantWorld.NewUser(id));
         await session.Commit();
         return id;
+    }
+
+    private static void Place(TableUnderTest table, RowPlacement placement, Dictionary<string, object?> row)
+    {
+        if (table.Ownership.IsSpaceOwned)
+        {
+            row["space_id"] = placement.SpaceId;
+        }
+
+        if (table.Class is OwnershipClass.SpaceWithAudience)
+        {
+            var shared = placement.Audience == Domain.Tenancy.Audience.Everyone;
+            row["audience_user_id"] = table.Seeder.ForOnePersonOnly && shared ? placement.User : placement.Audience;
+        }
+
+        if (table.Class is OwnershipClass.User)
+        {
+            row["user_id"] = placement.User;
+        }
     }
 
     private static (string Predicate, (string Name, object? Value)[] Parameters) KeyPredicate(TableUnderTest table, SeededRow row)

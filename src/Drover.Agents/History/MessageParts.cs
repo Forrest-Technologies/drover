@@ -11,13 +11,15 @@ public static class MessageParts
     #region Public Methods
 
     /// <summary>
-    /// The message as the model reads it. A file part a person sent becomes what <paramref name="files"/> holds for
-    /// it, and a line saying it could not be opened when it holds nothing. A file part in a bot's reply is a file the
-    /// bot shared: the call that shared it and its result already say so, and its content is not given back.
+    /// The message as the model reads it. A handoff note is a user-role turn holding quoted reference data, so a
+    /// request whose first row is a note does not open with an assistant turn. A file part a person sent becomes what
+    /// <paramref name="files"/> holds for it, and a line saying it could not be opened when it holds nothing. A file
+    /// part in a bot's reply is a file the bot shared: the call that shared it and its result already say so, and its
+    /// content is not given back.
     /// </summary>
     public static ChatMessage ToChatMessage(this Message message, IReadOnlyDictionary<Guid, FileForModel>? files = null) =>
         new(
-            ToChatRole(message.Role),
+            CarriesHandoff(message) ? ChatRole.User : ToChatRole(message.Role),
             [
                 .. message.Parts
                     .Where(part => message.Role is not MessageRole.Assistant || !IsFile(part))
@@ -88,6 +90,8 @@ public static class MessageParts
     #region Private Methods
 
     private static bool IsFile(MessagePart part) => part is ImagePart or FilePart;
+
+    private static bool CarriesHandoff(Message message) => message.Parts.Any(part => part is HandoffPart);
 
     private static IEnumerable<AIContent> ToContents(MessagePart part, IReadOnlyDictionary<Guid, FileForModel>? files) => part switch
     {
