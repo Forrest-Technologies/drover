@@ -3700,7 +3700,7 @@ async function checkReactions(page, width, theme) {
     }
     await love.waitFor({ state: 'attached', timeout: 5000 });
     await page.getByRole('button', { name: 'Question', exact: true }).dispatchEvent('click');
-    await page.locator('[aria-label^="DroverHand could not save that reaction"]').first()
+    await page.locator('[aria-label*="DroverHand could not save that reaction"]').first()
         .waitFor({ state: 'visible', timeout: 10000 });
     assert.equal(await page.getByRole('button', { name: /Question, / }).count(), 0, 'A failed reaction leaves no chip');
 
