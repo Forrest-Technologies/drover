@@ -9,6 +9,8 @@ public sealed class VoicePage : Screen
 
     private readonly VoiceSettingsViewModel model = Make<VoiceSettingsViewModel>();
 
+    private readonly PhoneConnectionSection phone = new(Make<PhoneConnectionViewModel>());
+
     private readonly StatusNote deviceNote = new();
 
     private readonly StatusNote saveProblem = new() { Kind = NoteKind.Danger };
@@ -38,6 +40,7 @@ public sealed class VoicePage : Screen
         layout.Body.Add(deviceNote);
         layout.Body.Add(notice);
         layout.Body.Add(rows);
+        layout.Body.Add(phone);
         layout.Body.Add(saveProblem);
         layout.Body.Add(membersRead);
         layout.Body.Add(advanced);
@@ -56,7 +59,11 @@ public sealed class VoicePage : Screen
 
     #region Private Methods
 
-    protected override Task Opened(RouteMatch<Type> route) => model.Open();
+    protected override async Task Opened(RouteMatch<Type> route)
+    {
+        await model.Open();
+        await phone.Load();
+    }
 
     private void Refresh()
     {

@@ -22,6 +22,8 @@ public static class SpaceEndpoints
         // Model connections choose their own filter: testing one waits on the provider and must not hold a scope.
         root.MapModelConnectionEndpoints();
         root.MapDecisionModelEndpoints();
+        // A phone connection's test waits on the provider too, so it chooses its own filter.
+        root.MapPhoneConnectionEndpoints();
         root.MapToolConnectionEndpoints();
         root.MapStatusEndpoints();
 

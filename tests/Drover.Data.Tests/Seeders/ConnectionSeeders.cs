@@ -115,6 +115,16 @@ public sealed class DecisionConnectionSeeder : PlainSeeder<DecisionConnection>
     };
 }
 
+public sealed class PhoneConnectionSeeder : PlainSeeder<PhoneConnection>
+{
+    protected override Dictionary<string, object?> Columns(SeedRow seed) => new()
+    {
+        ["id"] = Guid.CreateVersion7(),
+        ["kind"] = "bland",
+        ["status"] = "ready",
+    };
+}
+
 public sealed class MemoryForgetRequestSeeder : PlainSeeder<MemoryForgetRequest>
 {
     protected override Dictionary<string, object?> Columns(SeedRow seed) => new()
