@@ -3456,19 +3456,14 @@ async function checkReactions(page, width, theme) {
     await page.getByRole('button', { name: 'Bad, you', exact: true }).dispatchEvent('click');
     await page.getByRole('button', { name: 'Bad, you', exact: true }).waitFor({ state: 'detached', timeout: 10000 });
 
-    // A save the server refuses puts the chip back, and a toast says why. The reply is read again where it stands
-    // now, because a chip added or removed at the foot of the conversation can move it.
-    const failureBox = await reply.boundingBox();
-    assert.ok(failureBox, 'The reply is laid out for the failed save.');
-    const failureX = failureBox.x + failureBox.width / 2;
-    const failureY = failureBox.y + failureBox.height / 2;
-    await page.mouse.click(failureX, failureY, { button: 'right' });
-    await page.waitForTimeout(300);
+    // A save the server refuses puts the chip back, and a toast says why. The person's message opens its menu by
+    // the same Shift+F10 path that showed Good and Bad, at its current place at the foot of the conversation.
+    const failureBox = await person.boundingBox();
+    assert.ok(failureBox, 'The person\'s message is laid out for the failed save.');
+    await page.mouse.click(failureBox.x + failureBox.width / 2, failureBox.y + failureBox.height / 2);
+    await page.keyboard.press('Shift+F10');
     if (await love.count() === 0) {
-        // A long press can leave the words selected, which keeps the platform's own menu. A press on the reply
-        // shows its row, and the row's More button opens the same menu.
-        await page.mouse.click(failureX, failureY);
-        await page.getByRole('button', { name: "More actions for Sample bot's reply", exact: true }).dispatchEvent('click');
+        await page.getByRole('button', { name: 'More actions for your message', exact: true }).dispatchEvent('click');
     }
     await love.waitFor({ state: 'attached', timeout: 5000 });
     await page.getByRole('button', { name: 'Question', exact: true }).dispatchEvent('click');
