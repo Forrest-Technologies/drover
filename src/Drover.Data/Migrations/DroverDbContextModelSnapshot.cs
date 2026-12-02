@@ -394,10 +394,6 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("created_by_user_id");
 
-                b.Property<Guid?>("BotId")
-                    .HasColumnType("uuid")
-                    .HasColumnName("bot_id");
-
                 b.Property<int>("Depth")
                     .HasColumnType("integer")
                     .HasColumnName("depth");
@@ -923,6 +919,10 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("AudienceUserId")
                     .HasColumnType("uuid")
                     .HasColumnName("audience_user_id");
+
+                b.Property<Guid?>("BotId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("bot_id");
 
                 b.Property<string>("ContentType")
                     .IsRequired()
