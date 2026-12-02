@@ -1,5 +1,11 @@
 namespace Drover.Contracts.Bots;
 
+/// <summary>The largest edge in pixels a bot picture is drawn at, so a cleaned copy stays small.</summary>
+public static class BotPicture
+{
+    public const int Edge = 256;
+}
+
 /// <summary>What the bot editor can offer for generated looks.</summary>
 public sealed record BotLookOffer(bool GenerationAllowed, bool HasImageModel, int MaxOptions, long MaxFileBytes);
 

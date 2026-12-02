@@ -45,7 +45,8 @@ internal static class AvatarImage
             return AvatarImageResult.Refuse("The picture could not be read.");
         }
 
-        var edge = Math.Min(bitmap.Width, bitmap.Height);
+        var square = Math.Min(bitmap.Width, bitmap.Height);
+        var edge = Math.Min(square, BotPicture.Edge);
         using var surface = SKSurface.Create(
             new SKImageInfo(edge, edge, SKColorType.Bgra8888, SKAlphaType.Premul));
         if (surface is null)
@@ -54,10 +55,10 @@ internal static class AvatarImage
         }
 
         var sourceRect = new SKRect(
-            (bitmap.Width - edge) / 2,
-            (bitmap.Height - edge) / 2,
-            (bitmap.Width + edge) / 2,
-            (bitmap.Height + edge) / 2);
+            (bitmap.Width - square) / 2,
+            (bitmap.Height - square) / 2,
+            (bitmap.Width + square) / 2,
+            (bitmap.Height + square) / 2);
         surface.Canvas.Clear(SKColors.Transparent);
         surface.Canvas.DrawBitmap(bitmap, sourceRect, new SKRect(0, 0, edge, edge), sampling);
         surface.Canvas.Flush();

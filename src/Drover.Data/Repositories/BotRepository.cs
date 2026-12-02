@@ -45,6 +45,7 @@ public sealed class BotRepository(DroverDbContext db)
     public Task<bool> AvatarFileExists(Guid fileId, CancellationToken cancellationToken) =>
         db.Files.AnyAsync(
             file => file.Id == fileId
+                && file.BotId != null
                 && (file.ContentType == "image/png"
                     || file.ContentType == "image/jpeg"
                     || file.ContentType == "image/webp")

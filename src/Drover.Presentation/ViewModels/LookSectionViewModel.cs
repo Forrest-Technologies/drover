@@ -36,6 +36,15 @@ public sealed class LookSectionViewModel(
 
     public bool IsGenerate => Mode == Generate;
 
+    /// <summary>Whether the description field and the generate button are shown.</summary>
+    public bool CanGenerate => IsGenerate && Offer is { GenerationAllowed: true, HasImageModel: true };
+
+    /// <summary>Whether the section says that no model in the space makes images.</summary>
+    public bool MissingImageModel => IsGenerate && Offer is { GenerationAllowed: true, HasImageModel: false };
+
+    /// <summary>Whether the section says that the server does not allow generating pictures.</summary>
+    public bool GenerationNotAllowed => IsGenerate && Offer is { GenerationAllowed: false };
+
     public BotLookOffer? Offer { get; private set; }
 
     public string Description { get; set; } = string.Empty;

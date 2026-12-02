@@ -35,7 +35,7 @@ public sealed class BotAvatarServiceTests(PostgresServer postgres) : ServerTestB
         Encoding.UTF8.GetString(clean).Should().NotContain(secret);
         clean.Should().NotEqual(original);
         var cache = string.Join(' ', served.Headers.GetValues("Cache-Control"));
-        cache.Should().Contain("private").And.Contain("no-store");
+        cache.Should().Contain("private").And.Contain("max-age").And.NotContain("no-store");
         served.Headers.GetValues("X-Content-Type-Options").Should().Equal("nosniff");
     }
 
@@ -223,6 +223,33 @@ public sealed class BotAvatarEndpointTests(PostgresServer postgres) : ServerTest
             new ByteArrayContent("<html>not a picture</html>"u8.ToArray()));
 
         text.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+    }
+
+    [Fact]
+    public async Task A_conversation_attachment_cannot_be_set_as_a_bots_look()
+    {
+        var (client, _, spaceId) = await SeedOwner("attachment-look");
+        var bot = await CreateBot(client, spaceId);
+        var thread = await Read<ThreadSummary>(
+            await client.Put($"{Space(spaceId)}/bots/{bot.Id}/main-thread"));
+        var posted = await client.PostContent(
+            $"{Space(spaceId)}/threads/{thread.Id}/files?name=square.png",
+            new ByteArrayContent(Png(8, 8)));
+        posted.StatusCode.Should().Be(HttpStatusCode.Created, await posted.Content.ReadAsStringAsync(Token));
+        var attachment = (await posted.Content.ReadFromJsonAsync<FileResponse>(Token))!;
+        (attachment.Width, attachment.Height).Should().Be((8, 8), "a raw attachment is square and readable");
+
+        var refused = await client.Put(
+            $"{Space(spaceId)}/bots/{bot.Id}/definition",
+            AvatarChange(attachment.Id));
+
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await Definition(client, spaceId, bot.Id)).Avatar.FileId.Should().BeNull(
+            "only a cleaned bot picture may become a look");
+        var served = await client.Get($"{Space(spaceId)}/files/{attachment.Id}");
+        string.Join(' ', served.Headers.GetValues("Cache-Control")).Should().NotContain(
+            "max-age",
+            "a conversation attachment keeps asking the server");
     }
 
     [Fact]
@@ -455,6 +482,133 @@ public sealed class BotAvatarEndpointTests(PostgresServer postgres) : ServerTest
         }
 
         #endregion
+    }
+
+    #endregion
+}
+
+public sealed class HostedBotAvatarTests(PostgresServer postgres) : ServerTestBase(postgres)
+{
+    #region Properties
+
+    protected override IReadOnlyDictionary<string, string?> Settings
+    {
+        get
+        {
+            var settings = new Dictionary<string, string?>(base.Settings)
+            {
+                ["DROVER_POLICY"] = DeploymentPolicy.HostedName,
+            };
+
+            foreach (var (key, value) in KeyRingCertificate.Settings)
+            {
+                settings[key] = value;
+            }
+
+            return settings;
+        }
+    }
+
+    #endregion
+
+    #region Public Methods
+
+    [Fact]
+    public async Task A_large_photo_under_the_file_limit_is_kept_as_a_bounded_square()
+    {
+        var (client, spaceId) = await SeedOwner("large-photo");
+        var bot = await CreateBot(client, spaceId);
+        var photo = NoiseJpeg(4000, 3000);
+        photo.Length.Should().BeLessThan(DeploymentPolicy.HostedMaxFileBytes);
+
+        var uploaded = await Upload(client, spaceId, bot.Id, photo);
+
+        (uploaded.Width, uploaded.Height).Should().Be((BotPicture.Edge, BotPicture.Edge));
+        uploaded.Size.Should().BeLessThan(photo.Length);
+    }
+
+    #endregion
+
+    #region Private Helpers
+
+    private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
+
+    private async Task<(ApiClient Client, Guid SpaceId)> SeedOwner(string name)
+    {
+        var (email, password, _, spaceId) = await SeedPerson(name);
+        var client = NewClient();
+        (await client.SignIn(email, password)).EnsureSuccessStatusCode();
+        return (client, spaceId);
+    }
+
+    private async Task<BotSummary> CreateBot(ApiClient client, Guid spaceId)
+    {
+        var connection = await Read<ModelConnectionSummary>(
+            await client.Post(
+                $"{Space(spaceId)}/model-connections",
+                new CreateModelConnectionRequest(
+                    ScriptedModelProvider.ConnectionKind,
+                    "Scripted",
+                    null,
+                    null,
+                    "scripted")));
+        return await Read<BotSummary>(
+            await client.Post(
+                $"{Space(spaceId)}/bots",
+                new CreateBotRequest("Helper", "Answer briefly.", connection.Id, null)));
+    }
+
+    private static async Task<FileResponse> Upload(
+        ApiClient client,
+        Guid spaceId,
+        Guid botId,
+        byte[] bytes)
+    {
+        var response = await client.PostContent(
+            $"{Space(spaceId)}/bots/{botId}/look/picture",
+            new ByteArrayContent(bytes));
+        response.StatusCode.Should().Be(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(Token));
+        return (await response.Content.ReadFromJsonAsync<FileResponse>(Token))!;
+    }
+
+    private static byte[] NoiseJpeg(int width, int height)
+    {
+        var random = new Random(877);
+        using var tile = new SKBitmap(64, 64, SKColorType.Bgra8888, SKAlphaType.Premul);
+        for (var y = 0; y < tile.Height; y++)
+        {
+            for (var x = 0; x < tile.Width; x++)
+            {
+                tile.SetPixel(
+                    x,
+                    y,
+                    new SKColor((byte)random.Next(256), (byte)random.Next(256), (byte)random.Next(256)));
+            }
+        }
+
+        using var bitmap = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        using (var canvas = new SKCanvas(bitmap))
+        {
+            for (var y = 0; y < height; y += tile.Height)
+            {
+                for (var x = 0; x < width; x += tile.Width)
+                {
+                    canvas.DrawBitmap(tile, x, y);
+                }
+            }
+
+            canvas.Flush();
+        }
+
+        using var image = SKImage.FromBitmap(bitmap);
+        using var encoded = image.Encode(SKEncodedImageFormat.Jpeg, 40);
+        return encoded.ToArray();
+    }
+
+    private static async Task<T> Read<T>(HttpResponseMessage response)
+    {
+        response.IsSuccessStatusCode.Should().BeTrue(await response.Content.ReadAsStringAsync(Token));
+        return (await response.Content.ReadFromJsonAsync<T>(Token))!;
     }
 
     #endregion

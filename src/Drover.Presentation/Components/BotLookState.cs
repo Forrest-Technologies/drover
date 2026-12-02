@@ -5,19 +5,14 @@ public static class BotLookState
 {
     #region Public Methods
 
-    public static string PictureName(string botName) => $"{botName}'s picture";
+    public static string PictureName(string botName, AvatarState state) =>
+        $"{botName}'s picture{StateWords(state)}";
 
     public static bool CanShowPicture(string? address, string? failedAddress) =>
         address is not null && address != failedAddress;
 
-    public static string CharacterName(string botName, AvatarState state) => state switch
-    {
-        AvatarState.Thinking => $"{botName}, thinking",
-        AvatarState.Writing => $"{botName}, writing",
-        AvatarState.Tool => $"{botName}, running a tool",
-        AvatarState.Failed => $"{botName}, failed",
-        _ => botName,
-    };
+    public static string CharacterName(string botName, AvatarState state) =>
+        $"{botName}{StateWords(state)}";
 
     public static string? RingToken(AvatarState state) => state switch
     {
@@ -27,8 +22,18 @@ public static class BotLookState
         _ => null,
     };
 
-    public static string[] StateWords() =>
-        ["Thinking", "Writing", "Running a tool", "Failed"];
+    #endregion
+
+    #region Private Methods
+
+    private static string StateWords(AvatarState state) => state switch
+    {
+        AvatarState.Thinking => ", thinking",
+        AvatarState.Writing => ", writing",
+        AvatarState.Tool => ", running a tool",
+        AvatarState.Failed => ", failed",
+        _ => string.Empty,
+    };
 
     #endregion
 }

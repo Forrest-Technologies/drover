@@ -136,7 +136,7 @@ public sealed class LookSectionView : EditorPart
         keptPicture.ImageUrl = Editor.PictureAddress;
         keptPicture.Visibility = Shown(part.IsPicture && hasKept && !part.HasPendingPicture);
         pendingPicture.Show(part.PendingPicture);
-        AutomationProperties.SetName(pendingPicture, BotLookState.PictureName(Editor.ShownName));
+        AutomationProperties.SetName(pendingPicture, BotLookState.PictureName(Editor.ShownName, AvatarState.Rest));
         pendingPicture.Visibility = Shown(part.IsPicture && part.HasPendingPicture);
         noPicture.Visibility = Shown(part.IsPicture && !hasKept && !part.HasPendingPicture);
         replace.Visibility = Shown(part.IsPicture && (hasKept || part.HasPendingPicture));
@@ -144,12 +144,9 @@ public sealed class LookSectionView : EditorPart
         pictureRow.Visibility = Shown(part.IsPicture);
         choose.Visibility = Shown(part.IsPicture && !hasKept && !part.HasPendingPicture);
 
-        notAllowed.Visibility = Shown(
-            part.IsGenerate && part.Offer is { GenerationAllowed: false });
-        missing.Visibility = Shown(
-            part.IsGenerate && part.Offer is { GenerationAllowed: true, HasImageModel: false });
-        var canGenerate = part.IsGenerate
-            && part.Offer is { GenerationAllowed: true, HasImageModel: true };
+        notAllowed.Visibility = Shown(part.GenerationNotAllowed);
+        missing.Visibility = Shown(part.MissingImageModel);
+        var canGenerate = part.CanGenerate;
         description.Visibility = generate.Visibility = Shown(canGenerate);
         description.Show(part.Description);
         generate.IsEnabled = !part.Generating && part.Description.Trim().Length > 0;

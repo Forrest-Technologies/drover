@@ -240,8 +240,9 @@ Notes:
 Notes on `files`:
 
 - A bot picture has `bot_id` set and the space-wide audience. It is a clean square PNG the server made by decoding
-  the upload and writing it again, so source metadata cannot reach a client. PNG, JPEG and WebP are the only accepted
-  formats. The upload, decode, and file-store read or write run with no tenant scope open.
+  the upload and writing it again at no more than 256 pixels on each edge, so source metadata cannot reach a client
+  and a phone photo does not become a large stored file. PNG, JPEG and WebP are the only accepted formats. The upload,
+  decode, and file-store read or write run with no tenant scope open.
 - At most one of `thread_id`, `project_id`, and `bot_id` is present. Removing a bot-owned picture row records the
   same durable deletion receipt as another upload. Its quota is released in the database transaction, and the blob is
   removed after commit.

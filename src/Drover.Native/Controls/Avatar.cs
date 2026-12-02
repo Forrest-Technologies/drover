@@ -129,7 +129,7 @@ public sealed class Avatar : ContentControl
     }
 
     private string AccessibleName() => BotLookState.CanShowPicture(ImageUrl, failedImageUrl)
-        ? BotLookState.PictureName(BotName)
+        ? BotLookState.PictureName(BotName, State)
         : BotLookState.CharacterName(BotName, State);
 
     #endregion
