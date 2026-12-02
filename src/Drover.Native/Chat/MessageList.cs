@@ -565,6 +565,8 @@ public sealed class MessageList : Grid
             React = list.CanReact && list.OnReact is not null ? list.React : null,
             Answered = answered,
             FocusAnswer = focusAnswer,
+            ShowMessage = ShowMoment,
+            Reply = list.Reply,
         };
 
         return parameters = now == parameters ? parameters : now;

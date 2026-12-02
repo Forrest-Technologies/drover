@@ -32,6 +32,7 @@ public enum FooterPart
 /// <summary>An action on a message, in the order the message's menu lists them.</summary>
 public enum MessageAction
 {
+    Reply,
     Copy,
     EditText,
     EditResend,
@@ -392,6 +393,7 @@ public static class ChatRows
     /// <summary>What an action is called in the menu of a message, or on the message's editor.</summary>
     public static string ActionLabel(MessageAction action, ChatMessage message) => action switch
     {
+        MessageAction.Reply => "Reply",
         MessageAction.Copy => message.FromPerson ? CopyMessageLabel : FooterCopyLabel,
         MessageAction.EditText => EditTextLabel,
         MessageAction.EditResend => EditResendLabel,
@@ -408,9 +410,20 @@ public static class ChatRows
     /// The ability to act at all comes from the screen: <paramref name="canResend"/>, <paramref name="canAnother"/>,
     /// <paramref name="canDelete"/> and <paramref name="canChange"/> say whether it can ask the server.
     /// </summary>
-    public static IReadOnlyList<MessageAction> MessageActions(ChatMessage message, bool canResend, bool canAnother, bool canDelete, bool canChange)
+    public static IReadOnlyList<MessageAction> MessageActions(
+        ChatMessage message,
+        bool canResend,
+        bool canAnother,
+        bool canDelete,
+        bool canChange,
+        bool canReply = false,
+        bool editing = false)
     {
         List<MessageAction> actions = [];
+        if (canReply && !editing && message.MayReply && !message.Streaming && !message.Pending)
+        {
+            actions.Add(MessageAction.Reply);
+        }
 
         if (message.Text.Length > 0 && !message.UnusableToolRequest)
         {

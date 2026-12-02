@@ -430,6 +430,11 @@ public static class ThreadEndpoints
             return TypedResults.Problem(title: $"whenBusy is '{BusyModes.Steer}' or '{BusyModes.Queue}'.", statusCode: StatusCodes.Status400BadRequest);
         }
 
+        if (request.Answer is not null && request.Quote is not null)
+        {
+            return TypedResults.Problem(title: "Only answer the fields shown on this card.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
         if (request.Answer is not null && (request.Text is not null || request.FileIds is not null))
         {
             return TypedResults.Problem(title: "Send a card answer by itself.", statusCode: StatusCodes.Status400BadRequest);
@@ -445,7 +450,8 @@ public static class ThreadEndpoints
             access.UserId,
             context.RequestAborted,
             request.Answer,
-            request.References);
+            request.References,
+            request.Quote);
 
         if (post.Problem is not PostProblem.None)
         {

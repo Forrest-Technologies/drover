@@ -108,6 +108,13 @@ public static class RunViews
     private static MessagePartResponse ToResponse(MessagePart part) => part switch
     {
         TextPart text => new("text") { Text = text.Text },
+        QuotePart quote => new("quote")
+        {
+            QuotedMessageId = quote.MessageId,
+            Author = quote.AuthorLabel,
+            Text = quote.Excerpt,
+            QuotedAuthorUserId = quote.AuthorUserId,
+        },
         AnswerPart answer => new("answer")
         {
             Answer = new(answer.ToolCallId, answer.Choices, answer.Text, answer.Values, answer.OtherFields),

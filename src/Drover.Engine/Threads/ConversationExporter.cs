@@ -372,6 +372,12 @@ public sealed class ConversationExporter(
             parts
                 .Where(part => part.Type is "text" && !string.IsNullOrWhiteSpace(part.Text))
                 .Select(part => part.Text!));
+        var quoted = parts.FirstOrDefault(part => part.Type is "quote");
+        if (quoted is not null)
+        {
+            rawText = $"> {quoted.AuthorLabel}: {quoted.Excerpt}\n\n{rawText}";
+        }
+
         var text = rawText.Length > 0 ? redactor.Redact(rawText) : string.Empty;
 
         List<ExportedToolCall> exportedCalls = [];
@@ -447,7 +453,9 @@ public sealed class ConversationExporter(
         string? MediaType,
         long? Size,
         Guid? ToolCallId,
-        string? ToolName);
+        string? ToolName,
+        string? AuthorLabel,
+        string? Excerpt);
 
     #endregion
 }

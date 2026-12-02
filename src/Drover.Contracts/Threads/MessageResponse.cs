@@ -36,7 +36,7 @@ public sealed record MessageResponse(
 
 /// <summary>
 /// One part of a message. <see cref="Kind"/> names it (text, reasoning, source, tool_call, tool_result, handoff,
-/// bot_mention, thread_reference, image, file, answer) and says which of the other members are set. A source part is
+/// bot_mention, thread_reference, image, file, answer, quote) and says which of the other members are set. A source part is
 /// a source the reply cites: <see cref="Url"/> is its web address and <see cref="Text"/> its title, when it has one.
 /// Both came from outside Drover and are untrusted text. <see cref="Arguments"/> and <see cref="Result"/> are JSON
 /// text, already redacted: a tool defines their shape, so the contract carries them as written. A thread reference
@@ -47,6 +47,12 @@ public sealed record MessagePartResponse(string Kind)
     #region Properties
 
     public string? Text { get; init; }
+
+    public Guid? QuotedMessageId { get; init; }
+
+    public string? Author { get; init; }
+
+    public Guid? QuotedAuthorUserId { get; init; }
 
     public Guid? ToolCallId { get; init; }
 
