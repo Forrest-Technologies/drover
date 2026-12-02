@@ -3038,9 +3038,6 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id")
                     .HasName("pk_threads");
 
-                b.HasAlternateKey("SpaceId", "Id")
-                    .HasName("ak_threads_space_id_id");
-
                 b.HasAlternateKey("SpaceId", "Id", "AudienceUserId")
                     .HasName("ak_threads_space_id_id_audience_user_id");
 

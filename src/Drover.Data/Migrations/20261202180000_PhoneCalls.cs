@@ -69,11 +69,6 @@ public partial class PhoneCalls : Migration
             table: "phone_calls",
             column: "principal_user_id");
 
-        migrationBuilder.AddUniqueConstraint(
-            name: "ak_threads_space_id_id",
-            table: "threads",
-            columns: new[] { "space_id", "id" });
-
         migrationBuilder.AddForeignKey(
             name: "fk_phone_calls_bots_space_id_bot_id",
             table: "phone_calls",
@@ -113,9 +108,5 @@ public partial class PhoneCalls : Migration
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropTable(name: "phone_calls");
-
-        migrationBuilder.DropUniqueConstraint(
-            name: "ak_threads_space_id_id",
-            table: "threads");
     }
 }
