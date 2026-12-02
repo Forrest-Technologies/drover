@@ -259,7 +259,8 @@ public sealed class RunGovernor(
         JsonElement arguments,
         CancellationToken cancellationToken)
     {
-        if (session.FindToolByModelName(modelName)?.Builtin is not { DescribeForApproval: { } describe })
+        if (session.FindToolByModelName(modelName)?.Builtin is not { } builtin
+            || builtin is { PrepareApproval: null, DescribeForApproval: null })
         {
             return null;
         }
@@ -267,7 +268,9 @@ public sealed class RunGovernor(
         try
         {
             var call = new ToolCallRequest { RunId = session.RunId, CallId = callId, ToolName = modelName, Arguments = arguments };
-            var details = await describe(BuiltinCall(call, []), cancellationToken);
+            var details = builtin.PrepareApproval is { } prepare
+                ? await PrepareApproval(call, prepare, cancellationToken)
+                : await builtin.DescribeForApproval!(BuiltinCall(call, []), cancellationToken);
             return [.. details.Select(detail => detail with { Text = session.Redactor.Redact(detail.Text) })];
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -288,6 +291,32 @@ public sealed class RunGovernor(
     #endregion
 
     #region Gate
+
+    private async Task<IReadOnlyList<ToolApprovalDetail>> PrepareApproval(
+        ToolCallRequest call,
+        Func<BuiltinToolCall, CancellationToken, Task<ToolApprovalPreparation>> prepare,
+        CancellationToken cancellationToken)
+    {
+        var prepared = await prepare(BuiltinCall(call, []), cancellationToken);
+        await session.Tenant.Transact(
+            async services =>
+            {
+                var id = ToolCallIds.For(session.RunId, call.CallId);
+                var row = await services.GetRequiredService<ToolCallRepository>()
+                    .GetToolCallForUpdate(id, cancellationToken);
+
+                if (row is not { Status: ToolCallStatus.PendingApproval }
+                    || !JsonElement.DeepEquals(row.Arguments, call.Arguments))
+                {
+                    throw new InvalidOperationException("The approval call changed before its arguments were bound.");
+                }
+
+                row.Arguments = prepared.Arguments;
+                return true;
+            },
+            cancellationToken);
+        return prepared.Details;
+    }
 
     private async Task<ToolGateDecision> DecideNow(ToolCallRequest toolCall, CancellationToken cancellationToken)
     {

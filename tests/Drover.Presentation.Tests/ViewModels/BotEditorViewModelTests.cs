@@ -342,6 +342,19 @@ public sealed class BotEditorViewModelTests : ViewModelTest
     }
 
     [Fact]
+    public void Phone_call_grant_uses_plain_choices_for_asking_or_calling()
+    {
+        var phone = TimeTool("off", "allow", null) with
+        {
+            Name = "phone.call",
+            Title = "Place a phone call",
+        };
+
+        ToolsSectionViewModel.OptionsFor(phone).Select(option => option.Label)
+            .Should().Equal("Off", "Ask me first", "Call without asking");
+    }
+
+    [Fact]
     public async Task A_tool_the_parent_lacks_cannot_be_turned_on_and_says_whose_it_is()
     {
         Server.Answer("GET", $"{bot}/tools", (BotToolEntry[])[TimeTool("off", "off", "Sample parent")]);
