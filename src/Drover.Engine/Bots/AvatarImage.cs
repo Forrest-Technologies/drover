@@ -29,7 +29,7 @@ internal static class AvatarImage
                 (SKEncodedImageFormat.Png
                 or SKEncodedImageFormat.Jpeg
                 or SKEncodedImageFormat.Webp)
-            || codec.FrameCount != 1
+            || codec.FrameCount > 1
             || codec.Info.Width <= 0
             || codec.Info.Height <= 0
             || codec.Info.Width > MaxDimension
