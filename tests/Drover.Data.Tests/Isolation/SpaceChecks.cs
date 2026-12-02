@@ -48,11 +48,11 @@ public static class SpaceChecks
         if (table.Grants is { AppendOnly: false, UpdateColumns.Count: 0 })
         {
             // The app role cannot update the table at all, which refuses even its own space's row.
-            await using var asA = await harness.Open(world.SpaceA, InA(table, world));
+            await using var refused = await harness.Open(world.SpaceA, InA(table, world));
             await Expect.Refused(
                 $"Space A updating a row of space B in '{tableName}'",
                 "42501",
-                async () => { await harness.TouchRow(asA, table, other); });
+                async () => { await harness.TouchRow(refused, table, other); });
             return;
         }
 
