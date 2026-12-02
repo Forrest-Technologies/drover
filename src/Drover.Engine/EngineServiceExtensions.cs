@@ -115,6 +115,7 @@ public static class EngineServiceExtensions
         services.AddScoped<UsageService>();
         services.AddScoped<InitiativeService>();
         services.AddScoped<ApprovalService>();
+        services.AddScoped<SecretInputService>();
         services.AddScoped<FileAbilityReader>();
         services.AddSingleton<UploadCleanup>();
         services.AddSingleton<NativePictureCache>();

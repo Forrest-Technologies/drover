@@ -134,7 +134,7 @@ The model and tool loop is the agent framework's. DroverHand supplies storage an
    | Gate decision | When | Effect |
    | --- | --- | --- |
    | Run it | Effect is `allow` | A `tool_calls` row is saved as `running`, the tool runs, the redacted result is saved and returned to the model |
-   | Ask | Effect is `ask`; or it is `allow` on a built-in tool that always asks (`crew.add`, `computer.handover`) | The tool is wrapped as approval-required, so the framework ends the run with an approval request. The row is saved as `pending_approval`. The wrapping happens when the agent is built: the framework can only stop for approval before it invokes a tool. |
+   | Ask | Effect is `ask`; or it is `allow` on a built-in tool that always asks (`crew.add`, `computer.handover`, `computer.ask_secret`) | The tool is wrapped as approval-required, so the framework ends the run with an approval request. The row is saved as `pending_approval`. The wrapping happens when the agent is built: the framework can only stop for approval before it invokes a tool. |
    | Refuse | No grant, bot paused, budget or loop check failed | A structured error result goes back to the model |
 
    For a pending approval, the call's redacted arguments are part of the approval record. A yes runs that call with those arguments: the gate takes them from the row, so a payload presented later under the same call id cannot change what the person approved. A call the tool itself would refuse is refused before any card: it is answered no in the same execution, with the refusal as its result, so nobody is asked about a call that would not run. `phone.call` follows the grant: Ask waits and Allow runs, including a scheduled run whose owner chose Allow.

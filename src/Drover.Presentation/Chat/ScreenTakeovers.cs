@@ -9,4 +9,7 @@ public sealed record ScreenTakeovers(
     ScreenAccess Access,
     string? SetupHref,
     Func<Takeover, Task<string?>>? OpenScreen,
-    Func<Guid, bool, string?, Task<string?>>? HandBack);
+    Func<Guid, bool, string?, Task<string?>>? HandBack,
+    Func<Guid, Guid, Task<SecretInputCard>>? LoadSecretInput = null,
+    Func<Guid, Guid, string, int, int, Task<string?>>? SendSecretInput = null,
+    Func<Guid, Task<string?>>? CancelSecretInput = null);

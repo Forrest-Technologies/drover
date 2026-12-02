@@ -62,6 +62,13 @@ public sealed class ToolCall : ISpaceOwned, IAudienceScoped
 
     public Guid? SandboxId { get; set; }
 
+    /// <summary>The X window that must still have focus when a secret is typed.</summary>
+    public string? SecretWindowId { get; set; }
+
+    public string? SecretWindowTitle { get; set; }
+
+    public string? SecretOrigin { get; set; }
+
     public DateTimeOffset? StartedAt { get; set; }
 
     public DateTimeOffset? FinishedAt { get; set; }
