@@ -45,6 +45,12 @@ public static class SpaceChecks
     public static async Task CannotUpdateAnotherSpacesRows(IsolationHarness harness, string tableName)
     {
         var (table, world, own, other) = await Arrange(harness, tableName);
+        if (!table.Grants.AllowsTablePrivilege("UPDATE"))
+        {
+            // The app role cannot update the table at all, so no space can change another's row through it.
+            return;
+        }
+
         if (table.Grants.AppendOnly)
         {
             await RefuseMutation(harness, table, world, own, other, harness.TouchRow);

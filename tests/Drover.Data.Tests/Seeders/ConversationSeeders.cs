@@ -180,6 +180,6 @@ public sealed class MessageReactionSeeder : PlainSeeder<MessageReaction>
         ["thread_id"] = seed.ParentOf("messages", "threads"),
         ["message_id"] = seed.Parent("messages"),
         ["reactor_user_id"] = seed.Placement.User,
-        ["key"] = "good",
+        ["key"] = seed.Placement.Audience == Audience.Everyone ? "bad" : "good",
     };
 }

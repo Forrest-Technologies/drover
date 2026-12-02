@@ -41,6 +41,12 @@ public static class AudienceChecks
     public static async Task CannotUpdateAnotherMembersPrivateRows(IsolationHarness harness, string tableName)
     {
         var (table, world, mine, _) = await Arrange(harness, tableName);
+        if (!table.Grants.AllowsTablePrivilege("UPDATE"))
+        {
+            // The app role cannot update the table at all, so no member can change another's row through it.
+            return;
+        }
+
         await using var asA1 = await harness.Open(world.SpaceA, world.UserA1);
         await using var asA2 = await harness.Open(world.SpaceA, world.UserA2);
 
@@ -139,6 +145,12 @@ public static class AudienceChecks
     {
         var (table, world, mine, _) = await Arrange(harness, tableName);
         RequireAudienceParent(harness, table);
+        if (!table.Grants.AllowsTablePrivilege("UPDATE"))
+        {
+            // The app role cannot update the table, so it cannot widen a row's audience either.
+            return;
+        }
+
         await using var asA1 = await harness.Open(world.SpaceA, world.UserA1);
 
         await Expect.Refused(

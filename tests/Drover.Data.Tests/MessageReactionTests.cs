@@ -21,7 +21,7 @@ public sealed class MessageReactionTests(PostgresFixture postgres)
         await Add(provider, world, thread, message, world.UserA1, "bad");
         await Add(provider, world, thread, message, world.UserA2, "good");
 
-        (await Keys(provider, world, world.UserA1, message)).Should().BeEquivalentTo("good", "bad");
+        (await Keys(provider, world, world.UserA1, message)).Should().BeEquivalentTo("good", "good", "bad");
         (await Count(provider, world, world.UserA1, message)).Should().Be(3, "the same person and key is one row, and another person or key is another");
     }
 

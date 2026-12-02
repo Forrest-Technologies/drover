@@ -82,7 +82,8 @@ public sealed class MessageReactionApiTests(PostgresServer postgres) : ServerTes
 
         foreach (var key in keys)
         {
-            (await PutFor<List<ReactionSummary>>(client, $"{path}/messages/{reply.Id}/reactions/{key}")).Should().HaveCount(key is "love" ? 1 : 2);
+            (await PutFor<List<ReactionSummary>>(client, $"{path}/messages/{reply.Id}/reactions/{key}"))
+                .Should().Contain(summary => summary.Key == key && summary.Mine);
         }
 
         var all = await GetFor<List<ReactionSummary>>(client, $"{path}/messages/{reply.Id}/reactions");

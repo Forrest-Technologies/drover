@@ -56,7 +56,7 @@ public sealed class ReactionTests : WorkspaceTest
     {
         ChatRows.ReactionKeys(new ChatMessage(Guid.NewGuid().ToString(), false, "A sample reply.")).Should().Equal(order);
         ChatRows.ReactionKeys(new ChatMessage(Guid.NewGuid().ToString(), true, "A sample message.")).Should().Equal(order);
-        order.Should().Equal("love", "good", "bad", "laugh", "emphasis", "question", "the bar offers them in this order");
+        order.Should().Equal("love", "good", "bad", "laugh", "emphasis", "question");
     }
 
     [Fact]
