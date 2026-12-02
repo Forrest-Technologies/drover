@@ -175,7 +175,7 @@ public sealed class BotLookGenerationService(
 
         var choices = await images.List(bot.ModelConnectionId, cancellationToken);
         var found = request.ConnectionId is null && request.Model is null
-            ? choices.FirstOrDefault()
+            ? (choices.Count > 0 ? choices[0] : null)
             : choices.FirstOrDefault(choice =>
                 choice.Connection.Id == request.ConnectionId && choice.Entry.Model == request.Model);
         if (found is null)

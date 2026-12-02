@@ -90,7 +90,7 @@ public sealed class LookSectionViewModel(
         try
         {
             Offer = await api.GetBotLookOptions(editor.SpaceId, editor.BotId);
-            ImageModel = ImageModels.FirstOrDefault();
+            ImageModel = ImageModels.Count > 0 ? ImageModels[0] : null;
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
         {

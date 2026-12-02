@@ -177,7 +177,7 @@ public static class ImageTools
         var choices = await services.GetRequiredService<ImageModelLookup>()
             .List(bot.ModelConnectionId, cancellationToken);
         var found = model is null
-            ? choices.FirstOrDefault()
+            ? (choices.Count > 0 ? choices[0] : null)
             : choices.FirstOrDefault(choice => choice.Entry.Model == model);
         if (found is null)
         {
