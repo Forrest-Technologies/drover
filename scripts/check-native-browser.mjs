@@ -2956,9 +2956,17 @@ async function checkCardResponse(page, width, theme, picker) {
         const firstChoice = page.getByRole('radio', { name: firstPickerChoice, exact: true });
         await firstChoice.waitFor({ state: 'attached' });
         assert.ok(await page.getByRole('radio').count() <= 30, 'Only the first window of choices is drawn.');
-        await firstChoice.focus();
-        await focusSettled(page);
-        await firstChoice.press('End');
+        const focusDeadline = Date.now() + 10000;
+        while (true) {
+            await firstChoice.focus();
+            await focusSettled(page);
+            if (await firstChoice.evaluate(option => option === document.activeElement)) {
+                break;
+            }
+
+            assert(Date.now() < focusDeadline, 'The first picker choice did not keep keyboard focus.');
+        }
+        await page.keyboard.press('End');
         const otherChoice = page.getByRole('radio', { name: 'Something else', exact: true });
         await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Something else');
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
