@@ -94,6 +94,18 @@ public sealed class PolicyServiceTests(PostgresServer postgres) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_space_can_lower_generated_look_options_and_cannot_raise_past_the_deployment()
+    {
+        await using var provider = Build(DeploymentPolicy.Hosted);
+        await using var scope = provider.CreateAsyncScope();
+        var policies = scope.ServiceProvider.GetRequiredService<PolicyService>();
+
+        policies.MaxGeneratedLookOptions(new SpaceSettings()).Should().Be(4);
+        policies.MaxGeneratedLookOptions(new SpaceSettings { MaxGeneratedLookOptions = 2 }).Should().Be(2);
+        policies.MaxGeneratedLookOptions(new SpaceSettings { MaxGeneratedLookOptions = 20 }).Should().Be(4);
+    }
+
+    [Fact]
     public async Task A_space_can_lower_each_delegation_budget_and_cannot_raise_one_past_the_deployment()
     {
         await using var provider = Build(DeploymentPolicy.Hosted);
@@ -147,6 +159,34 @@ public sealed class PolicyServiceTests(PostgresServer postgres) : IAsyncLifetime
         var lowered = policies.Runs(new SpaceSettings { MaxUnmeteredModelCallsPerRun = 20 });
         lowered.MaxUnmeteredModelCalls.Should().Be(20);
         lowered.NarrowedBy(new RunLimits()).MaxUnmeteredModelCalls.Should().Be(20, "a bot has no setting for this bound");
+    }
+
+    [Fact]
+    public async Task Sandbox_retention_keeps_the_default_unless_the_deployment_caps_it_lower()
+    {
+        await using (var provider = Build(DeploymentPolicy.SelfHosted))
+        {
+            var policies = provider.GetRequiredService<PolicyService>();
+            policies.SandboxRetention().Should().Be(TimeSpan.FromDays(PolicyService.DefaultSandboxRetentionDays));
+        }
+
+        await using (var tightened = Build(DeploymentPolicy.SelfHosted with { MaxSandboxRetentionDays = 3 }))
+        {
+            var policies = tightened.GetRequiredService<PolicyService>();
+            policies.SandboxRetention().Should().Be(TimeSpan.FromDays(3));
+        }
+
+        await using (var hosted = Build(DeploymentPolicy.Hosted))
+        {
+            var policies = hosted.GetRequiredService<PolicyService>();
+            policies.SandboxRetention().Should().Be(TimeSpan.FromDays(PolicyService.DefaultSandboxRetentionDays), "the hosted cap of fourteen days is above the default");
+        }
+
+        await using (var capped = Build(DeploymentPolicy.Hosted with { MaxSandboxRetentionDays = 2 }))
+        {
+            var policies = capped.GetRequiredService<PolicyService>();
+            policies.SandboxRetention().Should().Be(TimeSpan.FromDays(2));
+        }
     }
 
     #endregion

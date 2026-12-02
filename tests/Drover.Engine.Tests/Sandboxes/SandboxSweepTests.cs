@@ -8,6 +8,13 @@ namespace Drover.Engine.Tests.Sandboxes;
 /// </summary>
 public sealed class SandboxSweepTests(PostgresServer postgres)
 {
+    #region Private Fields
+
+    /// <summary>The default days a retired sandbox is kept, mirroring <see cref="PolicyService.DefaultSandboxRetentionDays"/>.</summary>
+    private static readonly TimeSpan retention = TimeSpan.FromDays(PolicyService.DefaultSandboxRetentionDays);
+
+    #endregion
+
     #region Removing A Bot
 
     [Fact]
@@ -25,11 +32,11 @@ public sealed class SandboxSweepTests(PostgresServer postgres)
         var now = await Sweep(world, provider, TimeSpan.Zero);
         var paused = await ReadSandbox(world, world.BotId);
         var nothingMore = await Sweep(world, provider, TimeSpan.FromDays(6));
-        var whenDue = await Sweep(world, provider, SandboxSweep.Retention + TimeSpan.FromMinutes(1));
+        var whenDue = await Sweep(world, provider, retention + TimeSpan.FromMinutes(1));
         var destroyed = await ReadSandbox(world, world.BotId);
 
         retired.State.Should().Be(SandboxState.Retiring);
-        retired.RetireAfter.Should().BeCloseTo(DateTimeOffset.UtcNow + SandboxSweep.Retention, TimeSpan.FromMinutes(1), "kept for the retention period");
+        retired.RetireAfter.Should().BeCloseTo(DateTimeOffset.UtcNow + retention, TimeSpan.FromMinutes(1), "kept for the retention period");
         now.Should().Be(1);
         paused.State.Should().Be(SandboxState.Retiring, "a person can still recover its files");
         paused.AccessSecretId.Should().Be(made.AccessSecretId);
@@ -64,7 +71,7 @@ public sealed class SandboxSweepTests(PostgresServer postgres)
         var shared = await ReadSandbox(world, world.BotId);
 
         await Remove(world, member);
-        await Sweep(world, provider, SandboxSweep.Retention + TimeSpan.FromMinutes(1));
+        await Sweep(world, provider, retention + TimeSpan.FromMinutes(1));
         var fromTheOwner = await broker.ReadFile(Call(world, world.BotId), null, "/w/shared.txt", RunWorld.Token);
         var fromTheMember = () => broker.ReadFile(Call(world, member), ownerHandle, "/w/shared.txt", RunWorld.Token);
 
@@ -138,7 +145,7 @@ public sealed class SandboxSweepTests(PostgresServer postgres)
         provider.FailingDestroys[failing.ProviderSandboxId] = true;
         await Remove(world, world.BotId);
         await Remove(world, other);
-        var due = SandboxSweep.Retention + TimeSpan.FromMinutes(1);
+        var due = retention + TimeSpan.FromMinutes(1);
 
         var first = await Sweep(world, provider, due);
         var attempts = provider.Destroys.Count;
@@ -179,7 +186,7 @@ public sealed class SandboxSweepTests(PostgresServer postgres)
 
     #endregion
 
-    #region Helpers
+    #region Sandbox Fixtures
 
     private async Task<RunWorld> SandboxWorld(FakeSandboxProvider provider) =>
         await RunWorld.Create(

@@ -55,7 +55,11 @@ public sealed class MessageListViewModel : ObservableObject
 
     public string BotName { get; set; } = string.Empty;
 
+    public Guid BotId { get; set; }
+
     public int BotHue { get; set; }
+
+    public string? BotPicture { get; set; }
 
     /// <summary>The bot that wrote the messages a person would have, on a bot's side of work handed to it.</summary>
     public string? Asker { get; set; }

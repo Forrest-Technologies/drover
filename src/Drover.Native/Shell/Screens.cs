@@ -30,6 +30,7 @@ public static class Screens
         .Map(typeof(BotSandboxPage), "/bots/{BotId:guid}/sandbox")
         .Map(typeof(ModelConnectionsPage), "/models")
         .Map(typeof(ToolConnectionsPage), "/tools")
+        .Map(typeof(PhoneConnectionsPage), "/tools/phone")
         .Map(typeof(ExtensionsPage), "/extensions")
         .Map(typeof(StatusPage), "/status")
         .Map(typeof(UsagePage), "/usage")

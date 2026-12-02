@@ -405,7 +405,7 @@ public sealed class ResilienceTests
 
     #endregion
 
-    #region Helpers
+    #region Failure Fixtures
 
     private sealed record Built(IModelClientProvider Provider, ModelEndpoint Connection, IChatClient Client, RecordedHandler? Handler);
 

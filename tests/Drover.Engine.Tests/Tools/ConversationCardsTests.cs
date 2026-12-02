@@ -1,6 +1,6 @@
 namespace Drover.Engine.Tests.Tools;
 
-public sealed class ConversationCardsTests
+public sealed class ConversationCardsTests(PostgresServer postgres)
 {
     #region Private Fields
 
@@ -9,6 +9,65 @@ public sealed class ConversationCardsTests
     #endregion
 
     #region Public Methods
+
+    [Fact]
+    public async Task Conversation_show_description_and_run_guidance_steer_to_inline_ui_cards_when_offered_and_omit_when_denied()
+    {
+        var description = ConversationCards.Show(defaults).Description;
+        description.Should().Contain("inline UI card");
+        description.Should().Contain(CardKinds.Board);
+        description.Should().Contain(CardKinds.Table);
+        description.Should().Contain(CardKinds.Checklist);
+        description.Should().Contain(CardKinds.Form);
+        description.Should().Contain(CardKinds.Choices);
+        description.Should().Contain(CardKinds.Replies);
+        description.Should().Contain("HTML");
+        description.Should().Contain("screenshot");
+
+        var script = new ScriptedModel([new TextOutput("Shown.")], [new TextOutput("Plain.")]);
+        await using var world = await RunWorld.Create(postgres, script);
+        world.StartHost();
+        var thread = await world.NewThread();
+
+        var first = await world.Post(thread, "Can you show MSFT as a UI?");
+        (await world.WaitForStatus(first, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
+
+        world.Model.ToolsOffered[0].Should().Contain(BuiltinTool.ModelName(ConversationCards.ShowName));
+        var offeredInstructions = world.Model.Requests[0].Options.Instructions ?? string.Empty;
+        offeredInstructions.Should().Contain(ConversationCards.RunGuidance);
+        offeredInstructions.Should().Contain(BuiltinTool.ModelName(ConversationCards.ShowName));
+        offeredInstructions.Should().Contain(CardKinds.Board);
+        offeredInstructions.Should().Contain("HTML");
+        offeredInstructions.Should().Contain("screenshot");
+
+        await world.Grant(ConversationCards.ShowName, GrantEffect.Deny);
+        var second = await world.Post(thread, "Show another UI.");
+        (await world.WaitForStatus(second, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
+
+        world.Model.ToolsOffered[1].Should().NotContain(BuiltinTool.ModelName(ConversationCards.ShowName));
+        var deniedInstructions = world.Model.Requests[1].Options.Instructions ?? string.Empty;
+        deniedInstructions.Should().NotContain(ConversationCards.RunGuidance);
+        deniedInstructions.Should().NotContain(BuiltinTool.ModelName(ConversationCards.ShowName));
+    }
+
+    [Fact]
+    public void Conversation_show_guidance_and_description_cover_live_snapshots_and_explicit_file_requests()
+    {
+        var description = ConversationCards.Show(defaults).Description;
+
+        description.Should().Contain("snapshot");
+        description.Should().Contain("live or refreshing");
+        description.Should().Contain("refreshed on request");
+        description.Should().Contain("unless the person explicitly asks for a file or a web page");
+
+        ConversationCards.RunGuidance.Should().Contain("snapshot");
+        ConversationCards.RunGuidance.Should().Contain("live or");
+        ConversationCards.RunGuidance.Should().Contain("refreshing");
+        ConversationCards.RunGuidance.Should().Contain("refreshed on request");
+        ConversationCards.RunGuidance.Should().Contain("unless the person explicitly asks for a file");
+        ConversationCards.RunGuidance.Should().Contain("web page");
+        ConversationCards.VoiceCallGuidance.Should().Contain(BuiltinTool.ModelName(ConversationCards.ShowName));
+    }
 
     [Theory]
     [InlineData("""{"kind":"replies","replies":["Yes","No"]}""", "1. Yes")]
@@ -51,7 +110,7 @@ public sealed class ConversationCardsTests
         "link":"https://\u202E"}]}
         """,
         "no control or format characters")]
-    [InlineData("""{"kind":"choices","choices":["Morn\ting","Evening"]}""", "no control or format characters")]
+    [InlineData("""{"kind":"choices","choices":["Morn\u0000ing","Evening"]}""", "no control or format characters")]
     public async Task Invalid_cards_are_refused_with_a_reason(string input, string reason)
     {
         var show = () => Show(input, defaults);
@@ -148,6 +207,96 @@ public sealed class ConversationCardsTests
         var properties = ConversationCards.Show(limits).InputSchema.GetProperty("properties");
         properties.GetProperty("choices").GetProperty("maxItems").GetInt32().Should().Be(9);
         properties.GetProperty("replies").TryGetProperty("maxItems", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Board_card_without_states_or_rows_validates_and_renders()
+    {
+        const string Input = """{"kind":"board","figures":[{"label":"Open","value":"1"}]}""";
+
+        var result = await Show(Input, defaults);
+
+        result.GetProperty("kind").GetString().Should().Be(CardKinds.Board);
+        result.GetProperty("states").GetArrayLength().Should().Be(0);
+        result.GetProperty("rows").GetArrayLength().Should().Be(0);
+        result.GetProperty("fallback").GetString().Should().Contain("Open");
+    }
+
+    [Fact]
+    public async Task Card_with_null_optional_booleans_and_empty_options_on_text_field_validates()
+    {
+        const string Choices = """{"kind":"choices","title":"Pick one","choices":["One","Two"],"multiple":null}""";
+        const string Form = """
+            {"kind":"form","title":"Fill in","fields":[
+                {"name":"note","label":"Note","type":"text","required":null,"options":[]},
+                {"name":"date","label":"Date","type":"date","required":null},
+                {"name":"count","label":"Count","type":"number","required":null,"options":[]}]}
+            """;
+
+        var choices = await Show(Choices, defaults);
+        choices.GetProperty("multiple").GetBoolean().Should().BeFalse();
+
+        var form = await Show(Form, defaults);
+        form.GetProperty("fields").GetArrayLength().Should().Be(3);
+        form.GetProperty("fields")[0].GetProperty("required").GetBoolean().Should().BeFalse();
+        form.GetProperty("fields")[1].GetProperty("required").GetBoolean().Should().BeFalse();
+        form.GetProperty("fields")[2].GetProperty("required").GetBoolean().Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("Family 👨‍👩‍👧‍👦")]
+    [InlineData("Scotland 🏴󠁧󠁢󠁳󠁣󠁴󠁿")]
+    [InlineData("Keycap 1️⃣")]
+    [InlineData("Morning\tand evening")]
+    public async Task Emoji_joiners_and_tabs_in_card_text_are_plain_text(string text)
+    {
+        var choices = JsonSerializer.Serialize(new[] { text, "Something" });
+        var input = $$"""{"kind":"choices","title":"When","choices":{{choices}}}""";
+
+        var result = await Show(input, defaults);
+
+        result.GetProperty("choices")[0].GetString().Should().Be(text);
+    }
+
+    [Theory]
+    [InlineData("Hello\U000E0061\U000E0062\U000E007F")]
+    [InlineData("\U000E0068\U000E0069\U000E007F")]
+    [InlineData("\U000E007F")]
+    [InlineData("\U0001F3F4\U000E0067\U000E0062")]
+    [InlineData("\U0001F3F4\U000E007F")]
+    [InlineData("\U0001F3F4\U000E0061\U000E0062\U000E0063\U000E0064\U000E0065\U000E0066\U000E0067\U000E007F")]
+    public async Task Tag_characters_outside_a_flag_sequence_are_refused(string text)
+    {
+        var choices = JsonSerializer.Serialize(new[] { text, "Something" });
+        var input = $$"""{"kind":"choices","title":"When","choices":{{choices}}}""";
+        var show = () => Show(input, defaults);
+
+        await show.Should().ThrowAsync<BuiltinToolException>().WithMessage("*no control or format characters*");
+    }
+
+    [Fact]
+    public void Schema_names_the_fields_each_kind_requires()
+    {
+        var schema = ConversationCards.Show(defaults).InputSchema;
+
+        var required = schema.GetProperty("oneOf").EnumerateArray().ToDictionary(
+            branch => branch.GetProperty("properties").GetProperty("kind").GetProperty("const").GetString()!,
+            branch => branch.GetProperty("required").EnumerateArray().Select(name => name.GetString()!).ToArray());
+
+        string[] kinds =
+        [
+            CardKinds.Replies, CardKinds.Choices, CardKinds.Form, CardKinds.Checklist, CardKinds.Table, CardKinds.Board,
+        ];
+        required.Keys.Should().BeEquivalentTo(kinds);
+        required[CardKinds.Replies].Should().Equal("replies");
+        required[CardKinds.Choices].Should().Equal("choices");
+        required[CardKinds.Form].Should().Equal("fields");
+        required[CardKinds.Checklist].Should().Equal("items");
+        required[CardKinds.Table].Should().Equal("columns", "rows");
+        required[CardKinds.Board].Should().Equal("figures");
+
+        schema.GetProperty("properties").GetProperty("kind").GetProperty("description").GetString()
+            .Should().Contain(CardKinds.Board).And.Contain("figures");
     }
 
     #endregion

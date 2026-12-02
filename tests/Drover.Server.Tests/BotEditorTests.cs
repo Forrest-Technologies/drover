@@ -66,7 +66,7 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
         var bot = await CreateBot(client, alice.SpaceId);
         var other = await CreateBot(client, alice.SpaceId, "Other");
         var second = await CreateConnection(client, alice.SpaceId, "Second");
-        var fileId = await SeedFile(alice.SpaceId, alice.UserId);
+        var fileId = await SeedFile(alice.SpaceId, alice.UserId, bot.Id);
         await SeedCatalogEntry(alice.SpaceId, alice.UserId, second.Id, "seeing", new ModelCapabilities { Vision = true });
         await SeedCatalogEntry(alice.SpaceId, alice.UserId, second.Id, "backup-model", new ModelCapabilities());
         var untouched = await GetFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition");
@@ -86,7 +86,8 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
             new BuildLimitsBody(3, 2),
             new RunLimitsBody(12, 400_000, 0),
             AcceptsBotRequests: false,
-            SuggestRules: false);
+            SuggestRules: false,
+            InitiativeAllowed: false);
 
         var saved = await PutFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition", edit);
         var read = await GetFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition");
@@ -111,6 +112,7 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
                 edit.BuildLimits,
                 edit.RunLimits,
                 AcceptsBotRequests = false,
+                InitiativeAllowed = false,
                 Status = "active",
                 Depth = 0,
                 CreatedByUserId = (Guid?)alice.UserId,
@@ -724,8 +726,14 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
         listed.Grant.Should().Be("off");
         var automationTools = AutomationTools.AllowedByDefault.Concat(AutomationTools.AskedByDefault)
             .Select(BuiltinTool.ModelName);
-        model!.ToolsOffered[0].Should().BeEquivalentTo(["time_now", "conversation_show", "crew_list", "crew_add", "crew_change", "crew_remove", .. automationTools], "the granted tools are sent to the model");
-        model.ToolsOffered[1].Should().BeEquivalentTo(["conversation_show", "crew_list", "crew_add", "crew_change", "crew_remove", .. automationTools], "a tool with no grant is never sent to the model");
+        model!.ToolsOffered[0].Should().BeEquivalentTo(
+            ["time_now", "conversation_show", "crew_list", "crew_add", "crew_change", "crew_remove",
+                "plan_read", "plan_update", .. automationTools],
+            "the granted tools are sent to the model");
+        model.ToolsOffered[1].Should().BeEquivalentTo(
+            ["conversation_show", "crew_list", "crew_add", "crew_change", "crew_remove",
+                "plan_read", "plan_update", .. automationTools],
+            "a tool with no grant is never sent to the model");
         misspelled.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         unknown.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
@@ -1179,7 +1187,7 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 
@@ -1323,11 +1331,23 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
             return tool.Id;
         });
 
-    private Task<Guid> SeedFile(Guid spaceId, Guid userId) =>
+    private Task<Guid> SeedFile(Guid spaceId, Guid userId, Guid botId) =>
         InSpace(spaceId, userId, async services =>
         {
             var db = services.GetRequiredService<DroverDbContext>();
-            var file = new StoredFile { AudienceUserId = userId, StorageKey = $"avatars/{Guid.CreateVersion7():N}", Name = "avatar.png", ContentType = "image/png", Size = 1, Sha256 = new string('0', 64), CreatedByUserId = userId };
+            var file = new StoredFile
+            {
+                AudienceUserId = Audience.Everyone,
+                StorageKey = $"avatars/{Guid.CreateVersion7():N}",
+                BotId = botId,
+                Name = "avatar.png",
+                ContentType = "image/png",
+                Size = 1,
+                Sha256 = new string('0', 64),
+                CreatedByUserId = userId,
+                Width = 1,
+                Height = 1,
+            };
             db.Files.Add(file);
             await db.SaveChangesAsync(Token);
             return file.Id;

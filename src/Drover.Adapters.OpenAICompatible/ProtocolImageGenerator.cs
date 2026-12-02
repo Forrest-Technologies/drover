@@ -22,14 +22,36 @@ internal sealed class ProtocolImageGenerator(HttpClient client)
         using var request = new HttpRequestMessage(
             HttpMethod.Post,
             new Uri(WithTrailingSlash(connection.BaseAddress), "images/generations"));
-        request.Content = JsonContent.Create(new
+        var body = new JsonObject
         {
-            prompt = generation.Prompt,
-            model = generation.Model,
-            n = 1,
-            size = generation.Size,
-            output_format = "png",
-        });
+            ["prompt"] = generation.Prompt,
+            ["model"] = generation.Model,
+            ["n"] = 1,
+        };
+        if (generation.Model.StartsWith("grok-", StringComparison.OrdinalIgnoreCase))
+        {
+            body["response_format"] = "b64_json";
+            body["aspect_ratio"] = generation.Size switch
+            {
+                "1536x1024" => "3:2",
+                "1024x1536" => "2:3",
+                _ => "1:1",
+            };
+        }
+        else
+        {
+            body["size"] = generation.Size;
+            if (generation.Model.StartsWith("dall-e-", StringComparison.OrdinalIgnoreCase))
+            {
+                body["response_format"] = "b64_json";
+            }
+            else
+            {
+                body["output_format"] = "png";
+            }
+        }
+
+        request.Content = JsonContent.Create(body);
 
         ProtocolKey.Apply(request, connection.BaseAddress, apiKey);
 
@@ -88,12 +110,14 @@ internal sealed class ProtocolImageGenerator(HttpClient client)
             throw ModelProviderException.FromLimit("image answer");
         }
 
-        if (!bytes.AsSpan().StartsWith(pngSignature))
+        var jpeg = request.Model.StartsWith("grok-", StringComparison.OrdinalIgnoreCase)
+            && bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
+        if (!jpeg && !bytes.AsSpan().StartsWith(pngSignature))
         {
             throw new FormatException("The image answer is not a PNG.");
         }
 
-        return new ModelImageResult(bytes, "image/png", request.Model)
+        return new ModelImageResult(bytes, jpeg ? "image/jpeg" : "image/png", request.Model)
         {
             Usage = ReadUsage(root),
         };

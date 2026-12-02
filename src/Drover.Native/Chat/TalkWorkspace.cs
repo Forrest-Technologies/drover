@@ -576,6 +576,7 @@ internal sealed class TalkWorkspace : Grid
         if (ready)
         {
             crew.Crew = model.Crew;
+            crew.PictureOf = model.PictureOf;
             crew.SelectedId = model.Shown?.Id;
             crew.Working = model.WorkingBots;
             crew.ForYou = model.ForYou;
@@ -611,7 +612,8 @@ internal sealed class TalkWorkspace : Grid
 
         head.BotName = shown.Name;
         head.Hue = BotIdentity.Hue(shown.Id);
-        head.State = model.MainBusy ? AvatarState.Thinking : AvatarState.Rest;
+        head.ImageUrl = model.PictureOf(shown);
+        head.State = model.MainPane?.LookState ?? AvatarState.Rest;
         title.Text = shown.Name;
         AutomationProperties.SetName(botSettings, $"Open {shown.Name} settings");
         AutomationProperties.SetHeadingLevel(title, model.At is "main" ? AutomationHeadingLevel.Level1 : AutomationHeadingLevel.Level2);
@@ -665,6 +667,7 @@ internal sealed class TalkWorkspace : Grid
             ("Activity", Addresses.Activity(shown.Id), side => side is SideView.Activity),
             ("Summary", Addresses.Summary(shown.Id), side => side is SideView.Summary),
             ("Memory", Addresses.Memory(shown.Id), side => side is SideView.Memory),
+            ("Initiative", Addresses.Initiative(shown.Id), side => side is SideView.Initiative),
             .. model.OffersScreen
                 ? [("Screen", Addresses.Screen(shown.Id), side => side is SideView.Screen)]
                 : Array.Empty<(string, string, Func<SideView?, bool>)>(),
@@ -762,6 +765,7 @@ internal sealed class TalkWorkspace : Grid
         SideView.Screen => Screen(),
         SideView.Activity => new ActivityPanel(),
         SideView.Memory => new MemoryRail(),
+        SideView.Initiative => new InitiativeRail(),
         SideView.Files => new ExchangedFiles(),
         SideView.Work when model.WorkNotice is { } notice => Body(Empty(notice)),
         SideView.Work => new ConversationPane { Model = model.WorkPane },
@@ -792,6 +796,9 @@ internal sealed class TalkWorkspace : Grid
                 break;
             case MemoryRail memory:
                 (memory.Bot, memory.Version) = (shown, model.ConversationVersion);
+                break;
+            case InitiativeRail initiative:
+                (initiative.Bot, initiative.Version) = (shown, model.ConversationVersion);
                 break;
             case ExchangedFiles files:
                 (files.Bot, files.Version) = (shown, model.ConversationVersion);

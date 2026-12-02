@@ -6,6 +6,15 @@ public sealed record ConversationModelSelection(Guid ConnectionId, string Model)
 /// <summary>An allowed model and the connection name shown to the person choosing it.</summary>
 public sealed record ConversationModelCandidate(ModelCatalogEntry Entry, string Provider);
 
+/// <summary>An offered chat model on a connection usable by the run's person, with its connection details.</summary>
+public sealed record UsableModelCandidate(ModelConnection Connection, string Model, string DisplayName, ModelCatalogEntry? Entry = null);
+
+/// <summary>The space's connections, those usable by the run's person, and their offered chat models.</summary>
+public sealed record UsableModelsSnapshot(
+    IReadOnlyList<ModelConnection> AllConnections,
+    IReadOnlyList<ModelConnection> UsableConnections,
+    IReadOnlyList<UsableModelCandidate> Models);
+
 /// <summary>
 /// The models a conversation with a bot may answer with in place of the bot's own. An older caller stays on the bot's
 /// connection. A caller that opts in may choose an offered model on any connection in the space. Limits only narrow.
@@ -28,6 +37,65 @@ public sealed class ConversationModels(
         return [.. catalog.Where(entry => entry.State is AvailabilityState.Available && Fits(entry.EffectivePricing, budget))];
     }
 
+    /// <summary>Every offered chat model on a connection the run's person may use in this space.</summary>
+    public async Task<UsableModelsSnapshot> ListUsableModels(CancellationToken cancellationToken)
+    {
+        var allConnections = await connections.ListConnections(cancellationToken);
+        var usableSignIns = await UsableSignIns(allConnections, cancellationToken);
+        List<ModelConnection> usableConnections = [.. allConnections.Where(connection => IsUsable(connection, usableSignIns))];
+        var usableById = usableConnections.ToDictionary(connection => connection.Id);
+        var catalog = await connections.ListAvailableCatalog(cancellationToken);
+        List<UsableModelCandidate> models =
+        [
+            .. catalog
+                .Where(entry => usableById.ContainsKey(entry.ModelConnectionId) && IsChatModel(entry))
+                .Select(entry => new UsableModelCandidate(
+                    usableById[entry.ModelConnectionId],
+                    entry.Model,
+                    string.IsNullOrWhiteSpace(entry.DisplayName) ? entry.Model : entry.DisplayName,
+                    entry)),
+        ];
+        HashSet<Guid> connectionsWithCatalog = [.. models.Select(candidate => candidate.Connection.Id)];
+
+        foreach (var connection in usableConnections)
+        {
+            if (connectionsWithCatalog.Contains(connection.Id) || string.IsNullOrWhiteSpace(connection.DefaultModel))
+            {
+                continue;
+            }
+
+            var defaultModel = connection.DefaultModel.Trim();
+
+            if (await connections.FindCatalogEntry(connection.Id, defaultModel, cancellationToken) is null)
+            {
+                models.Add(new(connection, defaultModel, defaultModel));
+            }
+        }
+
+        return new(allConnections, usableConnections, models);
+    }
+
+    /// <summary>Why a connection is not currently usable by the run's person, or null when it is.</summary>
+    public async Task<string?> FindConnectionProblem(ModelConnection connection, CancellationToken cancellationToken)
+    {
+        if (ProviderProblem(connection) is { } refusal)
+        {
+            return refusal;
+        }
+
+        if (connection.Status is ConnectionStatus.Disabled)
+        {
+            return $"The model connection {connection.Name} is disabled.";
+        }
+
+        if (credentials.FindSignIn(connection.Kind) is not null && !await HasActiveSignIn(connection.Id, cancellationToken))
+        {
+            return $"Sign in to {connection.Name} before using its models.";
+        }
+
+        return null;
+    }
+
     /// <summary>Every offered model the conversation may choose, with its connection's name.</summary>
     public async Task<List<ConversationModelCandidate>> ListAllowedAcrossConnections(
         Bot bot,
@@ -45,7 +113,6 @@ public sealed class ConversationModels(
             .. catalog
                 .Where(entry => listedConnections.ContainsKey(entry.ModelConnectionId)
                     && IsChatModel(entry)
-                    && ModelSettingsRules.FindProblem(bot.ModelSettings, entry) is null
                     && Fits(entry.EffectivePricing, budget))
                 .Select(entry => new ConversationModelCandidate(entry, listedConnections[entry.ModelConnectionId].Name)),
         ];
@@ -102,15 +169,30 @@ public sealed class ConversationModels(
             return "That model is for voice calls, not written conversations.";
         }
 
-        if (allConnections && ModelSettingsRules.FindProblem(bot.ModelSettings, entry) is { } capabilityProblem)
-        {
-            return capabilityProblem;
-        }
-
         var budget = await Budget(bot, cancellationToken);
         return Fits(entry.EffectivePricing, budget)
             ? null
             : $"{entry.DisplayName} could cost more in one run than this space lets a run cost ({budget.MaxCost:0.00} {entry.EffectivePricing.Currency}).";
+    }
+
+    /// <summary>
+    /// The bot's settings with what the given model cannot honor turned off. A conversation that answers on another
+    /// connection never loses that connection for the sake of one setting: the setting is dropped for that run instead.
+    /// </summary>
+    public async Task<ModelSettings> EffectiveSettings(
+        Bot bot,
+        Guid connectionId,
+        string model,
+        CancellationToken cancellationToken)
+    {
+        if (connectionId == bot.ModelConnectionId && string.Equals(model, bot.Model, StringComparison.Ordinal))
+        {
+            return bot.ModelSettings;
+        }
+
+        return await connections.FindCatalogEntry(connectionId, model, cancellationToken) is { } entry
+            ? ModelSettingsRules.WithoutUnsupported(bot.ModelSettings, entry)
+            : bot.ModelSettings;
     }
 
     /// <summary>

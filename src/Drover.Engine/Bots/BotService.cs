@@ -6,8 +6,10 @@ namespace Drover.Engine.Bots;
 /// </summary>
 public sealed class BotService(
     BotRepository bots,
+    FileRepository files,
     ModelConnectionRepository connections,
     ToolRepository tools,
+    ToolConnectionRepository toolConnections,
     BotRuleRepository rules,
     ToolCatalog catalog,
     AccountRepository accounts,
@@ -118,6 +120,22 @@ public sealed class BotService(
             return new BotChange(null, "Choose a model for the bot.");
         }
 
+        var sandboxPolicy = request.SandboxPolicy ?? SandboxPolicy.None;
+        var sandboxSettings = request.SandboxSettings ?? new();
+
+        if (request.SandboxPolicy is not null || request.SandboxSettings is not null)
+        {
+            if (await FindSandboxSettingsProblem(botId ?? Guid.Empty, sandboxPolicy, sandboxSettings, [], cancellationToken) is { } sandboxProblem)
+            {
+                return new BotChange(null, sandboxProblem);
+            }
+
+            if (await FindScreenReaderProblem(sandboxSettings.ScreenReader, cancellationToken) is { } readerProblem)
+            {
+                return new BotChange(null, readerProblem);
+            }
+        }
+
         if (await FindCountProblem(cancellationToken) is { } full)
         {
             return new BotChange(null, full);
@@ -149,18 +167,27 @@ public sealed class BotService(
             Instructions = instructions,
             ModelConnectionId = connection.Id,
             Model = chosen,
+            SandboxPolicy = sandboxPolicy,
+            SandboxSettings = sandboxSettings with
+            {
+                AllowedHosts = [.. sandboxSettings.AllowedHosts.Select(host => host.Trim().ToLowerInvariant())],
+                ScreenReader = sandboxSettings.ScreenReader is { } reader ? reader with { Model = reader.Model.Trim() } : null,
+            },
             ParentBotId = parent?.Id,
             Depth = parent is null ? 0 : parent.Depth + 1,
             Status = request.Paused ? BotStatus.Paused : BotStatus.Active,
             CreatedByUserId = maker.UserId,
             CreatedByBotId = maker.BotId,
         };
-        var granted = await AddToTree(bot, parent, maker, cancellationToken);
+        var granted = await AddToTree(bot, parent, maker, request.AdditionalGrants, cancellationToken);
         var about = parent is null ? null : new JsonObject { ["parent_bot_id"] = parent.Id };
         audit.Record(maker, "bot.created", AuditTargets.Bot, bot.Id, null, Snapshot(bot, [], granted), about);
 
         logger.LogInformation("Bot {BotId} created", bot.Id);
-        return new BotChange(bot, null);
+        return new BotChange(bot, null)
+        {
+            GrantedTools = [.. granted.Select(entry => entry.Tool).Distinct(StringComparer.Ordinal).OrderBy(tool => tool, StringComparer.Ordinal)],
+        };
     }
 
     // A request with a retry identity makes a bot whose id is worked out from the space, the maker and that identity, so
@@ -234,10 +261,20 @@ public sealed class BotService(
             null => bot.HandleChosen || edit.Handle != bot.Handle,
         };
         bot.Handle = edit.Handle;
+        var formerAvatarFileId = bot.Avatar.FileId;
         bot.Avatar = edit.Avatar;
+        if (formerAvatarFileId is { } replaced
+            && replaced != bot.Avatar.FileId
+            && !await bots.AvatarUsedByAnotherBot(bot.Id, replaced, cancellationToken)
+            && await files.FindFile(replaced, cancellationToken) is { BotId: not null } old)
+        {
+            files.Remove(old);
+            await files.ReleaseBytes(old.SpaceId, old.Size, cancellationToken);
+        }
         bot.DescriptionForBots = edit.DescriptionForBots;
         bot.AcceptsBotRequests = edit.AcceptsBotRequests ?? bot.AcceptsBotRequests;
         bot.SuggestRules = edit.SuggestRules ?? bot.SuggestRules;
+        bot.InitiativeAllowed = edit.InitiativeAllowed ?? bot.InitiativeAllowed;
         bot.Instructions = edit.Instructions;
         bot.ModelConnectionId = edit.ModelConnectionId;
         bot.Model = edit.Model.Trim();
@@ -298,6 +335,7 @@ public sealed class BotService(
             RunLimits = source.RunLimits with { UncappedUsageAcknowledged = false },
             AcceptsBotRequests = source.AcceptsBotRequests,
             SuggestRules = source.SuggestRules,
+            InitiativeAllowed = source.InitiativeAllowed,
             CreatedByUserId = actorUserId,
         };
         var sharedWith = await bots.ListSandboxShares(id, cancellationToken);
@@ -467,6 +505,7 @@ public sealed class BotService(
             bot.RunLimits,
             bot.AcceptsBotRequests,
             bot.SuggestRules,
+            bot.InitiativeAllowed,
             bot.Status,
         });
 
@@ -482,7 +521,7 @@ public sealed class BotService(
         audit.Record(actor, "bot.removed", AuditTargets.Bot, bot.Id, before, new JsonObject { ["status"] = Words.Of(BotStatus.Removed) }, about);
         await bots.RemoveSandboxSharesOf(bot.Id, cancellationToken);
 
-        if (await sandboxes.RetireLiveForOwner(bot.Id, time.GetUtcNow() + SandboxSweep.Retention, cancellationToken))
+        if (await sandboxes.RetireLiveForOwner(bot.Id, time.GetUtcNow() + policies.SandboxRetention(), cancellationToken))
         {
             logger.LogInformation("Bot {BotId} was removed; its sandbox is retired", bot.Id);
         }
@@ -761,8 +800,18 @@ public sealed class BotService(
             return $"Keep the avatar symbol to {MaxSymbolLength} characters.";
         }
 
-        return avatar.FileId is { } fileId && !await bots.FileExists(fileId, cancellationToken)
-            ? "The avatar picture is not a file of this space."
+        if (avatar.FileId is not { } fileId)
+        {
+            return null;
+        }
+
+        if (!await bots.FileExists(fileId, cancellationToken))
+        {
+            return "The avatar picture is not a file of this space.";
+        }
+
+        return !await bots.AvatarFileExists(fileId, cancellationToken)
+            ? "The avatar picture must be a square PNG, JPEG, or WebP file."
             : null;
     }
 
@@ -848,18 +897,28 @@ public sealed class BotService(
             : null;
     }
 
-    private async Task<string?> FindSandboxProblem(Bot bot, BotEdit edit, CancellationToken cancellationToken)
+    private Task<string?> FindSandboxProblem(Bot bot, BotEdit edit, CancellationToken cancellationToken)
     {
         if (edit.SandboxPolicy is not { } policy)
         {
-            return "A sandbox is none, private, subtree, or named.";
+            return Task.FromResult<string?>("A sandbox is none, private, subtree, or named.");
         }
 
         if (edit.SandboxSettings is not { } settings)
         {
-            return "Sandbox network access is off, allowlist, or open.";
+            return Task.FromResult<string?>("Sandbox network access is off, allowlist, or open.");
         }
 
+        return FindSandboxSettingsProblem(bot.Id, policy, settings, edit.SandboxSharedWith, cancellationToken);
+    }
+
+    private async Task<string?> FindSandboxSettingsProblem(
+        Guid botId,
+        SandboxPolicy policy,
+        SandboxSettings settings,
+        IReadOnlyList<Guid> sandboxSharedWith,
+        CancellationToken cancellationToken)
+    {
         // The deployment caps both: a running sandbox costs the operator money, and open egress is the operator's
         // liability on a shared server. Limits only narrow, so a setting past them is refused, not quietly lowered.
         var mostIdleMinutes = policies.Deployment.MaxSandboxIdleMinutes;
@@ -901,9 +960,9 @@ public sealed class BotService(
             return null;
         }
 
-        var others = edit.SandboxSharedWith.Distinct().ToList();
+        var others = sandboxSharedWith.Distinct().ToList();
 
-        if (others.Contains(bot.Id))
+        if (others.Contains(botId))
         {
             return "A bot always has its own sandbox. Choose other bots to share it with.";
         }
@@ -1011,41 +1070,52 @@ public sealed class BotService(
 
     private static string Count(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
 
-    /// <summary>Places the bot in the tree and gives it the tools every new bot starts with, as far as its parent holds them.</summary>
-    private async Task<List<(string Tool, ToolGrant Grant)>> AddToTree(Bot bot, Bot? parent, AuditActor maker, CancellationToken cancellationToken)
+    /// <summary>Places the bot in the tree and gives it its starting tools, as far as its parent holds them.</summary>
+    private async Task<List<(string Tool, ToolGrant Grant)>> AddToTree(
+        Bot bot,
+        Bot? parent,
+        AuditActor maker,
+        IReadOnlyList<WantedGrant> additionalGrants,
+        CancellationToken cancellationToken)
     {
+        var builtins = await catalog.EnsureBuiltins(cancellationToken);
+
         if (parent is null)
         {
             bots.AddRootBot(bot);
-            return await GrantDefaultTools(bot, maker, null, cancellationToken);
+            return await GrantDefaultTools(bot, builtins, maker, null, additionalGrants, cancellationToken);
         }
 
         await bots.AddChildBot(bot, cancellationToken);
         var ceilings = await tools.ListEffectiveGrants(parent.Id, cancellationToken);
-        return await GrantDefaultTools(bot, maker, ceilings, cancellationToken);
+        return await GrantDefaultTools(bot, builtins, maker, ceilings, additionalGrants, cancellationToken);
     }
 
     /// <summary>
-    /// Grants the tools every new bot starts with. With <paramref name="ceilings"/>, the parent's effective grants, a
-    /// tool the parent lacks is left out and one it holds lower is lowered to match: a child never starts above its
-    /// parent. A bot at the top also gets the crew tools as ask, where this server allows bots to build bots.
+    /// Grants the tools every new bot starts with, plus any additional tools requested at creation. With
+    /// <paramref name="ceilings"/>, the parent's effective grants, a tool the parent lacks is left out and one it
+    /// holds lower is lowered to match: a child never starts above its parent. A bot at the top also gets the crew
+    /// tools as ask, where this server allows bots to build bots.
     /// </summary>
     private async Task<List<(string Tool, ToolGrant Grant)>> GrantDefaultTools(
         Bot bot,
+        IReadOnlyList<Tool> builtins,
         AuditActor maker,
         Dictionary<Guid, GrantEffect>? ceilings,
+        IReadOnlyList<WantedGrant> additionalGrants,
         CancellationToken cancellationToken)
     {
         List<(string Tool, ToolGrant Grant)> granted = [];
+        Dictionary<Guid, ToolGrant> byToolId = [];
 
-        foreach (var tool in await catalog.EnsureBuiltins(cancellationToken))
+        foreach (var tool in builtins)
         {
             if (StartingEffect(tool.Name, atTheTop: ceilings is null) is not { } standard)
             {
                 continue;
             }
 
-            if (ceilings is not null && !ceilings.ContainsKey(tool.Id))
+            if (ceilings is not null && (!ceilings.TryGetValue(tool.Id, out var ceiling) || ceiling is GrantEffect.Deny))
             {
                 continue;
             }
@@ -1058,8 +1128,84 @@ public sealed class BotService(
                 GrantedByUserId = maker.UserId,
                 GrantedByBotId = maker.BotId,
             };
-            tools.Add(grant);
-            granted.Add((tool.Name, grant));
+            var stored = tools.AddOrUpdateDefaultGrant(grant);
+            granted.Add((tool.Name, stored));
+            byToolId[tool.Id] = stored;
+        }
+
+        if (additionalGrants.Count == 0)
+        {
+            return granted;
+        }
+
+        Dictionary<Guid, Tool> allTools = [];
+
+        foreach (var tool in builtins)
+        {
+            allTools[tool.Id] = tool;
+        }
+
+        foreach (var tool in await tools.ListConnectionTools(cancellationToken))
+        {
+            allTools[tool.Id] = tool;
+        }
+
+        List<Guid> extraConnectionToolIds =
+        [
+            .. additionalGrants
+                .Where(wanted => wanted.Effect is not null && allTools.TryGetValue(wanted.ToolId, out var found) && found.ToolConnectionId is not null)
+                .Select(wanted => wanted.ToolId)
+                .Distinct(),
+        ];
+        var needingReview = extraConnectionToolIds.Count == 0
+            ? []
+            : await toolConnections.ListToolsNeedingReview(extraConnectionToolIds, cancellationToken);
+
+        foreach (var wanted in additionalGrants)
+        {
+            if (wanted.Effect is not { } wantedEffect || !allTools.TryGetValue(wanted.ToolId, out var tool))
+            {
+                continue;
+            }
+
+            if (ceilings is not null && (!ceilings.TryGetValue(tool.Id, out var ceiling) || ceiling is GrantEffect.Deny))
+            {
+                continue;
+            }
+
+            var effect = ceilings is null ? wantedEffect : GrantRules.Min(wantedEffect, ceilings[tool.Id]);
+
+            if (catalog.AlwaysAsks(tool) && effect is GrantEffect.Allow)
+            {
+                effect = GrantEffect.Ask;
+            }
+
+            if (byToolId.TryGetValue(tool.Id, out var existing))
+            {
+                if (effect > existing.Effect)
+                {
+                    existing.Effect = effect;
+                }
+
+                continue;
+            }
+
+            var reviewState = tool.ReviewedDefinition is not null || needingReview.Contains(tool.Id)
+                ? ReviewState.NeedsReview
+                : ReviewState.Current;
+            var grant = new ToolGrant
+            {
+                BotId = bot.Id,
+                ToolId = tool.Id,
+                Effect = effect,
+                IsDirect = false,
+                ReviewState = reviewState,
+                GrantedByUserId = maker.UserId,
+                GrantedByBotId = maker.BotId,
+            };
+            var stored = tools.AddOrUpdateDefaultGrant(grant);
+            granted.Add((tool.Name, stored));
+            byToolId[tool.Id] = stored;
         }
 
         return granted;

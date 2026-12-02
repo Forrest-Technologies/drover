@@ -4,6 +4,12 @@ internal static partial class ConversationCardValidation
 {
     #region Private Fields
 
+    private const int BlackFlag = 0x1F3F4;
+
+    private const int CancelTag = 0xE007F;
+
+    private const int MaxFlagTagCharacters = 6;
+
     private static readonly JsonSerializerOptions cardJson = new() { AllowOutOfOrderMetadataProperties = true };
 
     private static readonly string[] credentialWords = ["password", "token", "secret", "key"];
@@ -35,10 +41,10 @@ internal static partial class ConversationCardValidation
                 Replies(replies, limits);
                 break;
             case ChoicesSpec choices:
-                Choices(choices, limits);
+                card = Choices(choices, limits);
                 break;
             case FormSpec form:
-                Form(form, limits);
+                card = Form(form, limits);
                 break;
             case ChecklistSpec checklist:
                 Checklist(checklist, limits);
@@ -84,13 +90,14 @@ internal static partial class ConversationCardValidation
         Options(card.Replies, "A quick reply", CardLimits.MinReplyCharacters, CardLimits.MaxReplyCharacters);
     }
 
-    private static void Choices(ChoicesSpec card, CardCeilings limits)
+    private static ChoicesSpec Choices(ChoicesSpec card, CardCeilings limits)
     {
         Count(card.Choices, CardLimits.MinChoices, limits.MaxCardChoices, "A choices card needs", "choices");
         Options(card.Choices, "A choice", CardLimits.MinChoiceCharacters, CardLimits.MaxChoiceCharacters);
+        return card with { Multiple = card.Multiple ?? false };
     }
 
-    private static void Form(FormSpec card, CardCeilings limits)
+    private static FormSpec Form(FormSpec card, CardCeilings limits)
     {
         if (!Within(card.Fields, CardLimits.MinFields, limits.MaxCardFormFields)
             || card.Fields.Any(field => field is null || field.Name is null || !FieldName().IsMatch(field.Name))
@@ -110,6 +117,15 @@ internal static partial class ConversationCardValidation
 
             Field(field, limits);
         }
+
+        return card with
+        {
+            Fields = [.. card.Fields.Select(field => field with
+            {
+                Required = field.Required ?? false,
+                Options = field.Type is "choice" ? field.Options : null,
+            })],
+        };
     }
 
     private static void Field(CardField field, CardCeilings limits)
@@ -120,7 +136,7 @@ internal static partial class ConversationCardValidation
                 Count(field.Options, CardLimits.MinChoiceOptions, limits.MaxCardChoices, "A choice field needs", "options");
                 Options(field.Options!, "An option", CardLimits.MinChoiceCharacters, CardLimits.MaxChoiceCharacters);
                 break;
-            case "number" when field.Options is null:
+            case "number" when field.Options is not { Count: > 0 }:
                 if (field.Min is { } min && !double.IsFinite(min) || field.Max is { } max && !double.IsFinite(max)
                     || field.Min > field.Max)
                 {
@@ -128,7 +144,7 @@ internal static partial class ConversationCardValidation
                 }
 
                 break;
-            case "text" or "date" when field.Options is null && field.Min is null && field.Max is null:
+            case "text" or "date" when field.Options is not { Count: > 0 } && field.Min is null && field.Max is null:
                 break;
             default:
                 throw new BuiltinToolException("A field is text, number, date or choice, with the settings for its type.");
@@ -179,14 +195,16 @@ internal static partial class ConversationCardValidation
 
     private static BoardSpec Board(BoardSpec card, CardCeilings limits)
     {
+        var states = card.States ?? [];
+        var rows = card.Rows ?? [];
         if (!Within(card.Figures, CardLimits.MinBoardFigures, limits.MaxCardBoardFigures)
-            || !Within(card.States, CardLimits.MinBoardStates, limits.MaxCardBoardStates)
-            || !Within(card.Rows, CardLimits.MinBoardRows, limits.MaxCardBoardRows))
+            || !Within(states, CardLimits.MinBoardStates, limits.MaxCardBoardStates)
+            || !Within(rows, CardLimits.MinBoardRows, limits.MaxCardBoardRows))
         {
             var figures = Range(CardLimits.MinBoardFigures, limits.MaxCardBoardFigures);
-            var states = UpperLimit(limits.MaxCardBoardStates, "states");
-            var rows = UpperLimit(limits.MaxCardBoardRows, "rows");
-            throw new BuiltinToolException($"A board needs {figures} figures{states}{rows}.");
+            var mostStates = UpperLimit(limits.MaxCardBoardStates, "states");
+            var mostRows = UpperLimit(limits.MaxCardBoardRows, "rows");
+            throw new BuiltinToolException($"A board needs {figures} figures{mostStates}{mostRows}.");
         }
 
         foreach (var figure in card.Figures)
@@ -199,14 +217,14 @@ internal static partial class ConversationCardValidation
             }
         }
 
-        foreach (var state in card.States)
+        foreach (var state in states)
         {
             Label(state?.Label, "A state label", CardLimits.MinStateLabelCharacters, CardLimits.MaxStateLabelCharacters);
             BoardState(state?.State);
         }
 
         List<CardRow> normalizedRows = [];
-        foreach (var row in card.Rows)
+        foreach (var row in rows)
         {
             if (row is null)
             {
@@ -222,7 +240,7 @@ internal static partial class ConversationCardValidation
             normalizedRows.Add(row with { Link = row.Link is { } link ? NormalizeBoardLink(link) : null });
         }
 
-        return card with { Rows = normalizedRows };
+        return card with { States = states, Rows = normalizedRows };
     }
 
     private static string NormalizeBoardLink(string link)
@@ -293,21 +311,84 @@ internal static partial class ConversationCardValidation
             throw new BuiltinToolException($"{name} is at most {max} characters.");
         }
 
-        if (text.Any(character => char.IsControl(character) && !(multiline && character is '\r' or '\n'))
-            || HasFormatCharacter(text))
+        if (HasUnsafeCharacter(text, multiline))
         {
             throw new BuiltinToolException("Card text is plain text with no control or format characters.");
         }
     }
 
-    private static bool HasFormatCharacter(string text)
+    /// <summary>
+    /// A control character spoofs or breaks a line, and a direction changing or tag format character hides or reorders
+    /// what a person reads. Joiners that emoji and scripts are made of (ZWJ, ZWNJ), tag sequences inside an emoji flag
+    /// (U+1F3F4, subdivision tags, U+E007F), a tab, and in the text under the title a line break are plain text.
+    /// </summary>
+    private static bool HasUnsafeCharacter(string text, bool multiline)
     {
-        foreach (var rune in text.EnumerateRunes())
+        var span = text.AsSpan();
+        var index = 0;
+
+        while (index < span.Length)
         {
-            if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Format)
+            if (Rune.DecodeFromUtf16(span[index..], out var rune, out var consumed) is not OperationStatus.Done)
             {
                 return true;
             }
+
+            index += consumed;
+
+            if (rune.Value == BlackFlag && TryConsumeFlagTags(span, ref index))
+            {
+                continue;
+            }
+
+            if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Format)
+            {
+                if (rune.Value is not (0x200C or 0x200D))
+                {
+                    return true;
+                }
+
+                continue;
+            }
+
+            if (Rune.IsControl(rune) && rune.Value is not 0x09 && !(multiline && rune.Value is 0x0D or 0x0A))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Subdivision flag emoji: U+1F3F4, then 1 to 6 lowercase/digit tag characters (ISO 3166-2 codes such as gbsct),
+    // closed by U+E007F. Tag characters anywhere else stay refused so invisible ASCII cannot be smuggled into a card.
+    private static bool TryConsumeFlagTags(ReadOnlySpan<char> span, ref int index)
+    {
+        var cursor = index;
+        var tags = 0;
+
+        while (cursor < span.Length
+            && Rune.DecodeFromUtf16(span[cursor..], out var next, out var consumed) is OperationStatus.Done)
+        {
+            if (next.Value is (>= 0xE0030 and <= 0xE0039) or (>= 0xE0061 and <= 0xE007A))
+            {
+                tags++;
+                if (tags > MaxFlagTagCharacters)
+                {
+                    return false;
+                }
+
+                cursor += consumed;
+                continue;
+            }
+
+            if (next.Value == CancelTag && tags > 0)
+            {
+                index = cursor + consumed;
+                return true;
+            }
+
+            return false;
         }
 
         return false;

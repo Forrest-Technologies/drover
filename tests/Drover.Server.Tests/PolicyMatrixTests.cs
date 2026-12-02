@@ -95,6 +95,19 @@ public abstract class PolicyMatrixTests(PostgresServer postgres, string preset) 
     }
 
     [Fact]
+    public void MaxGeneratedLookOptions_is_a_hosted_preset_rule()
+    {
+        var rules = Services.GetRequiredService<IOptions<DeploymentPolicyOptions>>().Value.Rules;
+
+        rules.MaxGeneratedLookOptions.Should().Be(
+            int.Parse(Setting(nameof(DeploymentPolicy.MaxGeneratedLookOptions)), CultureInfo.InvariantCulture));
+        if (preset == DeploymentPolicy.HostedName)
+        {
+            rules.MaxGeneratedLookOptions.Should().Be(4);
+        }
+    }
+
+    [Fact]
     public async Task AllowPrivateAddresses_decides_whether_an_outbound_client_may_reach_a_private_address()
     {
         using var target = new TestWebServer(_ => TestWebServer.Ok("reached"));
@@ -329,6 +342,16 @@ public abstract class PolicyMatrixTests(PostgresServer postgres, string preset) 
         rules.MaxVoiceRecordingBytes.Should().Be(Limit(nameof(DeploymentPolicy.MaxVoiceRecordingBytes)));
         rules.MaxReadAloudCharacters.Should().Be(Limit(nameof(DeploymentPolicy.MaxReadAloudCharacters)));
         rules.MaxCallMinutes.Should().Be(Limit(nameof(DeploymentPolicy.MaxCallMinutes)));
+    }
+
+    [Fact]
+    public void The_phone_rules_bound_whether_a_bot_may_call_and_for_how_long()
+    {
+        var rules = Services.GetRequiredService<IOptions<DeploymentPolicyOptions>>().Value.Rules;
+
+        rules.AllowPhoneCalls.Should().Be(Setting(nameof(DeploymentPolicy.AllowPhoneCalls)) == "true");
+        rules.MaxPhoneCallMinutes.ToString(CultureInfo.InvariantCulture)
+            .Should().Be(Setting(nameof(DeploymentPolicy.MaxPhoneCallMinutes)));
     }
 
     [Fact]
@@ -614,3 +637,112 @@ public sealed class SelfHostedPolicyMatrixTests(PostgresServer postgres)
 
 public sealed class HostedPolicyMatrixTests(PostgresServer postgres)
     : PolicyMatrixTests(postgres, DeploymentPolicy.HostedName);
+
+/// <summary>A self-hosted server whose operator turned written patterns on: the one permission the self-hosted preset may loosen.</summary>
+public sealed class SelfHostedWrittenPatternsTests(PostgresServer postgres) : ServerTestBase(postgres)
+{
+    #region Private Fields
+
+    private ScriptedModelProvider? model;
+
+    #endregion
+
+    #region Properties
+
+    protected override IReadOnlyDictionary<string, string?> Settings =>
+        new Dictionary<string, string?>(base.Settings) { ["Drover:Policy:Rules:AllowWrittenRulePatterns"] = "true" };
+
+    #endregion
+
+    #region Public Methods
+
+    [Fact]
+    public async Task The_operator_may_turn_written_patterns_on_and_the_options_endpoint_says_so()
+    {
+        var (email, password, _, spaceId) = await SeedPerson("writtenon");
+        var client = NewClient();
+        (await client.SignIn(email, password)).EnsureSuccessStatusCode();
+
+        var options = await (await client.Get($"/api/spaces/{spaceId}/bots/{Guid.CreateVersion7()}/rules/options")).Content.ReadFromJsonAsync<BotRuleOptions>(Token);
+
+        options!.WrittenPatterns.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_written_pattern_rule_is_saved_and_blocks_what_it_matches()
+    {
+        var (email, password, _, spaceId) = await SeedPerson("writtensaving");
+        var client = NewClient();
+        (await client.SignIn(email, password)).EnsureSuccessStatusCode();
+        var bot = await NewBot(client, spaceId);
+
+        var saved = await client.Post($"{bot}/rules", new BotRuleBody(
+            "No order numbers",
+            true,
+            "before_reply",
+            "block",
+            [new("text_matches") { Pattern = @"ORD-\d+" }]));
+
+        saved.StatusCode.Should().Be(HttpStatusCode.Created, await saved.Content.ReadAsStringAsync(Token));
+
+        var matched = await Try(client, bot, "The order ORD-1234 is late.");
+        var missed = await Try(client, bot, "Nothing of interest here.");
+
+        matched.Effect.Should().Be("block", "the saved rule fires on a message its pattern matches");
+        missed.Effect.Should().BeNull("no rule applies to a message the pattern does not match");
+    }
+
+    [Fact]
+    public async Task A_written_pattern_over_the_repetition_cap_is_refused_at_save()
+    {
+        var (email, password, _, spaceId) = await SeedPerson("writtenhostile");
+        var client = NewClient();
+        (await client.SignIn(email, password)).EnsureSuccessStatusCode();
+        var bot = await NewBot(client, spaceId);
+
+        var refused = await client.Post($"{bot}/rules", new BotRuleBody(
+            "Hostile",
+            true,
+            "before_reply",
+            "block",
+            [new("text_matches") { Pattern = @"[\s\S]*4[\s\S]{300}Q|Z0" }]));
+
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await refused.Content.ReadAsStringAsync(Token)).Should().Contain("256", "the refusal names the repetition cap");
+    }
+
+    #endregion
+
+    #region Overrides
+
+    protected override void ConfigureServices(IServiceCollection services) =>
+        services.AddSingleton<IModelClientProvider>(_ => model ??= new ScriptedModelProvider(new ScriptedModel()));
+
+    #endregion
+
+    #region Private Methods
+
+    private static async Task<string> NewBot(ApiClient client, Guid spaceId)
+    {
+        var connection = await client.Post(
+            $"/api/spaces/{spaceId}/model-connections",
+            new CreateModelConnectionRequest(ScriptedModelProvider.ConnectionKind, "Scripted", null, null, "scripted"));
+        connection.EnsureSuccessStatusCode();
+        var connectionId = (await connection.Content.ReadFromJsonAsync<ModelConnectionSummary>(Token))!.Id;
+        var created = await client.Post(
+            $"/api/spaces/{spaceId}/bots",
+            new CreateBotRequest("Helper", "Answer briefly.", connectionId, null));
+        created.EnsureSuccessStatusCode();
+        var botId = (await created.Content.ReadFromJsonAsync<BotSummary>(Token))!.Id;
+        return $"/api/spaces/{spaceId}/bots/{botId}";
+    }
+
+    private static async Task<TryRulesResponse> Try(ApiClient client, string bot, string text)
+    {
+        var response = await client.Post($"{bot}/rules/try", new TryRulesRequest("before_reply", null, null, text));
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<TryRulesResponse>(Token))!;
+    }
+
+    #endregion
+}

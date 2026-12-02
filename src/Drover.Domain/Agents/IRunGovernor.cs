@@ -32,6 +32,12 @@ public interface IRunGovernor
     Task RecordUsage(ModelUsage usage, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Records that the run read text from outside its own conversation, so the run row carries it. A thread
+    /// reference marks the run tainted before the model reads the quoted excerpt.
+    /// </summary>
+    Task Taint() => Task.CompletedTask;
+
+    /// <summary>
     /// The value as it may be stored or shown: every secret the run has revealed is replaced. The runtime passes
     /// tool arguments through it before it writes them to a <c>tool_calls</c> row.
     /// </summary>
@@ -62,6 +68,15 @@ public interface IRunGovernor
     /// session is saved, with no tenant scope open. A governor that cannot say clears nothing.
     /// </summary>
     Task<bool> ClearsWithoutAPerson(string callId, string toolName, JsonElement arguments, CancellationToken cancellationToken) => Task.FromResult(false);
+
+    /// <summary>
+    /// Why a call the framework holds for approval must be answered no without asking a person, or null when a person
+    /// is asked. A tool whose own rules refuse the call has nothing to ask about, so no card is shown. Asked after the
+    /// held calls are recorded and the session is saved, with no tenant scope open. A governor that cannot say refuses
+    /// nothing.
+    /// </summary>
+    Task<string?> RefusesBeforeAsking(string callId, string toolName, JsonElement arguments, CancellationToken cancellationToken) =>
+        Task.FromResult<string?>(null);
 
     /// <summary>
     /// Checks a person's messages that arrived during the run, before the model sees them. When a rule does not

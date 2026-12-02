@@ -7,17 +7,201 @@ namespace Drover.Domain.Policy;
 /// </summary>
 public sealed record DeploymentPolicy
 {
+    #region Constants
+
+    public const string SelfHostedName = "self_hosted";
+
+    public const string HostedName = "hosted";
+
+    public const int SelfHostedMaxModelListBytes = 8 * 1024 * 1024;
+
+    public const int HostedMaxModelListBytes = 2 * 1024 * 1024;
+
+    public const int SelfHostedMaxModelsPerConnection = 5000;
+
+    public const int HostedMaxModelsPerConnection = 1000;
+
+    public const int SelfHostedMaxToolResponseBytes = 8 * 1024 * 1024;
+
+    public const int HostedMaxToolResponseBytes = 2 * 1024 * 1024;
+
+    public const int SelfHostedMaxToolsPerConnection = 500;
+
+    public const int HostedMaxToolsPerConnection = 200;
+
+    public const int SelfHostedMaxToolSignInRenewalsPerPass = 50;
+
+    public const int HostedMaxToolSignInRenewalsPerPass = 20;
+
+    public const int ToolSignInRenewalPassesEachHour = 12;
+
+    public const int ToolSignInRenewalLeadMinutes = 15;
+
+    public const int SelfHostedMaxSandboxCommandSeconds = 3600;
+
+    public const int HostedMaxSandboxCommandSeconds = 600;
+
+    public const int SelfHostedMaxSandboxFileBytes = 50 * 1024 * 1024;
+
+    public const int HostedMaxSandboxFileBytes = 10 * 1024 * 1024;
+
+    public const int SelfHostedMaxSandboxIdleMinutes = 60;
+
+    public const int HostedMaxSandboxIdleMinutes = 15;
+
+    /// <summary>
+    /// No limit on how long a retired sandbox may be kept on a self-hosted server; the hosted preset keeps it short.
+    /// </summary>
+    public const int SelfHostedMaxSandboxRetentionDays = int.MaxValue;
+
+    public const int HostedMaxSandboxRetentionDays = 14;
+
+    public const int SelfHostedMaxConversationSummarySeconds = 120;
+
+    public const int HostedMaxConversationSummarySeconds = 60;
+
+    public const int SelfHostedMaxJudgedRuleSeconds = 5;
+
+    public const int HostedMaxJudgedRuleSeconds = 3;
+
+    public const int SelfHostedMaxJudgedChecksPerRun = int.MaxValue;
+
+    public const int HostedMaxJudgedChecksPerRun = 200;
+
+    public const int SelfHostedMaxBotsPerSpace = 1000;
+
+    public const int HostedMaxBotsPerSpace = 100;
+
+    public const int SelfHostedMaxRulesPerBot = 50;
+
+    public const int HostedMaxRulesPerBot = 50;
+
+    public const int SelfHostedMinScheduleIntervalMinutes = 1;
+
+    public const int HostedMinScheduleIntervalMinutes = 15;
+
+    public const int SelfHostedMaxSchedulesPerSpace = 1000;
+
+    public const int HostedMaxSchedulesPerSpace = 100;
+
+    public const int SelfHostedMaxSandboxSecretsPerSpace = 100;
+
+    public const int HostedMaxSandboxSecretsPerSpace = 50;
+
+    public const int SelfHostedMaxGitAccountsPerSpace = 50;
+
+    public const int HostedMaxGitAccountsPerSpace = 10;
+
+    public const int SelfHostedMaxFileBytes = 25 * 1024 * 1024;
+
+    public const int HostedMaxFileBytes = 10 * 1024 * 1024;
+
+    public const int SelfHostedMaxFilesPerMessage = 10;
+
+    public const int HostedMaxFilesPerMessage = 5;
+
+    public const int SelfHostedMaxSpaceFileMegabytes = 10 * 1024;
+
+    public const int HostedMaxSpaceFileMegabytes = 1024;
+
+    public const int SelfHostedMaxDocumentPages = 500;
+
+    public const int HostedMaxDocumentPages = 100;
+
+    public const int SelfHostedMaxGeneratedLookOptions = 4;
+
+    public const int HostedMaxGeneratedLookOptions = 4;
+
+    public const int DelegationDepth = 5;
+
+    /// <summary>No limit on the runs of one tree: a self-hosted tree is bounded by its cost and its depth.</summary>
+    public const int SelfHostedMaxRunsPerDelegationTree = int.MaxValue;
+
+    public const int HostedMaxRunsPerDelegationTree = 50;
+
+    public const int SelfHostedMaxDelegationTreeCostCents = 10_000;
+
+    public const int HostedMaxDelegationTreeCostCents = 1_000;
+
+    /// <summary>
+    /// No limit on model calls: every run is bounded by its tokens.
+    /// Every limit narrows by taking the lower, so the largest number stands for none.
+    /// </summary>
+    public const int SelfHostedMaxStepsPerRun = int.MaxValue;
+
+    public const int HostedMaxStepsPerRun = 50;
+
+    /// <summary>
+    /// The most model calls of one run whose usage was missing or zero before the run stops. A server that reports
+    /// no tokens would otherwise keep a run going for ever when no other limit is set.
+    /// </summary>
+    public const int SelfHostedMaxUnmeteredModelCallsPerRun = 200;
+
+    public const int HostedMaxUnmeteredModelCallsPerRun = 50;
+
+    public const int StepsPerRun = SelfHostedMaxStepsPerRun;
+
+    public const int SelfHostedMaxTokensPerRun = 5_000_000;
+
+    /// <summary>A recording is held in memory while it is sent on, so even a self-hosted server starts with a bound.</summary>
+    public const int SelfHostedMaxVoiceRecordingBytes = 25 * 1024 * 1024;
+
+    public const int HostedMaxVoiceRecordingBytes = 10 * 1024 * 1024;
+
+    /// <summary>No limit on how much text is read aloud: the space pays its own speech model.</summary>
+    public const int SelfHostedMaxReadAloudCharacters = int.MaxValue;
+
+    public const int HostedMaxReadAloudCharacters = 8000;
+
+    /// <summary>No limit on how long a live call lasts.</summary>
+    public const int SelfHostedMaxCallMinutes = int.MaxValue;
+
+    public const int HostedMaxCallMinutes = 30;
+
+    /// <summary>
+    /// The default minutes one outbound phone call may run on a self-hosted server; the operator may raise it,
+    /// to <see cref="int.MaxValue"/> for no limit.
+    /// </summary>
+    public const int SelfHostedMaxPhoneCallMinutes = 15;
+
+    public const int HostedMaxPhoneCallMinutes = 10;
+
+    public const int HostedMaxTokensPerRun = 2_000_000;
+
+    public const int SelfHostedMaxMemoryNoteCharacters = 1000;
+
+    public const int HostedMaxMemoryNoteCharacters = 500;
+
+    public const int SelfHostedMaxMemoryCharactersPerPerson = 20_000;
+
+    public const int HostedMaxMemoryCharactersPerPerson = 8000;
+
+    public const int SelfHostedMaxWebPageBytes = 4 * 1024 * 1024;
+
+    public const int HostedMaxWebPageBytes = 1024 * 1024;
+
+    public const int SelfHostedMaxWebRequestSeconds = 30;
+
+    public const int HostedMaxWebRequestSeconds = 15;
+
+    public const int SelfHostedMaxPushTestsPerMinute = 5;
+
+    public const int HostedMaxPushTestsPerMinute = 3;
+
+    #endregion
+
     #region Public Methods
 
     /// <summary>
     /// The rules whose value is looser than the preset allows. A rule the operator may set freely never counts, and
-    /// with <paramref name="limitsAreDefaults"/>, as on a self-hosted server, neither does a limit: there a limit is
-    /// a safe starting value the operator may raise, never a ceiling on what they can do with their own server.
+    /// with <paramref name="limitsAreDefaults"/>, as on a self-hosted server, neither does a limit (there a limit is
+    /// a safe starting value the operator may raise, never a ceiling on what they can do with their own server) or a
+    /// rule the self-hosted preset lets its operator loosen.
     /// </summary>
     public IReadOnlyList<string> FindLoosenedRules(DeploymentPolicy preset, bool limitsAreDefaults = false) =>
     [
         .. Rules
-            .Where(rule => rule.IsLocked && !(limitsAreDefaults && rule.IsLimit) && rule.Looseness(this) > rule.Looseness(preset))
+            .Where(rule => rule.IsLocked && !(limitsAreDefaults && (rule.IsLimit || rule.SelfHostedMayLoosen)) && rule.Looseness(this) > rule.Looseness(preset))
             .Select(rule => rule.Name),
     ];
 
@@ -82,166 +266,6 @@ public sealed record DeploymentPolicy
 
     #endregion
 
-    #region Constants
-
-    public const string SelfHostedName = "self_hosted";
-
-    public const string HostedName = "hosted";
-
-    public const int SelfHostedMaxModelListBytes = 8 * 1024 * 1024;
-
-    public const int HostedMaxModelListBytes = 2 * 1024 * 1024;
-
-    public const int SelfHostedMaxModelsPerConnection = 5000;
-
-    public const int HostedMaxModelsPerConnection = 1000;
-
-    public const int SelfHostedMaxToolResponseBytes = 8 * 1024 * 1024;
-
-    public const int HostedMaxToolResponseBytes = 2 * 1024 * 1024;
-
-    public const int SelfHostedMaxToolsPerConnection = 500;
-
-    public const int HostedMaxToolsPerConnection = 200;
-
-    public const int SelfHostedMaxToolSignInRenewalsPerPass = 50;
-
-    public const int HostedMaxToolSignInRenewalsPerPass = 20;
-
-    public const int ToolSignInRenewalPassesEachHour = 12;
-
-    public const int ToolSignInRenewalLeadMinutes = 15;
-
-    public const int SelfHostedMaxSandboxCommandSeconds = 3600;
-
-    public const int HostedMaxSandboxCommandSeconds = 600;
-
-    public const int SelfHostedMaxSandboxFileBytes = 50 * 1024 * 1024;
-
-    public const int HostedMaxSandboxFileBytes = 10 * 1024 * 1024;
-
-    public const int SelfHostedMaxSandboxIdleMinutes = 60;
-
-    public const int HostedMaxSandboxIdleMinutes = 15;
-
-    public const int SelfHostedMaxConversationSummarySeconds = 120;
-
-    public const int HostedMaxConversationSummarySeconds = 60;
-
-    public const int SelfHostedMaxJudgedRuleSeconds = 5;
-
-    public const int HostedMaxJudgedRuleSeconds = 3;
-
-    public const int SelfHostedMaxJudgedChecksPerRun = int.MaxValue;
-
-    public const int HostedMaxJudgedChecksPerRun = 200;
-
-    public const int SelfHostedMaxBotsPerSpace = 1000;
-
-    public const int HostedMaxBotsPerSpace = 100;
-
-    public const int SelfHostedMinScheduleIntervalMinutes = 1;
-
-    public const int HostedMinScheduleIntervalMinutes = 15;
-
-    public const int SelfHostedMaxSchedulesPerSpace = 1000;
-
-    public const int HostedMaxSchedulesPerSpace = 100;
-
-    public const int SelfHostedMaxSandboxSecretsPerSpace = 100;
-
-    public const int HostedMaxSandboxSecretsPerSpace = 50;
-
-    public const int SelfHostedMaxGitAccountsPerSpace = 50;
-
-    public const int HostedMaxGitAccountsPerSpace = 10;
-
-    public const int SelfHostedMaxFileBytes = 25 * 1024 * 1024;
-
-    public const int HostedMaxFileBytes = 10 * 1024 * 1024;
-
-    public const int SelfHostedMaxFilesPerMessage = 10;
-
-    public const int HostedMaxFilesPerMessage = 5;
-
-    public const int SelfHostedMaxSpaceFileMegabytes = 10 * 1024;
-
-    public const int HostedMaxSpaceFileMegabytes = 1024;
-
-    public const int SelfHostedMaxDocumentPages = 500;
-
-    public const int HostedMaxDocumentPages = 100;
-
-    public const int DelegationDepth = 5;
-
-    /// <summary>No limit on the runs of one tree: a self-hosted tree is bounded by its cost and its depth.</summary>
-    public const int SelfHostedMaxRunsPerDelegationTree = int.MaxValue;
-
-    public const int HostedMaxRunsPerDelegationTree = 50;
-
-    public const int SelfHostedMaxDelegationTreeCostCents = 10_000;
-
-    public const int HostedMaxDelegationTreeCostCents = 1_000;
-
-    /// <summary>
-    /// No limit on model calls: every run is bounded by its tokens.
-    /// Every limit narrows by taking the lower, so the largest number stands for none.
-    /// </summary>
-    public const int SelfHostedMaxStepsPerRun = int.MaxValue;
-
-    public const int HostedMaxStepsPerRun = 50;
-
-    /// <summary>
-    /// The most model calls of one run whose usage was missing or zero before the run stops. A server that reports
-    /// no tokens would otherwise keep a run going for ever when no other limit is set.
-    /// </summary>
-    public const int SelfHostedMaxUnmeteredModelCallsPerRun = 200;
-
-    public const int HostedMaxUnmeteredModelCallsPerRun = 50;
-
-    public const int StepsPerRun = SelfHostedMaxStepsPerRun;
-
-    public const int SelfHostedMaxTokensPerRun = 5_000_000;
-
-    /// <summary>A recording is held in memory while it is sent on, so even a self-hosted server starts with a bound.</summary>
-    public const int SelfHostedMaxVoiceRecordingBytes = 25 * 1024 * 1024;
-
-    public const int HostedMaxVoiceRecordingBytes = 10 * 1024 * 1024;
-
-    /// <summary>No limit on how much text is read aloud: the space pays its own speech model.</summary>
-    public const int SelfHostedMaxReadAloudCharacters = int.MaxValue;
-
-    public const int HostedMaxReadAloudCharacters = 8000;
-
-    /// <summary>No limit on how long a live call lasts.</summary>
-    public const int SelfHostedMaxCallMinutes = int.MaxValue;
-
-    public const int HostedMaxCallMinutes = 30;
-
-    public const int HostedMaxTokensPerRun = 2_000_000;
-
-    public const int SelfHostedMaxMemoryNoteCharacters = 1000;
-
-    public const int HostedMaxMemoryNoteCharacters = 500;
-
-    public const int SelfHostedMaxMemoryCharactersPerPerson = 20_000;
-
-    public const int HostedMaxMemoryCharactersPerPerson = 8000;
-
-    public const int SelfHostedMaxWebPageBytes = 4 * 1024 * 1024;
-
-    public const int HostedMaxWebPageBytes = 1024 * 1024;
-
-    public const int SelfHostedMaxWebRequestSeconds = 30;
-
-    public const int HostedMaxWebRequestSeconds = 15;
-
-    public const int SelfHostedMaxPushTestsPerMinute = 5;
-
-    public const int HostedMaxPushTestsPerMinute = 3;
-
-    #endregion
-
     #region Presets
 
     public static DeploymentPolicy SelfHosted { get; } = new();
@@ -282,6 +306,13 @@ public sealed record DeploymentPolicy
     public int MaxSandboxIdleMinutes { get; init; } = SelfHostedMaxSandboxIdleMinutes;
 
     /// <summary>
+    /// The most days a retired sandbox is kept before the sweep destroys it. Counted from the day the sandbox was
+    /// retired; the default a retired sandbox is kept is seven days, and never more than this. On a self-hosted
+    /// server there is no cap; on the hosted service a sandbox is never kept longer than fourteen days.
+    /// </summary>
+    public int MaxSandboxRetentionDays { get; init; } = SelfHostedMaxSandboxRetentionDays;
+
+    /// <summary>
     /// A bot's sandbox may reach the whole internet (private ranges are always denied). Off in the hosted preset: under
     /// the operator's provider account, what a stranger's sandbox does on the open internet is the operator's liability.
     /// </summary>
@@ -311,6 +342,12 @@ public sealed record DeploymentPolicy
     /// the operator's database and a bot that can be run, so a shared server bounds it more tightly.
     /// </summary>
     public int MaxBotsPerSpace { get; init; } = SelfHostedMaxBotsPerSpace;
+
+    /// <summary>
+    /// The most rules one bot may hold of its own. Inherited rules do not count. The default is what a server has
+    /// had since rules shipped; a self-hosted operator may raise it, or set it to the largest number for no limit.
+    /// </summary>
+    public int MaxRulesPerBot { get; init; } = SelfHostedMaxRulesPerBot;
 
     /// <summary>
     /// The fewest minutes allowed between two times a schedule is due. Every time a schedule fires is a run on the
@@ -426,6 +463,20 @@ public sealed record DeploymentPolicy
     /// <summary>How many minutes one live call lasts before the server ends it. A call holds a connection open on both sides.</summary>
     public int MaxCallMinutes { get; init; } = SelfHostedMaxCallMinutes;
 
+    /// <summary>
+    /// Whether a bot may place outbound phone calls. A call reaches a real person and is billed by the minute, so on
+    /// the hosted service it is off until each space can say yes to it; a self-hosted operator decides for their own
+    /// server.
+    /// </summary>
+    public bool AllowPhoneCalls { get; init; } = true;
+
+    /// <summary>
+    /// The most minutes one outbound phone call may run before the server ends it. A call holds a connection open on
+    /// both sides and is billed by the minute. On a self-hosted server this is a default the operator may raise, to
+    /// <see cref="int.MaxValue"/> for no limit; the hosted preset keeps the cap.
+    /// </summary>
+    public int MaxPhoneCallMinutes { get; init; } = SelfHostedMaxPhoneCallMinutes;
+
     /// <summary>Local-process (stdio) MCP servers on the host itself. Never allowed, in any preset.</summary>
     public bool AllowHostStdioMcp { get; init; }
 
@@ -529,11 +580,12 @@ public sealed record DeploymentPolicy
     public bool SpaceAdminsSeeServerStatus { get; init; } = true;
 
     /// <summary>
-    /// Whether a bot rule may look for text with a pattern a person wrote. The expression engine guards against
-    /// costly text and not against a costly pattern, and nothing can stop one match once it has begun, so whoever
-    /// may save a rule could stop the whole server. Off in every preset until Drover has a matcher whose cost is
-    /// bounded. Off, a rule with such a condition is refused when it is saved, and one saved earlier is never built
-    /// or run: it counts as not checked and takes its effect. "Contains" and the built-in kinds stay.
+    /// Whether a bot rule may look for text with a pattern a person wrote. A written pattern is not bounded in what
+    /// it costs the engine to build its states: the match timeout only stops a match after the states exist, so a
+    /// pattern under the save-time caps can still be expensive and no timeout will say so. Off in both presets by
+    /// decision; a self-hosted operator may turn it on, and the hosted preset keeps it off. Off, a rule with such a
+    /// condition is refused when it is saved, and one saved earlier is never built or run: it counts as not checked
+    /// and takes its effect. "Contains" and the built-in kinds stay.
     /// </summary>
     public bool AllowWrittenRulePatterns { get; init; }
 
@@ -594,6 +646,9 @@ public sealed record DeploymentPolicy
     /// </summary>
     public bool AllowMemoryService { get; init; } = true;
 
+    /// <summary>Whether bots on this server may keep and use initiative plans for their people.</summary>
+    public bool AllowInitiative { get; init; } = true;
+
     /// <summary>
     /// A bot granted the web tools may search the web and read a page by its address. Off in the hosted preset: every
     /// search and every page is a request from the operator's server, on the operator's address, made for a stranger.
@@ -615,6 +670,9 @@ public sealed record DeploymentPolicy
     /// the operator can set a per-space spending limit. Off, the tool is not offered and a call is refused.
     /// </summary>
     public bool AllowImageGeneration { get; init; } = true;
+
+    /// <summary>The most picture options one request may ask the bot look generator to make.</summary>
+    public int MaxGeneratedLookOptions { get; init; } = SelfHostedMaxGeneratedLookOptions;
 
     /// <summary>
     /// How many test notifications one signed-in person may ask for in a minute. Each is a signed request the server
@@ -692,6 +750,11 @@ public sealed record DeploymentPolicy
             policy => policy.MaxSandboxIdleMinutes,
             HostedMaxSandboxIdleMinutes,
             Enforcement.Now("SandboxBroker, on every use of a sandbox, and BotService, when a bot is saved")),
+        PolicyRule.Limit(
+            nameof(MaxSandboxRetentionDays),
+            policy => policy.MaxSandboxRetentionDays,
+            HostedMaxSandboxRetentionDays,
+            Enforcement.Now("BotService, when a bot is removed and its sandbox is retired")),
         PolicyRule.Permission(
             nameof(AllowOpenSandboxNetwork),
             policy => policy.AllowOpenSandboxNetwork,
@@ -715,6 +778,11 @@ public sealed record DeploymentPolicy
             policy => policy.MaxBotsPerSpace,
             HostedMaxBotsPerSpace,
             Enforcement.Now("BotService, on every path that makes a bot: created, created beneath a parent, duplicated, or made by a bot")),
+        PolicyRule.Limit(
+            nameof(MaxRulesPerBot),
+            policy => policy.MaxRulesPerBot,
+            HostedMaxRulesPerBot,
+            Enforcement.Now("RuleService, when a bot rule is saved")),
         PolicyRule.Floor(
             nameof(MinScheduleIntervalMinutes),
             policy => policy.MinScheduleIntervalMinutes,
@@ -860,6 +928,15 @@ public sealed record DeploymentPolicy
             HostedMaxCallMinutes,
             Enforcement.Now("The live call endpoint, which ends a call at this many minutes")),
         PolicyRule.Permission(
+            nameof(AllowPhoneCalls),
+            policy => policy.AllowPhoneCalls,
+            Enforcement.Now("PhoneConnectionService, RunExecutor, and PhoneTools")),
+        PolicyRule.Limit(
+            nameof(MaxPhoneCallMinutes),
+            policy => policy.MaxPhoneCallMinutes,
+            HostedMaxPhoneCallMinutes,
+            Enforcement.Now("PhoneTools, before a provider is asked to place a call")),
+        PolicyRule.Permission(
             nameof(AllowHostStdioMcp),
             policy => policy.AllowHostStdioMcp,
             Enforcement.Later("Phase 1: MCP tool servers (06-mcp.md)")),
@@ -939,7 +1016,8 @@ public sealed record DeploymentPolicy
         PolicyRule.Permission(
             nameof(AllowWrittenRulePatterns),
             policy => policy.AllowWrittenRulePatterns,
-            Enforcement.Now("RuleService, when a rule is saved, tried, or read for a run")),
+            Enforcement.Now("RuleService, when a rule is saved, tried, or read for a run"),
+            selfHostedMayLoosen: true),
         PolicyRule.Permission(
             nameof(AllowConversationSummaries),
             policy => policy.AllowConversationSummaries,
@@ -979,6 +1057,11 @@ public sealed record DeploymentPolicy
             policy => policy.AllowMemoryService,
             Enforcement.Now("Memory service registration at server start, MemoryFeed, and RunExecutor")),
         PolicyRule.Permission(
+            nameof(AllowInitiative),
+            policy => policy.AllowInitiative,
+            Enforcement.Now("RunExecutor, InitiativeService, and every plan tool"),
+            allowedWhenHosted: true),
+        PolicyRule.Permission(
             nameof(AllowWebTools),
             policy => policy.AllowWebTools,
             Enforcement.Now("RunExecutor, which offers no web tool, and every web.search and web.fetch call")),
@@ -996,6 +1079,11 @@ public sealed record DeploymentPolicy
             nameof(AllowImageGeneration),
             policy => policy.AllowImageGeneration,
             Enforcement.Now("RunExecutor, which offers no image.create tool, and every image.create call")),
+        PolicyRule.Limit(
+            nameof(MaxGeneratedLookOptions),
+            policy => policy.MaxGeneratedLookOptions,
+            HostedMaxGeneratedLookOptions,
+            Enforcement.Now("Bot look generation, before the first image request")),
         PolicyRule.Limit(
             nameof(MaxPushTestsPerMinute),
             policy => policy.MaxPushTestsPerMinute,

@@ -159,6 +159,16 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     /// <summary>The bot this conversation is with.</summary>
     public BotSummary Bot => parameters.Bot;
 
+    public AvatarState LookState => Failure is not null
+        ? AvatarState.Failed
+        : List.Live.Edge switch
+        {
+            LiveEdge.Tool => AvatarState.Tool,
+            LiveEdge.Writing => AvatarState.Writing,
+            LiveEdge.Thinking => AvatarState.Thinking,
+            _ => AvatarState.Rest,
+        };
+
     public bool Main => parameters.Main;
 
     public bool ReadOnly => parameters.ReadOnly;
@@ -222,7 +232,15 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     public IReadOnlyList<AttachmentItem> Attachments => draft.Items;
 
     /// <summary>What a request for a person at the bot's screen needs from this conversation and the page around it.</summary>
-    public ScreenTakeovers Takeovers => new(parameters.HeldCallId, parameters.ScreenAccess, parameters.ScreenSetupHref, OpenScreen, HandBack);
+    public ScreenTakeovers Takeovers => new(
+        parameters.HeldCallId,
+        parameters.ScreenAccess,
+        parameters.ScreenSetupHref,
+        OpenScreen,
+        HandBack,
+        LoadSecretInput,
+        SendSecretInput,
+        CancelSecretInput);
 
     /// <summary>In place of the field to write in, on a bot's side of work handed to it.</summary>
     public string ReadHint => Working ? $"{Bot.Name} is doing this for {Asker}." : $"{Bot.Name} did this for {Asker}. It is here to read.";
@@ -789,6 +807,31 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     }
 
     private Task<string?> HandBack(Guid toolCallId, bool done, string? note) => api.HandBack(SpaceId, toolCallId, done, note, logger);
+
+    private Task<SecretInputCard> LoadSecretInput(Guid botId, Guid toolCallId) =>
+        api.GetBotSandboxSecretInput(SpaceId, botId, toolCallId);
+
+    private async Task<string?> SendSecretInput(Guid botId, Guid toolCallId, string value, int x, int y)
+    {
+        try
+        {
+            await api.SendBotSandboxSecretInput(
+                SpaceId,
+                botId,
+                new SecretInputRequest(toolCallId, value, x, y));
+            return null;
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(
+                exception,
+                "A secret input request failed in the {Screen}",
+                nameof(ConversationViewModel));
+            return Failures.Sentence(exception);
+        }
+    }
+
+    private Task<string?> CancelSecretInput(Guid toolCallId) => Decide(toolCallId, approved: false);
 
     // A person's answer to a tool call that waits for one. The run's log then shows what happened.
     private async Task<string?> Decide(Guid toolCallId, bool approved)
@@ -1555,7 +1598,11 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
                     parameters.Crew.ToDictionary(bot => bot.Id, bot => bot.Name),
                     parameters.WorkAddress,
                     BotId: Bot.Id,
-                    LimitsAddress: CanEditBot ? Addresses.BotLimits : null),
+                    LimitsAddress: CanEditBot ? Addresses.BotLimits : null,
+                    HandoffAddress: Addresses.Moment,
+                    Pictures: parameters.Crew
+                        .Where(bot => bot.Avatar?.FileId is not null)
+                        .ToDictionary(bot => bot.Id, bot => api.FileAddress(SpaceId, bot.Avatar!.FileId!.Value))),
                 Reader,
                 session.Current is { } person ? new CardReader(person.UserId, ReadOnly, thread?.IsShared is true) : null)
             .OfferingVersions(idle: !ReadOnly && !loading && !LoadFailed && !sending && !changing && !Working && thread is not null)
@@ -1678,9 +1725,11 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     private void ShowList()
     {
         List.Messages = Messages;
+        List.BotId = Bot.Id;
         List.Loading = loading;
         List.BotName = Bot.Name;
         List.BotHue = BotIdentity.Hue(Bot.Id);
+        List.BotPicture = Bot.Avatar?.FileId is { } picture ? api.FileAddress(SpaceId, picture) : null;
         List.Thinking = Thinking;
         List.Working = Working;
         List.Waiting = Waiting;

@@ -7,6 +7,13 @@ namespace Drover.Engine.Policy;
 /// </summary>
 public sealed class PolicyService(IOptions<DeploymentPolicyOptions> options, AccountRepository accounts)
 {
+    #region Constants
+
+    /// <summary>The most days a retired sandbox is kept by default, before the sweep destroys it.</summary>
+    public const int DefaultSandboxRetentionDays = 7;
+
+    #endregion
+
     #region Properties
 
     public string Preset => options.Value.Preset;
@@ -34,6 +41,14 @@ public sealed class PolicyService(IOptions<DeploymentPolicyOptions> options, Acc
     /// <summary>The most bots the space may hold that have not been removed: the deployment's cap, or the space's own if lower.</summary>
     public int MaxBots(SpaceSettings space) =>
         space.MaxBots is { } own ? Math.Min(own, Deployment.MaxBotsPerSpace) : Deployment.MaxBotsPerSpace;
+
+    /// <summary>The most generated pictures one look request in the space may ask for.</summary>
+    public int MaxGeneratedLookOptions(SpaceSettings space) =>
+        Lower(space.MaxGeneratedLookOptions, Deployment.MaxGeneratedLookOptions);
+
+    /// <summary>The effective generated-look option limit, read from the space settings.</summary>
+    public async Task<int> GetMaxGeneratedLookOptions(Guid spaceId, CancellationToken cancellationToken) =>
+        MaxGeneratedLookOptions((await accounts.GetSpace(spaceId, cancellationToken))?.Settings ?? new SpaceSettings());
 
     /// <summary>The budget of a run tree in the space: each deployment ceiling, or the space's own value if lower.</summary>
     public DelegationLimits Delegation(SpaceSettings space) =>
@@ -80,6 +95,16 @@ public sealed class PolicyService(IOptions<DeploymentPolicyOptions> options, Acc
     /// <summary>The space's limits on one run, read from its settings. Runs in the tenant scope the caller opened.</summary>
     public async Task<RunCeilings> GetRuns(Guid spaceId, CancellationToken cancellationToken) =>
         Runs((await accounts.GetSpace(spaceId, cancellationToken))?.Settings ?? new SpaceSettings());
+
+    /// <summary>
+    /// How long a retired sandbox is kept, paused, so a person can still recover its files, before the sweep
+    /// destroys it. The default is <see cref="DefaultSandboxRetentionDays"/> days, never more than the deployment
+    /// rule <c>MaxSandboxRetentionDays</c> allows; a per-space setting replaces the default when it lands (#415).
+    /// </summary>
+    public TimeSpan SandboxRetention() =>
+        Deployment.MaxSandboxRetentionDays >= int.MaxValue
+            ? TimeSpan.FromDays(DefaultSandboxRetentionDays)
+            : TimeSpan.FromDays(Math.Clamp(Deployment.MaxSandboxRetentionDays, 1, DefaultSandboxRetentionDays));
 
     #endregion
 

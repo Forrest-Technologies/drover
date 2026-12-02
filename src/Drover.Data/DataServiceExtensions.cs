@@ -23,11 +23,14 @@ public static class DataServiceExtensions
         services.AddScoped<AppearanceRepository>();
         services.AddScoped<FileRepository>();
         services.AddScoped<MemoryRepository>();
+        services.AddScoped<InitiativeRepository>();
         services.AddScoped<MemoryForgetRepository>();
         services.AddScoped<ServerHealthRepository>();
         services.AddScoped<SecretRepository>();
         services.AddScoped<ModelConnectionRepository>();
         services.AddScoped<DecisionConnectionRepository>();
+        services.AddScoped<PhoneConnectionRepository>();
+        services.AddScoped<PhoneCallRepository>();
         services.AddScoped<ModelConnectionCredentialRepository>();
         services.AddScoped<MessageRepository>();
         services.AddScoped<AgentSessionRepository>();

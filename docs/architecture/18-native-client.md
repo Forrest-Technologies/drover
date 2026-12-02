@@ -128,7 +128,11 @@ so each shows the same controls.
   iOS run prints the app's log. A step waits up to 60 s for its screen and returns as soon as it is there, because a hosted runner shared with the simulator has taken 17 s to sign in. The app trusts
   that one certificate by its hash and nothing else that a product build would refuse. On Android the server's
   port is reversed onto the device and the settings travel in the start intent's extras; the report comes back
-  through the device log under the tag `DroverUiCheck`.
+  through the device log under the tag `DroverUiCheck`. An emulator that goes away mid-run is waited for: when adb
+  reports the device itself as not found or offline, the harness gives `adb wait-for-device` and `sys.boot_completed`
+  up to two minutes and then runs that one command again. A device that does not come back fails with "The Android
+  emulator dropped mid-run", so the run reads as infrastructure and not a broken check. A command that fails on a
+  device that is still there is never retried.
 - **Shipping build guard.** After building the shipping Android, iOS, and desktop targets without `-p:DroverUiChecks=true`,
   `.github/workflows/native.yml` scans the compiled `Drover.Native.dll` for UTF-8 metadata names that only exist in
   the checks build (`ScreenChecks`, `CheckSettings`, `TryGetIsolatedText`) and fails if any match.
@@ -288,7 +292,7 @@ Every component of the retired web client has a control of the same name in `src
 | `Button` | `Kind`, and everything a platform button has: `Content`, `Command`, `Click`, `IsEnabled` (the web's `Disabled`) |
 | `CodeBlock` | `Code`, `CodeLanguage` (the web's `Language`; every element already has a `Language`) |
 | `Dialog` | `Open` (two-way), `Title`, `Body`, `Actions` |
-| `Disclosure` | `Title`, `Summary`, `Status`, `Open` (two-way), `Body`, `Edge` (a color token, in place of the web's `Class`), `Running` |
+| `Disclosure` | `Title`, `Summary`, `SummaryLines`, `Status`, `Open` (two-way), `Body`, `Edge` (a color token, in place of the web's `Class`), `Running` |
 | `DroverMark` | `Foreground` |
 | `EmptyState` | `Title`, `Cause`, `ActionLabel`, `ActionHref`, `ActionCommand` or the `Action` event |
 | `Field` | `Label`, `Value` (two-way), `Type`, `Placeholder`, `Hint`, `Error`, `Disabled`, `MaxLength` (the web's `maxlength`), `Autofill` (the web's `autocomplete`), the `Submitted` event |
@@ -349,7 +353,7 @@ The ledger still names the tool and its outcome in words. Check the new icon in 
 | `CardFrame` | Plain-text title and body, a waiting badge, an action row and status note. Bare quick replies use the action row without a frame | |
 | `ChoiceList` | Full-width choice rows with accessible radio or checkbox roles. A `ListWindow` keeps large sets navigable | |
 | `ToolCallCard` | `Card`, `BotName`, `Decide`, `Forget`, `Forgotten`, `MemoryHref` | |
-| `DelegationCard` | `Item`, `ChildContent` (the child's activity, as an element); an unusable answer uses the same card and words as an unusable reply, with its original behind a closed disclosure | |
+| `DelegationCard` | `Item`, `ChildContent` (the child's activity, as an element); the same compact frame draws a terminal handoff note in the target bot's main conversation, with a two-line task summary, expandable task and answer, outcome, full-handoff link, and, on the asking card, a direct link to the target chat at the note. A note's payload also carries its plain text, so a client that does not know the part shows the note's words instead of an empty row, and this app draws only the card. An unusable answer uses the same card and words as an unusable reply, with its original behind a closed disclosure | |
 | `TakeoverCard` | `BotName`, `Reason`, `Phase`, `Sending`, `Problem`, `Access`, `SetupHref`, `AnswerBesideScreen`, `TakeFocus` | `OpenScreen`, `Done`, `CouldNot` |
 | `RuleSuggestionCard` | The suggestion on the person's own message: the sentence as plain text, Yes and No while it waits, then one line, "Rule added" or "Rule not added" | |
 | `TakeoverCall` | `Takeover`, `BotName`, `Takeovers` | |
@@ -363,6 +367,7 @@ The ledger still names the tool and its outcome in words. Check the new icon in 
 | `ExchangedFiles` | `Bot`, `Version` | |
 | `MemoryPanel` | `State`, `BotName`, `Notes`, `NearlyFull`, `Problem`, `EditorHref`, `OnAdd`, `OnChange`; `FocusNote(id)` | `Remove`, `Retry` |
 | `MemoryRail` | `Bot`, `Version` | |
+| `InitiativeRail` | `Bot`, `Version`; compact settings and a paged game plan opened by disclosure | `Add`, `Change`, `Remove`, `Retry` |
 | `SummaryPanel` | `Bot`, `Version` | |
 | `ScreenPanel` | `Bot`, `Takeover` | `HandedBack` |
 
@@ -387,7 +392,7 @@ Differences from the web client in these pieces, each seen in the pictures in `d
 | Output of a tool | Error output is tagged `stderr: ` in the error color. The web draws the tag in an outlined box, which text here cannot hold |
 | `FileCard` on a device | "Save" and "Share" show when the app registers an `IFileDelivery`. None is registered yet, so a device shows "Download", which opens the file's address outside the app, where the person is not signed in. In a browser "Download" asks the server for the file as one to keep. For a bot-shared HTML file, the browser target opens the server's single-use preview grant in a sandboxed, credentialless iframe (`HtmlPreview`), whereas desktop and Android targets refuse in-app HTML preview before requesting a grant and leave Download or Save as the fallback (ADR 0017) |
 | State badge in a card's title | Regular weight. On the web it takes the title's weight |
-| A conversation's model | The model button below the composer opens a searchable picker named "Model for this conversation". The first action restores the bot's default. The remaining models come from the space's eligible connections and are grouped by provider. The picker keeps each connection's model distinct even when model IDs match. A choice the server refuses is said in a toast and the choice goes back. A finished reply's usage line starts with "Written by" and the model that wrote it, when the server kept it |
+| A conversation's model | The model button below the composer opens a searchable picker named "Model for this conversation". The first action restores the bot's default. The remaining models come from the space's eligible connections, grouped by provider under quiet provider labels. Models load as the person scrolls to the end of the list; there is no cap on how many are offered and no page buttons. Search matches name, id and provider. A choice the server refuses is said in a toast and the choice goes back. A finished reply's usage line starts with "Written by" and the model that wrote it, when the server kept it |
 | A reply's reasoning and sources | Only this client shows them. A reply's reasoning is a closed `ReplyReasoning` section above its words, with the live edge while it arrives; a reply whose reasoning arrives before any words speaks from the bot's head and says "Thinking", in place of the list's own thinking line (`MessageListViewModel.ShowsThinking`). Its sources are a `ReplySources` list under the words: each the source's title as a link that opens outside the app, and the site beside it. The web client keeps its thinking line and shows neither |
 
 ## The shell
@@ -614,7 +619,9 @@ framework:
 
 The conversation pane gives the status bar its own row below the composer. The model button opens the picker
 for the current conversation's allowed catalog. The latest completed reply's input, output, and cost share a
-separate usage action. The composer plus opens an anchored flyout without changing the height of the composer.
+separate usage action. The last assistant message of a finished run is eligible even when it holds only a card or
+tool call, and a usage read that finishes after the line was empty still fills its figures. The composer plus opens
+an anchored flyout without changing the height of the composer.
 A device preference in Appearance hides the bar, skips its usage read, and moves the model action into that flyout.
 
 The conversation's "More" menu ends with "Save conversation as Markdown" and "Save conversation as JSON". The server

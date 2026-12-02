@@ -32,6 +32,10 @@ public sealed class DroverDbContext : IdentityUserContext<User, Guid, UserClaim,
 
     public DbSet<BotSchedule> BotSchedules => Set<BotSchedule>();
 
+    public DbSet<BotInitiative> BotInitiative => Set<BotInitiative>();
+
+    public DbSet<BotPlan> BotPlans => Set<BotPlan>();
+
     public DbSet<BotRule> BotRules => Set<BotRule>();
 
     public DbSet<RuleSuggestion> RuleSuggestions => Set<RuleSuggestion>();
@@ -55,6 +59,10 @@ public sealed class DroverDbContext : IdentityUserContext<User, Guid, UserClaim,
     public DbSet<ModelConnection> ModelConnections => Set<ModelConnection>();
 
     public DbSet<DecisionConnection> DecisionConnections => Set<DecisionConnection>();
+
+    public DbSet<PhoneConnection> PhoneConnections => Set<PhoneConnection>();
+
+    public DbSet<PhoneCall> PhoneCalls => Set<PhoneCall>();
 
     public DbSet<ModelConnectionCredential> ModelConnectionCredentials => Set<ModelConnectionCredential>();
 

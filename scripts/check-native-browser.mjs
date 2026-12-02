@@ -432,6 +432,9 @@ const screens = [
     ['sentence-rule-no-model', `/bots/${botId}?section=rules`, 'Sample bot'],
     ['sentence-rule-off', `/bots/${botId}?section=rules`, 'Sample bot'],
     ['sentence-rule-reply', `/bots/${botId}?section=rules`, 'Sample bot'],
+    ...['ready', 'chooser', 'missing', 'blocked'].map(state => [
+        `bot-look-${state}`, `/bots/${botId}?section=look`, 'Sample bot',
+    ]),
     ['bot-editor-tools', `/bots/${botId}`, 'Sample bot'],
     ['bot-new', '/bots/new', 'New bot'],
     ['sandbox-terminal', `/bots/${botId}/sandbox?tab=terminal`, "Sample bot's sandbox"],
@@ -453,6 +456,9 @@ const screens = [
     ['tools', '/tools', 'Tool connections'],
     ['tools-add', '/tools', 'Tool connections'],
     ['tools-review', '/tools', 'Tool connections'],
+    ['phone', '/tools/phone', 'Phone'],
+    ['phone-connected', '/tools/phone', 'Phone'],
+    ['phone-off', '/tools/phone', 'Phone'],
     ['usage-empty', '/usage', 'Usage'],
     ['usage', '/usage?period=30d', 'Usage'],
     ['extensions-empty', '/extensions', 'Extensions'],
@@ -733,6 +739,18 @@ try {
                 }
                 else if (address.endsWith('/bots')) { body = current === 'meet-bot-empty' ? [] : current === 'conversation-unusable-tool-request' ? [bot, helperBot] : [bot]; }
                 else if (address.endsWith(`/bots/${botId}`)) { body = bot; }
+                else if (address.endsWith('/look/options')) {
+                    const hasImageModel = current !== 'bot-look-missing' && current !== 'bot-look-blocked';
+                    body = {
+                        generationAllowed: current !== 'bot-look-blocked', hasImageModel,
+                        maxOptions: 4, maxFileBytes: 25 * 1024 * 1024,
+                        imageModels: hasImageModel ? [
+                            { connectionId, model: 'sample-picture-one', displayName: 'Sample picture one', connectionName: 'Sample connection' },
+                            { connectionId, model: 'sample-picture-two', displayName: 'Sample picture two', connectionName: 'Sample connection' },
+                        ] : [],
+                        providers: [{ kind: 'venice', displayName: 'Venice' }],
+                    };
+                }
                 else if (address.endsWith(`/bots/${botId}/definition`)) {
                     if (method === 'PUT') {
                         acceptsBotRequests = route.request().postDataJSON().acceptsBotRequests;
@@ -1176,6 +1194,22 @@ try {
                 else if (address.endsWith(`/usage/bots/${botId}/runs`)) { body = { botId, currency: 'usd', runs: [] }; }
                 else if (address.endsWith('/tool-connections')) { body = current === 'tools-empty' || current === 'tools-add' ? [] : [{ id: connectionId, name: 'Sample tools', slug: 'sample-tools', url: 'https://tools.example.test/mcp', authKind: 'header', trust: 'untrusted', protocolMode: 'automatic', status: 'ready', negotiatedProtocol: null, lastListedAt: null, lastError: null, signInScope: 'space', signIn: null }]; }
                 else if (address.endsWith(`/tool-connections/${connectionId}/tools`)) { body = current === 'tools-review' ? [{ id: botId, connectionId, name: 'sample', modelName: 'sample__sample', title: 'Sample tool', description: 'Sample changed description', sensitivity: 'read', state: 'available', lastSeenAt: '2026-11-18T00:00:00Z', needsReview: true, definitionHash: 'sample-current', reviewed: { title: 'Sample tool', description: 'Sample original description', inputSchema: '{}' } }] : []; }
+                // The phone app on the tool connections page reads this beside the tool servers, and its own screen
+                // reads it again. The tools a ready provider adds are the plain words the server would offer bots.
+                else if (address.endsWith('/phone-connections')) {
+                    const bland = {
+                        kind: 'bland', displayName: 'Bland', keyHint: 'Made in your Bland account, under API keys.',
+                        capabilities: ['calls'],
+                        tools: ['Place a phone call', 'Check a phone call', 'Read a call transcript'],
+                    };
+                    body = {
+                        connections: current === 'phone-connected'
+                            ? [{ ...bland, hasKey: true, status: 'ready', testedAt: '2026-11-28T14:05:00Z', lastError: null }]
+                            : [],
+                        kinds: [bland],
+                        phoneCallsAllowed: current !== 'phone-off',
+                    };
+                }
                 else if (address === `/api/spaces/${spaceId}/threads` && method === 'GET') {
                     body = projectMoved ? [{ ...projectOutsideThread, projectId }] : [projectOutsideThread];
                 }
@@ -1247,7 +1281,7 @@ try {
                 const target = address;
                 if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'rule-checks-member'
                     || name === 'rule-checks-off' || name === 'sentence-rule-no-model' || name === 'sentence-rule-off'
-                    || name === 'sentence-rule-reply'
+                    || name === 'sentence-rule-reply' || name.startsWith('bot-look-')
                     || name === 'conversation-load-failed'
                     || name === 'conversation-picker' || name === 'conversation-quick-replies'
                     || name === 'conversation-picker-answered-elsewhere' || name === 'conversation-approval' || name === 'conversation-form'
@@ -1285,6 +1319,33 @@ try {
                     assert(await serverTools.getByRole('radio', { name: 'Ask', exact: true }).isEnabled());
                     assert(await serverTools.getByRole('radio', { name: 'Allow', exact: true }).isEnabled());
                     await serverTools.scrollIntoViewIfNeeded();
+                }
+                if (name.startsWith('bot-look-')) {
+                    try {
+                        await focusSettled(page);
+                        // Segmented controls have one tab stop, on the chosen option, and move with arrow keys.
+                        await page.getByRole('radio', { name: 'Character', exact: true }).press('ArrowRight');
+                        await page.getByRole('button', { name: 'Choose a picture', exact: true }).waitFor({ state: 'attached' });
+                        await page.getByRole('radio', { name: 'Picture', exact: true }).press('ArrowRight');
+                        if (name === 'bot-look-missing') {
+                            await page.getByRole('link', { name: 'Venice', exact: true }).waitFor({ state: 'attached' });
+                        } else if (name === 'bot-look-blocked') {
+                            await page.getByText('This server does not allow generating pictures.', { exact: true }).waitFor({ state: 'attached' });
+                        } else {
+                            await page.getByRole('textbox', { name: 'Description', exact: true }).waitFor({ state: 'attached' });
+                            const madeWith = page.getByRole('button', { name: 'Made with Sample picture one', exact: true });
+                            await madeWith.waitFor({ state: 'attached' });
+                            if (name === 'bot-look-chooser') {
+                                await madeWith.press('Enter');
+                                await page.getByRole('combobox', { name: 'Model', exact: true }).waitFor({ state: 'attached' });
+                            }
+                        }
+                    } catch (cause) {
+                        await page.screenshot({ path: path.join(pictures, `${name}-failed-${width}-${theme}.png`) });
+                        await fs.writeFile(path.join(pictures, `${name}-failed-${width}-${theme}.txt`),
+                            await page.locator('body').ariaSnapshot());
+                        throw new Error(`${name}: ${errors.join('\n')}`, { cause });
+                    }
                 }
                 if (name === 'sandbox-terminal') {
                     await page.getByRole('textbox', { name: 'Shell command', exact: true }).waitFor({ state: 'attached' });
@@ -1354,6 +1415,18 @@ try {
                 if (name === 'tools-add') {
                     await page.getByRole('button', { name: 'Add a tool server', exact: true }).dispatchEvent('click');
                     await page.getByRole('heading', { name: 'Add a tool server', exact: true }).waitFor({ state: 'attached' });
+                }
+                if (name === 'phone') {
+                    await page.getByRole('heading', { name: 'No phone provider yet', exact: true }).waitFor({ state: 'attached' });
+                    await page.getByRole('button', { name: 'Connect a phone provider', exact: true }).waitFor({ state: 'attached' });
+                }
+                if (name === 'phone-connected') {
+                    await page.getByText('Bland', { exact: true }).waitFor({ state: 'attached' });
+                    await page.getByText('Place a phone call', { exact: true }).waitFor({ state: 'attached' });
+                    await page.getByRole('button', { name: 'More for Bland', exact: true }).waitFor({ state: 'attached' });
+                }
+                if (name === 'phone-off') {
+                    await page.getByText('Phone calls are turned off on this server.', { exact: true }).waitFor({ state: 'attached' });
                 }
                 if (name === 'extensions') {
                     await page.getByRole('heading', { name: 'Tool server: Sample helpdesk', exact: true })

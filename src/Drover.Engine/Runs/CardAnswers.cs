@@ -53,7 +53,7 @@ public sealed class CardAnswers(
         var refusal = card switch
         {
             RepliesSpec replies => CheckOptions(answer, replies.Replies, multiple: false, other: false),
-            ChoicesSpec choices => CheckOptions(answer, choices.Choices, choices.Multiple, other: true),
+            ChoicesSpec choices => CheckOptions(answer, choices.Choices, choices.Multiple is true, other: true),
             FormSpec form => CheckForm(answer, form),
             _ => "This kind of card does not accept an answer.",
         };
@@ -127,7 +127,7 @@ public sealed class CardAnswers(
         {
             if (!values.TryGetValue(field.Name, out var value))
             {
-                if (field.Required)
+                if (field.Required is true)
                 {
                     return $"Fill in {field.Label}.";
                 }
@@ -146,7 +146,7 @@ public sealed class CardAnswers(
 
     private static bool Valid(CardField field, string value, bool other) => field.Type switch
     {
-        "text" => !field.Required || !string.IsNullOrWhiteSpace(value),
+        "text" => field.Required is not true || !string.IsNullOrWhiteSpace(value),
         "number" => double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
             && double.IsFinite(number) && (field.Min is null || number >= field.Min) && (field.Max is null || number <= field.Max),
         "date" => DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _),

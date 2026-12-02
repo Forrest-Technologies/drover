@@ -426,7 +426,7 @@ public sealed class ConversationExporter(
         ToolCallStatus.Failed => ExportedToolOutcomes.Failed,
         ToolCallStatus.Denied => ExportedToolOutcomes.Denied,
         ToolCallStatus.Interrupted => ExportedToolOutcomes.Interrupted,
-        ToolCallStatus.PendingApproval => ExportedToolOutcomes.AwaitingApproval,
+        ToolCallStatus.PendingApproval or ToolCallStatus.Claimed => ExportedToolOutcomes.AwaitingApproval,
         ToolCallStatus.Approved or ToolCallStatus.Running => ExportedToolOutcomes.Running,
         _ => fallbackIsError switch
         {

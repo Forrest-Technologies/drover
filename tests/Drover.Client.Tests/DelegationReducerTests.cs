@@ -79,6 +79,30 @@ public sealed class DelegationReducerTests
         view.ToolCalls.Single().State.Should().Be("running", "the call that handed the work over stays open while its child waits");
     }
 
+    [Fact]
+    public void A_completed_delegation_keeps_the_target_chat_note_id()
+    {
+        var runId = Guid.CreateVersion7();
+        var callId = Guid.CreateVersion7();
+        var childRunId = Guid.CreateVersion7();
+        var childBotId = Guid.CreateVersion7();
+        var noteId = Guid.CreateVersion7();
+        var call = new ToolCallView(callId, "delegate", "Hand work to a bot", "{}", "write", "running")
+        {
+            Delegation = new DelegationView(childRunId, childBotId, Guid.CreateVersion7(), RunView.Start(childRunId)),
+        };
+        var view = new RunView { RunId = runId, ToolCalls = [call] };
+        var completed = new DelegationCompleted(callId, childRunId, childBotId, "completed", "Done.", noteId);
+        var stored = new RunEventResponse(
+            1,
+            runId,
+            RunEventTypes.DelegationCompleted,
+            RunEventTypes.Write(completed),
+            DateTimeOffset.UnixEpoch);
+
+        RunReducer.Apply(view, stored).ToolCalls.Single().Delegation!.HandoffMessageId.Should().Be(noteId);
+    }
+
     #endregion
 
     #region History

@@ -27,6 +27,7 @@ global using Drover.Domain.Git;
 global using Drover.Domain.Images;
 global using Drover.Domain.Memory;
 global using Drover.Domain.Models;
+global using Drover.Domain.Phone;
 global using Drover.Domain.Policy;
 global using Drover.Domain.Push;
 global using Drover.Domain.Runs;

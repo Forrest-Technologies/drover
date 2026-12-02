@@ -115,6 +115,33 @@ public sealed class DecisionConnectionSeeder : PlainSeeder<DecisionConnection>
     };
 }
 
+public sealed class PhoneConnectionSeeder : PlainSeeder<PhoneConnection>
+{
+    protected override Dictionary<string, object?> Columns(SeedRow seed) => new()
+    {
+        ["id"] = Guid.CreateVersion7(),
+        ["kind"] = seed.Unique("phone"),
+        ["status"] = "ready",
+    };
+}
+
+public sealed class PhoneCallSeeder : PlainSeeder<PhoneCall>
+{
+    protected override Dictionary<string, object?> Columns(SeedRow seed) => new()
+    {
+        ["id"] = Guid.CreateVersion7(),
+        ["bot_id"] = seed.Parent("bots"),
+        ["thread_id"] = seed.Parent("threads"),
+        ["run_id"] = seed.Parent("runs"),
+        ["principal_user_id"] = seed.Placement.User,
+        ["provider_kind"] = "fake",
+        ["provider_call_id"] = seed.Unique("call"),
+        ["phone_number"] = "+15555550100",
+        ["task_summary"] = "Confirm the appointment.",
+        ["status"] = "queued",
+    };
+}
+
 public sealed class MemoryForgetRequestSeeder : PlainSeeder<MemoryForgetRequest>
 {
     protected override Dictionary<string, object?> Columns(SeedRow seed) => new()

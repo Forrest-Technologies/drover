@@ -2,7 +2,8 @@ namespace Drover.Engine.Tests.Memory;
 
 /// <summary>
 /// External memory service integration over real PostgreSQL: private finished runs send only the person's message and
-/// the bot's final reply with no tool text, tainted runs send only the person's words, shared conversations and bots
+/// the bot's final reply with no tool text, a handoff note in the target bot's main conversation reaches the provider
+/// once with the first run after it, tainted runs send only the person's words, shared conversations and bots
 /// with memory off or AllowMemoryService off send and recall nothing, timeouts and failures emit one
 /// memory_service_unavailable event and let runs finish normally, no tenant transaction is open during any provider
 /// call, deleting a conversation or removing a person forgets at the provider with hourly retry on failure, and no
@@ -54,6 +55,54 @@ public sealed class MemoryFeedTests(PostgresServer postgres)
             .And.NotContain("attached file text never sent");
         transactionsOpen.Should().NotBeEmpty().And.OnlyContain(open => !open, "no tenant transaction is open during any provider call");
         AssertNothingLeakedInLogs(host.Log, "What tea should I drink?", "oolong tea", memory.ApiKey);
+    }
+
+    [Fact]
+    public async Task Handoff_note_text_reaches_the_memory_provider()
+    {
+        var memory = new FakeMemoryProvider();
+        await using var world = await RunWorld.Create(
+            postgres,
+            new ScriptedModel(),
+            everyHost: services => UseMemoryProvider(services, memory));
+        await TurnMemoryOn(world);
+        var childId = await world.NewBotBeneath(world.BotId, "Finder");
+        await world.Grant(DelegateTool.Name, GrantEffect.Allow);
+        await world.Read(async db =>
+        {
+            var bot = await db.Bots.SingleAsync(found => found.Id == childId, RunWorld.Token);
+            bot.MemorySettings = bot.MemorySettings with { Enabled = true };
+            return true;
+        });
+        world.Script.Then(
+            [new ToolCallOutput("d1", DelegateTool.Name, JsonSerializer.Serialize(new { bot_id = childId, task = "Find the answer." }))],
+            [new TextOutput("The answer is 42.")],
+            [new TextOutput("Finder says 42.")],
+            [new TextOutput("I told Helper that the answer is 42.")]);
+        var host = world.StartHost();
+
+        var rootRunId = await world.Post(await world.NewThread(), "Ask Finder.", through: host);
+        (await world.WaitForStatus(rootRunId, RunStatus.Completed, RunStatus.Failed)).Status
+            .Should().Be(RunStatus.Completed);
+        await WaitFor(() => memory.Remembers.Count == 1);
+
+        var main = (await world.Transact(
+            services => services.GetRequiredService<ThreadRepository>()
+                .FindMainThread(childId, world.UserId, RunWorld.Token)))!;
+        var laterRunId = await world.Post(main.Id, "What did you tell Helper?", through: host);
+        (await world.WaitForStatus(laterRunId, RunStatus.Completed, RunStatus.Failed)).Status
+            .Should().Be(RunStatus.Completed);
+        await WaitFor(() => memory.Remembers.Count == 2);
+
+        var recorded = memory.Remembers[1];
+        recorded.Scope.ThreadId.Should().Be(main.Id);
+        recorded.Turns.Should().Contain(turn => turn.Speaker == MemorySpeaker.Bot
+            && turn.Text.Contains("[Handoff from another bot]", StringComparison.Ordinal)
+            && turn.Text.Contains("Find the answer.", StringComparison.Ordinal)
+            && turn.Text.Contains("The answer is 42.", StringComparison.Ordinal));
+        recorded.Turns.Should().NotContain(turn => turn.Text == "Find the answer." || turn.Text == "The answer is 42.",
+            "the delegated thread's own messages are never sent to memory");
+        AssertNothingLeakedInLogs(host.Log, "Find the answer.", "The answer is 42.", memory.ApiKey);
     }
 
     [Fact]
@@ -642,7 +691,11 @@ public sealed class MemoryFeedTests(PostgresServer postgres)
         (await world.Read(db => db.Runs.AsNoTracking().CountAsync(run => allRunIds.Contains(run.Id), RunWorld.Token))).Should().Be(0);
         (await world.Read(db => db.RunEvents.AsNoTracking().CountAsync(stored => allRunIds.Contains(stored.RootRunId), RunWorld.Token))).Should().Be(0);
         (await world.Read(db => db.ToolCalls.AsNoTracking().CountAsync(call => allThreadIds.Contains(call.ThreadId) || allRunIds.Contains(call.RunId), RunWorld.Token))).Should().Be(0);
-        (await world.Read(db => db.UsageRecords.AsNoTracking().CountAsync(record => allRunIds.Contains(record.RunId), RunWorld.Token))).Should().Be(0);
+        var usage = await world.Read(db => db.UsageRecords.AsNoTracking()
+            .CountAsync(
+                record => record.RunId.HasValue && allRunIds.Contains(record.RunId.Value),
+                RunWorld.Token));
+        usage.Should().Be(0);
         (await world.Read(db => db.AgentSessions.AsNoTracking().CountAsync(session => allThreadIds.Contains(session.ThreadId), RunWorld.Token))).Should().Be(0);
 
         var notes = await world.Read(db => db.Memories.AsNoTracking().ToListAsync(RunWorld.Token));

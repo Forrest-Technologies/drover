@@ -128,7 +128,7 @@ public sealed class CatalogTests(PostgresFixture postgres)
 
     #endregion
 
-    #region Helpers
+    #region Data Fixtures
 
     private async Task<IReadOnlyList<string>> Audit(Func<CatalogAudit, Task<IReadOnlyList<string>>> check)
     {

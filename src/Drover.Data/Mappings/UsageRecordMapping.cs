@@ -12,6 +12,9 @@ public sealed class UsageRecordMapping : IEntityTypeConfiguration<UsageRecord>
         builder.Property(record => record.Model).HasMaxLength(200);
         builder.Property(record => record.Currency).HasMaxLength(8);
         builder.Property(record => record.CreatedAt).HasDefaultValueSql("now()");
+        builder.ReferencesUser(
+            nameof(UsageRecord.PrincipalUserId),
+            "fk_usage_records_users_principal_user_id");
         builder.WithinSpace<UsageRecord, Run>(nameof(UsageRecord.RunId));
         builder.WithinSpace<UsageRecord, Run>(nameof(UsageRecord.RootRunId));
         builder.WithinSpace<UsageRecord, Bot>(nameof(UsageRecord.BotId));

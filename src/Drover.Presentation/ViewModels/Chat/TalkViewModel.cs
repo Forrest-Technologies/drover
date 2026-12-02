@@ -31,6 +31,8 @@ public sealed class TalkViewModel(
 
     private const string MemorySide = "memory";
 
+    private const string InitiativeSide = "initiative";
+
     private const string MomentPrefix = "message-";
 
     private const string NewSideChat = "new";
@@ -159,6 +161,7 @@ public sealed class TalkViewModel(
         _ when address.ActivityRunId is not null => SideView.Activity,
         (FilesRail, _, _) => SideView.Files,
         (MemorySide, _, _) => SideView.Memory,
+        (InitiativeSide, _, _) => SideView.Initiative,
         _ => SideView.Closed,
     };
 
@@ -268,6 +271,9 @@ public sealed class TalkViewModel(
 
     public BotSummary? WorkBot => bots?.FirstOrDefault(bot => bot.Id == address.WorkBotId);
 
+    public string? PictureOf(BotSummary bot) =>
+        bot.Avatar?.FileId is { } fileId ? api.FileAddress(SpaceId, fileId) : null;
+
     public string WorkName => WorkBot?.Name ?? Handover.Unknown;
 
     /// <summary>
@@ -336,6 +342,7 @@ public sealed class TalkViewModel(
         SideView.Activity => "Activity",
         SideView.Files => "Files",
         SideView.Memory => "Memory",
+        SideView.Initiative => "Initiative",
         _ => "Side chats",
     };
 
@@ -356,6 +363,7 @@ public sealed class TalkViewModel(
         SideView.Work => $"{WorkName}'s side of work handed to it",
         SideView.Files => $"Files exchanged with {Shown!.Name}",
         SideView.Memory => $"{Shown!.Name}'s notes about you",
+        SideView.Initiative => $"Initiative for {Shown!.Name}",
         _ => $"Side chats with {Shown!.Name}",
     };
 
@@ -367,12 +375,13 @@ public sealed class TalkViewModel(
         SideView.Work => $"Close {WorkName}'s side",
         SideView.Files => "Close the files",
         SideView.Memory => "Close memory",
+        SideView.Initiative => "Close initiative",
         _ => "Close side chats",
     };
 
     /// <summary>True where the rail's first control closes it; a side chat's leads back to the list of them instead.</summary>
     public bool RailCloses =>
-        Side is SideView.List or SideView.Summary or SideView.Memory or SideView.Screen or SideView.Files or SideView.Work or SideView.Activity;
+        Side is SideView.List or SideView.Summary or SideView.Memory or SideView.Initiative or SideView.Screen or SideView.Files or SideView.Work or SideView.Activity;
 
     /// <summary>The name of the way from a side chat back to the others.</summary>
     public string AllSideChatsName => $"All side chats with {Shown?.Name}";

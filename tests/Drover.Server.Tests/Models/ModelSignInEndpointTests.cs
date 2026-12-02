@@ -22,6 +22,18 @@ public sealed class ModelSignInEndpointTests(PostgresServer postgres) : ServerTe
 
     #endregion
 
+    #region Overrides
+
+    protected override void ConfigureServices(IServiceCollection services)
+    {
+        services.AddSingleton<IModelClientProvider>(_ => new ScriptedModelProvider(new ScriptedModel()));
+        services.AddSingleton<IModelClientProvider>(_ => new ScriptedModelProvider(new ScriptedModel(), FakeModelSignIn.OpenKind));
+        services.AddSingleton<IModelSignIn>(plan);
+        services.AddSingleton<IModelSignIn>(switchedOff);
+    }
+
+    #endregion
+
     #region Signing In
 
     [Fact]
@@ -308,18 +320,6 @@ public sealed class ModelSignInEndpointTests(PostgresServer postgres) : ServerTe
         var created = await client.Post(Path(owner.SpaceId), new CreateModelConnectionRequest(plan.Kind, "Plan", null, "a-key-value", null));
 
         created.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-    }
-
-    #endregion
-
-    #region Overrides
-
-    protected override void ConfigureServices(IServiceCollection services)
-    {
-        services.AddSingleton<IModelClientProvider>(_ => new ScriptedModelProvider(new ScriptedModel()));
-        services.AddSingleton<IModelClientProvider>(_ => new ScriptedModelProvider(new ScriptedModel(), FakeModelSignIn.OpenKind));
-        services.AddSingleton<IModelSignIn>(plan);
-        services.AddSingleton<IModelSignIn>(switchedOff);
     }
 
     #endregion

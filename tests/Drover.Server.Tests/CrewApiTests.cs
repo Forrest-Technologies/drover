@@ -79,7 +79,7 @@ public sealed class CrewApiTests(PostgresServer postgres) : ServerTestBase(postg
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 

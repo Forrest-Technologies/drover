@@ -35,6 +35,7 @@ public sealed class SandboxControlService(
     IEnumerable<SandboxBroker> brokers,
     RunScopes scopes,
     IOptions<DeploymentPolicyOptions> deployment,
+    IOptions<SandboxControlOptions> commandOptions,
     TimeProvider time,
     ILogger<SandboxControlService> logger) : IAsyncDisposable
 {
@@ -52,9 +53,6 @@ public sealed class SandboxControlService(
 
     private const string TooMuchInput =
         "Too much input is under way for this space's sandboxes right now, so this was not sent. Try again soon.";
-
-    /// <summary>The longest a person's command runs, below the deployment's own limit: the request waits for it.</summary>
-    private static readonly TimeSpan commandLimit = TimeSpan.FromMinutes(5);
 
     private readonly SandboxBroker? broker = brokers.SingleOrDefault();
 
@@ -86,6 +84,12 @@ public sealed class SandboxControlService(
 
     /// <summary>The longest the audit row of an input may take while the input holds its screen's gate.</summary>
     public static TimeSpan AuditLimit { get; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// The longest a person's command runs, set by the operator with <c>Drover:Sandbox:PersonCommandSeconds</c>; no
+    /// ceiling here. The deployment rule <c>MaxSandboxCommandSeconds</c> still stops the command in the broker.
+    /// </summary>
+    private TimeSpan CommandLimit => TimeSpan.FromSeconds(commandOptions.Value.PersonCommandSeconds);
 
     /// <summary>
     /// Runs when a screen request has joined the shared screenshot, taken or being taken, and before it waits for it.
@@ -287,8 +291,9 @@ public sealed class SandboxControlService(
     }
 
     /// <summary>
-    /// Runs a person's command line in the bot's sandbox, made on first use, for at most five minutes and never past
-    /// the deployment's command limit. The command is not written to the audit log; that a command ran is.
+    /// Runs a person's command line in the bot's sandbox, made on first use, for at most the operator's
+    /// `Drover:Sandbox:PersonCommandSeconds` (five minutes by default) and never past the deployment's command limit.
+    /// The setting has no ceiling of its own. The command is not written to the audit log; that a command ran is.
     /// </summary>
     public async Task<SandboxControlResult<SandboxCommandResponse>> Run(
         Guid spaceId,
@@ -309,11 +314,30 @@ public sealed class SandboxControlService(
             new Audit("sandbox.command", null),
             async (sandbox, person) =>
             {
-                var result = await sandbox.Run(person, command, commandLimit, cancellationToken);
+                var result = await sandbox.Run(person, command, CommandLimit, cancellationToken);
                 return new SandboxCommandResponse(result.ExitCode, result.Stdout, result.Stderr, result.Truncated, result.TimedOut, result.NewSandbox);
             },
             cancellationToken);
     }
+
+    /// <summary>
+    /// One operation admitted by a secret-input call's own principal. It uses the same broker and role recheck as a
+    /// person's other sandbox controls, without granting the member the sandbox screen as a general control.
+    /// </summary>
+    public Task<SandboxControlResult<T>> ControlSecret<T>(
+        Guid spaceId,
+        Guid userId,
+        Guid botId,
+        Func<SandboxBroker, SandboxCaller, Task<T>> work,
+        CancellationToken cancellationToken) =>
+        Control(
+            spaceId,
+            userId,
+            botId,
+            null,
+            work,
+            cancellationToken,
+            access: CheckMember);
 
     /// <summary>
     /// Lets go of every button a person still holds down, as the host stops, while a release can still reach the
@@ -370,11 +394,15 @@ public sealed class SandboxControlService(
         Audit? audit,
         Func<SandboxBroker, SandboxCaller, Task<T>> work,
         CancellationToken cancellationToken,
-        Func<T, bool>? auditWhen = null)
+        Func<T, bool>? auditWhen = null,
+        Func<IServiceProvider, Guid, Guid, Guid, CancellationToken, Task<SandboxControlRefusal?>>? access = null)
     {
         var tenant = scopes.For(spaceId, userId);
+        var check = access ?? Check;
 
-        if (await tenant.Transact(services => Check(services, spaceId, userId, botId, cancellationToken), cancellationToken) is { } refusal)
+        if (await tenant.Transact(
+                services => check(services, spaceId, userId, botId, cancellationToken),
+                cancellationToken) is { } refusal)
         {
             return Refuse<T>(refusal);
         }
@@ -745,6 +773,25 @@ public sealed class SandboxControlService(
         }
 
         return await services.GetRequiredService<BotRepository>().FindBot(botId, cancellationToken) is { Status: not BotStatus.Removed }
+            ? null
+            : SandboxControlRefusal.NotFound;
+    }
+
+    private static async Task<SandboxControlRefusal?> CheckMember(
+        IServiceProvider services,
+        Guid spaceId,
+        Guid userId,
+        Guid botId,
+        CancellationToken cancellationToken)
+    {
+        var role = await services.GetRequiredService<AccountRepository>().FindRole(spaceId, userId, cancellationToken);
+        if (role is null)
+        {
+            return SandboxControlRefusal.NotFound;
+        }
+
+        return await services.GetRequiredService<BotRepository>().FindBot(botId, cancellationToken)
+            is { Status: not BotStatus.Removed }
             ? null
             : SandboxControlRefusal.NotFound;
     }
