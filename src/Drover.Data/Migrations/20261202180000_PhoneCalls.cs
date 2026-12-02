@@ -102,7 +102,7 @@ public partial class PhoneCalls : Migration
             table: "phone_calls",
             column: "principal_user_id",
             principalTable: "users",
-            principalColumn: "Id",
+            principalColumn: "id",
             onDelete: ReferentialAction.Restrict);
 
         migrationBuilder.IsolateBySpace("phone_calls");
