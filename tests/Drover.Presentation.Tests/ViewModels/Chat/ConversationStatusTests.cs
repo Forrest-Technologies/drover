@@ -209,6 +209,52 @@ public sealed class ConversationStatusTests
     }
 
     [Fact]
+    public void ConversationStatus_shows_tokens_for_finished_reply_without_text_and_when_cost_is_unknown()
+    {
+        var status = new ConversationStatusViewModel();
+        var reply = new ChatMessage("card", false, string.Empty)
+        {
+            RunId = run,
+            FinishesReply = true,
+            EndsReply = true,
+            Tools =
+            [
+                new ToolCard(
+                    Guid.CreateVersion7(),
+                    ToolPhase.Done,
+                    "Shown",
+                    "conversation.show",
+                    string.Empty,
+                    "{}",
+                    true,
+                    null,
+                    null,
+                    []),
+            ],
+        };
+        var detail = new RunUsageDetail(run, "USD", new UsageFigure(null, 24, 9), null);
+
+        status.Show(new([reply]), _ => Task.FromResult(detail), NullLogger.Instance);
+
+        status.Line.Should().Be("In 24 · Out 9");
+        status.Line.Should().NotContain("USD");
+    }
+
+    [Fact]
+    public async Task ConversationStatus_updates_figures_when_usage_arrives_with_empty_parts()
+    {
+        var status = new ConversationStatusViewModel();
+        var waiting = new TaskCompletionSource<RunUsageDetail>();
+        status.Show(new([Finished("a", run, null)]), _ => waiting.Task, NullLogger.Instance);
+
+        status.Parts.Should().BeEmpty();
+        waiting.SetResult(new RunUsageDetail(run, "USD", new UsageFigure(null, 24, 9), null));
+        await Task.Yield();
+
+        status.Line.Should().Be("In 24 · Out 9");
+    }
+
+    [Fact]
     public void Usage_still_being_read_leaves_the_figures_out_until_they_arrive()
     {
         var status = new ConversationStatusViewModel();

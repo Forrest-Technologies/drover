@@ -210,6 +210,53 @@ public sealed class UsageTests(PostgresServer postgres)
     }
 
     [Fact]
+    public async Task A_run_with_no_recorded_calls_does_not_report_free_usage()
+    {
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel());
+        var run = await SeedRun(world, await world.NewThread(), world.BotId, world.UserId);
+
+        var detail = await RunUsage(world, run.Id, world.UserId, isSpaceAdmin: false);
+
+        detail!.Own.Should().Be(new UsageFigure(null, 0, 0));
+    }
+
+    [Theory]
+    [InlineData("anthropic")]
+    [InlineData("anthropic_signin")]
+    public async Task Anthropic_and_AnthropicPlan_streamed_replies_record_positive_input_and_output_tokens(string kind)
+    {
+        var script = new ScriptedModel([new TextOutput("Hello.")]);
+        var provider = new ScriptedModelProvider(script, kind)
+        {
+            UsageUpdatesPerCall = [new ModelTokenUsage(12, 1, 13), new ModelTokenUsage(12, 9, 21)],
+        };
+        await using var world = await RunWorld.Create(
+            postgres,
+            script,
+            everyHost: services => services.AddSingleton<IModelClientProvider>(provider));
+        await world.Read(async db =>
+        {
+            var connection = await db.ModelConnections.SingleAsync(found => found.Id == world.ConnectionId, RunWorld.Token);
+            connection.Kind = kind;
+            var entry = await db.ModelCatalog.SingleAsync(
+                found => found.ModelConnectionId == world.ConnectionId && found.Model == "scripted",
+                RunWorld.Token);
+            entry.Pricing = new ModelPricing();
+            return true;
+        });
+        world.StartHost();
+
+        var runId = await world.Post(await world.NewThread(), "Hi.");
+        (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
+
+        var recorded = await world.ReadUsage(runId);
+        recorded.Should().ContainSingle();
+        recorded[0].InputTokens.Should().Be(12);
+        recorded[0].OutputTokens.Should().Be(9);
+        recorded[0].Cost.Should().BeNull();
+    }
+
+    [Fact]
     public async Task RunGovernor_clamps_negative_usage_before_cost_and_storage()
     {
         await using var world = await RunWorld.Create(postgres, new ScriptedModel([new TextOutput("Hello.")]));

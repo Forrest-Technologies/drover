@@ -367,7 +367,7 @@ public sealed class AnthropicWireTests
     }
 
     [Fact]
-    public async Task A_streamed_reply_carries_its_thinking_text_and_signature_and_usage()
+    public async Task Anthropic_and_AnthropicPlan_streamed_replies_record_positive_input_and_output_tokens()
     {
         var wire = new Wire(Stream("end_turn", Thinking("sig-2", "Ten percent ", "is 24."), TextBlock("It is ", "36.")));
 
@@ -377,7 +377,9 @@ public sealed class AnthropicWireTests
         string.Concat(contents.OfType<ModelReasoning>().Select(part => part.Text)).Should().Be("Ten percent is 24.");
         contents.OfType<ModelReasoning>().Select(part => part.ProtectedData).OfType<string>().Should().Equal("sig-2");
         string.Concat(contents.OfType<ModelText>().Select(part => part.Text)).Should().Be("It is 36.");
-        contents.OfType<ModelTokenUsage>().Should().NotBeEmpty();
+        var usage = contents.OfType<ModelTokenUsage>().Should().ContainSingle().Subject;
+        usage.InputTokens.Should().Be(12);
+        usage.OutputTokens.Should().Be(9);
         updates.Last().FinishReason.Should().Be("stop");
     }
 
