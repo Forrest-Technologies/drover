@@ -51,9 +51,9 @@ public sealed class SecretInputService(
                 botId,
                 (broker, caller) => broker.SecretScreenshot(caller, sandboxId, cancellationToken),
                 cancellationToken);
-            if (shotResult.Refusal is { } refused)
+            if (shotResult.Refusal is not SandboxControlRefusal.None)
             {
-                return new(default, refused, shotResult.Problem);
+                return new(default, shotResult.Refusal, shotResult.Problem);
             }
 
             var shot = shotResult.Value!;
@@ -117,7 +117,7 @@ public sealed class SecretInputService(
                     () => StillClaimed(spaceId, userId, botId, call, cancellationToken),
                     cancellationToken),
                 cancellationToken);
-            note = result.Refusal is { } ? result.Problem : result.Value;
+            note = result.Refusal is not SandboxControlRefusal.None ? result.Problem : result.Value;
         }
         catch (BuiltinToolException refused)
         {
