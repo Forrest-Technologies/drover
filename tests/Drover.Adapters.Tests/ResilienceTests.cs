@@ -6,7 +6,6 @@ namespace Drover.Adapters.Tests;
 /// </summary>
 public sealed class ResilienceTests
 {
-
     #region Constants
 
     private const string Compatible = "compatible";

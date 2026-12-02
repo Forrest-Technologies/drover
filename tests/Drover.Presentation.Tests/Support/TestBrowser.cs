@@ -6,14 +6,6 @@ namespace Drover.Presentation.Tests.Support;
 /// </summary>
 public static class TestBrowser
 {
-    #region Constants
-
-    private const string ChosenVariable = "DROVER_TEST_CHROMIUM";
-
-    private const string PlaywrightVariable = "PLAYWRIGHT_CHROMIUM_EXECUTABLE";
-
-    #endregion
-
     #region Public Methods
 
     /// <summary>The executable to hand to Playwright, or one exception listing every path tried.</summary>
@@ -180,6 +172,13 @@ public static class TestBrowser
 
     #endregion
 
+    #region Constants
+
+    private const string ChosenVariable = "DROVER_TEST_CHROMIUM";
+
+    private const string PlaywrightVariable = "PLAYWRIGHT_CHROMIUM_EXECUTABLE";
+
+    #endregion
 
     #region Nested Types
 

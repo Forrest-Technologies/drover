@@ -6,12 +6,6 @@ namespace Drover.Server.Tests;
 /// </summary>
 public sealed class DefaultLoggingTests(PostgresServer postgres) : ServerTestBase(postgres)
 {
-    #region Constants
-
-    internal const string CommandCategory = "Microsoft.EntityFrameworkCore.Database.Command";
-
-    #endregion
-
     #region Public Methods
 
     [Fact]
@@ -25,6 +19,11 @@ public sealed class DefaultLoggingTests(PostgresServer postgres) : ServerTestBas
 
     #endregion
 
+    #region Constants
+
+    internal const string CommandCategory = "Microsoft.EntityFrameworkCore.Database.Command";
+
+    #endregion
 }
 
 /// <summary>The same setup with the category turned back up by configuration, as an operator would with an environment variable.</summary>

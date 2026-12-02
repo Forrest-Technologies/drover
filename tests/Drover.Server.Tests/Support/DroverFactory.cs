@@ -15,6 +15,13 @@ public sealed class DroverFactory(
     Action<IServiceCollection>? configure = null,
     bool listsTestKinds = false) : WebApplicationFactory<Program>
 {
+    #region Public Methods
+
+    /// <summary>Where the server under test keeps stored files: beside its key ring, removed with it.</summary>
+    public static string FilesPath(string keyRing) => $"{keyRing}-files";
+
+    #endregion
+
     #region Constants
 
     public const string RemoteIpHeader = "X-Test-Remote-Ip";
@@ -37,14 +44,6 @@ public sealed class DroverFactory(
     public const string AllowedKindsSetting = "Drover:Policy:Rules:AllowedModelProviderKinds";
 
     #endregion
-
-    #region Public Methods
-
-    /// <summary>Where the server under test keeps stored files: beside its key ring, removed with it.</summary>
-    public static string FilesPath(string keyRing) => $"{keyRing}-files";
-
-    #endregion
-
 
     #region Overrides
 
