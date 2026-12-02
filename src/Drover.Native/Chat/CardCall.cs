@@ -49,6 +49,7 @@ internal sealed class CardCall : Grid
 
     public CardCall(ToolCard tool)
     {
+        CallId = tool.Id;
         model = new(tool, posted => Send?.Invoke(posted) ?? Task.FromResult<string?>("This conversation is read only."));
         frame = new CardFrame(model.Card is RepliesSpec);
         Children.Add(frame);
@@ -100,6 +101,9 @@ internal sealed class CardCall : Grid
 
     #region Properties
 
+    /// <summary>The call this card shows, independent of the key that keeps its control alive.</summary>
+    public Guid CallId { get; }
+
     public Func<CardAnswer, Task<string?>>? Send { get; set; }
 
     #endregion
@@ -111,6 +115,9 @@ internal sealed class CardCall : Grid
         botName = author;
         model.Show(card);
     }
+
+    /// <summary>Gives an answered card the focus after its quote was pressed.</summary>
+    public void TakeFocus() => answer.TakeFocus();
 
     #endregion
 

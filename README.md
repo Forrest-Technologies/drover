@@ -64,7 +64,7 @@ readers and for anyone who turns motion off.
 
 ### Conversations
 
-Replies stream into the conversation. Each turn lists what the bot did. Open a row to see a tool call's arguments, output, and result. When you answer an approval request, focus moves to that card without scrolling away from the other requests. You can edit a message, regenerate a reply, open a side chat, or read the running summary.
+Replies stream into the conversation. Each turn lists what the bot did. Open a row to see a tool call's arguments, output, and result. When you answer an approval request, focus moves to that card without scrolling away from the other requests. An answer to a bot card keeps the card's question above your message, including after a reload. You can edit a message, regenerate a reply, open a side chat, or read the running summary.
 
 Front Office is the default theme, with rounded message bubbles for both you and the bot. Night Yard is the original theme. Both have dark, light, and black modes, and you can choose an accent color. Themes also set typography, density, shapes, character styling, and motion. Your choices sync across devices when you're signed in. Offline changes sync once the server is reachable. The build checks contrast, colors, layout bounds, touch targets, and ink.
 
