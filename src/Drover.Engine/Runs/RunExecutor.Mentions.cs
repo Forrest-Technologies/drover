@@ -200,7 +200,7 @@ public sealed partial class RunExecutor
 
     private static async Task<Message?> PlaceMentionSource(
         IServiceProvider services,
-        ICollection<NewRunEvent> produced,
+        List<NewRunEvent> produced,
         RunSession parent,
         Message source,
         BotMentionPart mention,
@@ -243,7 +243,7 @@ public sealed partial class RunExecutor
 
     private async Task<MentionStart> RefuseMention(
         IServiceProvider services,
-        ICollection<NewRunEvent> produced,
+        List<NewRunEvent> produced,
         RunSession parent,
         BotMentionPart mention,
         string callId,
@@ -542,7 +542,7 @@ public sealed partial class RunExecutor
     private static string GetMentionCallId(Guid messageId, Guid botId) =>
         $"{BotMentionCall.IdPrefix}{ToolCallIds.For(messageId, botId.ToString("N")):N}";
 
-    private static MessagePart? ReadStoredReference(JsonElement? result) =>
+    private static TextPart? ReadStoredReference(JsonElement? result) =>
         result is { ValueKind: JsonValueKind.String } value
             ? new TextPart(value.GetString() ?? string.Empty)
             : null;
