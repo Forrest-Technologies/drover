@@ -271,7 +271,7 @@ public sealed class SandboxControlApiTests(PostgresServer postgres) : ServerTest
 
     #endregion
 
-    #region Helpers
+    #region Sandbox Fixtures
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 

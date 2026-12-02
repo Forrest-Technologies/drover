@@ -38,7 +38,7 @@ Always lean toward bleeding-edge C# syntax. When a newer, cleaner way exists, us
 
 | Symbol | Convention | Example |
 |---|---|---|
-| Namespace | PascalCase, mirrors folder hierarchy, starts with `DroverHand.` | `Drover.Engine.Runs` |
+| Namespace | PascalCase, mirrors folder hierarchy, starts with `Drover.` | `Drover.Engine.Runs` |
 | Class / Struct / Record | PascalCase | `RunWorker` |
 | Interface | `I` + PascalCase | `ISandboxProvider` |
 | Enum type + members | PascalCase | `GrantEffect.Allow` |
@@ -120,10 +120,15 @@ A type is non-trivial when it has more than three members or more than one kind 
 **Standard region order:**
 
 1. `#region Private Fields`
-2. `#region Constructors` *(only when not using primary constructors)*
-3. `#region Properties`
-4. `#region Public Methods` or `#region Interface Implementations`
-5. `#region Private Methods` or a descriptively named group (e.g., `#region Grant Resolution`, `#region Validation`)
+2. `#region Constants`
+3. `#region Constructors` *(only when not using primary constructors)*
+4. `#region Properties`
+5. `#region Public Methods`, `#region Interface Implementations` or `#region Overrides`
+6. `#region Private Methods` or a descriptively named group (e.g., `#region Grant Resolution`, `#region Validation`)
+7. `#region Nested Types`
+
+Use descriptive names that make the intent of their contents immediately clear. `#region Helpers`, `#region Utilities`,
+`#region Misc` and `#region Other` are not descriptive names.
 
 ```csharp
 public class ThreadService(ThreadRepository threads)

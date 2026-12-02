@@ -1179,7 +1179,7 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 

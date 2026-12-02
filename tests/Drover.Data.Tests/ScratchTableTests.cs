@@ -206,7 +206,7 @@ public sealed class ScratchTableTests(PostgresFixture postgres)
 
     #endregion
 
-    #region Helpers
+    #region Test Operations
 
     private static async Task RunSpaceChecks(IsolationHarness harness, string table)
     {

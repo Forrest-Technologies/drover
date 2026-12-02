@@ -125,7 +125,7 @@ public sealed class MainThreadTests(PostgresFixture postgres)
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

@@ -63,7 +63,7 @@ public sealed class ThreadReadTests(PostgresFixture postgres)
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
