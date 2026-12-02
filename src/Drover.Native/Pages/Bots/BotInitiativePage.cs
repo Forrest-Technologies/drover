@@ -95,7 +95,7 @@ public sealed class BotInitiativePage : Screen
         var failed = new EmptyState
         {
             Title = "DroverHand could not load initiative",
-            Cause = model.Problem ?? string.Empty,
+            Cause = model.Problem ?? "The server did not answer.",
             ActionLabel = "Try again",
         };
         failed.Action += async (_, _) => await model.Load();

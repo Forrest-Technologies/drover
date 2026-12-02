@@ -20,6 +20,7 @@ public sealed class InitiativeRail : Grid
     private readonly EmptyState failed = new()
     {
         Title = "DroverHand could not load initiative",
+        Cause = "The server did not answer.",
         ActionLabel = "Try again",
     };
 
