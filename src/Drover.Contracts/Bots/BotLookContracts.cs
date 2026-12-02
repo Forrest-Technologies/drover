@@ -62,7 +62,7 @@ public static class BotLookStates
 
     public static IReadOnlyList<string> Expressions { get; } = [Talking, Yes, No, Excited, Curious, Sorry];
 
-    public static IReadOnlyList<string> All { get; } = [..Run, ..Expressions];
+    public static IReadOnlyList<string> All { get; } = [.. Run, .. Expressions];
 
     #endregion
 
