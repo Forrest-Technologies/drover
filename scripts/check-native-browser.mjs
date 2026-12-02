@@ -3345,13 +3345,21 @@ async function checkApprovalKeepsPosition(page, width, theme) {
     const inside = box => box
         && box.y >= scrollArea.y - 1
         && box.y + box.height <= scrollArea.y + scrollArea.height + 1;
+    const middle = scrollArea.y + scrollArea.height / 2;
     let firstButton = await buttonBox();
-    for (let attempt = 0; attempt < 12 && !inside(firstButton); attempt++) {
-        if (firstButton) {
-            const distance = firstButton.y - (scrollArea.y + scrollArea.height * 0.6);
-            await page.mouse.wheel(0, Math.max(-260, Math.min(260, distance)));
+    for (let attempt = 0; attempt < 16; attempt++) {
+        if (!firstButton) {
+            await page.waitForTimeout(100);
+            firstButton = await buttonBox();
+            continue;
         }
 
+        const distance = firstButton.y + firstButton.height / 2 - middle;
+        if (Math.abs(distance) <= 20) {
+            break;
+        }
+
+        await page.mouse.wheel(0, Math.max(-260, Math.min(260, distance)));
         await page.waitForTimeout(350);
         firstButton = await buttonBox();
     }
@@ -3376,14 +3384,20 @@ async function checkApprovalKeepsPosition(page, width, theme) {
     assert.ok(inside(visible),
         `The first approval is visible in the conversation: ${JSON.stringify({ visible, scrollArea })}.`);
 
+    const decisionRequest = () => page.waitForRequest(request => request.method() === 'POST'
+        && /\/tool-calls\/[^/]+\/decision$/.test(new URL(request.url()).pathname), { timeout: 5000 })
+        .catch(() => null);
     const decided = () => page.waitForResponse(response => response.request().method() === 'POST'
-        && /\/tool-calls\/[^/]+\/decision$/.test(new URL(response.url()).pathname)
-        && response.ok(), { timeout: 15000 });
+        && /\/tool-calls\/[^/]+\/decision$/.test(new URL(response.url()).pathname), { timeout: 15000 })
+        .catch(() => null);
 
     const answeredCard = command => page.getByRole('button', { name: new RegExp(command) });
     const first = decided();
+    const requested = decisionRequest();
     await click(approves.first());
-    await first;
+    assert.ok(await requested, 'The approval click sends a decision request.');
+    const firstResponse = await first;
+    assert.ok(firstResponse?.ok(), `The decision was answered with ${firstResponse?.status() ?? 'no response'}.`);
     await answeredCard('sample check 1').waitFor({ state: 'attached' });
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.includes('sample check 1'));
     assert.equal(await approves.count(), 2, 'the other two requests still wait below the answered one.');
@@ -3394,8 +3408,11 @@ async function checkApprovalKeepsPosition(page, width, theme) {
         `the message being read moved ${Math.abs(afterPointer - anchor.top)}px when the approval was sent.`);
 
     const second = decided();
+    const secondRequested = decisionRequest();
     await approves.first().press('Enter');
-    await second;
+    assert.ok(await secondRequested, 'The keyboard press sends a decision request.');
+    const secondResponse = await second;
+    assert.ok(secondResponse?.ok(), `The decision was answered with ${secondResponse?.status() ?? 'no response'}.`);
     await answeredCard('sample check 2').waitFor({ state: 'attached' });
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.includes('sample check 2'));
     assert.equal(await approves.count(), 1, 'one request is still waiting below the two answered ones.');
