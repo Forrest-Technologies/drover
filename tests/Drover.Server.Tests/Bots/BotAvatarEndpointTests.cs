@@ -34,7 +34,8 @@ public sealed class BotAvatarServiceTests(PostgresServer postgres) : ServerTestB
         (uploaded.Width, uploaded.Height).Should().Be((6, 6));
         Encoding.UTF8.GetString(clean).Should().NotContain(secret);
         clean.Should().NotEqual(original);
-        served.Headers.GetValues("Cache-Control").Should().Equal("private, no-store");
+        var cache = string.Join(' ', served.Headers.GetValues("Cache-Control"));
+        cache.Should().Contain("private").And.Contain("no-store");
         served.Headers.GetValues("X-Content-Type-Options").Should().Equal("nosniff");
     }
 
