@@ -163,6 +163,7 @@ public sealed class DelegationCard : Grid
         Visibility = head.Visibility = section.Visibility = Visibility.Visible;
         head.BotName = model.Item.ChildName;
         head.Hue = model.Hue;
+        head.ImageUrl = model.Item.ChildPicture;
         head.State = model.Head;
         section.Title = model.Title;
         section.Summary = model.ClosedTask;
