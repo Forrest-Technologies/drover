@@ -54,7 +54,7 @@ public sealed class BlandPhoneCallerTests : PhoneCallerConformance
 
         var sent = handler.Requests.Should().ContainSingle().Subject;
         sent.Method.Should().Be(HttpMethod.Post);
-        sent.RequestUri!.AbsolutePath.Should().Be("/v1/calls");
+        sent.Uri.AbsolutePath.Should().Be("/v1/calls");
         sent.Headers["authorization"].Should().Be(key);
         var body = sent.Json;
         body.GetProperty("phone_number").GetString().Should().Be("+14155552671");
@@ -110,9 +110,19 @@ public sealed class BlandPhoneCallerTests : PhoneCallerConformance
 
     private sealed class CountingCallsHandler(RecordedHandler inner) : HttpMessageHandler
     {
+        #region Private Fields
+
         private readonly HttpMessageInvoker invoker = new(inner, disposeHandler: false);
 
+        #endregion
+
+        #region Properties
+
         public int CallsPlaced { get; private set; }
+
+        #endregion
+
+        #region Overrides
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -127,6 +137,8 @@ public sealed class BlandPhoneCallerTests : PhoneCallerConformance
 
             return response;
         }
+
+        #endregion
     }
 
     #endregion

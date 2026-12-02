@@ -300,7 +300,7 @@ public sealed class ToolConnectionsPage : Screen
         removeServer.IsEnabled = model.Removing is not null && !model.ChangePending;
     }
 
-    private UIElement PhoneApp()
+    private ListCard PhoneApp()
     {
         var icon = new Icon { NameOfIcon = IconName.Phone, Size = 20, VerticalAlignment = VerticalAlignment.Center };
         icon.WhenShownOrRethemed(() => icon.Foreground = Tokens.Brush(icon, "DvText2"));
