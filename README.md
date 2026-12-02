@@ -87,7 +87,7 @@ Open a bot's sandbox page to watch its screen, use its terminal, pause or resume
 
 ### Models and cost
 
-Use the built-in hosted provider, or any server that speaks the chat completions API, including one on your own network. You can pick a named provider, paste a key, or sign in where the provider offers it. You can set fallback models for a whole space or for one bot. The Usage screen shows cost per run and per bot.
+Use the built-in hosted provider, or any server that speaks the chat completions API, including one on your own network. You can pick a named provider, paste a key, or sign in where the provider offers it. You can set fallback models for a whole space or for one bot. Streamed replies keep their final token totals, including on Anthropic connections. The Usage screen shows cost per run and per bot.
 
 ### Memory, routines, rules, and extensions
 
