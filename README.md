@@ -62,7 +62,7 @@ readers and for anyone who turns motion off.
 
 ### Conversations
 
-Replies stream into the conversation. Each turn lists what the bot did. Open a row to see a tool call's arguments, output, and result. When you answer an approval request, focus moves to that card without scrolling away from the other requests. You can edit a message, regenerate a reply, open a side chat, or read the running summary.
+Replies stream into the conversation. Each turn lists what the bot did. Open a row to see a tool call's arguments, output, and result. When you answer an approval request, focus moves to that card without scrolling away from the other requests. An answer to a bot card keeps the card's question above your message, including after a reload. You can edit a message, regenerate a reply, open a side chat, or read the running summary.
 
 Front Office is the default theme, with rounded message bubbles for both you and the bot. Night Yard is the original theme. Both have dark, light, and black modes, and you can choose an accent color. Themes also set typography, density, shapes, character styling, and motion. Your choices sync across devices when you're signed in. Offline changes sync once the server is reachable. The build checks contrast, colors, layout bounds, touch targets, and ink.
 
@@ -104,7 +104,7 @@ Use the built-in hosted provider, or any server that speaks the chat completions
 ### Memory, routines, rules, and extensions
 
 - **Memory.** A bot keeps notes per person. You can read, edit, forget, and restore them from the conversation. Self-hosted operators can [connect Honcho](docs/self-hosting.md#memory-service) so a bot can learn from private conversations and recall facts in later chats.
-- **Initiative.** Each bot keeps a private game plan for each person. The person chooses whether the bot stays off, suggests, drafts, or acts within its existing grants, what it may read, quiet hours, a brief time, and no limit or a daily cost or token budget. Today's use stays visible. The person can read, add, change, and remove every plan entry from the conversation. Owners and admins can turn initiative off for one bot.
+- **Initiative.** Each bot keeps a private game plan for each person. The person chooses whether the bot stays off, suggests, drafts, or acts within its existing grants, what it may read, quiet hours, a brief time, and no limit or a daily cost or token budget. Today's use stays visible, and a call with no catalog price counts as using the rest of a cost budget, which the page says. The person can read, add, change, and remove every plan entry on the bot's page. Owners and admins can turn initiative off for one bot.
 - **Routines.** Give the bot a prompt, a cron schedule, and a time zone. Each run starts a new conversation or continues the last one.
 - **Rules.** Per-bot rules that redact text, ask first, block a call, or stop the run. Starters cover "ask before anything that writes", card numbers and keys, and quiet hours. If you mention a standing rule in a conversation, DroverHand can suggest saving it. You can add it with one press. Removing a rule offers Undo, even after you leave the bot editor.
 - **Extensions.** An extension is a JSON file that can include a tool server, themes, rules, and extension settings. You can review its contents before importing. After import, grant the tools, add rules to bots, or choose a theme yourself.

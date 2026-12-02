@@ -103,6 +103,8 @@ public static class PolicyMatrix
         new(nameof(DeploymentPolicy.MaxWebRequestSeconds), "30", "15"),
         new(nameof(DeploymentPolicy.AllowImageGeneration), "true", "false"),
         new(nameof(DeploymentPolicy.MaxGeneratedLookOptions), "4", "4"),
+        new(nameof(DeploymentPolicy.MaxLookFramesPerState), "24", "12"),
+        new(nameof(DeploymentPolicy.MaxLookFrameEdgePixels), "512", "256"),
         new(nameof(DeploymentPolicy.MaxPushTestsPerMinute), "5", "3"),
         new(nameof(DeploymentPolicy.MaxVoiceRecordingBytes), "26214400", "10485760"),
         new(nameof(DeploymentPolicy.MaxReadAloudCharacters), "No limit", "8000"),
