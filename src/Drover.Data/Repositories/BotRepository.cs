@@ -15,6 +15,12 @@ public sealed class BotRepository(DroverDbContext db)
     public Task<Bot?> FindBot(Guid id, CancellationToken cancellationToken) =>
         db.Bots.AsNoTracking().SingleOrDefaultAsync(bot => bot.Id == id, cancellationToken);
 
+    /// <summary>The bot when a person may start a normal conversation with it in this tenant.</summary>
+    public Task<Bot?> FindMessageableBot(Guid id, CancellationToken cancellationToken) =>
+        db.Bots.AsNoTracking().SingleOrDefaultAsync(
+            bot => bot.Id == id && bot.Status == BotStatus.Active,
+            cancellationToken);
+
     /// <summary>Every bot of the space that has not been removed, by name.</summary>
     public Task<List<Bot>> ListBots(CancellationToken cancellationToken) =>
         db.Bots.AsNoTracking()

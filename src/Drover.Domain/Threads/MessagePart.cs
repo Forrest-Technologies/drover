@@ -93,6 +93,20 @@ public sealed record HandoffPart(
 public sealed record BotMentionPart(Guid BotId, string BotName) : MessagePart;
 
 /// <summary>
+/// The internal tool-shaped history entry that keeps a mentioned bot's answer in the asking conversation.
+/// </summary>
+public static class BotMentionCall
+{
+    #region Constants
+
+    public const string Name = "bot_mention";
+
+    public const string IdPrefix = "mention-";
+
+    #endregion
+}
+
+/// <summary>
 /// Another conversation a person brought into their message with <c>@#</c>. <see cref="Excerpt"/> is what the server
 /// read from that conversation at send time, so a later edit does not change what the turn saw;
 /// <see cref="CutoffMessageId"/> is the oldest message the excerpt includes, and <see cref="Cut"/> says the character

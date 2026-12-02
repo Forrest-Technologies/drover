@@ -11,6 +11,11 @@ public sealed record RunExecution
 
     public required Guid ThreadId { get; init; }
 
+    /// <summary>
+    /// The message that started this run, including an already placed first post whose run id is null.
+    /// </summary>
+    public Guid? TriggerMessageId { get; init; }
+
     /// <summary>The human the run acts for. Every read and write of the run's data is made as this user.</summary>
     public required Guid PrincipalUserId { get; init; }
 

@@ -81,8 +81,12 @@ sender cannot see is not found, and the message is refused; the stored excerpt s
 the message API. The part keeps the conversation id and its title at the time, so a later reader who cannot see the
 conversation sees the title and no link, and the conversation itself stays unreadable. A later run on a shared
 conversation gives its model no excerpt unless the run's own person can see the referenced conversation; the reference
-says only that the conversation is not available. A bot mention is resolved in the sender's space and never grants the
-mentioned bot anything.
+says only that the conversation is not available. A bot mention is resolved in the sender's space and checked with
+the same rule as starting a conversation with that bot, both when the message is sent and before the recipient starts.
+It is a request from the person, so the original bot needs no delegation grant. The recipient uses its own effective
+grants; no grant is copied or widened. Recent conversation context and the returned answer are quoted reference data,
+mark the reading run as tainted, and never become system instructions. The recipient's terminal handoff note remains
+private to the person who made the request, even when the original conversation is shared.
 
 | Action | Result |
 | --- | --- |

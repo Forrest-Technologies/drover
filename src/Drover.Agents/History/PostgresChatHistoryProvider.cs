@@ -91,10 +91,24 @@ public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) 
         var complete = cutOff.Count == 0 ? history : [.. history, await RunAgain(cutOff, cancellationToken)];
         var ordered = MessageOrder.ResultsAfterCalls(complete);
         var shown = summary is null ? ordered : MessageOrder.After(ordered, summary.ThroughPosition);
+        var mentionSources = ordered
+            .Where(message => message.Role is MessageRole.User
+                && (message.RunId == run.Execution.RunId || message.Id == run.Execution.TriggerMessageId))
+            .Concat(steers)
+            .DistinctBy(message => message.Id)
+            .ToList();
+        var mentionResults = await run.Governor.RunBotMentions(mentionSources, cancellationToken);
+        steers = [.. steers.Where(message => !mentionResults.DeferredMessages.Contains(message.Id))];
+        shown = [.. shown.Where(message => !mentionResults.DeferredMessages.Contains(message.Id))];
+        AddMentionResults(mentionSources, mentionResults.References);
 
         // A referenced conversation is text from outside this conversation, so the turn that reads it is tainted
         // before the model sees it. A message that waits and starts a later run is caught when that run reads it.
-        if (shown.Concat(steers).Any(message => message.Parts.Any(part => part is ThreadReferencePart)))
+        if (mentionResults.References.Count > 0
+            || shown.Concat(steers).Any(message => message.Parts.Any(part =>
+                part is ThreadReferencePart or HandoffPart
+                || part is ToolCallPart call && call.CallId.StartsWith(
+                    BotMentionCall.IdPrefix, StringComparison.Ordinal))))
         {
             await run.Governor.Taint();
         }
@@ -139,6 +153,19 @@ public sealed class PostgresChatHistoryProvider(RunContext run, ILogger logger) 
         }
 
         return given;
+    }
+
+    private static void AddMentionResults(
+        IReadOnlyList<Message> messages,
+        IReadOnlyDictionary<Guid, IReadOnlyList<MessagePart>> results)
+    {
+        foreach (var message in messages)
+        {
+            if (results.TryGetValue(message.Id, out var handoffs))
+            {
+                message.Parts = [.. message.Parts, .. handoffs];
+            }
+        }
     }
 
     private async Task<List<ChatMessage>> Compact(List<ChatMessage> history, CancellationToken cancellationToken)
