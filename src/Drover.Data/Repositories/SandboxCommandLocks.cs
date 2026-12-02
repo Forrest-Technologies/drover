@@ -17,7 +17,10 @@ public sealed record SandboxCommandLimits
     /// <summary>The holder and the waiters of one sandbox: a model may call several tools at once. A waiter holds no database session.</summary>
     public int MaxQueuedPerSandbox { get; init; } = 16;
 
-    /// <summary>How long a waiter queues behind the holder of its sandbox before it is refused.</summary>
+    /// <summary>
+    /// How long a waiter queues behind the holder of its sandbox in this process before it is refused, and again how
+    /// long it waits for the database lock another server process may hold.
+    /// </summary>
     public TimeSpan WaitForTurn { get; init; } = TimeSpan.FromSeconds(30);
 
     #endregion
@@ -104,10 +107,14 @@ public sealed class SandboxCommandLocks(
         // From here the gate owns the turn and the reserved room. It gives both back exactly once when it is
         // disposed, and a gate that fails to open disposes itself, so nothing below releases them again.
         var release = Once(() => Release(spaceId, sandboxId, turn, queue));
-        return await OpenGate(sandboxId, seed, release, cancellationToken);
+        return await OpenGate(sandboxId, seed, what, release, cancellationToken);
     }
 
-    private async Task<SandboxTurn> TakeTurn(Dictionary<Guid, SandboxTurn> queue, Guid sandboxId, string what, CancellationToken cancellationToken)
+    private async Task<SandboxTurn> TakeTurn(
+        Dictionary<Guid, SandboxTurn> queue,
+        Guid sandboxId,
+        string what,
+        CancellationToken cancellationToken)
     {
         SandboxTurn turn;
         lock (sync)
@@ -164,10 +171,16 @@ public sealed class SandboxCommandLocks(
         };
     }
 
-    private async Task<SandboxCommandGate> OpenGate(Guid sandboxId, long seed, Action release, CancellationToken cancellationToken)
+    private async Task<SandboxCommandGate> OpenGate(
+        Guid sandboxId,
+        long seed,
+        string what,
+        Action release,
+        CancellationToken cancellationToken)
     {
-        var connection = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString);
-        var gate = new SandboxCommandGate(connection, sandboxId, seed, release, logger);
+        var unpooled = new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString;
+        var connection = new NpgsqlConnection(unpooled);
+        var gate = new SandboxCommandGate(connection, sandboxId, seed, what, bounds.WaitForTurn, release, logger);
 
         try
         {

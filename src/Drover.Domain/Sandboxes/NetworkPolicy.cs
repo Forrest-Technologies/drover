@@ -20,6 +20,10 @@ public sealed record NetworkPolicy(NetworkAccess Access, IReadOnlyList<string> A
         return this with { AllowedHosts = [.. NormalizeHosts(AllowedHosts)] };
     }
 
+    #endregion
+
+    #region Private Methods
+
     private static IEnumerable<string> NormalizeHosts(IReadOnlyList<string>? hosts) =>
         (hosts ?? [])
             .OfType<string>()

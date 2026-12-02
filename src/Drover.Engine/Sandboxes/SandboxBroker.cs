@@ -557,7 +557,14 @@ public sealed class SandboxBroker(
         }
 
         var network = new NetworkPolicy(NetworkAccess.Off, []);
-        var lease = new SandboxLease(held.SandboxId, handle, network, defaultIdle, defaultIdle, NewSandbox: false, time.GetUtcNow() + defaultIdle);
+        var lease = new SandboxLease(
+            held.SandboxId,
+            handle,
+            network,
+            defaultIdle,
+            defaultIdle,
+            NewSandbox: false,
+            time.GetUtcNow() + defaultIdle);
         await RunOnScreen(lease, DesktopCommands.Release([held.Button]), "let go of the mouse button", bound.Token);
         return ReleaseOutcome.Released;
     }
@@ -739,7 +746,8 @@ public sealed class SandboxBroker(
         var handle = new SandboxHandle(target.Row.ProviderSandboxId, target.SpaceId, target.Owner.Id, token);
         // A passive refresh applies the rules like any other use: a bot whose rules changed since its sandbox last
         // took them gets them set before anything runs on it, without waking or retiming a sandbox that is fine.
-        var applied = await ApplyNetwork(caller, target.Row.Id, handle, resumedAt: null, keepFor: null, cancellationToken);
+        var applied = await ApplyNetwork(
+            caller, target.Row.Id, handle, resumedAt: null, keepFor: null, cancellationToken);
         var lease = new SandboxLease(target.Row.Id, handle, applied, idle, idle, NewSandbox: false, now + idle);
         await EnsureDisplay(lease, cancellationToken);
         return lease;
@@ -853,7 +861,8 @@ public sealed class SandboxBroker(
         var preClear = await person.Tenant.Transact(
             async services =>
             {
-                var row = await services.GetRequiredService<SandboxRepository>().GetSandboxForUpdate(target.Row.Id, CancellationToken.None);
+                var row = await services.GetRequiredService<SandboxRepository>()
+                    .GetSandboxForUpdate(target.Row.Id, CancellationToken.None);
                 if (row is null)
                 {
                     return false;
@@ -890,7 +899,8 @@ public sealed class SandboxBroker(
         return await person.Tenant.Transact(
             async services =>
             {
-                if (await services.GetRequiredService<SandboxRepository>().GetSandboxForUpdate(target.Row.Id, CancellationToken.None) is not { } row)
+                if (await services.GetRequiredService<SandboxRepository>()
+                    .GetSandboxForUpdate(target.Row.Id, CancellationToken.None) is not { } row)
                 {
                     return false;
                 }
@@ -1351,9 +1361,11 @@ public sealed class SandboxBroker(
         var (row, owningBot) = await tenant.Transact(
             async services =>
             {
-                var found = await services.GetRequiredService<SandboxRepository>().GetSandboxForUpdate(targetRowId, cancellationToken)
+                var found = await services.GetRequiredService<SandboxRepository>()
+                    .GetSandboxForUpdate(targetRowId, cancellationToken)
                     ?? throw new BuiltinToolException("The sandbox was removed while it was being made. Try again.");
-                var owner = await services.GetRequiredService<BotRepository>().FindBot(target.Owner.Id, cancellationToken);
+                var owner = await services.GetRequiredService<BotRepository>()
+                    .FindBot(target.Owner.Id, cancellationToken);
                 return (found, owner);
             },
             cancellationToken);
@@ -1397,7 +1409,8 @@ public sealed class SandboxBroker(
         await tenant.Transact(
             async services =>
             {
-                var fresh = await services.GetRequiredService<SandboxRepository>().GetSandboxForUpdate(targetRowId, CancellationToken.None)
+                var fresh = await services.GetRequiredService<SandboxRepository>()
+                    .GetSandboxForUpdate(targetRowId, CancellationToken.None)
                     ?? throw new BuiltinToolException("The sandbox was removed while it was being made.");
                 var vault = services.GetRequiredService<ISecretVault>();
 
@@ -1407,7 +1420,8 @@ public sealed class SandboxBroker(
                 }
                 else
                 {
-                    fresh.AccessSecretId = await vault.Store(SecretKind.SandboxToken, created.AccessToken, null, CancellationToken.None);
+                    fresh.AccessSecretId = await vault.Store(
+                        SecretKind.SandboxToken, created.AccessToken, null, CancellationToken.None);
                 }
 
                 fresh.ProviderSandboxId = created.ProviderSandboxId;
@@ -1424,7 +1438,8 @@ public sealed class SandboxBroker(
             },
             CancellationToken.None);
 
-        logger.LogInformation("Created sandbox {SandboxId} for bot {BotId} at {Provider}", target.Row.Id, bot.Id, provider.Kind);
+        logger.LogInformation(
+            "Created sandbox {SandboxId} for bot {BotId} at {Provider}", target.Row.Id, bot.Id, provider.Kind);
         return created;
     }
 
@@ -1539,8 +1554,10 @@ public sealed class SandboxBroker(
             {
                 var sandboxes = services.GetRequiredService<SandboxRepository>();
                 var row = await sandboxes.GetSandboxForUpdate(sandboxId, cancellationToken)
-                    ?? throw new BuiltinToolException("The sandbox was removed while its network rules were being set. Try again.");
-                var owner = await services.GetRequiredService<BotRepository>().FindBot(row.OwnerBotId, cancellationToken)
+                    ?? throw new BuiltinToolException(
+                        "The sandbox was removed while its network rules were being set. Try again.");
+                var owner = await services.GetRequiredService<BotRepository>()
+                    .FindBot(row.OwnerBotId, cancellationToken)
                     ?? throw new BuiltinToolException("The bot that owns this sandbox is gone.");
                 var fresh = NetworkFor(owner).Normalized();
 
@@ -1571,14 +1588,17 @@ public sealed class SandboxBroker(
         await caller.Tenant.Transact(
             async services =>
             {
-                if (await services.GetRequiredService<SandboxRepository>().GetSandboxForUpdate(sandboxId, cancellationToken) is { } row)
+                if (await services.GetRequiredService<SandboxRepository>()
+                    .GetSandboxForUpdate(sandboxId, cancellationToken) is { } row)
                 {
                     AdvanceAfterApply(row, resumedAt, keepFor);
                     row.AppliedNetwork = applying.Rules;
                 }
                 else
                 {
-                    logger.LogWarning("Sandbox {SandboxId} went away before its network rules could be recorded; they will be set again on its next use", sandboxId);
+                    logger.LogWarning(
+                        "Sandbox {SandboxId} went away before its rules were recorded; they are set on its next use",
+                        sandboxId);
                 }
             },
             cancellationToken);
@@ -1586,19 +1606,26 @@ public sealed class SandboxBroker(
         return applying.Rules;
     }
 
-    /// <summary>The row as it reads now, and the rules the owner's bot asks for now, both read in one short transaction.</summary>
-    private async Task<(Sandbox? Row, NetworkPolicy? Wanted)> ReadNetworkState(SandboxCaller caller, Guid sandboxId, CancellationToken cancellationToken) =>
+    /// <summary>
+    /// The row as it reads now, and the rules the owner's bot asks for now, both read in one short transaction.
+    /// </summary>
+    private async Task<(Sandbox? Row, NetworkPolicy? Wanted)> ReadNetworkState(
+        SandboxCaller caller,
+        Guid sandboxId,
+        CancellationToken cancellationToken) =>
         await caller.Tenant.Transact(
             async services =>
             {
-                var row = await services.GetRequiredService<SandboxRepository>().FindSandbox(sandboxId, cancellationToken);
+                var row = await services.GetRequiredService<SandboxRepository>()
+                    .FindSandbox(sandboxId, cancellationToken);
 
                 if (row is null)
                 {
                     return (Row: (Sandbox?)null, Wanted: (NetworkPolicy?)null);
                 }
 
-                var owner = await services.GetRequiredService<BotRepository>().FindBot(row.OwnerBotId, cancellationToken);
+                var owner = await services.GetRequiredService<BotRepository>()
+                    .FindBot(row.OwnerBotId, cancellationToken);
                 return (Row: row, Wanted: owner is null ? (NetworkPolicy?)null : NetworkFor(owner).Normalized());
             },
             cancellationToken);
@@ -1912,7 +1939,9 @@ public sealed class SandboxBroker(
 
     private static InvalidOperationException MadeSandboxMissing() => new("A sandbox that may be made is always found.");
 
-    /// <summary>The provider keeps the sandbox for at least the asked time, and never less than its idle time.</summary>
+    /// <summary>
+    /// The provider keeps the sandbox for at least the asked time, and never less than its idle time.
+    /// </summary>
     private static TimeSpan KeepFor(TimeSpan? keepAtLeast, TimeSpan idle) =>
         keepAtLeast is { } longer && longer > idle ? longer : idle;
 
@@ -2000,8 +2029,18 @@ public sealed class SandboxBroker(
     /// <summary>A sandbox taken out of use and due to be destroyed, with its token if it still has one.</summary>
     private sealed record RetiredSandbox(Guid Id, string ProviderSandboxId, string? Token);
 
-    /// <summary>A sandbox ready for one operation, when the provider's own idle time on it runs out, and what to record when the operation is done.</summary>
-    private sealed record SandboxLease(Guid SandboxId, SandboxHandle Handle, NetworkPolicy Network, TimeSpan Idle, TimeSpan KeptFor, bool NewSandbox, DateTimeOffset ProviderDeadline);
+    /// <summary>
+    /// A sandbox ready for one operation, when the provider's own idle time on it runs out, and what to record when
+    /// the operation is done.
+    /// </summary>
+    private sealed record SandboxLease(
+        Guid SandboxId,
+        SandboxHandle Handle,
+        NetworkPolicy Network,
+        TimeSpan Idle,
+        TimeSpan KeptFor,
+        bool NewSandbox,
+        DateTimeOffset ProviderDeadline);
 
     #endregion
 }

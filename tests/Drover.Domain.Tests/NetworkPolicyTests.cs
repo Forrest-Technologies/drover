@@ -22,7 +22,9 @@ public sealed class NetworkPolicyTests
         var off = new NetworkPolicy(NetworkAccess.Off, ["a.example.com"]).Normalized();
         var open = new NetworkPolicy(NetworkAccess.Open, ["b.example.com"]).Normalized();
         var nothing = new NetworkPolicy(NetworkAccess.Allowlist, null!).Normalized();
-        var withNulls = new NetworkPolicy(NetworkAccess.Allowlist, ["ok.example.com", null!, " ", "OK.example.com"]).Normalized();
+        var withNulls = new NetworkPolicy(
+            NetworkAccess.Allowlist,
+            ["ok.example.com", null!, " ", "OK.example.com"]).Normalized();
 
         off.AllowedHosts.Should().BeEmpty();
         open.AllowedHosts.Should().BeEmpty();
