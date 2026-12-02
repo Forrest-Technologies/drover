@@ -5,6 +5,9 @@ public sealed record ModelPickerRow(ModelOption Option, string Group, string Pro
 {
     /// <summary>What names the row to a keyed list.</summary>
     public string Key => Recent ? $"recent:{Option.Key}" : $"model:{Option.Key}";
+
+    /// <summary>What names the row's group to a keyed list. The recent list and a provider of the same name stay apart.</summary>
+    public string GroupKey => Recent ? "recent" : $"provider:{Group}";
 }
 
 /// <summary>
@@ -18,13 +21,6 @@ public sealed class ModelPickerRows
 
     private const int Page = 30;
 
-    private readonly ListWindow<ModelPickerRow> window = new(row => row.Key)
-    {
-        Page = Page,
-        Step = Page,
-        Most = int.MaxValue,
-    };
-
     private IReadOnlyList<ModelOption> options = [];
 
     private string fallbackProvider = "Models on this connection";
@@ -32,6 +28,8 @@ public sealed class ModelPickerRows
     private Func<IReadOnlyList<ModelOption>>? recents;
 
     private string query = string.Empty;
+
+    private ListWindow<ModelPickerRow> window = NewWindow();
 
     #endregion
 
@@ -63,6 +61,9 @@ public sealed class ModelPickerRows
     /// </summary>
     public bool HasMore => window.Earlier > 0;
 
+    /// <summary>How many times the rows were rebuilt. A page that loads or an unchanged query is not a rebuild.</summary>
+    public int RebuildCount { get; private set; }
+
     #endregion
 
     #region Public Methods
@@ -78,6 +79,7 @@ public sealed class ModelPickerRows
             ? "Models on this connection"
             : defaultProvider.Trim();
         recents = recentModels;
+        query = string.Empty;
         Rebuild();
     }
 
@@ -93,8 +95,8 @@ public sealed class ModelPickerRows
         return true;
     }
 
-    /// <summary>True while <paramref name="row"/> is the last row shown.</summary>
-    public bool IsLast(ModelPickerRow row) => Shown.Count > 0 && ReferenceEquals(Shown[^1], row);
+    /// <summary>True while the last row shown carries this key, whether or not it is the same object as before.</summary>
+    public bool IsLast(ModelPickerRow row) => Shown.Count > 0 && string.Equals(Shown[^1].Key, row.Key, StringComparison.Ordinal);
 
     #endregion
 
@@ -102,12 +104,22 @@ public sealed class ModelPickerRows
 
     private void Rebuild()
     {
-        // The window opens at the end of its input, so the list is fed reversed and read back in order.
+        // The window opens at the end of its input, so the list is fed reversed and read back in order. A fresh
+        // window starts from the first page every time; a reused one would anchor on rows that may no longer exist.
         var reversed = Build();
         reversed.Reverse();
+        window = NewWindow();
         window.Show(reversed);
         Shown = [.. window.Shown.Reverse()];
+        RebuildCount++;
     }
+
+    private static ListWindow<ModelPickerRow> NewWindow() => new(row => row.Key)
+    {
+        Page = Page,
+        Step = Page,
+        Most = int.MaxValue,
+    };
 
     private string ProviderOf(ModelOption option) =>
         option.Provider is { Length: > 0 } provider ? provider : fallbackProvider;
@@ -154,7 +166,8 @@ public sealed class ModelPickerRows
         List<ModelPickerRow> grouped = [];
         foreach (var row in rows)
         {
-            var starts = previous is null || !string.Equals(previous.Group, row.Group, StringComparison.Ordinal);
+            var starts = previous is null
+                || !string.Equals(previous.GroupKey, row.GroupKey, StringComparison.Ordinal);
             grouped.Add(row with { StartsGroup = starts });
             previous = row;
         }

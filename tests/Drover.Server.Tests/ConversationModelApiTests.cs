@@ -313,19 +313,20 @@ public sealed class ConversationModelApiTests(PostgresServer postgres) : ServerT
             WebSearch = WebSearchMode.On,
             StructuredOutput = true,
         });
+        await SeedModel(alice, bot.ModelConnectionId, "home-model", "Home model");
         var other = await CreateConnection(client, alice.SpaceId, "Other provider");
         await SeedModel(alice, other.Id, "elsewhere", "Elsewhere");
-        List<ConversationModelCandidate> candidates = [];
+        var thread = await PostFor<ThreadSummary>(
+            client,
+            $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads",
+            new CreateThreadRequest(null),
+            HttpStatusCode.Created);
+        var path = $"{Space(alice.SpaceId)}/threads/{thread.Id}";
 
-        await InSpace(alice, async services =>
-        {
-            var storedBot = (await services.GetRequiredService<BotRepository>().FindBot(bot.Id, Token))!;
-            candidates = await services.GetRequiredService<ConversationModels>()
-                .ListAllowedAcrossConnections(storedBot, Token);
-        });
+        var listed = await GetFor<ConversationModelChoice>(client, $"{path}/models?allConnections=true");
 
-        candidates.Should().Contain(candidate =>
-            candidate.Entry.ModelConnectionId == other.Id && candidate.Entry.Model == "elsewhere");
+        listed.Models.Should().Contain(option => option.ConnectionId == bot.ModelConnectionId && option.Model == "home-model");
+        listed.Models.Should().Contain(option => option.ConnectionId == other.Id && option.Model == "elsewhere");
     }
 
     [Fact]
@@ -393,6 +394,25 @@ public sealed class ConversationModelApiTests(PostgresServer postgres) : ServerT
         compatible.Should().Match<ConversationModelChoice>(choice =>
             choice.Chosen == "compatible" && choice.ChosenConnectionId == other.Id);
         (await MeteredConnections(alice, compatibleRun.Run.Id)).Should().Equal((Guid?)other.Id);
+        model!.SettingsUsed.Should().HaveCount(2);
+        model.SettingsUsed[0].MaxOutputTokens.Should().BeNull("the model cannot write that many tokens");
+        model.SettingsUsed[0].ReasoningEffort.Should().BeNull("the model offers no reasoning efforts");
+        model.SettingsUsed[0].WebSearch.Should().Be(WebSearchMode.Off, "the model has no built-in web search");
+        model.SettingsUsed[0].StructuredOutput.Should().BeFalse("the model has no structured output");
+        model.SettingsUsed[1].MaxOutputTokens.Should().Be(1_000);
+        model.SettingsUsed[1].ReasoningEffort.Should().Be("high");
+        model.SettingsUsed[1].WebSearch.Should().Be(WebSearchMode.On);
+        model.SettingsUsed[1].StructuredOutput.Should().BeTrue();
+
+        await InSpace(alice, async services =>
+        {
+            var stored = await services.GetRequiredService<DroverDbContext>().Bots
+                .SingleAsync(candidate => candidate.Id == bot.Id, Token);
+            stored.ModelSettings.MaxOutputTokens.Should().Be(1_000);
+            stored.ModelSettings.ReasoningEffort.Should().Be("high");
+            stored.ModelSettings.WebSearch.Should().Be(WebSearchMode.On);
+            stored.ModelSettings.StructuredOutput.Should().BeTrue();
+        });
     }
 
     [Fact]

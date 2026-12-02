@@ -159,7 +159,7 @@ internal sealed class ConversationModelPicker
         {
             if (row.StartsGroup)
             {
-                children.Add(new Row($"header:{row.Group}", null, row.Group));
+                children.Add(new Row($"header:{row.GroupKey}", null, row.Group));
             }
 
             children.Add(new Row(row.Key, row, null));
@@ -200,9 +200,9 @@ internal sealed class ConversationModelPicker
             };
             button.GotFocus += (_, _) =>
             {
-                if (picker.IsLast(row))
+                if (picker.IsLast(row) && picker.LoadMore())
                 {
-                    Extend();
+                    Sync();
                 }
             };
             return button;
@@ -215,16 +215,33 @@ internal sealed class ConversationModelPicker
 
     private void UpdateChild(FrameworkElement element, Row child)
     {
-        if (child.Model is { } row && element is PlainButton button && model is { } composer)
+        if (child.Model is not { } row || model is not { } composer)
         {
-            var selected = composer.ChosenModel == row.Option.Value
-                && composer.ChosenModelConnectionId == row.Option.ConnectionId;
-            button.Content = RowContent(row.Option, row.Recent ? row.Provider : null, selected);
-            button.Fill = selected ? "DvBg3" : null;
-            AutomationProperties.SetName(button, $"{row.Option.Label}, {row.Provider}");
-            AutomationProperties.SetItemStatus(button, selected ? "Active model" : string.Empty);
+            return;
         }
+
+        var selected = composer.ChosenModel == row.Option.Value
+            && composer.ChosenModelConnectionId == row.Option.ConnectionId;
+        if (element is not PlainButton button)
+        {
+            return;
+        }
+
+        var provider = row.Recent ? row.Provider : null;
+        if (button.Content is not Grid grid
+            || grid.Tag is not string signature
+            || signature != ContentKey(row.Option, provider, selected))
+        {
+            button.Content = RowContent(row.Option, provider, selected);
+        }
+
+        button.Fill = selected ? "DvBg3" : null;
+        AutomationProperties.SetName(button, $"{row.Option.Label}, {row.Provider}");
+        AutomationProperties.SetItemStatus(button, selected ? "Active model" : string.Empty);
     }
+
+    private static string ContentKey(ModelOption option, string? provider, bool selected) =>
+        string.Join('\u001f', option.Label, option.Value, option.ConnectionId, provider, selected);
 
     private static Grid RowContent(ModelOption option, string? provider, bool selected)
     {
@@ -236,6 +253,7 @@ internal sealed class ConversationModelPicker
         }
 
         var grid = new Grid { ColumnSpacing = Tokens.Number("DvSpace2") };
+        grid.Tag = ContentKey(option, provider, selected);
         grid.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new() { Width = new(Tokens.Number("DvIcon16")) });
         grid.Children.Add(words);
