@@ -1321,19 +1321,27 @@ try {
                     await serverTools.scrollIntoViewIfNeeded();
                 }
                 if (name.startsWith('bot-look-')) {
-                    await focusSettled(page);
-                    await clickOnCanvas(page, page.getByRole('radio', { name: 'Generate', exact: true }));
-                    if (name === 'bot-look-missing') {
-                        await page.getByRole('link', { name: 'Venice', exact: true }).waitFor({ state: 'attached' });
-                    } else if (name === 'bot-look-blocked') {
-                        await page.getByText('This server does not allow generating pictures.', { exact: true }).waitFor({ state: 'attached' });
-                    } else {
-                        const madeWith = page.getByRole('button', { name: 'Made with Sample picture one', exact: true });
-                        await madeWith.waitFor({ state: 'attached' });
-                        if (name === 'bot-look-chooser') {
-                            await clickOnCanvas(page, madeWith);
-                            await page.getByRole('combobox', { name: 'Model', exact: true }).waitFor({ state: 'attached' });
+                    try {
+                        await focusSettled(page);
+                        await page.getByRole('radio', { name: 'Generate', exact: true }).press('Enter');
+                        if (name === 'bot-look-missing') {
+                            await page.getByRole('link', { name: 'Venice', exact: true }).waitFor({ state: 'attached' });
+                        } else if (name === 'bot-look-blocked') {
+                            await page.getByText('This server does not allow generating pictures.', { exact: true }).waitFor({ state: 'attached' });
+                        } else {
+                            await page.getByRole('textbox', { name: 'Description', exact: true }).waitFor({ state: 'attached' });
+                            const madeWith = page.getByRole('button', { name: 'Made with Sample picture one', exact: true });
+                            await madeWith.waitFor({ state: 'attached' });
+                            if (name === 'bot-look-chooser') {
+                                await madeWith.press('Enter');
+                                await page.getByRole('combobox', { name: 'Model', exact: true }).waitFor({ state: 'attached' });
+                            }
                         }
+                    } catch (cause) {
+                        await page.screenshot({ path: path.join(pictures, `${name}-failed-${width}-${theme}.png`) });
+                        await fs.writeFile(path.join(pictures, `${name}-failed-${width}-${theme}.txt`),
+                            await page.locator('body').ariaSnapshot());
+                        throw new Error(`${name}: ${errors.join('\n')}`, { cause });
                     }
                 }
                 if (name === 'sandbox-terminal') {
