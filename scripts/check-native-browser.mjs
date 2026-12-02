@@ -1292,6 +1292,7 @@ try {
                     : null;
                 const target = address;
                 if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'rule-checks-member'
+                    || name === 'bot-editor-limits'
                     || name === 'rule-checks-off' || name === 'sentence-rule-no-model' || name === 'sentence-rule-off'
                     || name === 'sentence-rule-reply'
                     || name === 'conversation-load-failed'
