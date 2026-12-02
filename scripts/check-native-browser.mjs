@@ -1321,7 +1321,8 @@ try {
                     await serverTools.scrollIntoViewIfNeeded();
                 }
                 if (name.startsWith('bot-look-')) {
-                    await page.getByRole('radio', { name: 'Generate', exact: true }).click();
+                    await focusSettled(page);
+                    await clickOnCanvas(page, page.getByRole('radio', { name: 'Generate', exact: true }));
                     if (name === 'bot-look-missing') {
                         await page.getByRole('link', { name: 'Venice', exact: true }).waitFor({ state: 'attached' });
                     } else if (name === 'bot-look-blocked') {
@@ -1330,7 +1331,7 @@ try {
                         const madeWith = page.getByRole('button', { name: 'Made with Sample picture one', exact: true });
                         await madeWith.waitFor({ state: 'attached' });
                         if (name === 'bot-look-chooser') {
-                            await madeWith.click();
+                            await clickOnCanvas(page, madeWith);
                             await page.getByRole('combobox', { name: 'Model', exact: true }).waitFor({ state: 'attached' });
                         }
                     }
