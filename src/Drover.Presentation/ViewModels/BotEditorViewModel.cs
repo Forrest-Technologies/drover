@@ -111,6 +111,11 @@ public sealed partial class BotEditorViewModel : ObservableObject
     public string? PictureAddress =>
         Draft?.Avatar.FileId is { } fileId ? api.FileAddress(SpaceId, fileId) : null;
 
+    public string? SheetAddress =>
+        Draft?.Avatar.SheetFileId is { } sheet ? api.FileAddress(SpaceId, sheet) : null;
+
+    public SpriteSheetBody? Sheet => Draft?.Avatar.Sheet;
+
     public IReadOnlyList<ModelConnectionSummary> Connections { get; private set; } = [];
 
     /// <summary>The models the chosen connection lists, or null while they load.</summary>

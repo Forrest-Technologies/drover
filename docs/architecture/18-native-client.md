@@ -287,7 +287,7 @@ Every component of the retired web client has a control of the same name in `src
 | Control | Notes |
 | --- | --- |
 | `ArrowKeyZone` | Mark an item with `ArrowKeyZone.IsItem="True"`. Arrow keys, Home, End move among items |
-| `Avatar` | `BotName` (the web's `Name`; every element already has a `Name`), `Hue`, `Seed`, `Size`, `ImageUrl`, `State`. Drawn from `BotLook` |
+| `Avatar` | `BotName` (the web's `Name`; every element already has a `Name`), `Hue`, `Seed`, `Size`, `ImageUrl`, `SheetUrl`, `Sheet`, `State`. Drawn from `BotLook`, a picture, or the frames of a sprite sheet |
 | `Badge` | `Text`, `Kind`, `Wraps` |
 | `Button` | `Kind`, and everything a platform button has: `Content`, `Command`, `Click`, `IsEnabled` (the web's `Disabled`) |
 | `CodeBlock` | `Code`, `CodeLanguage` (the web's `Language`; every element already has a `Language`) |
@@ -328,6 +328,20 @@ Native only, because the web does these in CSS:
 | `LiveLight` | Live states: thinking (breathes), writing (lit, still), work passing between bots (one pulse), with bloom |
 | `LiveStrip` (chat) | The live edge of a conversation: the trail, the ticker and the live edge mark the person chose (`LivenessStyle`), from `MessageListViewModel.Live` ([ADR 0030](../adr/0030-liveness-is-a-trail-a-ticker-and-a-live-edge.md)). One element to assistive technology, named with the state and the steps so far |
 | `Motion` | `Breathe`, `Arrive`, `Pulse`, `FadeIn`, `Type`, `Settle`, `Rest`, `Duration`. With reduced motion each leaves its element still |
+
+### Animated looks
+
+The Look card's `Animated` choice gives a bot a sprite sheet beside its picture. The person makes it from the
+picture or describes a character, then picks one of the picture options. The server makes one state at a time and
+the preview dialog shows every state's frames before `Use this animation` keeps the sheet; `Discard`, `Stop`, closing
+the dialog, or leaving the section keeps nothing. Each tile has `Play again` and `Make again`, and says
+`This state has a background.` when the server kept an opaque frame. A kept sheet is shown in the card at 96 px with
+a closed `States` disclosure, `Replace animation` and `Remove animation`.
+
+`Avatar` plays the loop of its current state from the sheet. Each state has its own frames and timing; `Idle` plays
+once and holds its last frame, `Rest` holds one still frame, reduced motion shows one still frame per state, and
+below 24 px the avatar shows one still frame. The frame clock is in `AvatarCanvas.cs`, the file the interface rule
+allows to move.
 
 ### Rules a control follows
 

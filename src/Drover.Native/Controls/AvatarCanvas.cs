@@ -247,3 +247,28 @@ internal sealed class AvatarCanvas : SKCanvasElement
 
     #endregion
 }
+
+
+/// <summary>The clock of one animated sheet, kept in the avatar's own animation file so nothing else ticks.</summary>
+internal sealed class AvatarSheetClock
+{
+    #region Private Fields
+
+    private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromMilliseconds(33) };
+
+    #endregion
+
+    #region Constructors
+
+    public AvatarSheetClock(Action tick) => clock.Tick += (_, _) => tick();
+
+    #endregion
+
+    #region Public Methods
+
+    public void Start() => clock.Start();
+
+    public void Stop() => clock.Stop();
+
+    #endregion
+}

@@ -1588,7 +1588,13 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
                 HandoffAddress: Addresses.Moment,
                 Pictures: parameters.Crew
                     .Where(bot => bot.Avatar?.FileId is not null)
-                    .ToDictionary(bot => bot.Id, bot => api.FileAddress(SpaceId, bot.Avatar!.FileId!.Value))),
+                    .ToDictionary(bot => bot.Id, bot => api.FileAddress(SpaceId, bot.Avatar!.FileId!.Value)),
+                SheetPictures: parameters.Crew
+                    .Where(bot => bot.Avatar?.SheetFileId is not null)
+                    .ToDictionary(bot => bot.Id, bot => api.FileAddress(SpaceId, bot.Avatar!.SheetFileId!.Value)),
+                Sheets: parameters.Crew
+                    .Where(bot => bot.Avatar?.Sheet is not null)
+                    .ToDictionary(bot => bot.Id, bot => bot.Avatar!.Sheet!)),
             Reader,
             session.Current is { } person ? new CardReader(person.UserId, ReadOnly, thread?.IsShared is true) : null)
         .OfferingVersions(idle: !ReadOnly && !loading && !LoadFailed && !sending && !changing && !Working && thread is not null)
@@ -1643,6 +1649,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         List.BotName = Bot.Name;
         List.BotHue = BotIdentity.Hue(Bot.Id);
         List.BotPicture = Bot.Avatar?.FileId is { } picture ? api.FileAddress(SpaceId, picture) : null;
+        List.BotSheetAddress = Bot.Avatar?.SheetFileId is { } sheet ? api.FileAddress(SpaceId, sheet) : null;
+        List.BotSheet = Bot.Avatar?.Sheet;
         List.Thinking = Thinking;
         List.Working = Working;
         List.Waiting = Waiting;

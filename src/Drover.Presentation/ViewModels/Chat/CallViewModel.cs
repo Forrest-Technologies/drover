@@ -153,6 +153,13 @@ public sealed class CallViewModel : ObservableObject, IAsyncDisposable
             ? api.FileAddress(session.Space!.Id, fileId)
             : null;
 
+    public string? SheetAddress =>
+        Bot?.Avatar?.SheetFileId is { } sheet
+            ? api.FileAddress(session.Space!.Id, sheet)
+            : null;
+
+    public SpriteSheetBody? Sheet => Bot?.Avatar?.Sheet;
+
     public Guid? ThreadId { get; private set; }
 
     public bool Muted => muted;

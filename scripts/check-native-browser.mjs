@@ -83,6 +83,16 @@ const spaceId = '00000000-0000-7000-8000-0000000000b1';
 const previewApiRequests = [];
 const unsettledRequests = new Set();
 const botId = '0196f1a0-0000-7000-8000-000000000004';
+const sheetFileId = '0196f1a0-0000-7000-8000-0000000000c1';
+const lookPictureFileId = '0196f1a0-0000-7000-8000-0000000000c2';
+const sampleSheet = {
+    frameWidth: 16,
+    frameHeight: 16,
+    states: Object.fromEntries([
+        'Rest', 'Thinking', 'Writing', 'Tool', 'Waiting', 'Idle', 'Failed',
+        'Talking', 'Yes', 'No', 'Excited', 'Curious', 'Sorry',
+    ].map(state => [state, [{ frame: 0, milliseconds: 500 }]])),
+};
 const connectionId = '0196f1a0-0000-7000-8000-000000000003';
 const fastConnectionId = '0196f1a0-0000-7000-8000-000000000013';
 const largeConnectionId = '0196f1a0-0000-7000-8000-000000000023';
@@ -453,6 +463,7 @@ const screens = [
     ['meet-bot-empty', '/setup/bot', 'Create your first bot'],
     ['bots', '/bots', 'Bots'],
     ['bot-editor', `/bots/${botId}`, 'Sample bot'],
+    ['bot-look-animated', `/bots/${botId}?section=look`, 'Sample bot'],
     ['bot-editor-limits', `/bots/${botId}?section=limits`, 'Sample bot'],
     ['bot-initiative', `/bots/${botId}/initiative`, 'Initiative for Sample bot'],
     ['sentence-rule', `/bots/${botId}?section=rules`, 'Sample bot'],
@@ -791,6 +802,9 @@ try {
                         acceptsBotRequests = route.request().postDataJSON().acceptsBotRequests;
                     }
                     body = { ...botDetail, acceptsBotRequests };
+                    if (current === 'bot-look-animated') {
+                        body.avatar = { fileId: lookPictureFileId, sheetFileId, sheet: sampleSheet };
+                    }
                     if (current === 'bot-editor-scroll-tools' || current === 'bot-editor-scroll-routines') {
                         body.instructions = longBotInstructions;
                     }
@@ -921,6 +935,10 @@ try {
                     }
 
                     await route.fulfill({ contentType: 'text/event-stream', body: ': connected\n\n' });
+                    return;
+                }
+                else if (address.endsWith(`/files/${sheetFileId}`)) {
+                    await route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(samplePng, 'base64') });
                     return;
                 }
                 else if (address.endsWith(`/files/${sampleFile.id}/native-preview`)) {

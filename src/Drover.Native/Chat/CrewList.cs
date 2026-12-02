@@ -79,6 +79,10 @@ public sealed class CrewList : Grid
 
     public Func<BotSummary, string?>? PictureOf { get; set; }
 
+    public Func<BotSummary, string?>? SheetAddressOf { get; set; }
+
+    public Func<BotSummary, SpriteSheetBody?>? SheetOf { get; set; }
+
     #endregion
 
     #region Private Methods
@@ -104,7 +108,9 @@ public sealed class CrewList : Grid
                 Working,
                 ForYou,
                 Handoffs.TryGetValue(bot.Id, out var handoff) ? handoff : null,
-                PictureOf?.Invoke(bot));
+                PictureOf?.Invoke(bot),
+                SheetAddressOf?.Invoke(bot),
+                SheetOf?.Invoke(bot));
         }
     }
 
@@ -259,7 +265,9 @@ public sealed class CrewList : Grid
             IReadOnlySet<Guid> working,
             IReadOnlyDictionary<Guid, Attention> forYou,
             Handoff? handoff,
-            string? picture)
+            string? picture,
+            string? sheetAddress,
+            SpriteSheetBody? sheet)
         {
             link.Address = Addresses.Talk(bot.Id);
             link.ShowCurrent(selected);
@@ -267,6 +275,8 @@ public sealed class CrewList : Grid
             avatar.BotName = bot.Name;
             avatar.Hue = BotIdentity.Hue(bot.Id);
             avatar.ImageUrl = picture;
+            avatar.SheetUrl = sheetAddress;
+            avatar.Sheet = sheet;
             avatar.State = working.Contains(bot.Id) ? AvatarState.Thinking : AvatarState.Rest;
             name.Text = bot.Name;
             attention.Attention = forYou.GetValueOrDefault(bot.Id);
