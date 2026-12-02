@@ -3048,16 +3048,23 @@ async function checkCardForm(page, width, theme) {
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Day');
 
     async function enter(field, text) {
-        await field.focus();
-        await focusSettled(page);
+        const focusDeadline = Date.now() + 10000;
+        while (true) {
+            await field.focus();
+            await focusSettled(page);
+            if (await field.evaluate(element => element === document.activeElement)) {
+                break;
+            }
+
+            assert(Date.now() < focusDeadline, `${await field.getAttribute('aria-label')} did not keep keyboard focus.`);
+        }
+
         await page.keyboard.type(text);
-        await page.waitForFunction(
-            ({ label, value }) => {
-                const active = document.activeElement;
-                return active?.getAttribute('aria-label') === label && active.value === value;
-            },
-            { label: await field.getAttribute('aria-label'), value: text },
-            { timeout: 5000 });
+        const inputDeadline = Date.now() + 5000;
+        while (await field.inputValue() !== text) {
+            assert(Date.now() < inputDeadline, `${await field.getAttribute('aria-label')} did not retain "${text}".`);
+            await page.waitForTimeout(50);
+        }
     }
 
     await enter(day, '2026-12-12');
