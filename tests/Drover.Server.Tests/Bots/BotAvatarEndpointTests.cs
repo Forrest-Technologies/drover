@@ -230,6 +230,7 @@ public sealed class BotAvatarEndpointTests(PostgresServer postgres) : ServerTest
     {
         var (client, _, spaceId) = await SeedOwner("attachment-look");
         var bot = await CreateBot(client, spaceId);
+        await AllowPictures(spaceId, bot.ModelConnectionId, bot.Model);
         var thread = await Read<ThreadSummary>(
             await client.Put($"{Space(spaceId)}/bots/{bot.Id}/main-thread"));
         var posted = await client.PostContent(
@@ -388,6 +389,23 @@ public sealed class BotAvatarEndpointTests(PostgresServer postgres) : ServerTest
                 new CreateBotRequest("Helper", "Answer briefly.", connection.Id, null)));
     }
 
+    private async Task AllowPictures(Guid spaceId, Guid connectionId, string model)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var provider = scope.ServiceProvider;
+        provider.GetRequiredService<TenantContext>().Set(spaceId, Guid.NewGuid());
+        await using var work = await provider.GetRequiredService<TenantScope>().Begin(Token);
+        provider.GetRequiredService<DroverDbContext>().ModelCatalog.Add(
+            new ModelCatalogEntry
+            {
+                ModelConnectionId = connectionId,
+                Model = model,
+                DisplayName = model,
+                Capabilities = new ModelCapabilities { Vision = true },
+            });
+        await work.Commit(Token);
+    }
+
     private static async Task<FileResponse> Upload(
         ApiClient client,
         Guid spaceId,
@@ -489,6 +507,12 @@ public sealed class BotAvatarEndpointTests(PostgresServer postgres) : ServerTest
 
 public sealed class HostedBotAvatarTests(PostgresServer postgres) : ServerTestBase(postgres)
 {
+    #region Private Fields
+
+    private readonly ScriptedModelProvider model = new(new ScriptedModel());
+
+    #endregion
+
     #region Properties
 
     protected override IReadOnlyDictionary<string, string?> Settings
@@ -526,6 +550,13 @@ public sealed class HostedBotAvatarTests(PostgresServer postgres) : ServerTestBa
         (uploaded.Width, uploaded.Height).Should().Be((BotPicture.Edge, BotPicture.Edge));
         uploaded.Size.Should().BeLessThan(photo.Length);
     }
+
+    #endregion
+
+    #region Overrides
+
+    protected override void ConfigureServices(IServiceCollection services) =>
+        services.AddSingleton<IModelClientProvider>(model);
 
     #endregion
 
