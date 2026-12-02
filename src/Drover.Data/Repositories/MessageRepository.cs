@@ -101,7 +101,7 @@ public sealed class MessageRepository(DroverDbContext db)
                 || message.CreatedAt == before.CreatedAt && message.Id.CompareTo(before.Id) < 0)
             .OrderBy(message => message.CreatedAt)
             .ThenBy(message => message.Id);
-        return priorPlaced.Concat(priorPending).TakeLast(count).ToList();
+        return [.. priorPlaced.Concat(priorPending).TakeLast(count)];
     }
 
     /// <summary>Recent private conversation text for a scheduled review, excluding routine messages and replies.</summary>
