@@ -116,6 +116,8 @@ public sealed class BotDraft
 
     public bool SuggestRules { get; set; } = true;
 
+    public bool InitiativeAllowed { get; set; } = true;
+
     /// <summary>
     /// Tool grants a person chose in the Sandbox section, by tool, applied through the tools API when the bot is saved
     /// and dropped when the changes are discarded.
@@ -166,6 +168,7 @@ public sealed class BotDraft
         MaxJudgedChecks = bot.RunLimits.MaxJudgedChecks,
         AcceptsBotRequests = bot.AcceptsBotRequests,
         SuggestRules = bot.SuggestRules,
+        InitiativeAllowed = bot.InitiativeAllowed,
     };
 
     /// <summary>
@@ -256,7 +259,8 @@ public sealed class BotDraft
                 MaxJudgedChecks),
             HandleFollowsName: !HandleChosen,
             AcceptsBotRequests: AcceptsBotRequests,
-            SuggestRules: SuggestRules);
+            SuggestRules: SuggestRules,
+            InitiativeAllowed: InitiativeAllowed);
 
     /// <summary>
     /// Clears the model settings the chosen model does not have, so a setting made for another model is not sent

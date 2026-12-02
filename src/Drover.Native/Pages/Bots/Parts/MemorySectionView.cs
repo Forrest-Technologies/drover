@@ -7,6 +7,8 @@ public sealed class MemorySectionView : EditorPart
 
     private readonly Switch remember;
 
+    private readonly Switch initiative;
+
     private readonly Select compaction;
 
     private readonly Select start;
@@ -27,6 +29,11 @@ public sealed class MemorySectionView : EditorPart
         : base(editor)
     {
         remember = new Switch { Label = MemorySectionFields.RememberLabel }.OnChanged(Quiet, on => Editor.Edit(draft => draft.MemoryEnabled = on));
+        initiative = new Switch
+        {
+            Label = "Allow initiative",
+            About = "Owners and admins can turn initiative off for this bot for everyone.",
+        }.OnChanged(Quiet, on => Editor.Edit(draft => draft.InitiativeAllowed = on));
         compaction = new Select { Label = MemorySectionFields.CompactionLabel }.OnChanged(Quiet, value => Editor.Edit(draft => draft.Compaction = value));
         start = new Select { Label = MemorySectionFields.CompactAtLabel }.OnChanged(Quiet, value => Editor.Edit(draft => MemorySectionFields.ChooseStart(draft, value)));
         compactAt = DraftField(MemorySectionFields.CompactAtTokensLabel, (draft, value) => draft.CompactAtTokens = value);
@@ -34,6 +41,7 @@ public sealed class MemorySectionView : EditorPart
         numbers.Children.Add(compactAt);
         numbers.Children.Add(keepRecent);
         Parts.Add(new StatusNote { Text = MemorySectionFields.Note });
+        Parts.Add(initiative);
         Parts.Add(remember);
         Parts.Add(compaction);
         Parts.Add(start);
@@ -51,6 +59,7 @@ public sealed class MemorySectionView : EditorPart
         var hint = MemorySectionFields.StartHint(Draft, model);
 
         remember.Show(Draft.MemoryEnabled);
+        initiative.Show(Draft.InitiativeAllowed);
         compaction.Show(MemorySectionFields.Strategies, Draft.Compaction);
         start.Show(MemorySectionFields.StartChoices(Draft), MemorySectionFields.StartChoice(Draft));
         startHint.Text = hint;
