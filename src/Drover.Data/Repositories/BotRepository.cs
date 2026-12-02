@@ -68,6 +68,18 @@ public sealed class BotRepository(DroverDbContext db)
     public Task<bool> AvatarUsesFile(Guid fileId, CancellationToken cancellationToken) =>
         db.Bots.AnyAsync(bot => bot.Avatar.FileId == fileId, cancellationToken);
 
+    public Task<bool> AvatarSheetUsedByAnotherBot(Guid botId, Guid fileId, CancellationToken cancellationToken) =>
+        db.Bots.AnyAsync(bot => bot.Id != botId && bot.Avatar.SheetFileId == fileId, cancellationToken);
+
+    public Task<bool> AvatarSheetUsesFile(Guid fileId, CancellationToken cancellationToken) =>
+        db.Bots.AnyAsync(bot => bot.Avatar.SheetFileId == fileId, cancellationToken);
+
+    /// <summary>A file of this space that belongs to a bot's look, with its size, or null.</summary>
+    public Task<StoredFile?> FindBotFile(Guid fileId, CancellationToken cancellationToken) =>
+        db.Files.AsNoTracking().SingleOrDefaultAsync(
+            file => file.Id == fileId && file.BotId != null,
+            cancellationToken);
+
     /// <summary>The bot that holds this handle, if it has not been removed.</summary>
     public Task<Bot?> FindBotByHandle(string handle, CancellationToken cancellationToken) =>
         db.Bots.AsNoTracking().SingleOrDefaultAsync(bot => bot.Handle == handle && bot.Status != BotStatus.Removed, cancellationToken);

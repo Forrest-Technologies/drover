@@ -50,6 +50,22 @@ public sealed class PolicyService(IOptions<DeploymentPolicyOptions> options, Acc
     public async Task<int> GetMaxGeneratedLookOptions(Guid spaceId, CancellationToken cancellationToken) =>
         MaxGeneratedLookOptions((await accounts.GetSpace(spaceId, cancellationToken))?.Settings ?? new SpaceSettings());
 
+    /// <summary>The most frames one state of an animated look may hold in the space.</summary>
+    public int MaxLookFramesPerState(SpaceSettings space) =>
+        Lower(space.MaxLookFramesPerState, Deployment.MaxLookFramesPerState);
+
+    /// <summary>The effective animated-look frame limit, read from the space settings.</summary>
+    public async Task<int> GetMaxLookFramesPerState(Guid spaceId, CancellationToken cancellationToken) =>
+        MaxLookFramesPerState((await accounts.GetSpace(spaceId, cancellationToken))?.Settings ?? new SpaceSettings());
+
+    /// <summary>The largest edge one animated-look frame may have in the space.</summary>
+    public int MaxLookFrameEdgePixels(SpaceSettings space) =>
+        Lower(space.MaxLookFrameEdgePixels, Deployment.MaxLookFrameEdgePixels);
+
+    /// <summary>The effective animated-look frame edge, read from the space settings.</summary>
+    public async Task<int> GetMaxLookFrameEdgePixels(Guid spaceId, CancellationToken cancellationToken) =>
+        MaxLookFrameEdgePixels((await accounts.GetSpace(spaceId, cancellationToken))?.Settings ?? new SpaceSettings());
+
     /// <summary>The budget of a run tree in the space: each deployment ceiling, or the space's own value if lower.</summary>
     public DelegationLimits Delegation(SpaceSettings space) =>
         new(
