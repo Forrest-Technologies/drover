@@ -62,6 +62,7 @@ internal sealed class AnthropicChatClient(
         var capture = new AnthropicHeaderCapture();
         using var client = CreateClient(capture);
         await using var updates = client.AsIChatClient(modelId).GetStreamingResponseAsync(messages, options, cancellation).GetAsyncEnumerator(cancellation);
+        ModelTokenUsage? usage = null;
 
         while (true)
         {
@@ -78,10 +79,33 @@ internal sealed class AnthropicChatClient(
 
             if (!hasNext)
             {
+                if (usage is not null)
+                {
+                    yield return new ModelChatUpdate([usage])
+                    {
+                        ModelId = modelId,
+                        Role = "assistant",
+                        Headers = capture.Headers,
+                    };
+                }
+
                 yield break;
             }
 
-            yield return ToModelUpdate(updates.Current) with { Headers = capture.Headers };
+            var update = ToModelUpdate(updates.Current);
+            foreach (var snapshot in update.Contents.OfType<ModelTokenUsage>())
+            {
+                usage = Merge(usage, snapshot);
+            }
+
+            var contents = update.Contents.Where(content => content is not ModelTokenUsage).ToList();
+            if (update.FinishReason is not null && usage is not null)
+            {
+                contents.Add(usage);
+                usage = null;
+            }
+
+            yield return update with { Contents = contents, Headers = capture.Headers };
         }
     }
 
@@ -410,6 +434,47 @@ internal sealed class AnthropicChatClient(
             counts.Remove(VendorCacheWrites);
             counts[CacheWriteTokens] = writes;
         }
+    }
+
+    private static ModelTokenUsage Merge(ModelTokenUsage? earlier, ModelTokenUsage later) => new(
+        Larger(later.InputTokens, earlier?.InputTokens),
+        Larger(later.OutputTokens, earlier?.OutputTokens),
+        Larger(later.TotalTokens, earlier?.TotalTokens))
+    {
+        CachedInputTokens = Larger(later.CachedInputTokens, earlier?.CachedInputTokens),
+        ReasoningTokens = Larger(later.ReasoningTokens, earlier?.ReasoningTokens),
+        AdditionalCounts = Merge(later.AdditionalCounts, earlier?.AdditionalCounts),
+    };
+
+    private static long? Larger(long? later, long? earlier) => (later, earlier) switch
+    {
+        ({ } current, { } previous) => Math.Max(current, previous),
+        ({ } current, null) => current,
+        (null, { } previous) => previous,
+        _ => null,
+    };
+
+    private static IReadOnlyDictionary<string, long>? Merge(
+        IReadOnlyDictionary<string, long>? later,
+        IReadOnlyDictionary<string, long>? earlier)
+    {
+        if (later is null)
+        {
+            return earlier;
+        }
+
+        if (earlier is null)
+        {
+            return later;
+        }
+
+        Dictionary<string, long> merged = new(earlier, StringComparer.Ordinal);
+        foreach (var (name, count) in later)
+        {
+            merged[name] = Math.Max(count, merged.GetValueOrDefault(name));
+        }
+
+        return merged;
     }
 
     private static ModelProviderException WithHeaders(ModelProviderException failure, IReadOnlyDictionary<string, string> headers) =>

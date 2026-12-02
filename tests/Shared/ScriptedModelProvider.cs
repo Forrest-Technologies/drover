@@ -35,8 +35,6 @@ public sealed class ScriptedModelProvider(ScriptedModel model, string kind = Scr
 
     public ModelTokenUsage UsagePerCall { get; set; } = new(10, 5, 15);
 
-    public IReadOnlyList<ModelTokenUsage>? UsageUpdatesPerCall { get; set; }
-
     public string Kind => kind;
 
     public Uri? FixedAddress { get; } = new("https://scripted-model.example.test/v1/");
@@ -145,13 +143,7 @@ public sealed class ScriptedModelProvider(ScriptedModel model, string kind = Scr
                 yield return new ModelChatUpdate([ToContent(output)]) { Role = "assistant" };
             }
 
-            var usage = provider.UsageUpdatesPerCall ?? [provider.UsagePerCall];
-            foreach (var update in usage)
-            {
-                yield return new ModelChatUpdate([update]) { Role = "assistant" };
-            }
-
-            yield return new ModelChatUpdate([])
+            yield return new ModelChatUpdate([provider.UsagePerCall])
             {
                 Role = "assistant",
                 FinishReason = turn.Any(output => output is ToolCallOutput) ? "tool_calls" : "stop",

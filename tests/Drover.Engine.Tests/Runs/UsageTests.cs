@@ -226,14 +226,24 @@ public sealed class UsageTests(PostgresServer postgres)
     public async Task Anthropic_and_AnthropicPlan_streamed_replies_record_positive_input_and_output_tokens(string kind)
     {
         var script = new ScriptedModel([new TextOutput("Hello.")]);
-        var provider = new ScriptedModelProvider(script, kind)
-        {
-            UsageUpdatesPerCall = [new ModelTokenUsage(12, 1, 13), new ModelTokenUsage(12, 9, 21)],
-        };
+        var handler = new AnthropicRunHandler();
+        var clients = new StaticHttpClientFactory(handler);
+        IModelClientProvider provider = kind == AnthropicProvider.ConnectionKind
+            ? new AnthropicProvider(clients)
+            : new AnthropicPlanProvider(clients, new StaticOptionsMonitor<AnthropicPlanSignInOptions>(new()));
+        var signIn = kind == AnthropicPlanSignIn.ConnectionKind ? new FakeModelSignIn(kind) : null;
         await using var world = await RunWorld.Create(
             postgres,
             script,
-            everyHost: services => services.AddSingleton<IModelClientProvider>(provider));
+            everyHost: services =>
+            {
+                services.AddSingleton<IModelClientProvider>(provider);
+
+                if (signIn is not null)
+                {
+                    services.AddSingleton<IModelSignIn>(signIn);
+                }
+            });
         await world.Read(async db =>
         {
             var connection = await db.ModelConnections.SingleAsync(found => found.Id == world.ConnectionId, RunWorld.Token);
@@ -244,7 +254,11 @@ public sealed class UsageTests(PostgresServer postgres)
             entry.Pricing = new ModelPricing();
             return true;
         });
-        world.StartHost();
+        var host = world.StartHost();
+        if (signIn is not null)
+        {
+            await ModelCredentialsTests.SignIn(world, host, signIn, world.UserId);
+        }
 
         var runId = await world.Post(await world.NewThread(), "Hi.");
         (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
@@ -510,6 +524,98 @@ public sealed class UsageTests(PostgresServer postgres)
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    private sealed class AnthropicRunHandler : HttpMessageHandler
+    {
+        #region Interface Implementations
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            if (request.Method == HttpMethod.Get)
+            {
+                var body = JsonSerializer.Serialize(new
+                {
+                    type = "model",
+                    id = "scripted",
+                    display_name = "Scripted",
+                    max_input_tokens = 200_000,
+                    max_tokens = 8_000,
+                    capabilities = new
+                    {
+                        image_input = new { supported = true },
+                        effort = new { supported = true },
+                        thinking = new { supported = true },
+                    },
+                });
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(body, Encoding.UTF8, "application/json"),
+                };
+            }
+
+            await request.Content!.ReadAsStringAsync(cancellationToken);
+            var stream = new StringBuilder();
+            Add("message_start", new
+            {
+                type = "message_start",
+                message = new
+                {
+                    id = "msg_run",
+                    type = "message",
+                    role = "assistant",
+                    model = "scripted",
+                    content = Array.Empty<object>(),
+                    usage = new { input_tokens = 12, output_tokens = 1 },
+                },
+            });
+            Add("content_block_start", new
+            {
+                type = "content_block_start",
+                index = 0,
+                content_block = new { type = "text", text = string.Empty },
+            });
+            Add("content_block_delta", new
+            {
+                type = "content_block_delta",
+                index = 0,
+                delta = new { type = "text_delta", text = "Hello." },
+            });
+            Add("content_block_stop", new { type = "content_block_stop", index = 0 });
+            Add(
+                "message_delta",
+                new
+                {
+                    type = "message_delta",
+                    delta = new { stop_reason = "end_turn" },
+                    usage = new { output_tokens = 9 },
+                });
+            Add("message_stop", new { type = "message_stop" });
+            var content = new StreamContent(new MemoryStream(Encoding.UTF8.GetBytes(stream.ToString())));
+            content.Headers.ContentType = new("text/event-stream");
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+
+            void Add(string name, object data) =>
+                stream.Append($"event: {name}\ndata: {JsonSerializer.Serialize(data)}\n\n");
+        }
+
+        #endregion
+    }
+
+    private sealed class StaticHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+    }
+
+    private sealed class StaticOptionsMonitor<T>(T current) : IOptionsMonitor<T>
+    {
+        public T CurrentValue => current;
+
+        public T Get(string? name) => current;
+
+        public IDisposable? OnChange(Action<T, string?> listener) => null;
     }
 
     #endregion

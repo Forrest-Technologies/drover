@@ -212,29 +212,27 @@ public sealed class ConversationStatusTests
     public void ConversationStatus_shows_tokens_for_finished_reply_without_text_and_when_cost_is_unknown()
     {
         var status = new ConversationStatusViewModel();
-        var reply = new ChatMessage("card", false, string.Empty)
+        var user = Guid.CreateVersion7();
+        var reply = new MessageView(
+            Guid.CreateVersion7(),
+            "assistant",
+            [
+                new PartView(
+                    "tool_call",
+                    ToolCallId: Guid.CreateVersion7(),
+                    ToolName: "conversation.show",
+                    Arguments: "{}"),
+            ],
+            IsStreaming: false,
+            Step: null)
         {
             RunId = run,
-            FinishesReply = true,
-            EndsReply = true,
-            Tools =
-            [
-                new ToolCard(
-                    Guid.CreateVersion7(),
-                    ToolPhase.Done,
-                    "Shown",
-                    "conversation.show",
-                    string.Empty,
-                    "{}",
-                    true,
-                    null,
-                    null,
-                    []),
-            ],
+            RunPrincipalUserId = user,
         };
+        var message = new[] { reply }.ToChatMessages(reader: new UsageReader(user, IsSpaceAdmin: false)).Single();
         var detail = new RunUsageDetail(run, "USD", new UsageFigure(null, 24, 9), null);
 
-        status.Show(new([reply]), _ => Task.FromResult(detail), NullLogger.Instance);
+        status.Show(new([message]), _ => Task.FromResult(detail), NullLogger.Instance);
 
         status.Line.Should().Be("In 24 · Out 9");
         status.Line.Should().NotContain("USD");
