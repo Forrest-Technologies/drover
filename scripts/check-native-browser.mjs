@@ -137,6 +137,31 @@ const botDetail = {
     memorySettings: { compaction: 'off' }, sandboxPolicy: 'own',
     sandboxSettings: { network: 'off', allowedHosts: [] }, sandboxSharedWith: [], buildLimits: {}, runLimits: {},
 };
+const initiativePlan = Array.from({ length: 45 }, (_, index) => ({
+    id: `0196f1a0-0000-7000-8000-${String(index + 1).padStart(12, '0')}`,
+    list: 'goals',
+    text: `Sample goal ${index + 1}`,
+    due: null,
+    source: 'person',
+    sourceRef: null,
+    updatedAt: `2026-11-18T00:${String(index % 60).padStart(2, '0')}:00Z`,
+}));
+const initiative = {
+    botAllowed: true,
+    deploymentAllowed: true,
+    level: 'draft',
+    sources: ['conversations', 'notes', 'tool_reads'],
+    quietHours: { start: '21:00', end: '07:00', timeZone: 'UTC' },
+    briefTime: '08:00',
+    dailyBudget: { cost: null, tokens: null },
+    budgetSpent: false,
+    spend: { cost: 0, currency: 'USD', inputTokens: 120, outputTokens: 30, hasUnpricedCalls: false },
+    actAfterUntrusted: 'ask',
+    mutedTopics: [],
+    kinds: { morningBrief: true, headsUp: true, readyDraft: true },
+    dreamApply: 'review',
+    plan: initiativePlan,
+};
 const longBotInstructions = Array.from({ length: 45 }, (_, index) => `Sample instruction ${index + 1}.`).join('\n');
 const conversationModels = [
     { model: bot.model, name: 'Sample default', connectionId, provider: 'Sample connection' },
@@ -440,6 +465,7 @@ const screens = [
     ['bot-editor', `/bots/${botId}`, 'Sample bot'],
     ['bot-look-animated', `/bots/${botId}?section=look`, 'Sample bot'],
     ['bot-editor-limits', `/bots/${botId}?section=limits`, 'Sample bot'],
+    ['bot-initiative', `/bots/${botId}/initiative`, 'Initiative for Sample bot'],
     ['sentence-rule', `/bots/${botId}?section=rules`, 'Sample bot'],
     ['sentence-rule-preview', `/bots/${botId}?section=rules`, 'Sample bot'],
     ['sentence-rule-unread', `/bots/${botId}?section=rules`, 'Sample bot'],
@@ -758,6 +784,7 @@ try {
                 }
                 else if (address.endsWith('/bots')) { body = current === 'meet-bot-empty' ? [] : current === 'conversation-unusable-tool-request' ? [bot, helperBot] : [bot]; }
                 else if (address.endsWith(`/bots/${botId}`)) { body = bot; }
+                else if (address.endsWith(`/bots/${botId}/initiative`)) { body = initiative; }
                 else if (address.endsWith('/look/options')) {
                     const hasImageModel = current !== 'bot-look-missing' && current !== 'bot-look-blocked';
                     body = {
@@ -1509,6 +1536,14 @@ try {
                 }
                 if (name === 'models') {
                     await checkRuleChecks(page, width, theme, finishDecisionTest);
+                }
+                if (name === 'bot-initiative') {
+                    await page.getByRole('heading', { name: 'Initiative for Sample bot', exact: true })
+                        .waitFor({ state: 'attached', timeout: 10000 });
+                    await page.getByRole('button', { name: 'See the game plan', exact: true }).dispatchEvent('click');
+                    await page.getByText('Sample goal 45', { exact: true }).waitFor({ state: 'attached', timeout: 10000 });
+                    assert.equal(await page.getByRole('button', { name: 'Show earlier entries', exact: true }).count(), 0);
+                    assert.equal(await page.getByRole('button', { name: 'Show later entries', exact: true }).count(), 0);
                 }
                 if (name === 'rule-checks-loading') {
                     await waitForShown(page, 'Loading rule checks.');
@@ -2592,10 +2627,16 @@ async function checkBotRequests(page, width, theme) {
     const accepts = page.getByLabel('Accept requests from other bots', { exact: true });
     await accepts.press('Space');
     const save = page.getByRole('button', { name: 'Save changes', exact: true });
-    await page.waitForFunction(() => {
-        const button = document.querySelector('[aria-label="Save changes"]');
-        return button && !button.disabled && button.getAttribute('aria-disabled') !== 'true';
-    });
+    const enabledAt = Date.now() + 15000;
+    let enabled = false;
+    while (Date.now() < enabledAt) {
+        if (await save.isEnabled()) {
+            enabled = true;
+            break;
+        }
+        await page.waitForTimeout(100);
+    }
+    assert(enabled, `The accept requests change did not make the bot editor dirty (checked: ${await accepts.getAttribute('aria-checked')}). ${errors.join('\n')}`);
     const [reply] = await Promise.all([
         page.waitForResponse(response => response.request().method() === 'PUT'
             && new URL(response.url()).pathname === `/api/spaces/${spaceId}/bots/${botId}/definition`),
@@ -2642,7 +2683,7 @@ async function checkLeavingWithEdits(page, address) {
         }
         await page.waitForTimeout(100);
     }
-    assert(enabled, 'The edit did not make the bot editor dirty.');
+    assert(enabled, `The edit did not make the bot editor dirty. ${errors.join('\n')}`);
 
     await page.goBack();
     await leavePrompt.waitFor({ state: 'attached', timeout: 15000 });

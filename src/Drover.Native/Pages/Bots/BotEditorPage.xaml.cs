@@ -242,6 +242,7 @@ public sealed partial class BotEditorPage : Screen
         handleRow.Children.Add(paused);
         menu.Items.Add(MenuEntry(BotEditorViewModel.DuplicateLabel, () => _ = Model.Duplicate()));
         menu.Items.Add(MenuEntry(BotEditorViewModel.SaveAsFileLabel, () => _ = Model.SaveAsFile(PlatformFiles.SaveText)));
+        menu.Items.Add(MenuEntry("Initiative", Model.OpenInitiative));
         menu.Items.Add(MenuEntry(BotEditorViewModel.SelectParentLabel, Model.AskToChooseParent));
         menu.Items.Add(pauseOrResume);
         menu.Items.Add(MenuEntry(BotEditorViewModel.RemoveLabel, Model.AskToRemove));

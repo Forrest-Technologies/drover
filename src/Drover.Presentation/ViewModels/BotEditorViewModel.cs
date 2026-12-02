@@ -656,6 +656,9 @@ public sealed partial class BotEditorViewModel : ObservableObject
         Notify();
     }
 
+    /// <summary>Opens the signed-in person's initiative settings and game plan for this bot.</summary>
+    public void OpenInitiative() => navigator.NavigateTo(Addresses.Initiative(BotId));
+
     public Task Duplicate() =>
         Try(
             async () =>
