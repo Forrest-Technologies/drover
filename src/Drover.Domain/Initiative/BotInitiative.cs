@@ -2,10 +2,10 @@ namespace Drover.Domain.Initiative;
 
 public enum InitiativeLevel
 {
-    Off,
-    Suggest,
     Draft,
+    Suggest,
     Act,
+    Off,
 }
 
 
