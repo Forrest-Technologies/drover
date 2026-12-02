@@ -422,6 +422,18 @@ public sealed class MessageRepository(DroverDbContext db)
     public Task<Message?> FindMessage(Guid id, CancellationToken cancellationToken) =>
         db.Messages.AsNoTracking().SingleOrDefaultAsync(message => message.Id == id, cancellationToken);
 
+    /// <summary>The note already written for one terminal child run, or null.</summary>
+    public Task<Message?> FindHandoffMessage(Guid childRunId, CancellationToken cancellationToken) =>
+        db.Messages.FromSql(
+                $"""
+                SELECT * FROM messages
+                WHERE parts @> jsonb_build_array(jsonb_build_object('type', 'handoff', 'child_run_id', {childRunId}))
+                ORDER BY id
+                LIMIT 1
+                """)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(cancellationToken);
+
     /// <summary>
     /// Puts the messages after the thread's last one, in order: new ones are added, pending ones get their position.
     /// A thread has one run working on it at a time, and the unique position index rejects a second writer that

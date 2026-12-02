@@ -19,6 +19,7 @@ public sealed class ThreadLine(
     RunEventRepository events,
     ToolCallRepository toolCalls,
     ThreadRepository threads,
+    HandoffNotes handoffs,
     TimeProvider time)
 {
     #region Private Fields
@@ -149,6 +150,7 @@ public sealed class ThreadLine(
 
             var cancelled = new RunStatusChanged(RunStatus.Cancelled.ToWireName(), child.StatusReason, null, child.Attempt, child.Usage.ToTotals());
             written.AddRange(await events.Append(root.Id, thread, [RunEventWriter.Event(child.Id, RunEventTypes.RunCancelled, cancelled)], cancellationToken));
+            await handoffs.Append(child, cancellationToken);
         }
 
         return written;
