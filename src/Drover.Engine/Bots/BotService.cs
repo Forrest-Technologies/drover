@@ -262,14 +262,26 @@ public sealed class BotService(
         };
         bot.Handle = edit.Handle;
         var formerAvatarFileId = bot.Avatar.FileId;
+        var formerSheetFileId = bot.Avatar.SheetFileId;
         bot.Avatar = edit.Avatar;
         if (formerAvatarFileId is { } replaced
             && replaced != bot.Avatar.FileId
             && !await bots.AvatarUsedByAnotherBot(bot.Id, replaced, cancellationToken)
+            && !await bots.AvatarSheetUsesFile(replaced, cancellationToken)
             && await files.FindFile(replaced, cancellationToken) is { BotId: not null } old)
         {
             files.Remove(old);
             await files.ReleaseBytes(old.SpaceId, old.Size, cancellationToken);
+        }
+
+        if (formerSheetFileId is { } replacedSheet
+            && replacedSheet != bot.Avatar.SheetFileId
+            && !await bots.AvatarSheetUsedByAnotherBot(bot.Id, replacedSheet, cancellationToken)
+            && !await bots.AvatarUsesFile(replacedSheet, cancellationToken)
+            && await files.FindFile(replacedSheet, cancellationToken) is { BotId: not null } oldSheet)
+        {
+            files.Remove(oldSheet);
+            await files.ReleaseBytes(oldSheet.SpaceId, oldSheet.Size, cancellationToken);
         }
         bot.DescriptionForBots = edit.DescriptionForBots;
         bot.AcceptsBotRequests = edit.AcceptsBotRequests ?? bot.AcceptsBotRequests;
@@ -793,26 +805,66 @@ public sealed class BotService(
             : null;
     }
 
-    private async Task<string?> FindAvatarProblem(BotAvatar avatar, CancellationToken cancellationToken)
+    private async Task<string?> FindAvatarProblem(
+        BotAvatar avatar,
+        CancellationToken cancellationToken)
     {
         if (avatar.Emoji is { Length: > MaxSymbolLength })
         {
             return $"Keep the avatar symbol to {MaxSymbolLength} characters.";
         }
 
-        if (avatar.FileId is not { } fileId)
+        if (avatar.FileId is { } fileId)
         {
-            return null;
+            if (!await bots.FileExists(fileId, cancellationToken))
+            {
+                return "The avatar picture is not a file of this space.";
+            }
+
+            if (!await bots.AvatarFileExists(fileId, cancellationToken))
+            {
+                return "The avatar picture must be a square PNG, JPEG, or WebP file.";
+            }
         }
 
-        if (!await bots.FileExists(fileId, cancellationToken))
+        if (avatar.SheetFileId is not { } sheetFileId)
         {
-            return "The avatar picture is not a file of this space.";
+            return avatar.Sheet is null ? null : "Choose a sheet for the animation.";
         }
 
-        return !await bots.AvatarFileExists(fileId, cancellationToken)
-            ? "The avatar picture must be a square PNG, JPEG, or WebP file."
-            : null;
+        if (avatar.Sheet is not { } sheet)
+        {
+            return "The animation needs a description of its frames.";
+        }
+
+        if (tenant.SpaceId is not { } spaceId)
+        {
+            return "The animation needs a space.";
+        }
+
+        var file = await bots.FindBotFile(sheetFileId, cancellationToken);
+        if (file is null
+            || file.BotId is null
+            || file.ContentType != "image/png")
+        {
+            return "The animation sheet must be a PNG picture of this space.";
+        }
+
+        if (file.Width is not { } width
+            || width <= 0
+            || file.Height is not { } height
+            || height <= 0)
+        {
+            return "The animation sheet must be a PNG picture of this space.";
+        }
+
+        var check = SpriteSheetRules.Validate(
+            sheet,
+            width,
+            height,
+            await policies.GetMaxLookFramesPerState(spaceId, cancellationToken),
+            await policies.GetMaxLookFrameEdgePixels(spaceId, cancellationToken));
+        return check.Refusal;
     }
 
     private async Task<string?> FindModelProblem(BotEdit edit, CancellationToken cancellationToken)

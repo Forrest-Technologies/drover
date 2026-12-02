@@ -271,6 +271,12 @@ A new theme is a new file in that folder that passes the checks. A theme that sh
 A bot with a picture has no visor. While it works, the picture has a static ring in the state color and the state
 remains in words; at rest there is no ring. If the picture fails to load, the seeded character takes its place.
 
+A bot with an animated look plays the loop of its current state from its sheet. The run states are Rest, Thinking,
+Writing, Tool, Waiting, Idle and Failed; the expression states Talking, Yes, No, Excited, Curious and Sorry fall back
+to Writing and Rest when a sheet leaves one out. Nothing loops while nothing happens. The idle loop plays once when the
+bot becomes idle and then holds a still frame. Below 24 px it shows one still frame. Under reduced motion each state
+shows one still frame and the state remains in words.
+
 ## Key screens
 
 ### 1. Conversations
