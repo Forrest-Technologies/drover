@@ -3600,9 +3600,9 @@ async function checkReactions(page, width, theme) {
     const replyBox = await reply.boundingBox();
     const personBox = await person.boundingBox();
     assert.ok(replyBox && personBox, 'The two messages are laid out.');
-    // Press the bubble's own edge, not the selectable words, so the hold opens the menu and selects nothing.
-    const pressX = replyBox.x + replyBox.width + 4;
-    const pressY = replyBox.y + replyBox.height / 2;
+    // Press the bubble's own top padding, not the selectable words, so the hold opens the menu and selects nothing.
+    const pressX = replyBox.x + replyBox.width / 2;
+    const pressY = replyBox.y - 4;
     await page.mouse.move(pressX, pressY);
     await page.mouse.down();
     await page.waitForTimeout(900);
