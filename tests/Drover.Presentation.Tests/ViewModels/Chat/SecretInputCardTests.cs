@@ -60,10 +60,33 @@ public sealed class SecretInputCardTests
             .Single(file => file.Path == "Platforms/Android/AndroidTextEditor.cs").Text;
 
         native.Should().Contain("editor.ExcludeFromSaveAndAutofill();");
-        native.Should().Contain("PlatformFields.Name(\"Secret value\", \"off\")");
+        native.Should().Contain("PlatformFields.Name(\"Secret value\", \"new-password\")");
         native.Should().NotContain("<form");
         android.Should().Contain("ImportantForAutofill = Android.Views.ImportantForAutofill.No");
         android.Should().Contain("SaveEnabled = false");
+    }
+
+    [Fact]
+    public void The_secret_field_starts_masked_and_only_the_person_can_reveal_it()
+    {
+        var native = Repository.NativeFiles(".cs").Single(file => file.Path == "Chat/SecretInputCall.cs").Text;
+        var android = Repository.NativeFiles(".cs")
+            .Single(file => file.Path == "Platforms/Android/AndroidTextEditor.cs").Text;
+        var presentation = Repository.PresentationFiles(".cs")
+            .Single(file => file.Path == "ViewModels/Chat/SecretInputCallViewModel.cs").Text;
+
+        native.Should().Contain("private bool masked = true;");
+        native.Should().Contain("private readonly Button reveal = new() { Content = \"Show\", Kind = ButtonKind.Quiet };");
+        native.Should().Contain("reveal.Click += (_, _) => ToggleReveal();");
+        native.Should().Contain("box.PasswordRevealMode = masked ? PasswordRevealMode.Hidden : PasswordRevealMode.Visible;");
+        native.Should().Contain("editor.SetMasked(masked);");
+        native.Should().Contain("AutomationProperties.SetName(reveal, masked ? \"Show the secret value\" : \"Hide the secret value\");");
+        native.Should().NotContain("masked = false;");
+        android.Should().Contain("public void SetMasked(bool masked)");
+        android.Should().Contain("TextVariationPassword");
+        presentation.Should().NotContain("Revealed");
+        presentation.Should().NotContain("Masked");
+        presentation.Should().NotContain("string Value");
     }
 
     #endregion

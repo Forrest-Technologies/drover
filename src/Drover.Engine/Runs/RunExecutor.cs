@@ -775,7 +775,23 @@ public sealed partial class RunExecutor(
         var placed = await session.Tenant.Transact(
             services => services.GetRequiredService<ThreadLine>().PlaceMessagesOf(loaded.Run, loaded.Thread, CancellationToken.None),
             CancellationToken.None);
-        await session.Writer.Write(null, [.. RecoveryEvents(session, loaded), .. session.Delivered(placed)]);
+        await session.Writer.Write(
+            async (services, produced) =>
+            {
+                var recovered = await ExpireClaimedSecrets(services, loaded, CancellationToken.None);
+
+                foreach (var stored in RecoveryEvents(session, loaded, recovered))
+                {
+                    produced.Add(stored);
+                }
+
+                foreach (var stored in session.Delivered(placed))
+                {
+                    produced.Add(stored);
+                }
+
+                return true;
+            });
 
         if (FindReasonNotToStart(loaded) is { } refusal)
         {
@@ -1110,12 +1126,45 @@ public sealed partial class RunExecutor(
     #region Recovery
 
     /// <summary>
+    /// Answers a secret call a dead worker left claimed, so the run never waits on a value that may already have been
+    /// typed. The call is never retried, and only its result and the screen it held change.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, ToolCall>> ExpireClaimedSecrets(
+        IServiceProvider services,
+        LoadedRun loaded,
+        CancellationToken cancellationToken)
+    {
+        var expired = new Dictionary<Guid, ToolCall>();
+        var calls = services.GetRequiredService<ToolCallRepository>();
+
+        foreach (var row in loaded.UnsettledRows)
+        {
+            if (row.Status is not ToolCallStatus.Claimed || !ComputerTools.IsAskSecret(row.ToolName))
+            {
+                continue;
+            }
+
+            if (await calls.GetToolCallForUpdate(row.Id, cancellationToken) is { Status: ToolCallStatus.Claimed } call
+                && ComputerTools.IsAskSecret(call.ToolName))
+            {
+                ToolDecisions.Expire(call, "The value was not confirmed typed.", time.GetUtcNow());
+                expired[call.Id] = call;
+            }
+        }
+
+        return expired;
+    }
+
+    /// <summary>
     /// What the log needs before the run goes on: that it started (again), and the end of anything an earlier worker
     /// left open. A step whose model call was cut off is discarded, or completed if its message did reach the
     /// thread. A tool call the log never saw finish is closed with what its row says, or as interrupted; a read-only
     /// one that was running is left open, because the runtime runs it again.
     /// </summary>
-    private IEnumerable<NewRunEvent> RecoveryEvents(RunSession session, LoadedRun loaded)
+    private IEnumerable<NewRunEvent> RecoveryEvents(
+        RunSession session,
+        LoadedRun loaded,
+        IReadOnlyDictionary<Guid, ToolCall> recovered)
     {
         var run = loaded.Run;
         yield return RunEventWriter.Event(
@@ -1132,7 +1181,9 @@ public sealed partial class RunExecutor(
 
         foreach (var callId in loaded.UnsettledCalls)
         {
-            var row = loaded.UnsettledRows.FirstOrDefault(call => call.Id == callId);
+            var row = recovered.TryGetValue(callId, out var recoveredRow)
+                ? recoveredRow
+                : loaded.UnsettledRows.FirstOrDefault(call => call.Id == callId);
 
             if (row?.Status is ToolCallStatus.PendingApproval or ToolCallStatus.Claimed or ToolCallStatus.Approved)
             {

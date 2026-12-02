@@ -104,5 +104,15 @@ internal sealed class AndroidTextEditor : UserControl
         }
     }
 
+    public void SetMasked(bool masked)
+    {
+        var editor = Editor;
+        var selection = editor.SelectionEnd;
+        editor.InputType = masked
+            ? Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextVariationPassword
+            : Android.Text.InputTypes.ClassText;
+        editor.SetSelection(Math.Min(selection, editor.Text?.Length ?? 0));
+    }
+
     #endregion
 }

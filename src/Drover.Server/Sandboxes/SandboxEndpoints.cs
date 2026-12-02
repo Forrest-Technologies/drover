@@ -188,13 +188,17 @@ public static class SandboxEndpoints
             return false;
         }
 
-        if (!body.TryGetProperty("x", out var xValue) || !xValue.TryGetInt32(out var x))
+        if (!body.TryGetProperty("x", out var xValue)
+            || xValue.ValueKind is not JsonValueKind.Number
+            || !xValue.TryGetInt32(out var x))
         {
             problem = "The field x must be a whole number.";
             return false;
         }
 
-        if (!body.TryGetProperty("y", out var yValue) || !yValue.TryGetInt32(out var y))
+        if (!body.TryGetProperty("y", out var yValue)
+            || yValue.ValueKind is not JsonValueKind.Number
+            || !yValue.TryGetInt32(out var y))
         {
             problem = "The field y must be a whole number.";
             return false;

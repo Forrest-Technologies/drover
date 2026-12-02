@@ -271,6 +271,44 @@ public sealed class SandboxControlApiTests(PostgresServer postgres) : ServerTest
 
     #endregion
 
+    #region Secret Input
+
+    [Fact]
+    public async Task A_secret_input_with_a_bad_body_is_a_named_bad_request_and_never_logs_the_value()
+    {
+        var (client, spaceId, botId) = await DesktopBot("secret-body");
+        var route = $"{Space(spaceId)}/bots/{botId}/sandbox/secret-input";
+        var value = $"value-{Guid.NewGuid():N}";
+
+        var malformed = await client.PostContent(
+            route,
+            new StringContent("{", Encoding.UTF8, "application/json"));
+        var stringX = await client.PostContent(
+            route,
+            JsonContent.Create(new { toolCallId = Guid.CreateVersion7(), value, x = "10", y = 20 }));
+        var overlong = await client.PostContent(
+            route,
+            JsonContent.Create(new
+            {
+                toolCallId = Guid.CreateVersion7(),
+                value = new string('x', DesktopCommands.MaxTypedCharacters + 1),
+                x = 10,
+                y = 20,
+            }));
+
+        malformed.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        stringX.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await Title(stringX)).Should().Contain("field x");
+        overlong.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await Title(overlong)).Should().Contain("value");
+        Logs.AllText().Should().NotContain(value);
+        provider.Commands.Should().BeEmpty();
+        (await AuditActions(spaceId)).Where(action => action.StartsWith("sandbox.", StringComparison.Ordinal))
+            .Should().BeEmpty();
+    }
+
+    #endregion
+
     #region Sandbox Fixtures
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";

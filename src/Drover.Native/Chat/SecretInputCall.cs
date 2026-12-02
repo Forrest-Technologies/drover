@@ -30,6 +30,8 @@ public sealed class SecretInputCall : Grid
 
     private readonly TextBlock warning = Pieces.Quiet(null);
 
+    private readonly Button reveal = new() { Content = "Show", Kind = ButtonKind.Quiet };
+
     private readonly Button send = new() { Content = "Type it in" };
 
     private readonly Button cancel = new() { Content = "Cancel", Kind = ButtonKind.Quiet };
@@ -41,6 +43,8 @@ public sealed class SecretInputCall : Grid
     private int targetY;
 
     private bool loaded;
+
+    private bool masked = true;
 
     private bool secure;
 
@@ -64,11 +68,14 @@ public sealed class SecretInputCall : Grid
                 model.Card?.Width ?? 1024,
                 model.Card?.Height ?? 768);
         };
+        reveal.Click += (_, _) => ToggleReveal();
         send.Click += Send;
-        cancel.Click += async (_, _) => await model.Cancel();
+        cancel.Click += async (_, _) => await Cancel();
         SetInputName();
+        UpdateReveal();
 
         var actions = new FlowPanel { Gap = Tokens.Number("DvSpace2") };
+        actions.Children.Add(reveal);
         actions.Children.Add(send);
         actions.Children.Add(cancel);
         var column = new StackPanel { Spacing = Tokens.Number("DvSpace3") };
@@ -91,13 +98,15 @@ public sealed class SecretInputCall : Grid
 
         Loaded += async (_, _) =>
         {
+            ResetMask();
             SetSecure(open: true);
-            PlatformFields.Name("Secret value", "off");
+            PlatformFields.Name("Secret value", "new-password");
             loaded = true;
             await model.Load();
         };
         Unloaded += (_, _) =>
         {
+            ResetMask();
             ClearInput();
             PlatformFields.Name("Secret value", null);
             SetSecure(open: false);
@@ -186,6 +195,8 @@ public sealed class SecretInputCall : Grid
         warning.Text = model.Warning;
         problem.Text = model.Problem;
         send.IsEnabled = cancel.IsEnabled = !model.Sending && model.Card is not null;
+        reveal.IsEnabled = send.IsEnabled;
+        reveal.Visibility = input.Visibility;
         send.Visibility = cancel.Visibility =
             model.Secret.Phase is SecretInputPhase.Asked ? Visibility.Visible : Visibility.Collapsed;
         picture.Visibility = model.Card is null ? Visibility.Collapsed : Visibility.Visible;
@@ -199,6 +210,7 @@ public sealed class SecretInputCall : Grid
 
         if (loaded && model.Secret.Phase is not SecretInputPhase.Asked)
         {
+            ResetMask();
             ClearInput();
             SetSecure(open: false);
         }
@@ -207,8 +219,51 @@ public sealed class SecretInputCall : Grid
     private async void Send(object sender, RoutedEventArgs args)
     {
         var value = ReadInput();
+        ResetMask();
         ClearInput();
         await model.Send(value, targetX, targetY);
+    }
+
+    private async Task Cancel()
+    {
+        ResetMask();
+        ClearInput();
+        await model.Cancel();
+    }
+
+    private void ToggleReveal()
+    {
+        masked = !masked;
+        ApplyMask();
+        UpdateReveal();
+    }
+
+    private void ResetMask()
+    {
+        masked = true;
+        ApplyMask();
+        UpdateReveal();
+    }
+
+    private void ApplyMask()
+    {
+#if ANDROID
+        if (input is AndroidTextEditor editor)
+        {
+            editor.SetMasked(masked);
+        }
+#else
+        if (input is PasswordBox box)
+        {
+            box.PasswordRevealMode = masked ? PasswordRevealMode.Hidden : PasswordRevealMode.Visible;
+        }
+#endif
+    }
+
+    private void UpdateReveal()
+    {
+        reveal.Content = masked ? "Show" : "Hide";
+        AutomationProperties.SetName(reveal, masked ? "Show the secret value" : "Hide the secret value");
     }
 
 #if ANDROID

@@ -17,6 +17,15 @@ public sealed class SecretInputService(
 
     private const string NotWaiting = "This secret request is no longer waiting, so nothing was typed.";
 
+    private const string NotConfirmedTyped = "The value was not confirmed typed.";
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>Runs after the value is typed and before the call is finalized. A test uses it to leave the claim open, as a crash would. Not used outside tests.</summary>
+    internal Func<CancellationToken, Task>? BeforeFinish { get; set; }
+
     #endregion
 
     #region Public Methods
@@ -132,18 +141,33 @@ public sealed class SecretInputService(
             logger.LogInformation(
                 "The secret input request for tool call {ToolCallId} was cancelled; its outcome is unknown",
                 call.Id);
-            note = "The value was not confirmed typed.";
+            note = NotConfirmedTyped;
+        }
+
+        if (BeforeFinish is { } beforeFinish)
+        {
+            await beforeFinish(cancellationToken);
         }
 
         using var finalizing = new CancellationTokenSource(TimeSpan.FromSeconds(30), time);
-        await Finish(
-            spaceId,
-            userId,
-            claimed.Run!,
-            call,
-            note is null,
-            note,
-            finalizing.Token);
+        try
+        {
+            await Finish(
+                spaceId,
+                userId,
+                claimed.Run!,
+                call,
+                note is null,
+                note,
+                finalizing.Token);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogError(exception, "Secret input for tool call {ToolCallId} could not be finalized", call.Id);
+            await ExpireQuietly(spaceId, userId, claimed.Run!, call);
+            throw;
+        }
+
         return new(true);
     }
 
@@ -215,6 +239,50 @@ public sealed class SecretInputService(
     {
         var found = await Find(spaceId, userId, botId, initial.Id, ToolCallStatus.Claimed, cancellationToken);
         return found.Refusal is not null ? NotWaiting : null;
+    }
+
+    /// <summary>
+    /// Closes a claim whose final write failed, so the run does not wait for a value that was already typed. The value
+    /// is never retyped, and a failure here is left for recovery to answer.
+    /// </summary>
+    private async Task ExpireQuietly(Guid spaceId, Guid userId, Run run, ToolCall initial)
+    {
+        using var closing = new CancellationTokenSource(TimeSpan.FromSeconds(30), time);
+        try
+        {
+            await scopes.For(spaceId, userId).Transact(
+                async services =>
+                {
+                    var runs = services.GetRequiredService<RunRepository>();
+                    var root = await runs.GetRunForUpdate(run.RootRunId, closing.Token);
+                    var call = await services.GetRequiredService<ToolCallRepository>()
+                        .GetToolCallForUpdate(initial.Id, closing.Token);
+
+                    if (root is null || call is not { Status: ToolCallStatus.Claimed })
+                    {
+                        return;
+                    }
+
+                    var asking = call.RunId == root.Id
+                        ? root
+                        : await runs.GetRunForUpdate(call.RunId, closing.Token);
+                    if (asking is null)
+                    {
+                        return;
+                    }
+
+                    ToolDecisions.Expire(call, NotConfirmedTyped, time.GetUtcNow());
+                    await ReleaseScreen(root, asking, call, services, closing.Token);
+                },
+                closing.Token);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning(
+                exception,
+                "A claimed secret input for tool call {ToolCallId} could not be closed",
+                initial.Id);
+        }
     }
 
     private async Task Finish(

@@ -348,6 +348,69 @@ public sealed class SecretInputTests(PostgresServer postgres)
 
     #endregion
 
+    #region Recovery
+
+    [Fact]
+    public async Task A_claimed_secret_left_by_a_crash_is_answered_not_confirmed_typed_and_frees_the_screen()
+    {
+        var provider = SecretProvider();
+        var script = new ScriptedModel(
+            [new ToolCallOutput("secret", "computer_ask_secret", FirstAsk)],
+            [new TextOutput("Typed.")],
+            [new ToolCallOutput("click", "computer_click", """{"x":20,"y":30}""")],
+            [new TextOutput("Clicked.")]);
+        await using var world = await SecretWorld(provider, script, SandboxPolicy.Subtree);
+        var member = await world.AddMember(MembershipRole.Member);
+        var host = world.StartHost();
+        var (runId, call) = await Ask(world);
+        var value = $"value-{Guid.NewGuid():N}";
+        var typed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        Secrets(host).BeforeFinish = async cancellationToken =>
+        {
+            typed.TrySetResult();
+            await hold.Task.WaitAsync(cancellationToken);
+        };
+
+        var submitting = Submit(host, world, call.Id, value);
+        await typed.Task.WaitAsync(RunWorld.Token);
+        (await world.ReadToolCalls(runId)).Single().Status.Should().Be(ToolCallStatus.Claimed);
+
+        await host.Kill();
+        hold.TrySetResult();
+        try
+        {
+            await submitting.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        catch (Exception)
+        {
+            // The process died before its final write, as this test means it to.
+        }
+
+        world.StartHost();
+        var finished = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
+        finished.Status.Should().Be(RunStatus.Completed);
+        finished.StatusReason.Should().NotBe(RunReasons.AwaitingTakeover);
+
+        var row = (await world.ReadToolCalls(runId)).Single();
+        row.Status.Should().Be(ToolCallStatus.Denied);
+        var result = row.Result!.Value;
+        result.EnumerateObject().Select(property => property.Name).Should().Equal("typed", "note");
+        result.GetProperty("typed").GetBoolean().Should().BeFalse();
+        result.GetProperty("note").GetString().Should().Be("The value was not confirmed typed.");
+        provider.Commands.Count(command => command.StandardInput != null).Should().Be(1);
+
+        var other = await world.NewSharedThread();
+        provider.Commands.Clear();
+        var after = await PostAs(world, other, member);
+        (await world.WaitForStatus(after, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
+        (await world.ReadToolCalls(after)).Single().Result!.Value.GetProperty("done").GetBoolean().Should().BeTrue();
+        provider.Commands.Count(command => command.Program == "xdotool" && command.Arguments.Contains("click")).Should().Be(1);
+    }
+
+    #endregion
+
     #region Test Setup
 
     private static ScriptedModel Script() =>
