@@ -492,6 +492,8 @@ public static class Conversations
             RefusalLimit = refusalLimit,
             LimitsHref = limitsHref,
             ChildPicture = handover.PictureOf(child),
+            ChildSheetAddress = handover.SheetPictureOf(child),
+            ChildSheet = handover.SheetOf(child),
             ChatHref = canOpenTargetChat && call.Delegation is { HandoffMessageId: { } note }
                 ? handover.HandoffAddress?.Invoke(child, note)
                 : null,

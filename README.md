@@ -55,10 +55,11 @@ If you grant the crew tools, a bot can list, create, edit, and remove bots below
 
 Each run has a token cap. The hosted preset also limits a run to 50 model calls. Without a model-call limit, the run still stops after 200 calls that report no token use. Self-hosted operators can raise or remove that safeguard. Handoffs stop at five levels or when they reach their cost budget. The hosted preset caps a delegation tree at 50 runs. On your own server, you can raise these defaults. If a run or handoff hits a limit, the conversation card names the limit and shows the usage and cap. Editors can open that bot's Limits settings from the card.
 
-Each bot gets a character drawn from a set of parts (head, visor, top, mark, tilt, and color), or a square picture
-uploaded from the bot editor. A space with an image model can generate picture options too. The visor or picture ring
-shows whether the bot is thinking, writing, running a tool, or failed. The same state shows in words for screen
-readers and for anyone who turns motion off.
+Each bot gets a character drawn from a set of parts (head, visor, top, mark, tilt, and color), a square picture
+uploaded from the bot editor, or an animated look made from that picture. A space with an image model can generate
+picture options too. The visor, picture ring or animation shows whether the bot is thinking, writing, running a
+tool, waiting, idle, or failed. The same state shows in words for screen readers and for anyone who turns motion
+off.
 
 ### Conversations
 

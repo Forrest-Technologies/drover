@@ -61,6 +61,10 @@ public sealed class MessageListViewModel : ObservableObject
 
     public string? BotPicture { get; set; }
 
+    public string? BotSheetAddress { get; set; }
+
+    public SpriteSheetBody? BotSheet { get; set; }
+
     /// <summary>The bot that wrote the messages a person would have, on a bot's side of work handed to it.</summary>
     public string? Asker { get; set; }
 

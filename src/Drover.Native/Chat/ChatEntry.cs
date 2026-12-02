@@ -14,6 +14,10 @@ public sealed record ChatEntryParameters(string BotName, int BotHue)
 
     public string? BotPicture { get; init; }
 
+    public string? BotSheetAddress { get; init; }
+
+    public SpriteSheetBody? BotSheet { get; init; }
+
     public MessageTimeFormat TimeFormat { get; init; }
 
     /// <summary>True inside work handed to another bot: no head beside each message, the card has it.</summary>
@@ -669,6 +673,8 @@ public sealed class ChatEntry : ContentControl
         head.BotName = parameters.BotName;
         head.Hue = parameters.BotHue;
         head.ImageUrl = parameters.BotPicture;
+        head.SheetUrl = parameters.BotSheetAddress;
+        head.Sheet = parameters.BotSheet;
         head.State = message.Tools.Any(tool => tool.IsLive)
             ? AvatarState.Tool
             : message switch
@@ -1095,6 +1101,8 @@ public sealed class ChatEntry : ContentControl
         {
             BotId = work.ChildId,
             BotPicture = work.ChildPicture,
+            BotSheetAddress = work.ChildSheetAddress,
+            BotSheet = work.ChildSheet,
             Compact = true,
             TimeFormat = parameters.TimeFormat,
             Decide = parameters.Decide,

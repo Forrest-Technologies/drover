@@ -38,6 +38,44 @@ public sealed partial class DroverApi
             new ProgressContent(content, size, progress),
             cancellationToken);
 
+    public Task<AnimatedLookPreviewBody> StartBotAnimation(
+        Guid spaceId,
+        Guid botId,
+        StartAnimatedLookRequest request,
+        CancellationToken cancellationToken = default) =>
+        Post<AnimatedLookPreviewBody>($"{Space(spaceId)}/bots/{botId}/look/animation", request, cancellationToken);
+
+    public Task<AnimatedLookPreviewBody> GenerateBotAnimationState(
+        Guid spaceId,
+        Guid botId,
+        string previewId,
+        string state,
+        CancellationToken cancellationToken = default) =>
+        Post<AnimatedLookPreviewBody>(
+            $"{Space(spaceId)}/bots/{botId}/look/animation/{previewId}/states/{Uri.EscapeDataString(state)}",
+            null,
+            cancellationToken);
+
+    public Task<BotDetail> AcceptBotAnimation(
+        Guid spaceId,
+        Guid botId,
+        string previewId,
+        CancellationToken cancellationToken = default) =>
+        Post<BotDetail>($"{Space(spaceId)}/bots/{botId}/look/animation/{previewId}/accept", null, cancellationToken);
+
+    public Task DiscardBotAnimation(
+        Guid spaceId,
+        Guid botId,
+        string previewId,
+        CancellationToken cancellationToken = default) =>
+        SendForNothing(
+            HttpMethod.Delete,
+            $"{Space(spaceId)}/bots/{botId}/look/animation/{previewId}",
+            cancellationToken);
+
+    public Task RemoveBotAnimation(Guid spaceId, Guid botId, CancellationToken cancellationToken = default) =>
+        SendForNothing(HttpMethod.Delete, $"{Space(spaceId)}/bots/{botId}/look/animation", cancellationToken);
+
     public Task RemoveBotPicture(Guid spaceId, Guid botId, CancellationToken cancellationToken = default) =>
         SendForNothing(HttpMethod.Delete, $"{Space(spaceId)}/bots/{botId}/look", cancellationToken);
 
