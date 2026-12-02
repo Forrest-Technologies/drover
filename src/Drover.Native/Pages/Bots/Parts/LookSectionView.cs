@@ -260,6 +260,8 @@ internal sealed class LookPicturePreview : SKCanvasElement
 {
     #region Private Fields
 
+    private static readonly SKSamplingOptions sampling = new(SKCubicResampler.Mitchell);
+
     private SKBitmap? bitmap;
 
     #endregion
@@ -290,9 +292,8 @@ internal sealed class LookPicturePreview : SKCanvasElement
             return;
         }
 
-        using var round = new SKPaint { IsAntialias = true };
         var destination = new SKRect(0, 0, (float)area.Width, (float)area.Height);
-        canvas.DrawBitmap(image, destination, round);
+        canvas.DrawBitmap(image, destination, sampling);
     }
 
     #endregion

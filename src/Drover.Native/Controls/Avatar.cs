@@ -28,7 +28,6 @@ public sealed class Avatar : ContentControl
         IsTabStop = false;
         Content = canvas;
         pictureFrame.Child = picture;
-        Pill.Round(picture);
         Pill.Round(pictureFrame);
         picture.ImageFailed += (_, _) =>
         {
@@ -129,7 +128,7 @@ public sealed class Avatar : ContentControl
         canvas.Show(BotLook.From(Seed ?? BotLook.SeedFrom(BotName, Hue)), ((Hue % HueSteps) + HueSteps) % HueSteps, Size, State);
     }
 
-    private string AccessibleName() => ImageUrl is not null
+    private string AccessibleName() => BotLookState.CanShowPicture(ImageUrl, failedImageUrl)
         ? BotLookState.PictureName(BotName)
         : BotLookState.CharacterName(BotName, State);
 

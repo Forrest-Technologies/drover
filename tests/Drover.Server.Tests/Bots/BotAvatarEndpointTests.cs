@@ -69,6 +69,8 @@ public sealed class BotAvatarServiceTests(PostgresServer postgres) : ServerTestB
 
     #region Private Helpers
 
+    private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
+
     private async Task<(ApiClient Client, Guid SpaceId, BotSummary Bot)> Bot(string name)
     {
         var (email, password, _, spaceId) = await SeedPerson(name);
@@ -296,6 +298,8 @@ public sealed class BotAvatarEndpointTests(PostgresServer postgres) : ServerTest
     #endregion
 
     #region Private Helpers
+
+    private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 
     private async Task<(ApiClient Client, Guid UserId, Guid SpaceId)> SeedOwner(string name)
     {
