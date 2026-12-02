@@ -94,6 +94,18 @@ public sealed class PolicyServiceTests(PostgresServer postgres) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_space_can_lower_generated_look_options_and_cannot_raise_past_the_deployment()
+    {
+        await using var provider = Build(DeploymentPolicy.Hosted);
+        await using var scope = provider.CreateAsyncScope();
+        var policies = scope.ServiceProvider.GetRequiredService<PolicyService>();
+
+        policies.MaxGeneratedLookOptions(new SpaceSettings()).Should().Be(4);
+        policies.MaxGeneratedLookOptions(new SpaceSettings { MaxGeneratedLookOptions = 2 }).Should().Be(2);
+        policies.MaxGeneratedLookOptions(new SpaceSettings { MaxGeneratedLookOptions = 20 }).Should().Be(4);
+    }
+
+    [Fact]
     public async Task A_space_can_lower_each_delegation_budget_and_cannot_raise_one_past_the_deployment()
     {
         await using var provider = Build(DeploymentPolicy.Hosted);

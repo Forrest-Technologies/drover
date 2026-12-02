@@ -42,6 +42,14 @@ public sealed class PolicyService(IOptions<DeploymentPolicyOptions> options, Acc
     public int MaxBots(SpaceSettings space) =>
         space.MaxBots is { } own ? Math.Min(own, Deployment.MaxBotsPerSpace) : Deployment.MaxBotsPerSpace;
 
+    /// <summary>The most generated pictures one look request in the space may ask for.</summary>
+    public int MaxGeneratedLookOptions(SpaceSettings space) =>
+        Lower(space.MaxGeneratedLookOptions, Deployment.MaxGeneratedLookOptions);
+
+    /// <summary>The effective generated-look option limit, read from the space settings.</summary>
+    public async Task<int> GetMaxGeneratedLookOptions(Guid spaceId, CancellationToken cancellationToken) =>
+        MaxGeneratedLookOptions((await accounts.GetSpace(spaceId, cancellationToken))?.Settings ?? new SpaceSettings());
+
     /// <summary>The budget of a run tree in the space: each deployment ceiling, or the space's own value if lower.</summary>
     public DelegationLimits Delegation(SpaceSettings space) =>
         new(

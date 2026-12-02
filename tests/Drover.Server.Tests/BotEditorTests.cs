@@ -66,7 +66,7 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
         var bot = await CreateBot(client, alice.SpaceId);
         var other = await CreateBot(client, alice.SpaceId, "Other");
         var second = await CreateConnection(client, alice.SpaceId, "Second");
-        var fileId = await SeedFile(alice.SpaceId, alice.UserId);
+        var fileId = await SeedFile(alice.SpaceId, alice.UserId, bot.Id);
         await SeedCatalogEntry(alice.SpaceId, alice.UserId, second.Id, "seeing", new ModelCapabilities { Vision = true });
         await SeedCatalogEntry(alice.SpaceId, alice.UserId, second.Id, "backup-model", new ModelCapabilities());
         var untouched = await GetFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition");
@@ -1331,11 +1331,23 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
             return tool.Id;
         });
 
-    private Task<Guid> SeedFile(Guid spaceId, Guid userId) =>
+    private Task<Guid> SeedFile(Guid spaceId, Guid userId, Guid botId) =>
         InSpace(spaceId, userId, async services =>
         {
             var db = services.GetRequiredService<DroverDbContext>();
-            var file = new StoredFile { AudienceUserId = userId, StorageKey = $"avatars/{Guid.CreateVersion7():N}", Name = "avatar.png", ContentType = "image/png", Size = 1, Sha256 = new string('0', 64), CreatedByUserId = userId };
+            var file = new StoredFile
+            {
+                AudienceUserId = Audience.Everyone,
+                StorageKey = $"avatars/{Guid.CreateVersion7():N}",
+                BotId = botId,
+                Name = "avatar.png",
+                ContentType = "image/png",
+                Size = 1,
+                Sha256 = new string('0', 64),
+                CreatedByUserId = userId,
+                Width = 1,
+                Height = 1,
+            };
             db.Files.Add(file);
             await db.SaveChangesAsync(Token);
             return file.Id;

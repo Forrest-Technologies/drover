@@ -926,6 +926,10 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("audience_user_id");
 
+                b.Property<Guid?>("BotId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("bot_id");
+
                 b.Property<string>("ContentType")
                     .IsRequired()
                     .HasMaxLength(200)
@@ -1011,6 +1015,9 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("SpaceId", "CreatedByBotId")
                     .HasDatabaseName("ix_files_space_id_created_by_bot_id");
 
+                b.HasIndex("SpaceId", "BotId")
+                    .HasDatabaseName("ix_files_space_id_bot_id");
+
                 b.HasIndex("SpaceId", "MessageId")
                     .HasDatabaseName("ix_files_space_id_message_id");
 
@@ -1022,11 +1029,13 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("files", t =>
                     {
-                        t.HasCheckConstraint("ck_files_owner", "thread_id IS NULL OR project_id IS NULL");
+                        t.HasCheckConstraint("ck_files_owner", "num_nonnulls(thread_id, project_id, bot_id) <= 1");
 
                         t.HasCheckConstraint("ck_files_picture_size", "(width IS NULL) = (height IS NULL) AND (width IS NULL OR (width > 0 AND height > 0))");
 
-                        t.HasCheckConstraint("ck_files_project_audience", "project_id IS NULL OR (message_id IS NULL AND audience_user_id = sys.everyone())");
+                        t.HasCheckConstraint(
+                            "ck_files_shared_audience",
+                            "(project_id IS NULL AND bot_id IS NULL) OR (message_id IS NULL AND audience_user_id = sys.everyone())");
 
                         t.HasCheckConstraint("ck_files_size", "size >= 0");
                     });
@@ -2738,15 +2747,19 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("model_connection_id");
 
+                b.Property<Guid?>("PrincipalUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("principal_user_id");
+
                 b.Property<long>("OutputTokens")
                     .HasColumnType("bigint")
                     .HasColumnName("output_tokens");
 
-                b.Property<Guid>("RootRunId")
+                b.Property<Guid?>("RootRunId")
                     .HasColumnType("uuid")
                     .HasColumnName("root_run_id");
 
-                b.Property<Guid>("RunId")
+                b.Property<Guid?>("RunId")
                     .HasColumnType("uuid")
                     .HasColumnName("run_id");
 
@@ -2762,6 +2775,9 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("SpaceId", "ModelConnectionId")
                     .HasDatabaseName("ix_usage_records_space_id_model_connection_id");
+
+                b.HasIndex("PrincipalUserId")
+                    .HasDatabaseName("ix_usage_records_principal_user_id");
 
                 b.HasIndex("SpaceId", "RootRunId")
                     .HasDatabaseName("ix_usage_records_space_id_root_run_id");
@@ -3876,6 +3892,13 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .HasConstraintName("fk_files_bots_space_id_created_by_bot_id");
 
+                b.HasOne("Drover.Domain.Bots.Bot", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "BotId")
+                    .HasPrincipalKey("SpaceId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("fk_files_bots_space_id_bot_id");
+
                 b.HasOne("Drover.Domain.Projects.Project", null)
                     .WithMany()
                     .HasForeignKey("SpaceId", "ProjectId")
@@ -4272,12 +4295,17 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .HasConstraintName("fk_usage_records_model_connections_space_id_model_connection_id");
 
+                b.HasOne("Drover.Data.Identity.User", null)
+                    .WithMany()
+                    .HasForeignKey("PrincipalUserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("fk_usage_records_users_principal_user_id");
+
                 b.HasOne("Drover.Domain.Runs.Run", null)
                     .WithMany()
                     .HasForeignKey("SpaceId", "RootRunId")
                     .HasPrincipalKey("SpaceId", "Id")
                     .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired()
                     .HasConstraintName("fk_usage_records_runs_space_id_root_run_id");
 
                 b.HasOne("Drover.Domain.Runs.Run", null)
@@ -4285,7 +4313,6 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("SpaceId", "RunId")
                     .HasPrincipalKey("SpaceId", "Id")
                     .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired()
                     .HasConstraintName("fk_usage_records_runs_space_id_run_id");
             });
 
