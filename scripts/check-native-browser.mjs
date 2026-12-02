@@ -3202,8 +3202,24 @@ async function checkMessageReply(page, width, theme) {
         await page.mouse.click(visible.x + visible.width / 2, visible.y + visible.height / 2, { button: 'right' });
         await reply.waitFor({ state: 'attached' }).catch(async error => {
             await page.screenshot({ path: path.join(pictures, `reply-right-click-failed-${index}-${width}-${theme}.png`) });
+            const ancestors = await text.evaluate(element => {
+                const parents = [];
+                for (let node = element; node; node = node.parentElement) {
+                    const bounds = node.getBoundingClientRect();
+                    parents.push({
+                        id: node.id,
+                        type: node.getAttribute('elementtype'),
+                        style: node.getAttribute('style'),
+                        top: bounds.top,
+                        height: bounds.height,
+                        scrollTop: node.scrollTop,
+                        scrollHeight: node.scrollHeight,
+                    });
+                }
+                return { focus: document.activeElement?.outerHTML, parents };
+            });
             throw new Error(`Right-click did not offer Reply: ${JSON.stringify({
-                pressed: visible, current: await text.boundingBox(),
+                pressed: visible, current: await text.boundingBox(), ancestors,
             })}`, { cause: error });
         });
         await reply.press('Enter');
