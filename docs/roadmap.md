@@ -673,6 +673,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #496 feat: a morning brief: one switch, and a bot tells you each morning what needs you
 - #1254 epic: bots take initiative with a game plan, planning passes, outreach, and dreaming
 - #1255 feat: a private game plan and initiative settings for each person
+- #1284 fix: game plan follow-ups for cost, source, bot switch, and scrolling
 - #1256 feat: planning passes from a change instead of a timer
 - #1257 feat: morning briefs, heads-ups, and ready drafts
 - #1258 feat: dreaming with review and undo

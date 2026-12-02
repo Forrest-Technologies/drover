@@ -8,7 +8,7 @@ public enum InitiativePanelState
 }
 
 
-/// <summary>A person's initiative settings and editable game plan beside their conversation with one bot.</summary>
+/// <summary>A person's initiative settings and editable game plan for one bot.</summary>
 public sealed class InitiativeRailViewModel(
     DroverApi api,
     SessionState session,
@@ -23,6 +23,8 @@ public sealed class InitiativeRailViewModel(
     private int? shownVersion;
 
     private string? saveProblem;
+
+    private readonly ListWindow<PlanEntryBody> planWindow = new(entry => entry.Id.ToString());
 
     #endregion
 
@@ -79,6 +81,12 @@ public sealed class InitiativeRailViewModel(
 
     public IReadOnlyList<PlanEntryBody> Plan { get; private set; } = [];
 
+    public IReadOnlyList<PlanEntryBody> ShownPlan => planWindow.Shown;
+
+    public bool HasEarlierPlanEntries => planWindow.Earlier > 0;
+
+    public bool HasLaterPlanEntries => planWindow.Later > 0;
+
     public string SpendWords => (response?.Spend, response?.BudgetSpent) switch
     {
         ({ HasUnpricedCalls: true, Cost: { } cost } spend, _) =>
@@ -96,9 +104,13 @@ public sealed class InitiativeRailViewModel(
     };
 
     public string BudgetSpentWords =>
-        response?.BudgetSpent is true
-            ? "The daily budget is spent. New initiative passes wait until tomorrow."
-            : string.Empty;
+        (response?.BudgetSpent, response?.DailyBudget.Cost, response?.Spend.HasUnpricedCalls) switch
+        {
+            (true, not null, true) =>
+                "Some model calls have no catalog price, so the rest of today's cost budget is treated as spent.",
+            (true, _, _) => "The daily budget is spent. New initiative passes wait until tomorrow.",
+            _ => string.Empty,
+        };
 
     public string Availability =>
         (DeploymentAllowed, BotAllowed) switch
@@ -249,6 +261,28 @@ public sealed class InitiativeRailViewModel(
         }
     }
 
+    public bool RevealEarlierPlanEntries()
+    {
+        var changed = planWindow.ShowEarlier();
+        if (changed)
+        {
+            OnPropertyChanged(string.Empty);
+        }
+
+        return changed;
+    }
+
+    public bool RevealLaterPlanEntries()
+    {
+        var changed = planWindow.ShowLater();
+        if (changed)
+        {
+            OnPropertyChanged(string.Empty);
+        }
+
+        return changed;
+    }
+
     #endregion
 
     #region Private Methods
@@ -275,6 +309,7 @@ public sealed class InitiativeRailViewModel(
         Kinds = found.Kinds;
         DreamApply = found.DreamApply;
         Plan = found.Plan;
+        planWindow.Show(Plan);
         Problem = null;
         saveProblem = null;
     }

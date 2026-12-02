@@ -107,7 +107,14 @@ public static class PlanTools
     #region Arguments
 
     private static PlanWriter Writer(BuiltinToolCall call) =>
-        new(call.BotId, call.Tenant.UserId, call.ThreadId, call.RunId, call.ToolCallId, call.IsTainted());
+        new(
+            call.BotId,
+            call.Tenant.UserId,
+            call.ThreadId,
+            call.RunId,
+            call.ToolCallId,
+            call.IsTainted(),
+            call.TaintSource());
 
     private static PlanWrite ReadChange(JsonElement arguments)
     {

@@ -368,7 +368,7 @@ The ledger still names the tool and its outcome in words. Check the new icon in 
 | `ExchangedFiles` | `Bot`, `Version` | |
 | `MemoryPanel` | `State`, `BotName`, `Notes`, `NearlyFull`, `Problem`, `EditorHref`, `OnAdd`, `OnChange`; `FocusNote(id)` | `Remove`, `Retry` |
 | `MemoryRail` | `Bot`, `Version` | |
-| `InitiativeRail` | `Bot`, `Version`; compact settings and a paged game plan opened by disclosure | `Add`, `Change`, `Remove`, `Retry` |
+| `InitiativeRail` | `Bot`, `Version`; compact settings and a game plan, opened by disclosure, that scrolls through a `ListWindow` with no earlier or later buttons. It lives on `BotInitiativePage` at `/bots/{BotId}/initiative` | `Add`, `Change`, `Remove`, `Retry` |
 | `SummaryPanel` | `Bot`, `Version` | |
 | `ScreenPanel` | `Bot`, `Takeover` | `HandedBack` |
 
@@ -730,6 +730,9 @@ The rules for a control that draws such a page, all of them in `MessageList`:
 - Do not recycle elements. A child is kept by its key for as long as it is on the page (`Keyed.Sync`), so an open
   card, the focus and a selection outlive every change around them. A child that left the page is made again when
   the reader comes back, closed.
+
+The initiative game plan window is the one list with no earlier or later actions: it is one list that scrolls, as
+the owner asked (#1284). Its `InitiativeRail` reveals the next window at either end of the scroll.
 
 Every other list kept by `Keyed.Sync` is named in `NativeInterfaceRuleTests.keyedLists` with what keeps it short: a
 message's cards, a turn's steps, a run's moments. A new keyed list fails that test until it is listed with its

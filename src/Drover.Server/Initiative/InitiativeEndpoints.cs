@@ -151,16 +151,20 @@ public static class InitiativeEndpoints
 
     private static InitiativeEdit? Read(UpdateInitiativeRequest request)
     {
-        if (Words.Read<InitiativeLevel>(request.Level) is not { } level
+        if (request.QuietHours is not { } quiet
+            || request.Sources is not { } sources
+            || request.DailyBudget is not { } budget
+            || request.Kinds is not { } kinds
+            || Words.Read<InitiativeLevel>(request.Level) is not { } level
             || Words.Read<UntrustedAction>(request.ActAfterUntrusted) is not { } act
             || Words.Read<DreamApply>(request.DreamApply) is not { } dream
             || !TimeOnly.TryParse(
-                request.QuietHours.Start,
+                quiet.Start,
                 CultureInfo.InvariantCulture,
                 DateTimeStyles.None,
                 out var start)
             || !TimeOnly.TryParse(
-                request.QuietHours.End,
+                quiet.End,
                 CultureInfo.InvariantCulture,
                 DateTimeStyles.None,
                 out var end)
@@ -169,26 +173,26 @@ public static class InitiativeEndpoints
             return null;
         }
 
-        List<InitiativeSource> sources = [];
-        foreach (var source in request.Sources)
+        List<InitiativeSource> readSources = [];
+        foreach (var source in sources)
         {
             if (Words.Read<InitiativeSource>(source) is not { } read)
             {
                 return null;
             }
 
-            sources.Add(read);
+            readSources.Add(read);
         }
 
         return new(
             level,
-            sources,
-            new(start, end, request.QuietHours.TimeZone ?? "UTC"),
+            readSources,
+            new(start, end, quiet.TimeZone ?? "UTC"),
             brief,
-            new(request.DailyBudget.Cost, request.DailyBudget.Tokens),
+            new(budget.Cost, budget.Tokens),
             act,
             request.MutedTopics ?? [],
-            new(request.Kinds.MorningBrief, request.Kinds.HeadsUp, request.Kinds.ReadyDraft),
+            new(kinds.MorningBrief, kinds.HeadsUp, kinds.ReadyDraft),
             dream);
     }
 
