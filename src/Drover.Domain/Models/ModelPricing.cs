@@ -1,9 +1,11 @@
 namespace Drover.Domain.Models;
 
-/// <summary>Price per million tokens, in <see cref="Currency"/>. A null price means unknown.</summary>
+/// <summary>Prices per million tokens and per generated image, in <see cref="Currency"/>. A null price means unknown.</summary>
 public sealed record ModelPricing
 {
     #region Properties
+
+    public decimal? ImagePerGeneration { get; init; }
 
     public decimal? InputPerMillion { get; init; }
 

@@ -511,6 +511,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #26 ui: bot characters and the DroverHand mark
 - #404 feat: store a bot's chosen head, visor, top, mark, tilt and color
 - #405 feat: pick a bot's look part by part in the native client
+- #1291 fix: discover image models across connections and choose a generated look model in place
 - #425 feat: Signal Room, Paper Ledger and Workbench themes
 - #426 feat: Blueprint, Quiet Hours and Foundry themes
 - #514 feat: the first bot greets a new owner and offers things to set up, at no model cost

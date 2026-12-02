@@ -35,7 +35,24 @@ public sealed class LookSectionView : EditorPart
 
     private readonly StackPanel missing = new() { Spacing = Tokens.Number("DvSpace1") };
 
-    private readonly Link openModels = new() { Text = "Open Models", Address = Addresses.Models };
+    private readonly PlainButton madeWith = new()
+    {
+        HorizontalContentAlignment = HorizontalAlignment.Left,
+        Ink = "DvText3",
+        FontSize = Tokens.Number("DvText12"),
+    };
+
+    private readonly TextBlock madeWithWords = new()
+    {
+        TextTrimming = TextTrimming.CharacterEllipsis,
+        TextWrapping = TextWrapping.NoWrap,
+    };
+
+    private readonly TextBlock madeWithOnly = Styles.Text(string.Empty, "DvTextCaption");
+
+    private readonly Dialog modelChooser = new() { Title = "Choose an image model" };
+
+    private readonly Select imageModels = new() { Label = "Model" };
 
     private readonly Field description = new() { Label = "Description" };
 
@@ -88,7 +105,19 @@ public sealed class LookSectionView : EditorPart
         AutomationProperties.SetName(zoom, "Zoom");
         AutomationProperties.SetName(cropPreview, $"{Editor.ShownName}'s picture");
         missing.Children.Add(Styles.Text(BotLookWords.MissingImageModel, "DvTextSecondary"));
-        missing.Children.Add(openModels);
+        madeWithOnly.TextTrimming = TextTrimming.CharacterEllipsis;
+        madeWithOnly.TextWrapping = TextWrapping.NoWrap;
+        madeWith.Content = madeWithWords;
+        madeWith.Click += (_, _) => modelChooser.Open = true;
+        imageModels.OnChanged(Quiet, value =>
+        {
+            if (Editor.LookPart.ImageModels.FirstOrDefault(model => ModelValue(model) == value) is { } model)
+            {
+                Editor.LookPart.ChooseImageModel(model);
+                modelChooser.Open = false;
+            }
+        });
+        modelChooser.Body = imageModels;
 
         pictureRow.Children.Add(keptPicture);
         pictureRow.Children.Add(pendingPicture);
@@ -101,6 +130,8 @@ public sealed class LookSectionView : EditorPart
         Parts.Add(choose);
         Parts.Add(notAllowed);
         Parts.Add(missing);
+        Parts.Add(madeWith);
+        Parts.Add(madeWithOnly);
         Parts.Add(description);
         Parts.Add(generate);
         Parts.Add(generating);
@@ -109,6 +140,7 @@ public sealed class LookSectionView : EditorPart
         Parts.Add(problem);
         Parts.Add(tryAgain);
         Beside(CropDialog());
+        Beside(modelChooser);
     }
 
     #endregion
@@ -146,6 +178,27 @@ public sealed class LookSectionView : EditorPart
 
         notAllowed.Visibility = Shown(part.GenerationNotAllowed);
         missing.Visibility = Shown(part.MissingImageModel);
+        missing.Children.Clear();
+        missing.Children.Add(Styles.Text(BotLookWords.MissingImageModel, "DvTextSecondary"));
+        foreach (var provider in part.ProvidersToAdd)
+        {
+            missing.Children.Add(new Link
+            {
+                Text = provider.DisplayName,
+                Address = Addresses.AddModelConnection(provider.Kind),
+            });
+        }
+
+        madeWithWords.Text = part.MadeWith ?? string.Empty;
+        AutomationProperties.SetName(madeWith, part.MadeWith ?? "Choose an image model");
+        madeWith.Visibility = Shown(part.CanChooseImageModel);
+        madeWith.IsEnabled = !part.Generating;
+        madeWithOnly.Text = part.MadeWith ?? string.Empty;
+        madeWithOnly.Visibility = Shown(part.CanGenerate && !part.CanChooseImageModel && part.MadeWith is not null);
+        // The server catalog is bounded by deployment discovery policy.
+        imageModels.Options = [.. part.ImageModels.Select(model =>
+            new SelectOption(ModelValue(model), $"{model.DisplayName} · {model.ConnectionName}"))];
+        imageModels.Value = part.ImageModel is { } selected ? ModelValue(selected) : string.Empty;
         var canGenerate = part.CanGenerate;
         description.Visibility = generate.Visibility = Shown(canGenerate);
         description.Show(part.Description);
@@ -256,6 +309,8 @@ public sealed class LookSectionView : EditorPart
             options.Children.Add(option);
         }
     }
+
+    private static string ModelValue(BotLookModel model) => $"{model.ConnectionId}/{model.Model}";
 
     private static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
 
