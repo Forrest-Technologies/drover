@@ -52,10 +52,8 @@ public sealed class MessageReferenceTests(PostgresServer postgres) : ToolServerT
                 "Ask @Helper",
                 References: [new MessageReferenceRequest(MessageReferenceKinds.Bot, bot.Id, 4, 7)]));
 
-        sent.Message.Parts.Should().ContainSingle(part =>
-            part.Kind == "bot_mention"
-            && part.BotMention is { BotId: var botId, BotName: "Helper" }
-            && botId == bot.Id);
+        var mention = sent.Message.Parts.Single(part => part.Kind == "bot_mention").BotMention;
+        mention.Should().Be(new BotMentionPartResponse(bot.Id, "Helper"));
     }
 
     #endregion
@@ -113,10 +111,8 @@ public sealed class MessageReferenceTests(PostgresServer postgres) : ToolServerT
                 "Read #Plans",
                 References: [new MessageReferenceRequest(MessageReferenceKinds.Conversation, source.Id, 5, 6)]));
 
-        sent.Message.Parts.Should().ContainSingle(part =>
-            part.Kind == "thread_reference"
-            && part.ThreadReference is { ThreadId: var threadId, Title: "Plans", Cut: false }
-            && threadId == source.Id);
+        var reference = sent.Message.Parts.Single(part => part.Kind == "thread_reference").ThreadReference;
+        reference.Should().Be(new ThreadReferencePartResponse(source.Id, "Plans", false));
     }
 
     [Fact]
