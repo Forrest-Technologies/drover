@@ -31,13 +31,8 @@ public sealed class RegionsRequiredAnalyzer : DiagnosticAnalyzer
         ["Nested Types"] = NestedTypesRank,
     };
 
-    private static readonly HashSet<string> prohibitedNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "Helpers",
-        "Utilities",
-        "Misc",
-        "Other",
-    };
+    private static readonly string[] prohibitedNames =
+        ["Helpers", "Utilities", "Misc", "Other"];
 
     #endregion
 
@@ -168,7 +163,7 @@ public sealed class RegionsRequiredAnalyzer : DiagnosticAnalyzer
     {
         foreach (var region in regions)
         {
-            if (prohibitedNames.Contains(region.Name))
+            if (prohibitedNames.Any(name => name.Equals(region.Name, StringComparison.OrdinalIgnoreCase)))
             {
                 Report(
                     context,
