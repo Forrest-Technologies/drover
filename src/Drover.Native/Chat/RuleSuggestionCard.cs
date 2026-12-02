@@ -104,6 +104,13 @@ public sealed class RuleSuggestionCard : Grid
         frame.Visibility = Visibility.Collapsed;
         Children.Add(frame);
         Children.Add(line);
+        Loaded += (_, _) =>
+        {
+            model?.PropertyChanged -= OnChanged;
+            model?.PropertyChanged += OnChanged;
+            Draw(announce: false);
+        };
+        Unloaded += (_, _) => model?.PropertyChanged -= OnChanged;
     }
 
     #endregion
@@ -128,7 +135,10 @@ public sealed class RuleSuggestionCard : Grid
         }
 
         Visibility = Visibility.Visible;
-        model.PropertyChanged += OnChanged;
+        if (IsLoaded)
+        {
+            model.PropertyChanged += OnChanged;
+        }
         Draw(announce: false);
 
         if (open)

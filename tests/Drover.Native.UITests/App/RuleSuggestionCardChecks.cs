@@ -74,6 +74,8 @@ internal sealed partial class ScreenChecks
             var focused = window.Content?.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) : null;
             var controls = Descendants(line).OfType<Control>().Select(control =>
                 $"{control.GetType().Name}: loaded={control.IsLoaded}, enabled={control.IsEnabled}, focus={control.FocusState}");
+            Report($"ui-check diagnostic: focused={focused?.GetType().Name}; line loaded={line.IsLoaded}");
+            Report($"ui-check diagnostic: line controls={string.Join("; ", controls)}");
             logger.LogError(
                 exception,
                 "Suggested rule focus failed: focused={Focused}; loaded={Loaded}; size={Width}x{Height}; controls={Controls}",
@@ -98,11 +100,7 @@ internal sealed partial class ScreenChecks
         await Until("the suggestion's reply", () => CountReplies() > replies ? Find("MessageList") : null);
         await Until("the reply's run to end", () => Find("ComposerStop") is null ? Find("ComposerSend") : null);
 
-        if (Find("RuleSuggestionYes") is not null)
-        {
-            return;
-        }
-
+        // Reopening must discard the old card's subscription before the new card answers the same suggestion.
         await Press("TalkBack");
         await Until("the crew without the conversation", () =>
             Find("CrewRow") is { } row && Find("ComposerField") is null ? row : null);
