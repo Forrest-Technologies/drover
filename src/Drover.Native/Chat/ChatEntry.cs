@@ -310,7 +310,7 @@ public sealed class ChatEntry : ContentControl
 
         AutomationProperties.SetName(this, ChatRows.EntryName(message, parameters.BotName, parameters.Asker));
         Describe(message, parameters);
-        IsTabStop = isMoment || reveals;
+        IsTabStop = isMoment || reveals || menuActions.Count > 0;
 
         // Words further on in a turn hang close under the message above; one with nothing left to show takes no room.
         Margin = shape is ChatEntryShape.Continued ? new(0, Tokens.Number("DvSpace2") - Tokens.Number("DvSpace5"), 0, 0) : new(0);
