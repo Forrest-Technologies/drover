@@ -18,7 +18,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261202100000_SecureSecretCards";
+    public override string LastMigrationId => "20261202190000_SecureSecretCards";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1881,6 +1881,101 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("phone_connections", t =>
                     {
                         t.HasCheckConstraint("ck_phone_connections_status", "status IN ('pending', 'ready', 'failed', 'disabled')");
+                    });
+            });
+
+        modelBuilder.Entity("Drover.Domain.Phone.PhoneCall", b =>
+            {
+                b.Property<Guid>("AudienceUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("audience_user_id");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("BotId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("bot_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at")
+                    .HasDefaultValueSql("now()");
+
+                b.Property<string>("PhoneNumber")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("phone_number");
+
+                b.Property<Guid>("PrincipalUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("principal_user_id");
+
+                b.Property<string>("ProviderCallId")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("provider_call_id");
+
+                b.Property<string>("ProviderKind")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("provider_kind");
+
+                b.Property<Guid>("RunId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("run_id");
+
+                b.Property<Guid>("SpaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("space_id");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("status");
+
+                b.Property<string>("TaskSummary")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)")
+                    .HasColumnName("task_summary");
+
+                b.Property<Guid>("ThreadId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("thread_id");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at")
+                    .HasDefaultValueSql("now()");
+
+                b.HasKey("Id")
+                    .HasName("pk_phone_calls");
+
+                b.HasIndex("PrincipalUserId")
+                    .HasDatabaseName("ix_phone_calls_principal_user_id");
+
+                b.HasIndex("SpaceId", "BotId")
+                    .HasDatabaseName("ix_phone_calls_space_id_bot_id");
+
+                b.HasIndex("SpaceId", "RunId")
+                    .HasDatabaseName("ix_phone_calls_space_id_run_id");
+
+                b.HasIndex("SpaceId", "ThreadId", "AudienceUserId")
+                    .HasDatabaseName("ix_phone_calls_space_id_thread_id_audience_user_id");
+
+                b.ToTable("phone_calls", t =>
+                    {
+                        t.HasCheckConstraint(
+                            "ck_phone_calls_status",
+                            "status IN ('queued', 'in_progress', 'completed', 'failed', 'no_answer', 'cancelled', 'unknown')");
                     });
             });
 
@@ -4067,6 +4162,40 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("fk_runs_runs_space_id_root_run_id");
+            });
+
+        modelBuilder.Entity("Drover.Domain.Phone.PhoneCall", b =>
+            {
+                b.HasOne("Drover.Data.Identity.User", null)
+                    .WithMany()
+                    .HasForeignKey("PrincipalUserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_phone_calls_asp_net_users_principal_user_id");
+
+                b.HasOne("Drover.Domain.Bots.Bot", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "BotId")
+                    .HasPrincipalKey("SpaceId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_phone_calls_bots_space_id_bot_id");
+
+                b.HasOne("Drover.Domain.Runs.Run", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "RunId")
+                    .HasPrincipalKey("SpaceId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_phone_calls_runs_space_id_run_id");
+
+                b.HasOne("Drover.Domain.Threads.ChatThread", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "ThreadId", "AudienceUserId")
+                    .HasPrincipalKey("SpaceId", "Id", "AudienceUserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_phone_calls_threads_space_id_thread_id_audience_user_id");
             });
 
         modelBuilder.Entity("Drover.Domain.Runs.RunEvent", b =>

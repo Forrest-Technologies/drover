@@ -33,8 +33,9 @@ public sealed class AgentRuntime(
 
         var messages = ApprovalMessages(execution);
 
-        // A call cleared by a rule check is answered here, on the same session, with no release to a worker. The
-        // session is saved first, with the held requests in it, so a restart before the answer hands it over again.
+        // A call cleared by a rule check, or refused by its own tool, is answered here, on the same session, with no
+        // release to a worker. The session is saved first, with the held requests in it, so a restart before the
+        // answer hands it over again.
         while (true)
         {
             await foreach (var update in agent.RunStreamingAsync(messages, session, cancellationToken: cancellationToken))
@@ -52,7 +53,7 @@ public sealed class AgentRuntime(
                 yield return agentEvent;
             }
 
-            if ((messages = translator.TakeClearedAnswers()) is [])
+            if ((messages = translator.TakeAnswers()) is [])
             {
                 break;
             }

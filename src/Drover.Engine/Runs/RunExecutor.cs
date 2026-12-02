@@ -354,6 +354,9 @@ public sealed partial class RunExecutor(
                 services.GetRequiredService<MemoryService>(),
                 cancellationToken);
         var memoryUnavailableNoted = (await events.ListEventsOfRun(runId, [RunEventTypes.MemoryServiceUnavailable], cancellationToken)).Count > 0;
+        var phoneCapabilities = granted.Any(grantedTool => PhoneTools.IsPhoneTool(grantedTool.Tool.Name))
+            ? await services.GetRequiredService<PhoneConnectionService>().ReadyCapabilities(cancellationToken)
+            : PhoneCapabilities.None;
         var latestPersonMessage = bot is { MemorySettings.Enabled: true }
             && thread is { Origin: not ThreadOrigin.Delegation }
             && thread.AudienceUserId == run.PrincipalUserId
@@ -389,6 +392,7 @@ public sealed partial class RunExecutor(
             toolConnections,
             toolModelNames,
             entry?.EffectiveCapabilities,
+            phoneCapabilities,
             memory,
             plan,
             memoryUnavailableNoted,
@@ -696,6 +700,13 @@ public sealed partial class RunExecutor(
 
             // Where the server does not offer image generation, its tool is not offered, whatever the grant says.
             if (ImageTools.IsImageTool(granted.Tool.Name) && !deployment.Value.Rules.AllowImageGeneration)
+            {
+                return null;
+            }
+
+            if (PhoneTools.IsPhoneTool(granted.Tool.Name)
+                && (!deployment.Value.Rules.AllowPhoneCalls
+                    || !loaded.PhoneCapabilities.HasFlag(PhoneCapabilities.Calls)))
             {
                 return null;
             }
@@ -1687,6 +1698,7 @@ public sealed partial class RunExecutor(
         IReadOnlyList<ToolConnection> ToolConnections,
         IReadOnlyDictionary<Guid, string> ToolModelNames,
         ModelCapabilities? Capabilities,
+        PhoneCapabilities PhoneCapabilities,
         RecalledMemory? Memory,
         RecalledPlan? Plan,
         bool MemoryUnavailableNoted,

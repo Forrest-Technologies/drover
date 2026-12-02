@@ -67,6 +67,10 @@ public sealed class ThreadRepository(DroverDbContext db)
             .Where(call => threadIds.Contains(call.ThreadId)
                 || (runIds.Length > 0 && (runIds.Contains(call.RunId) || (call.ChildRunId != null && runIds.Contains(call.ChildRunId.Value)))))
             .ExecuteDeleteAsync(cancellationToken);
+        await db.PhoneCalls
+            .Where(call => threadIds.Contains(call.ThreadId)
+                || (runIds.Length > 0 && runIds.Contains(call.RunId)))
+            .ExecuteDeleteAsync(cancellationToken);
         await db.RunEvents
             .Where(stored => threadIds.Contains(stored.ThreadId)
                 || (runIds.Length > 0 && (runIds.Contains(stored.RunId) || runIds.Contains(stored.RootRunId))))

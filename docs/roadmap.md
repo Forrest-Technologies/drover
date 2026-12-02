@@ -740,7 +740,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #501 feat: a bot calls you when it matters
 - #1225 feat: phone calling domain interface (IPhoneCaller), fake caller, and adapter conformance suite
 - #1227 feat: Bland phone-calling adapter and space setup with encrypted key storage
-- #1228 feat: consent-gated phone.call built-in tool using IPhoneCaller
+- #1228 feat: phone.call with an Ask me first or Call without asking grant, capability-based provider selection, and space-owned call records
 - #1229 feat: phone.status and phone.transcript built-in tools and documentation
 - #532 feat: a long conversation is shortened to fit the model's context, and a message that cannot fit says so
 - #533 feat: prompt caching where a provider offers it, with cached tokens in usage and cost

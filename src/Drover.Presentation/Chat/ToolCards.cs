@@ -44,7 +44,8 @@ public static partial class ToolCards
         ("memory.forget", new("Removing a note", "Removed a note", "remove a note")),
         ("memory.list", new("Reading its notes", "Read its notes", "read its notes")),
         ("delegate", new("Handing work over", "Handed work over", "hand work to a bot beneath it")),
-        ("message_bot", new("Messaging a bot", "Messaged a bot", "message another bot")));
+        ("message_bot", new("Messaging a bot", "Messaged a bot", "message another bot")),
+        ("phone.call", new("Placing a phone call", "Placed a phone call", "place a phone call")));
 
     #endregion
 
@@ -94,7 +95,7 @@ public static partial class ToolCards
             CommandError = commandError,
             Tool = toolName,
             DurationMs = call.DurationMs,
-            Facts = FactsOf(toolName, arguments, call.Details),
+            Facts = FactsOf(toolName, arguments, resultText, call.Details),
             Takeover = TakeoverOf(call, arguments, resultText),
             SecretInput = SecretInputOf(call, arguments, resultText),
             Card = phase is ToolPhase.Done && !call.IsError && result?.IsError is not true && toolName == "conversation.show"
@@ -333,22 +334,28 @@ public static partial class ToolCards
                 : string.Empty,
             "computer.scroll" => $"{Text(values, "direction")} {Text(values, "amount")}".Trim(),
             "crew.add" => NameAndPurpose(values),
+            "phone.call" => Text(values, "phone_number"),
             _ => Generic(values),
         };
     }
 
     // Every detail of a bot a bot asks to make or remove, each under its own name, so one look decides it.
     // What the arguments do not hold (the model a new bot will use, the bot it goes beneath) the server adds.
-    private static IReadOnlyList<ToolFact> FactsOf(string toolName, JsonElement values, IReadOnlyList<ToolApprovalDetail>? details)
+    private static IReadOnlyList<ToolFact> FactsOf(
+        string toolName,
+        JsonElement values,
+        string result,
+        IReadOnlyList<ToolApprovalDetail>? details)
     {
         string Detail(string name) => details?.FirstOrDefault(detail => detail.Name == name)?.Text ?? string.Empty;
+        var answered = ObjectIn(result);
 
         if (values.ValueKind is not JsonValueKind.Object)
         {
             return [];
         }
 
-        (string Name, string Value)[] facts = toolName switch
+        var facts = toolName switch
         {
             "crew.add" =>
             [
@@ -378,6 +385,7 @@ public static partial class ToolCards
                     _ => string.Empty,
                 }),
             ],
+            "phone.call" => PhoneFacts(values, answered, details),
             _ => [],
         };
 
@@ -392,6 +400,42 @@ public static partial class ToolCards
             ("", var purpose) => purpose,
             (var name, var purpose) => $"{name}: {purpose}",
         };
+
+    private static (string Name, string Value)[] PhoneFacts(
+        JsonElement values,
+        JsonElement? result,
+        IReadOnlyList<ToolApprovalDetail>? details)
+    {
+        string Detail(string name) => details?.FirstOrDefault(detail => detail.Name == name)?.Text ?? string.Empty;
+        string Answer(string name) => result is { } objectValue ? Text(objectValue, name) : string.Empty;
+        var givenDuration = Text(values, "max_duration_minutes");
+        var calledDuration = Answer("max_duration_minutes");
+        var duration = Detail("max_duration_minutes");
+        var provider = Detail("provider");
+
+        return
+        [
+            ("Number", Text(values, "phone_number")),
+            ("Task", Text(values, "task")),
+            ("First sentence", Detail("first_sentence") is { Length: > 0 } first
+                ? first
+                : Text(values, "first_sentence")),
+            ("Voice", Detail("voice") is { Length: > 0 } voice ? voice : Text(values, "voice")),
+            ("Duration", duration.Length > 0
+                ? duration
+                : Minutes(calledDuration.Length > 0 ? calledDuration : givenDuration)),
+            ("Provider", provider.Length > 0
+                ? provider
+                : Answer("provider_display_name") is { Length: > 0 } displayName
+                    ? displayName
+                    : Answer("provider")),
+        ];
+    }
+
+    private static string Minutes(string value) =>
+        int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var minutes)
+            ? minutes == 1 ? "1 minute" : $"{minutes} minutes"
+            : value;
 
     // One text value says it all; anything else is the arguments as written, on one line.
     private static string Generic(JsonElement values) =>
