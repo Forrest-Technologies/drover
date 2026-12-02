@@ -3041,7 +3041,15 @@ async function checkCardForm(page, width, theme) {
 
     async function enter(field, text) {
         await field.focus();
+        await focusSettled(page);
         await page.keyboard.type(text);
+        await page.waitForFunction(
+            ({ label, value }) => {
+                const active = document.activeElement;
+                return active?.getAttribute('aria-label') === label && active.value === value;
+            },
+            { label: await field.getAttribute('aria-label'), value: text },
+            { timeout: 5000 });
     }
 
     await enter(day, '2026-12-12');
@@ -3071,6 +3079,7 @@ async function checkCardForm(page, width, theme) {
     const remarks = field('Remarks (optional)');
     await remarks.focus();
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Remarks (optional)');
+    await focusSettled(page);
     await page.keyboard.press('Enter');
     const answer = (await posted).postDataJSON().answer;
     assert.equal(answer.toolCallId, formCall);
