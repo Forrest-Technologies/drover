@@ -398,6 +398,13 @@ const quoteFixture = JSON.parse(await fs.readFile(path.join(repository,
     threadId: thread.id,
     runPrincipalUserId: message.runPrincipalUserId ? person.userId : null,
 }));
+const replySources = [
+    { id: '0196f1a0-0000-7000-8000-000000000801', threadId: thread.id, position: 1, role: 'user',
+        authorUserId: person.userId, parts: [{ kind: 'text', text: 'Sample earlier question' }], createdAt: thread.lastActivityAt },
+    { id: '0196f1a0-0000-7000-8000-000000000802', threadId: thread.id, position: 2, role: 'assistant',
+        parts: [{ kind: 'text', text: 'Sample earlier answer' }], createdAt: thread.lastActivityAt },
+];
+let replyMessages = structuredClone(replySources);
 const pickerCall = cardFixture[0].parts[2].toolCallId;
 const quickReplyCall = cardFixture[0].parts[1].toolCallId;
 const formCall = cardFixture[0].parts[3].toolCallId;
@@ -489,6 +496,7 @@ const screens = [
     ...Object.keys(displayCalls).map(name => [name, `/talk/${botId}`, 'Sample bot']),
     ['conversation-picker-answered-elsewhere', `/talk/${botId}`, 'Sample bot'],
     ['conversation-quick-replies', `/talk/${botId}`, 'Sample bot'],
+    ['conversation-reply', `/talk/${botId}`, 'Sample bot'],
     ['conversation-card-answer-quote', `/talk/${botId}`, 'Sample bot'],
     ['conversation-load-failed', `/talk/${botId}`, 'Sample bot'],
     ['share-empty', '/share', 'Share to DroverHand'],
@@ -1020,6 +1028,22 @@ try {
                 }
                 else if (address.endsWith(`/threads/${thread.id}/messages`) && route.request().method() === 'POST') {
                     const sent = JSON.parse(route.request().postData() ?? '{}');
+                    if (current === 'conversation-reply') {
+                        const source = replyMessages.find(message => message.id === sent.quote?.messageId);
+                        assert(source && sent.quote.threadId === thread.id, 'A reply names its source in this conversation.');
+                        const author = source.role === 'user' ? person.displayName : bot.name;
+                        const message = {
+                            id: `0196f1a0-0000-7000-8000-${String(810 + replyMessages.length).padStart(12, '0')}`,
+                            threadId: thread.id, position: replyMessages.length + 1, role: 'user', authorUserId: person.userId,
+                            parts: [{ kind: 'quote', quotedMessageId: source.id, author,
+                                quotedAuthorUserId: source.authorUserId ?? null, text: source.parts[0].text },
+                            { kind: 'text', text: sent.text }], createdAt: thread.lastActivityAt,
+                        };
+                        replyMessages.push(message);
+                        await route.fulfill({ json: { message, run: heldRun } });
+                        return;
+                    }
+
                     if (current === 'conversation-picker-answered-elsewhere' && sent.answer) {
                         cardAnsweredElsewhere = true;
                         await route.fulfill({
@@ -1090,7 +1114,8 @@ try {
                     }
 
                     const sideChat = address.endsWith(`/threads/${sideLinkThread.id}/messages`);
-                    body = current === 'conversation-card-answer-quote' ? quoteFixture
+                    body = current === 'conversation-reply' ? replyMessages
+                        : current === 'conversation-card-answer-quote' ? quoteFixture
                         : current === 'conversation-picker' ? cardConversation(pickerCall)
                         : current === 'conversation-form' ? cardConversation(formCall)
                         : Object.hasOwn(displayCalls, current)
@@ -1322,6 +1347,7 @@ try {
                 const titleBefore = await page.title();
                 if (name === 'project' || name === 'project-member') { projectMoved = false; }
                 if (name === 'conversation-load-failed') { conversationLoadRequests = 0; }
+                if (name === 'conversation-reply') { replyMessages = structuredClone(replySources); }
                 if (name === 'conversation-approval') {
                     approvalDecisions = [];
                     approvalAnswerEvents = [];
@@ -1338,7 +1364,7 @@ try {
                     || name === 'sentence-rule-reply' || name.startsWith('bot-look-')
                     || name === 'conversation-load-failed'
                     || name === 'conversation-picker' || name === 'conversation-quick-replies'
-                    || name === 'conversation-card-answer-quote'
+                    || name === 'conversation-card-answer-quote' || name === 'conversation-reply'
                     || name === 'conversation-picker-answered-elsewhere' || name === 'conversation-approval' || name === 'conversation-form'
                     || Object.hasOwn(displayCalls, name)) {
                     // A fresh runtime, so the conversation reads from the start and meets the failed answer.
@@ -1701,6 +1727,9 @@ try {
                 }
                 if (name === 'conversation-picker' || name === 'conversation-quick-replies') {
                     await checkCardResponse(page, width, theme, name === 'conversation-picker');
+                }
+                if (name === 'conversation-reply') {
+                    await checkMessageReply(page, width, theme);
                 }
                 if (name === 'conversation-card-answer-quote') {
                     await checkCardAnswerQuote(page, width);
@@ -3120,6 +3149,133 @@ async function checkCardResponse(page, width, theme, picker) {
         assert.equal(body.answer.toolCallId, quickReplyCall);
         assert.deepEqual(body.answer.choices, [0]);
         await quick.waitFor({ state: 'hidden' });
+    }
+}
+
+async function checkMessageReply(page, width, theme) {
+    const field = page.getByRole('textbox', { name: 'Message to Sample bot', exact: true });
+    const remove = page.getByRole('button', { name: 'Remove quote', exact: true });
+    const reply = page.getByRole('menuitem', { name: 'Reply', exact: true });
+
+    // Adding or removing a composer quote moves the messages. Pointer input must use the settled canvas layout.
+    async function messageBounds(text) {
+        await showOnCanvas(page, text);
+        const deadline = Date.now() + 10000;
+        let previous;
+        let since = Date.now();
+        while (true) {
+            // Uno can replace a semantic text node while revealing the message's actions. Resolve the locator
+            // again on each check so a detached node cannot keep the waiter alive after the layout has settled.
+            const rectangle = await text.boundingBox();
+            const bounds = JSON.stringify(rectangle);
+            if (!rectangle || previous !== bounds) {
+                previous = bounds;
+                since = Date.now();
+            }
+            if (rectangle && Date.now() - since >= 300) { return rectangle; }
+            assert(Date.now() < deadline, 'The message text did not keep a stable position.');
+            await page.waitForTimeout(50);
+        }
+    }
+
+    for (const [index, source] of replySources.entries()) {
+        const author = source.role === 'user' ? 'You' : 'Sample bot';
+        const name = source.role === 'user' ? 'You said' : 'Sample bot said';
+        const message = page.getByRole('group', { name, exact: true }).filter({ hasText: source.parts[0].text });
+        const text = message.getByText(source.parts[0].text, { exact: true });
+        await focusWhenSettled(page, message, name);
+        await page.keyboard.press('Shift+F10');
+        await reply.waitFor({ state: 'attached', timeout: 10000 }).catch(async error => {
+            await page.screenshot({ path: path.join(pictures, `reply-menu-failed-${index}-${width}-${theme}.png`) });
+            const state = await page.evaluate(() => ({
+                focus: document.activeElement?.outerHTML,
+                menu: [...document.querySelectorAll('[role="menuitem"]')].map(item => item.getAttribute('aria-label') ?? item.textContent),
+            }));
+            throw new Error(`Shift+F10 did not offer Reply: ${JSON.stringify(state)}`, { cause: error });
+        });
+        await reply.press('Enter');
+        await remove.waitFor({ state: 'attached' });
+        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Message to Sample bot');
+        await page.screenshot({ path: path.join(pictures, `reply-draft-${index}-${width}-${theme}.png`) });
+        await focusWhenSettled(page, field, 'Message to Sample bot');
+        await page.keyboard.press('Escape');
+        await remove.waitFor({ state: 'detached' });
+
+        const bounds = await messageBounds(text);
+        const x = bounds.x + bounds.width / 2;
+        const y = bounds.y + bounds.height / 2;
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        await page.waitForTimeout(900);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await cdp.detach();
+        await reply.waitFor({ state: 'attached', timeout: 10000 });
+        await reply.press('Enter');
+        await remove.waitFor({ state: 'attached' });
+        await focusWhenSettled(page, remove, 'Remove quote');
+        await page.keyboard.press('Enter');
+        await remove.waitFor({ state: 'detached' });
+
+        // The touch hold can leave selected text. A fresh click clears that selection before testing the
+        // message menu; right-clicking an existing selection intentionally keeps the platform's text menu.
+        const selected = await messageBounds(text);
+        await page.mouse.click(selected.x + selected.width / 2, selected.y + selected.height / 2);
+        const visible = await messageBounds(text);
+        await page.mouse.click(visible.x + visible.width / 2, visible.y + visible.height / 2, { button: 'right' });
+        await reply.waitFor({ state: 'attached' }).catch(async error => {
+            await page.screenshot({ path: path.join(pictures, `reply-right-click-failed-${index}-${width}-${theme}.png`) });
+            const ancestors = await text.evaluate(element => {
+                const parents = [];
+                for (let node = element; node; node = node.parentElement) {
+                    const bounds = node.getBoundingClientRect();
+                    parents.push({
+                        id: node.id,
+                        type: node.getAttribute('elementtype'),
+                        style: node.getAttribute('style'),
+                        top: bounds.top,
+                        height: bounds.height,
+                        scrollTop: node.scrollTop,
+                        scrollHeight: node.scrollHeight,
+                    });
+                }
+                return { focus: document.activeElement?.outerHTML, parents };
+            });
+            throw new Error(`Right-click did not offer Reply: ${JSON.stringify({
+                pressed: visible, current: await text.boundingBox(), ancestors,
+            })}`, { cause: error });
+        });
+        await reply.press('Enter');
+        await remove.waitFor({ state: 'attached' });
+        const words = `Sample reply ${index + 1}`;
+        await focusWhenSettled(page, field, 'Message to Sample bot');
+        await field.pressSequentially(words);
+        assert.equal(await field.inputValue(), words);
+        const posted = page.waitForRequest(request => request.method() === 'POST'
+            && new URL(request.url()).pathname === `/api/spaces/${spaceId}/threads/${thread.id}/messages`);
+        await page.getByRole('button', { name: 'Send', exact: true }).press('Enter');
+        assert.deepEqual((await posted).postDataJSON().quote, { threadId: thread.id, messageId: source.id });
+        await remove.waitFor({ state: 'detached' });
+        const quote = page.getByRole('button', { name: `Show ${author}'s message: ${source.parts[0].text}`, exact: true });
+        await quote.waitFor({ state: 'attached' });
+        await page.screenshot({ path: path.join(pictures, `reply-sent-${index}-${width}-${theme}.png`) });
+        await focusWhenSettled(page, quote, 'The sent reply quote');
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(id => document.activeElement?.id === id, await message.getAttribute('id'))
+            .catch(async error => {
+                await page.screenshot({ path: path.join(pictures, `reply-source-failed-${index}-${width}-${theme}.png`) });
+                const state = await page.evaluate(() => ({
+                    focus: document.activeElement?.outerHTML,
+                    messages: [...document.querySelectorAll('[elementtype="ChatEntry"]')]
+                        .map(message => ({ id: message.id, name: message.getAttribute('aria-label') })),
+                }));
+                throw new Error(`The quote did not focus its source: ${JSON.stringify(state)}`, { cause: error });
+            });
+        const landed = await message.boundingBox();
+        assert(landed && landed.y >= 0 && landed.y + landed.height <= page.viewportSize().height);
+        await page.reload();
+        await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+        await quote.waitFor({ state: 'attached', timeout: 15000 });
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
     }
 }
 

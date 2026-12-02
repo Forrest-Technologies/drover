@@ -146,6 +146,8 @@ public sealed class MessageListViewModel : ObservableObject
     /// <summary>Sends a card answer as a person’s message and returns a refusal if it could not be sent.</summary>
     public Func<CardAnswer, Task<string?>>? SendCard { get; set; }
 
+    public Action<ChatMessage>? Reply { get; set; }
+
     /// <summary>Where a reply leads to the run that wrote it, as a timeline. Without it, replies lead nowhere.</summary>
     public Func<Guid, string>? RunAddress { get; set; }
 

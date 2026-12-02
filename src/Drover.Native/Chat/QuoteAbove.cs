@@ -91,6 +91,9 @@ public sealed class QuoteAbove : Grid
 
     #region Properties
 
+    /// <summary>A composer draft has no hook to a sent bubble and fills the field's width.</summary>
+    public bool Draft { get; set; }
+
     /// <summary>Raised when a reachable quote is pressed.</summary>
     public event Action<QuoteView>? Pressed;
 
@@ -101,6 +104,9 @@ public sealed class QuoteAbove : Grid
     public void Show(QuoteView? shown, string botName)
     {
         quote = shown;
+        HorizontalAlignment = Draft ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
+        hook.Visibility = Draft ? Visibility.Collapsed : Visibility.Visible;
+        RowDefinitions[1].Height = new(Draft ? 0 : Tokens.Number("DvSpace2"));
         Visibility = shown is null ? Visibility.Collapsed : Visibility.Visible;
         if (shown is not { } value)
         {
@@ -115,20 +121,24 @@ public sealed class QuoteAbove : Grid
         note.Visibility = value.Note is null ? Visibility.Collapsed : Visibility.Visible;
 
         var reachable = value.Reachable;
-        surface.Children.Clear();
-        button.Content = null;
         if (reachable)
         {
-            button.Content = frame;
-            surface.Children.Add(button);
+            if (!surface.Children.Contains(button))
+            {
+                surface.Children.Clear();
+                button.Content = frame;
+                surface.Children.Add(button);
+            }
             AutomationProperties.SetName(
                 button,
                 value.Author is null
                     ? $"Show the question: {words}"
                     : $"Show {value.Author}'s message: {words}");
         }
-        else
+        else if (!surface.Children.Contains(frame))
         {
+            surface.Children.Clear();
+            button.Content = null;
             surface.Children.Add(frame);
         }
 
