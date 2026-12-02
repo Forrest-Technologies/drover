@@ -148,6 +148,11 @@ public sealed class CallViewModel : ObservableObject, IAsyncDisposable
 
     public BotSummary? Bot { get; private set; }
 
+    public string? PictureAddress =>
+        Bot?.Avatar?.FileId is { } fileId
+            ? api.FileAddress(session.Space!.Id, fileId)
+            : null;
+
     public Guid? ThreadId { get; private set; }
 
     public bool Muted => muted;

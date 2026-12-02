@@ -491,7 +491,11 @@ public sealed class UsageTests(PostgresServer postgres)
         world.Read(async db => Figure(await db.UsageRecords.Where(usage => botIds.Contains(usage.BotId)).ToListAsync(RunWorld.Token)));
 
     private static Task<UsageFigure> StoredRunSum(RunWorld world, Guid[] runIds) =>
-        world.Read(async db => Figure(await db.UsageRecords.Where(usage => runIds.Contains(usage.RunId)).ToListAsync(RunWorld.Token)));
+        world.Read(
+            async db => Figure(
+                await db.UsageRecords
+                    .Where(usage => usage.RunId.HasValue && runIds.Contains(usage.RunId.Value))
+                    .ToListAsync(RunWorld.Token)));
 
     private static UsageFigure Figure(List<UsageRecord> records) =>
         new(records.Sum(record => record.Cost ?? 0), records.Sum(record => record.InputTokens), records.Sum(record => record.OutputTokens));

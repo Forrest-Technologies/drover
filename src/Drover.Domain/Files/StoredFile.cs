@@ -25,6 +25,9 @@ public sealed class StoredFile : ISpaceOwned, IAudienceScoped
     /// <summary>The project this file is shared in. Null for a file that belongs to no project.</summary>
     public Guid? ProjectId { get; set; }
 
+    /// <summary>The bot whose look first stored this file. Null for conversation and project files.</summary>
+    public Guid? BotId { get; set; }
+
     /// <summary>
     /// The message that carries the file, null while the file waits to be sent. A plain column: the thread's key
     /// already carries the audience, and a second cascading key through messages would give one row two cascades.

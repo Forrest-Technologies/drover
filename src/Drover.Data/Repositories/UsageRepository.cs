@@ -71,7 +71,9 @@ public sealed class UsageRepository(DroverDbContext db)
 
     /// <summary>The currency most of the runs' priced calls were priced in, or null when none had a price.</summary>
     public Task<string?> FindCurrency(IReadOnlyCollection<Guid> runIds, CancellationToken cancellationToken) =>
-        Currency(db.UsageRecords.Where(usage => runIds.Contains(usage.RunId)), cancellationToken);
+        Currency(
+            db.UsageRecords.Where(usage => usage.RunId.HasValue && runIds.Contains(usage.RunId.Value)),
+            cancellationToken);
 
     /// <summary>The currency of one bot's priced calls for one person since then.</summary>
     public Task<string?> FindCurrency(
@@ -102,13 +104,24 @@ public sealed class UsageRepository(DroverDbContext db)
     {
         var sums = await (
                 from usage in Calls(since, principalUserId)
-                where usage.BotId == botId
-                join run in db.Runs on usage.RunId equals run.Id
+                where usage.BotId == botId && usage.RunId.HasValue
+                join run in db.Runs on usage.RunId equals (Guid?)run.Id
                 join thread in db.Threads on run.ThreadId equals thread.Id
-                group usage by new { usage.RunId, run.ThreadId, ThreadBotId = thread.BotId, thread.IsMain, thread.Title } into calls
+                group usage by new
+                {
+                    RunId = run.Id,
+                    run.ThreadId,
+                    ThreadBotId = thread.BotId,
+                    thread.IsMain,
+                    thread.Title,
+                } into calls
                 select new
                 {
-                    calls.Key,
+                    calls.Key.RunId,
+                    calls.Key.ThreadId,
+                    calls.Key.ThreadBotId,
+                    calls.Key.IsMain,
+                    calls.Key.Title,
                     At = calls.Min(usage => usage.CreatedAt),
                     InputTokens = calls.Sum(usage => usage.InputTokens),
                     OutputTokens = calls.Sum(usage => usage.OutputTokens),
@@ -123,18 +136,18 @@ public sealed class UsageRepository(DroverDbContext db)
             .OrderBy(run => run.Priced == 0)
             .ThenByDescending(run => run.Cost)
             .ThenByDescending(run => run.InputTokens + run.OutputTokens)
-            .ThenBy(run => run.Key.RunId)
+            .ThenBy(run => run.RunId)
             .Take(count)
             .ToListAsync(cancellationToken);
 
         return
         [
             .. sums.Select(run => new RunUsageSum(
-                run.Key.RunId,
-                run.Key.ThreadId,
-                run.Key.ThreadBotId,
-                run.Key.IsMain,
-                run.Key.Title,
+                run.RunId,
+                run.ThreadId,
+                run.ThreadBotId,
+                run.IsMain,
+                run.Title,
                 run.At,
                 new UsageSum(run.InputTokens, run.OutputTokens, run.Cost, run.Priced, run.Unpriced, run.Other, NoneIfEmpty(run.OtherCurrencies)))),
         ];
@@ -153,7 +166,12 @@ public sealed class UsageRepository(DroverDbContext db)
     {
         var hidden = Calls(since, principalUserId)
             .Where(usage => usage.BotId == botId)
-            .Join(db.Runs, usage => usage.RunId, run => run.Id, (usage, run) => new { Usage = usage, run.ThreadId })
+            .Where(usage => usage.RunId.HasValue)
+            .Join(
+                db.Runs,
+                usage => usage.RunId,
+                run => (Guid?)run.Id,
+                (usage, run) => new { Usage = usage, run.ThreadId })
             .Where(call => !db.Threads.Any(thread => thread.Id == call.ThreadId))
             .Select(call => call.Usage);
         var runs = await hidden.Select(usage => usage.RunId).Distinct().CountAsync(cancellationToken);
@@ -162,7 +180,10 @@ public sealed class UsageRepository(DroverDbContext db)
 
     /// <summary>What the runs' calls add up to.</summary>
     public Task<UsageSum> SumRuns(IReadOnlyCollection<Guid> runIds, string currency, CancellationToken cancellationToken) =>
-        Sum(db.UsageRecords.Where(usage => runIds.Contains(usage.RunId)), currency, cancellationToken);
+        Sum(
+            db.UsageRecords.Where(usage => usage.RunId.HasValue && runIds.Contains(usage.RunId.Value)),
+            currency,
+            cancellationToken);
 
     public Task<UsageSum> SumForBot(
         Guid botId,
@@ -193,7 +214,10 @@ public sealed class UsageRepository(DroverDbContext db)
     private IQueryable<UsageRecord> Calls(DateTimeOffset since, Guid? principalUserId) =>
         principalUserId is { } userId
             ? db.UsageRecords.AsNoTracking().Where(usage =>
-                usage.CreatedAt >= since && db.Runs.Any(run => run.Id == usage.RunId && run.PrincipalUserId == userId))
+                usage.CreatedAt >= since
+                && (usage.PrincipalUserId == userId
+                    || usage.RunId.HasValue
+                    && db.Runs.Any(run => run.Id == usage.RunId && run.PrincipalUserId == userId)))
             : db.UsageRecords.AsNoTracking().Where(usage => usage.CreatedAt >= since);
 
     private static Task<string?> Currency(IQueryable<UsageRecord> calls, CancellationToken cancellationToken) =>
