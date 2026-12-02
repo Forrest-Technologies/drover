@@ -6,6 +6,14 @@ namespace Drover.Engine.Sandboxes;
 /// </summary>
 public sealed class SandboxControlOptions
 {
+    #region Constants
+
+    public const string Section = "Drover:Sandbox";
+
+    public const int DefaultPersonCommandSeconds = 300;
+
+    #endregion
+
     #region Properties
 
     /// <summary>
@@ -14,14 +22,6 @@ public sealed class SandboxControlOptions
     /// ceiling, the operator decides.
     /// </summary>
     public int PersonCommandSeconds { get; set; } = DefaultPersonCommandSeconds;
-
-    #endregion
-
-    #region Constants
-
-    public const string Section = "Drover:Sandbox";
-
-    public const int DefaultPersonCommandSeconds = 300;
 
     #endregion
 }

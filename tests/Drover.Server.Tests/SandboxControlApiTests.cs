@@ -357,6 +357,13 @@ public sealed class NoSandboxControlApiTests(PostgresServer postgres) : ServerTe
 
     #endregion
 
+    #region Overrides
+
+    protected override void ConfigureServices(IServiceCollection services) =>
+        services.AddSingleton<IModelClientProvider>(_ => model ??= new ScriptedModelProvider(new ScriptedModel()));
+
+    #endregion
+
     #region Controls
 
     [Fact]
@@ -378,13 +385,6 @@ public sealed class NoSandboxControlApiTests(PostgresServer postgres) : ServerTe
         command.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await command.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("title").GetString().Should().Contain("No sandbox provider");
     }
-
-    #endregion
-
-    #region Overrides
-
-    protected override void ConfigureServices(IServiceCollection services) =>
-        services.AddSingleton<IModelClientProvider>(_ => model ??= new ScriptedModelProvider(new ScriptedModel()));
 
     #endregion
 }

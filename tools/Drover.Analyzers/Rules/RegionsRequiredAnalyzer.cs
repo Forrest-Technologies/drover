@@ -11,9 +11,9 @@ public sealed class RegionsRequiredAnalyzer : DiagnosticAnalyzer
 
     private const int TrivialMemberLimit = 3;
 
-    private const int DescriptiveGroupRank = 4;
+    private const int DescriptiveGroupRank = 5;
 
-    private const int NestedTypesRank = 5;
+    private const int NestedTypesRank = 6;
 
     private const string StandardOrder =
         "use Private Fields, Constants, Constructors, Properties, Public Methods, Interface Implementations or Overrides, "
@@ -22,9 +22,9 @@ public sealed class RegionsRequiredAnalyzer : DiagnosticAnalyzer
     private static readonly Dictionary<string, int> standardRanks = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Private Fields"] = 0,
-        ["Constants"] = 4,
+        ["Constants"] = 1,
         ["Constructors"] = 2,
-        ["Properties"] = 4,
+        ["Properties"] = 3,
         ["Public Methods"] = 4,
         ["Interface Implementations"] = 4,
         ["Overrides"] = 4,
