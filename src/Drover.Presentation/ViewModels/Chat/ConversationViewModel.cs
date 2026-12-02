@@ -669,7 +669,12 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         }
 
         var author = source.FromPerson ? source.Owned ? "You" : source.SentBy ?? "Person" : Bot.Name;
-        var words = string.IsNullOrWhiteSpace(source.Text) ? source.Files.FirstOrDefault()?.Name ?? string.Empty : source.Text;
+        var words = source.Text;
+        if (string.IsNullOrWhiteSpace(words))
+        {
+            words = source.Files.Count > 0 ? source.Files[0].Name : string.Empty;
+        }
+
         Composer.Reply(new(author, QuoteExcerpt.Of(words), null, source.Key, true));
         Changed();
     }
