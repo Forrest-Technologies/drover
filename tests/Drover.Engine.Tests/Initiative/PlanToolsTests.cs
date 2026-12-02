@@ -270,7 +270,7 @@ public sealed class PlanToolsTests(PostgresServer postgres)
                 UpdatedAt = DateTimeOffset.UtcNow,
             });
 
-    private static Task AddInitiative(RunWorld world, BotInitiative setting) =>
+    private static Task<bool> AddInitiative(RunWorld world, BotInitiative setting) =>
         world.Read(db =>
         {
             db.BotInitiative.Add(setting);

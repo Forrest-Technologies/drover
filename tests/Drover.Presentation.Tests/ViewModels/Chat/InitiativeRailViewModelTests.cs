@@ -16,7 +16,7 @@ public sealed class InitiativeRailViewModelTests
             Guid.Empty,
             "sample-model",
             "active");
-        var entries =
+        List<PlanEntryBody> entries =
         [
             .. Enumerable.Range(1, 45).Select(index =>
                 new PlanEntryBody(
