@@ -783,13 +783,19 @@ public sealed partial class RunExecutor(
             return RunStatus.Failed;
         }
 
+        var thread = loaded.Thread;
         var placed = await session.Tenant.Transact(
-            services => services.GetRequiredService<ThreadLine>().PlaceMessagesOf(loaded.Run, loaded.Thread, CancellationToken.None),
+            services => services.GetRequiredService<ThreadLine>().PlaceMessagesOf(loaded.Run, thread, CancellationToken.None),
             CancellationToken.None);
+        IReadOnlyDictionary<Guid, ToolCall>? recovered = null;
         await session.Writer.Write(
             async (services, produced) =>
             {
-                var recovered = await ExpireClaimedSecrets(services, loaded, CancellationToken.None);
+                recovered = await ExpireClaimedSecrets(services, loaded, CancellationToken.None);
+                if (recovered is null)
+                {
+                    return false;
+                }
 
                 foreach (var stored in RecoveryEvents(session, loaded, recovered))
                 {
@@ -803,6 +809,20 @@ public sealed partial class RunExecutor(
 
                 return true;
             });
+
+        if (recovered is null)
+        {
+            await Finish(session, RunStatus.Waiting, RunReasons.AwaitingTakeover, null);
+            return RunStatus.Waiting;
+        }
+
+        if (recovered.Count > 0)
+        {
+            // The row was claimed when LoadRun read the approval answers. Recovery has now answered it, so the
+            // runtime must receive that answer in this execution rather than wait with a stale empty answer list.
+            loaded = await session.Tenant.Transact(
+                services => LoadRun(services, loaded.Run, stopping), stopping);
+        }
 
         if (FindReasonNotToStart(loaded) is { } refusal)
         {
@@ -1141,7 +1161,7 @@ public sealed partial class RunExecutor(
     /// Answers a secret call a dead worker left claimed, so the run never waits on a value that may already have been
     /// typed. The call is never retried, and only its result and the screen it held change.
     /// </summary>
-    private async Task<IReadOnlyDictionary<Guid, ToolCall>> ExpireClaimedSecrets(
+    private async Task<IReadOnlyDictionary<Guid, ToolCall>?> ExpireClaimedSecrets(
         IServiceProvider services,
         LoadedRun loaded,
         CancellationToken cancellationToken)
@@ -1152,13 +1172,19 @@ public sealed partial class RunExecutor(
         // The run is locked before its calls, as every answer to a call does, so a claim and a recovery take turns.
         await services.GetRequiredService<RunRepository>().GetRunForUpdate(loaded.Run.RootRunId, cancellationToken);
 
-        foreach (var row in loaded.UnsettledRows)
+        var claimed = loaded.UnsettledRows
+            .Where(row => row.Status is ToolCallStatus.Claimed && ComputerTools.IsAskSecret(row.ToolName))
+            .ToList();
+        foreach (var row in claimed)
         {
-            if (row.Status is not ToolCallStatus.Claimed || !ComputerTools.IsAskSecret(row.ToolName))
+            if (!await calls.TryRecoverSecret(row.RunId, cancellationToken))
             {
-                continue;
+                return null;
             }
+        }
 
+        foreach (var row in claimed)
+        {
             if (await calls.GetToolCallForUpdate(row.Id, cancellationToken) is { Status: ToolCallStatus.Claimed } call
                 && ComputerTools.IsAskSecret(call.ToolName))
             {

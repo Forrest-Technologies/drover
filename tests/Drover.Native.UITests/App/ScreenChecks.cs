@@ -7,7 +7,7 @@ namespace Drover.Native.Checks;
 /// would, so a missing or renamed id fails the check that needs it. Each step reports a line; the last line says
 /// whether all of them passed.
 /// </summary>
-internal sealed class ScreenChecks(Window window, CheckSettings settings)
+internal sealed partial class ScreenChecks(Window window, CheckSettings settings)
 {
     #region Private Fields
 
@@ -76,6 +76,7 @@ internal sealed class ScreenChecks(Window window, CheckSettings settings)
                 await Step("sentence rule", SentenceRule);
                 await Step("composer bounds", ComposerBounds);
                 await Step("send a message", SendMessage);
+                await Step("suggested rule card", SuggestedRuleCard);
                 await Step("stop while working", StopWhileWorking);
                 await Step("back", Back);
                 await Step("projects list", ProjectsList);
