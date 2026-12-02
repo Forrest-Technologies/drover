@@ -55,7 +55,7 @@ public sealed class BlandPhoneCallerTests : PhoneCallerConformance
         var sent = handler.Requests.Should().ContainSingle().Subject;
         sent.Method.Should().Be(HttpMethod.Post);
         sent.Uri.AbsolutePath.Should().Be("/v1/calls");
-        sent.Headers["authorization"].Should().Be(key);
+        sent.Headers["Authorization"].Should().Be(key);
         var body = sent.Json;
         body.GetProperty("phone_number").GetString().Should().Be("+14155552671");
         body.GetProperty("task").GetString().Should().Be("Confirm the appointment.");
