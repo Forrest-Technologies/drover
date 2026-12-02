@@ -105,6 +105,8 @@ public static class PolicyMatrix
         new(nameof(DeploymentPolicy.MaxVoiceRecordingBytes), "26214400", "10485760"),
         new(nameof(DeploymentPolicy.MaxReadAloudCharacters), "No limit", "8000"),
         new(nameof(DeploymentPolicy.MaxCallMinutes), "No limit", "30"),
+        new(nameof(DeploymentPolicy.AllowPhoneCalls), "true", "false"),
+        new(nameof(DeploymentPolicy.MaxPhoneCallMinutes), "15", "10"),
     ];
 
     /// <summary>
