@@ -7,6 +7,9 @@ public interface IModelImageGenerator
 
     Uri? FixedAddress => null;
 
+    /// <summary>Whether this generator keeps a character from a reference picture as well as from the prompt.</summary>
+    bool AcceptsReferenceImage => false;
+
     Task<ModelImageResult> Generate(
         ModelEndpoint connection,
         string? apiKey,

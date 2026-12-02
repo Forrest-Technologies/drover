@@ -40,7 +40,7 @@ public static class DeploymentPolicyExtensions
             .WithBoundedMemory()
             .WithoutWebTools()
             .WithoutImageGeneration()
-            .WithBoundedGeneratedLookOptions()
+            .WithBoundedLookGeneration()
             .WithBoundedPushTests()
             .WithBoundedVoice()
             .WithoutPhoneCalls();
@@ -211,8 +211,13 @@ public static class DeploymentPolicyExtensions
     public static DeploymentPolicy WithoutImageGeneration(this DeploymentPolicy policy) =>
         policy with { AllowImageGeneration = false };
 
-    public static DeploymentPolicy WithBoundedGeneratedLookOptions(this DeploymentPolicy policy) =>
-        policy with { MaxGeneratedLookOptions = DeploymentPolicy.HostedMaxGeneratedLookOptions };
+    public static DeploymentPolicy WithBoundedLookGeneration(this DeploymentPolicy policy) =>
+        policy with
+        {
+            MaxGeneratedLookOptions = DeploymentPolicy.HostedMaxGeneratedLookOptions,
+            MaxLookFramesPerState = DeploymentPolicy.HostedMaxLookFramesPerState,
+            MaxLookFrameEdgePixels = DeploymentPolicy.HostedMaxLookFrameEdgePixels,
+        };
 
     #endregion
 }
