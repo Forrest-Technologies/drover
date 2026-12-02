@@ -107,6 +107,16 @@ public sealed class BotEditorViewModelTests : ViewModelTest
     }
 
     [Fact]
+    public async Task The_editor_opens_the_persons_initiative_page_from_the_bot_page()
+    {
+        var editor = await OpenEditor();
+
+        editor.OpenInitiative();
+
+        Navigator.Current.Should().Be(Addresses.Initiative(botId));
+    }
+
+    [Fact]
     public async Task Removing_a_bot_with_bots_beneath_asks_whether_they_go_too_and_sends_the_answer()
     {
         var helper = new BotSummary(Guid.Parse("0196f1a0-0000-7000-8000-0000000000a1"), "Sample helper", "sample-helper", string.Empty, connectionId, "sample-large", "active", botId);

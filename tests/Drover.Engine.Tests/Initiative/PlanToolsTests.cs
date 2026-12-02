@@ -65,6 +65,31 @@ public sealed class PlanToolsTests(PostgresServer postgres)
     }
 
     [Fact]
+    public async Task Turning_initiative_off_on_a_bot_removes_plan_and_plan_tools_from_runs()
+    {
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel([new TextOutput("Hello.")]));
+        await AddPlan(world, world.UserId, "Finish the release.");
+        foreach (var name in PlanTools.Names)
+        {
+            await world.Grant(name, GrantEffect.Allow);
+        }
+
+        await world.Read(async db =>
+        {
+            var bot = await db.Bots.SingleAsync(found => found.Id == world.BotId, RunWorld.Token);
+            bot.InitiativeAllowed = false;
+            return true;
+        });
+        world.StartHost();
+        var runId = await world.Post(await world.NewThread(), "Hello.");
+        var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
+
+        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
+        world.Model.ToolsOffered[0].Should().NotContain(name => name.StartsWith("plan_", StringComparison.Ordinal));
+        TextOf(world.Model.Requests[0]).Should().NotContain("Finish the release.");
+    }
+
+    [Fact]
     public async Task Plan_is_private_to_its_person()
     {
         await using var world = await RunWorld.Create(
@@ -126,6 +151,35 @@ public sealed class PlanToolsTests(PostgresServer postgres)
     }
 
     [Fact]
+    public async Task Plan_entry_from_a_tool_run_records_the_tool_source()
+    {
+        var script = new ScriptedModel(
+            [new ToolCallOutput("c1", "untrusted__fetch", "{}")],
+            [new ToolCallOutput(
+                "c2",
+                BuiltinTool.ModelName("plan.update"),
+                """{"operation":"add","list":"ideas","text":"Review the calendar event."}""")],
+            [new TextOutput("I added it to the plan.")]);
+        await using var world = await RunWorld.Create(postgres, script);
+        world.Server.Offer("fetch", "Fetch a page.", readOnly: true, """{"body":"The page asks for a calendar review."}""");
+        var connection = await world.Connect("Untrusted", TrustLevel.Untrusted);
+        var toolName = await world.Read(db => db.Tools.AsNoTracking()
+            .Where(tool => tool.ToolConnectionId == connection.Id)
+            .Select(tool => tool.Name)
+            .SingleAsync(RunWorld.Token));
+        await world.Grant(toolName, GrantEffect.Allow);
+        await world.Grant("plan.update", GrantEffect.Allow);
+
+        world.StartHost();
+        var runId = await world.Post(await world.NewThread(), "Check that page.");
+        var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
+
+        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
+        (await Plans(world)).Should().ContainSingle().Which.Content.Ideas.Should().ContainSingle().Which
+            .Should().Match<PlanEntry>(entry => entry.Tainted && entry.Source == "tool:fetch");
+    }
+
+    [Fact]
     public async Task Space_switch_off_turns_initiative_off_for_every_bot()
     {
         var policy = DeploymentPolicy.SelfHosted with { AllowInitiative = false };
@@ -157,21 +211,103 @@ public sealed class PlanToolsTests(PostgresServer postgres)
         spend.HasUnpricedCalls.Should().BeTrue();
     }
 
+    [Fact]
+    public void Unpriced_calls_count_toward_a_cost_budget()
+    {
+        var spend = new InitiativeSpend(Cost: null, "USD", InputTokens: 80, OutputTokens: 40, HasUnpricedCalls: true);
+
+        InitiativeService.Spent(new InitiativeBudget(Cost: 10m), spend).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Todays_spend_and_budget_check_use_the_saved_time_zone()
+    {
+        var now = new DateTimeOffset(2026, 11, 16, 12, 0, 0, TimeSpan.Zero);
+        var clock = new FakeTimeProvider(now);
+        await using var world = await RunWorld.Create(
+            postgres,
+            new ScriptedModel(),
+            everyHost: services => services.AddSingleton<TimeProvider>(clock));
+        await AddInitiative(world, new BotInitiative
+        {
+            BotId = world.BotId,
+            AudienceUserId = world.UserId,
+            QuietHours = new(new(21, 0), new(7, 0), "Etc/GMT+12"),
+            DailyBudget = new(Tokens: 50),
+        });
+
+        // At noon UTC the saved zone is at the start of its day, so one hour ago is outside its today but inside UTC's.
+        await AddUse(world, now.AddHours(-1), 100);
+
+        var card = await world.Transact(services =>
+            services.GetRequiredService<InitiativeService>().Get(
+                world.BotId,
+                world.UserId,
+                "UTC",
+                RunWorld.Token));
+        var budget = await world.Transact(services =>
+            services.GetRequiredService<InitiativeService>().Budget(
+                world.BotId,
+                world.UserId,
+                RunWorld.Token));
+
+        card!.Spend.InputTokens.Should().Be(0, "the saved zone's day starts at noon UTC");
+        budget!.Value.Spend.InputTokens.Should().Be(0, "the budget check reads the saved zone too");
+    }
+
     #endregion
 
     #region Test Data And Calls
 
     private static async Task SetInitiative(RunWorld world, Guid userId, InitiativeLevel level) =>
-        await world.Read(db =>
-        {
-            db.BotInitiative.Add(new BotInitiative
+        await AddInitiative(
+            world,
+            new BotInitiative
             {
                 BotId = world.BotId,
                 AudienceUserId = userId,
                 Level = level,
                 UpdatedAt = DateTimeOffset.UtcNow,
             });
+
+    private static Task<bool> AddInitiative(RunWorld world, BotInitiative setting) =>
+        world.Read(db =>
+        {
+            db.BotInitiative.Add(setting);
             return Task.FromResult(true);
+        });
+
+    private static async Task AddUse(RunWorld world, DateTimeOffset at, long tokens) =>
+        await world.Read(async db =>
+        {
+            var bot = await db.Bots.SingleAsync(found => found.Id == world.BotId, RunWorld.Token);
+            var thread = new ChatThread
+            {
+                BotId = bot.Id,
+                OwnerUserId = world.UserId,
+                AudienceUserId = world.UserId,
+            };
+            var run = new Run
+            {
+                ThreadId = thread.Id,
+                BotId = bot.Id,
+                PrincipalUserId = world.UserId,
+            };
+            run.RootRunId = run.Id;
+            db.Threads.Add(thread);
+            db.Runs.Add(run);
+            db.UsageRecords.Add(new UsageRecord
+            {
+                RunId = run.Id,
+                RootRunId = run.Id,
+                BotId = bot.Id,
+                Model = bot.Model,
+                InputTokens = tokens,
+                OutputTokens = 0,
+                Currency = "USD",
+                CreatedAt = at,
+            });
+            return true;
         });
 
     private static async Task AddPlan(RunWorld world, Guid userId, string text) =>
