@@ -357,7 +357,11 @@ const editorTools = [
 ];
 const cardFixture = JSON.parse(await fs.readFile(path.join(repository, 'tests/Drover.Presentation.Tests/Fixtures/agent-cards.messages.json'), 'utf8'));
 // Reopened answers keep their original choices; the interaction scenes expand their own card fixtures below.
-const quoteFixture = structuredClone(cardFixture);
+const quoteFixture = structuredClone(cardFixture).map(message => ({
+    ...message,
+    threadId: thread.id,
+    runPrincipalUserId: message.runPrincipalUserId ? person.userId : null,
+}));
 const pickerCall = cardFixture[0].parts[2].toolCallId;
 const quickReplyCall = cardFixture[0].parts[1].toolCallId;
 const formCall = cardFixture[0].parts[3].toolCallId;
@@ -3042,7 +3046,10 @@ async function checkCardAnswerQuote(page, width) {
     await pickerQuote.press('Enter');
     await page.waitForFunction(() =>
         document.activeElement?.getAttribute('aria-label') === 'You chose Returns.',
-    null, { timeout: 10000 });
+    null, { timeout: 10000 }).catch(async error => {
+        throw new Error(`The quote did not focus its answered card; focus is ${await page.evaluate(() =>
+            document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName)}.`, { cause: error });
+    });
     const cardTitle = page.getByRole('heading', { name: pickerTitle, exact: true });
     await cardTitle.waitFor({ state: 'attached', timeout: 10000 });
     const bounds = await cardTitle.boundingBox();
