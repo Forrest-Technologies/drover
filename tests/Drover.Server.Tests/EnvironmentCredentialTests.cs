@@ -14,6 +14,12 @@ public sealed class EnvironmentCredentialTests(PostgresServer postgres)
 
     #endregion
 
+    #region Constants
+
+    public const string Name = "Process environment";
+
+    #endregion
+
     #region Properties
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -279,11 +285,6 @@ public sealed class EnvironmentCredentialTests(PostgresServer postgres)
 
     #endregion
 
-    #region Constants
-
-    public const string Name = "Process environment";
-
-    #endregion
 }
 
 /// <summary>Tests that change the process environment run on their own, after every other test.</summary>
