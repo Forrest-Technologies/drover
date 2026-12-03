@@ -13,6 +13,8 @@ namespace Drover.Ui.Chat;
 /// <see cref="Model"/> is the model that wrote a bot's stored message, when the server kept it.
 /// <see cref="Versions"/> switches between the versions of a person's message, or of a reply, where there are several.
 /// <see cref="MayEdit"/> and <see cref="MayRegenerate"/> offer a new version of the last message and the last reply.
+/// <see cref="Reactions"/> is how each reaction key stands on the message, in reaction key order. <see cref="Withheld"/>
+/// is true for a message a rule kept from the bot.
 /// </summary>
 public sealed record ChatMessage(string Key, bool FromPerson, string Text, bool Streaming = false, bool Pending = false)
 {
@@ -105,6 +107,12 @@ public sealed record ChatMessage(string Key, bool FromPerson, string Text, bool 
     /// it last said something. It stands just under the words. Null where there is none.
     /// </summary>
     public IReadOnlyList<LedgerStep>? LedgerAfter { get; init; }
+
+    /// <summary>True for a message a rule kept from the bot: it is shown, but it takes no reaction.</summary>
+    public bool Withheld { get; init; }
+
+    /// <summary>How each reaction key stands on the message, in reaction key order, when it has any.</summary>
+    public IReadOnlyList<ReactionSummary> Reactions { get; init; } = [];
 
     /// <summary>
     /// The rule DroverHand offered to keep from this person's own message. Null when there is none, and on anyone

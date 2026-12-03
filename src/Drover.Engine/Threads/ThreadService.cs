@@ -40,6 +40,7 @@ public sealed class ThreadService(
     ThreadRepository threads,
     ProjectRepository projects,
     MessageRepository messages,
+    MessageReactionRepository reactions,
     BotRepository bots,
     RunRepository runs,
     RunEventRepository events,
@@ -361,6 +362,30 @@ public sealed class ThreadService(
         await threads.FindThread(threadId, cancellationToken) is null
             ? null
             : [.. await messages.ListMessages(threadId, cancellationToken), .. await messages.ListPendingMessages(threadId, cancellationToken)];
+
+    /// <summary>
+    /// The people a thread can reach: its owner for a private thread, every member of the space for a shared one.
+    /// Runs in the tenant scope the caller opened.
+    /// </summary>
+    public async Task<IReadOnlyList<Guid>> Readers(Guid threadId, CancellationToken cancellationToken) =>
+        await threads.FindThread(threadId, cancellationToken) switch
+        {
+            null => [],
+            { AudienceUserId: var audience } when audience != Audience.Everyone => [audience],
+            { SpaceId: var spaceId } => await threads.ListMemberUserIds(spaceId, cancellationToken),
+        };
+
+    /// <summary>
+    /// How each reaction key stands on these messages, for the person reading them, in one query for all of them.
+    /// Runs in the tenant scope the caller opened.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<ReactionSummary>>> ListReactions(
+        IReadOnlyList<Message> sent,
+        Guid readerId,
+        CancellationToken cancellationToken) =>
+        MessageReactionService.SummarizeByMessage(
+            await reactions.ListForMessages([.. sent.Select(message => message.Id)], cancellationToken),
+            readerId);
 
     /// <summary>
     /// The suggestions these messages carry for <paramref name="userId"/>, read in the tenant scope the caller already
