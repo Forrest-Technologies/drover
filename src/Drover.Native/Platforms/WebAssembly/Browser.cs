@@ -69,6 +69,9 @@ internal static partial class Browser
     [JSImport("globalThis.droverAccessibility.refresh")]
     public static partial void RefreshAccessibility();
 
+    [JSImport("globalThis.droverAccessibility.refreshAfterLayout")]
+    public static partial void RefreshAccessibilityAfterLayout();
+
     [JSImport("globalThis.addEventListener")]
     public static partial void Listen(string eventName, [JSMarshalAs<JSType.Function>] Action handler);
 

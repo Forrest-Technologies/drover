@@ -158,8 +158,10 @@ public sealed class MessageList : Grid
 #if DROVER_BROWSER
                 // Rendering drains the layout notifications that can otherwise overwrite a refreshed tree
                 // with pre-resize coordinates. Keep only one refresh for all resizes before that frame.
-                Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= RefreshBrowserSemantics;
-                Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += RefreshBrowserSemantics;
+                if (IsLoaded)
+                {
+                    Browser.RefreshAccessibilityAfterLayout();
+                }
 #endif
                 KeepFoot();
             });
@@ -294,17 +296,6 @@ public sealed class MessageList : Grid
     #endregion
 
     #region Building
-
-#if DROVER_BROWSER
-    private void RefreshBrowserSemantics(object? sender, object args)
-    {
-        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= RefreshBrowserSemantics;
-        if (IsLoaded)
-        {
-            Browser.RefreshAccessibility();
-        }
-    }
-#endif
 
     private void BuildStart()
     {
