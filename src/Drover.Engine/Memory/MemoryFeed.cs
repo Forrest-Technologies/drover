@@ -51,9 +51,11 @@ public sealed class MemoryFeed(
 
     /// <summary>
     /// Sends the person's triggering message and the bot's final reply (unless the run was tainted) from a completed
-    /// private conversation to the configured memory provider. Runs after the run commits, with no tenant transaction
-    /// open and bounded by <see cref="MemoryOptions.RememberTimeoutSeconds"/>. Failures and timeouts are logged
-    /// without message text or secrets and never change the run's outcome.
+    /// private conversation to the configured memory provider, with any handoff note that arrived since the person's
+    /// previous message. A handoff note belongs to a normal main thread, so a later run keeps it as conversation
+    /// context; the delegated child thread itself stays excluded below. Runs after the run commits, with no tenant
+    /// transaction open and bounded by <see cref="MemoryOptions.RememberTimeoutSeconds"/>. Failures and timeouts are
+    /// logged without message text or secrets and never change the run's outcome.
     /// </summary>
     public async Task Remember(RunTenant tenant, Run completedRun, CancellationToken cancellationToken)
     {
@@ -240,9 +242,17 @@ public sealed class MemoryFeed(
         }
     }
 
-    /// <summary>Only spoken text parts. Tool calls, tool results, files, pictures, reasoning, and citations are excluded.</summary>
+    /// <summary>
+    /// Only spoken text parts, with a bot mention as the words a person would say. Tool calls, tool results, files,
+    /// pictures, reasoning, citations, and a referenced conversation's quoted excerpt are excluded.
+    /// </summary>
     public static string SpokenText(Message message) =>
-        string.Join("\n", message.Parts.OfType<TextPart>().Select(part => part.Text)).Trim();
+        string.Join("\n", message.Parts.Select(part => part switch
+        {
+            TextPart text => text.Text,
+            BotMentionPart mention => $"@{mention.BotName}",
+            _ => string.Empty,
+        }).Where(part => part.Length > 0)).Trim();
 
     #endregion
 
@@ -268,7 +278,7 @@ public sealed class MemoryFeed(
         var thread = await services.GetRequiredService<ThreadRepository>().FindThread(run.ThreadId, cancellationToken);
 
         if (thread is null
-            || thread.Origin is ThreadOrigin.Delegation
+            || thread.Origin is ThreadOrigin.Delegation or ThreadOrigin.Initiative
             || run.Trigger is RunTrigger.Schedule && thread.Origin is ThreadOrigin.DailyReview
             || thread.AudienceUserId != run.PrincipalUserId)
         {
@@ -291,6 +301,16 @@ public sealed class MemoryFeed(
             && !await runs.HasEarlierCompletedRunForTrigger(thread.Id, triggerId, run.Id, cancellationToken)
             && await messages.FindMessage(triggerId, cancellationToken) is { Role: MessageRole.User, ScheduleId: null, Withheld: false, ShelvedAt: null } trigger)
         {
+            if (trigger.Position is { } triggerPosition)
+            {
+                foreach (var note in await messages.ListHandoffNotesBeforeTrigger(thread.Id, triggerPosition, cancellationToken))
+                {
+                    turns.AddRange(note.Parts
+                        .OfType<HandoffPart>()
+                        .Select(handoff => new MemoryTurn(MemorySpeaker.Bot, HandoffReference.Text(handoff), note.CreatedAt)));
+                }
+            }
+
             var text = SpokenText(trigger);
 
             if (text.Length > 0)

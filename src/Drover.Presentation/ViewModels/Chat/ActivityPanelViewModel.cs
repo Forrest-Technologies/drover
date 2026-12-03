@@ -126,7 +126,21 @@ public sealed class ActivityPanelViewModel(
 
             if (laid is not { } last || !ReferenceEquals(last.Tree, Tree) || !ReferenceEquals(last.Results, results) || !ReferenceEquals(last.Bots, Bots))
             {
-                laid = (Tree, results, Bots, RunTimelines.Lay(Tree, Bots.Select(bot => new TimelineBot(bot.Id, bot.Name)), results));
+                laid = (
+                    Tree,
+                    results,
+                    Bots,
+                    RunTimelines.Lay(
+                        Tree,
+                        Bots.Select(bot => new TimelineBot(
+                            bot.Id,
+                            bot.Name,
+                            bot.Avatar?.FileId is { } fileId ? api.FileAddress(SpaceId, fileId) : null)
+                        {
+                            SheetAddress = bot.Avatar?.SheetFileId is { } sheet ? api.FileAddress(SpaceId, sheet) : null,
+                            Sheet = bot.Avatar?.Sheet,
+                        }),
+                        results));
             }
 
             return laid.Value.Model;

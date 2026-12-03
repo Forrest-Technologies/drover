@@ -96,7 +96,7 @@ public abstract class ServerTestBase(PostgresServer postgres) : IAsyncLifetime
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     /// <summary>Lets a test replace or add services in the server under test.</summary>
     protected virtual void ConfigureServices(IServiceCollection services)

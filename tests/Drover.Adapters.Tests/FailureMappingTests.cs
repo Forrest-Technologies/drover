@@ -114,7 +114,7 @@ public sealed class FailureMappingTests
 
     #endregion
 
-    #region Helpers
+    #region Failure Fixtures
 
     private static ModelProviderException MapCompatible(Exception exception)
     {

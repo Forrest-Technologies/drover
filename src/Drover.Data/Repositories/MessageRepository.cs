@@ -47,6 +47,63 @@ public sealed class MessageRepository(DroverDbContext db)
         return latest;
     }
 
+    /// <summary>
+    /// The user and assistant messages before <paramref name="before"/>, oldest first. A pending message follows all
+    /// placed messages and is ordered against other pending messages by the same keys as
+    /// <see cref="ListPendingMessages"/>.
+    /// </summary>
+    public async Task<IReadOnlyList<Message>> ListMessagesBefore(
+        Guid threadId,
+        Message before,
+        int count,
+        CancellationToken cancellationToken)
+    {
+        var placed = db.Messages
+            .AsNoTracking()
+            .Where(message => message.ThreadId == threadId
+                && message.Position != null
+                && message.ShelvedAt == null
+                && !message.Withheld
+                && (message.Role == MessageRole.User || message.Role == MessageRole.Assistant));
+
+        if (before.Position is { } position)
+        {
+            var latest = await placed
+                .Where(message => message.Position < position)
+                .OrderByDescending(message => message.Position)
+                .Take(count)
+                .ToListAsync(cancellationToken);
+            latest.Reverse();
+            return latest;
+        }
+
+        var priorPlaced = await placed
+            .OrderByDescending(message => message.Position)
+            .Take(count)
+            .ToListAsync(cancellationToken);
+        priorPlaced.Reverse();
+        var pendingCandidates = await db.Messages
+            .AsNoTracking()
+            .Where(message => message.ThreadId == threadId
+                && message.Position == null
+                && message.ShelvedAt == null
+                && !message.Withheld
+                && (message.Role == MessageRole.User || message.Role == MessageRole.Assistant)
+                && message.CreatedAt <= before.CreatedAt
+                && message.Id != before.Id)
+            .OrderByDescending(message => message.CreatedAt)
+            .ThenByDescending(message => message.Id)
+            .Take(count + 1)
+            .ToListAsync(cancellationToken);
+        var priorPending = pendingCandidates
+            .Where(message =>
+                message.CreatedAt < before.CreatedAt
+                || message.CreatedAt == before.CreatedAt && message.Id.CompareTo(before.Id) < 0)
+            .OrderBy(message => message.CreatedAt)
+            .ThenBy(message => message.Id);
+        return [.. priorPlaced.Concat(priorPending).TakeLast(count)];
+    }
+
     /// <summary>Recent private conversation text for a scheduled review, excluding routine messages and replies.</summary>
     public async Task<IReadOnlyList<Message>> ListLatestReviewMessages(
         Guid threadId,
@@ -351,15 +408,29 @@ public sealed class MessageRepository(DroverDbContext db)
             LIMIT 1
             """).AsNoTracking().FirstOrDefaultAsync(cancellationToken);
 
-    /// <summary>True once someone posted after the card or an answer to that same card already exists.</summary>
+    /// <summary>
+    /// True once someone posted after the card or an answer to that same card already exists. An answer to another
+    /// card of the same run does not count: only the card's own answer, or a message that is more than an answer to
+    /// that run's cards, closes it.
+    /// </summary>
     public Task<bool> HasMessageAfterCard(Message card, Guid callId, CancellationToken cancellationToken) =>
         db.Messages.FromSql($"""
             SELECT * FROM messages
             WHERE thread_id = {card.ThreadId}
               AND role = 'user'
-              AND ((shelved_at IS NULL AND
-                    (position > {card.Position} OR (position IS NULL AND created_at >= {card.CreatedAt})))
-                   OR parts @> jsonb_build_array(jsonb_build_object('type', 'answer', 'tool_call_id', {callId})))
+              AND (parts @> jsonb_build_array(jsonb_build_object('type', 'answer', 'tool_call_id', {callId}))
+                   OR (shelved_at IS NULL
+                       AND (position > {card.Position} OR (position IS NULL AND created_at >= {card.CreatedAt}))
+                       AND NOT (EXISTS (
+                                SELECT 1 FROM jsonb_array_elements(parts) AS part
+                                WHERE part ->> 'type' = 'answer')
+                            AND NOT EXISTS (
+                                SELECT 1 FROM jsonb_array_elements(parts) AS part
+                                WHERE part ->> 'type' NOT IN ('answer', 'text')
+                                   OR (part ->> 'type' = 'answer' AND NOT EXISTS (
+                                           SELECT 1 FROM tool_calls AS entry
+                                           WHERE entry.id::text = part ->> 'tool_call_id'
+                                             AND entry.run_id = {card.RunId}))))))
             """).AnyAsync(cancellationToken);
 
     /// <summary>The tool calls of a thread that have a result in the conversation.</summary>
@@ -407,6 +478,56 @@ public sealed class MessageRepository(DroverDbContext db)
 
     public Task<Message?> FindMessage(Guid id, CancellationToken cancellationToken) =>
         db.Messages.AsNoTracking().SingleOrDefaultAsync(message => message.Id == id, cancellationToken);
+
+    /// <summary>
+    /// The note a conversation shows for one terminal child run, or null. A note added earlier in this scope is found
+    /// before the stored one, so a second append for the same child leaves one row. The stored lookup uses the handoff
+    /// child run index.
+    /// </summary>
+    public async Task<Message?> FindHandoffMessage(Guid childRunId, CancellationToken cancellationToken)
+    {
+        if (db.Messages.Local.FirstOrDefault(message =>
+                message.ShelvedAt is null && HandoffChildRunOf(message) == childRunId) is { } added)
+        {
+            return added;
+        }
+
+        return await db.Messages.FromSql(
+                $"""
+                SELECT * FROM messages
+                WHERE parts -> 0 ->> 'type' = 'handoff'
+                  AND (parts -> 0 ->> 'child_run_id')::uuid = {childRunId}
+                  AND shelved_at IS NULL
+                """)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// The handoff notes in a thread between the person's message before a trigger and the trigger itself. A note is
+    /// sent to memory once, with the first run that follows it, not with every later run in the conversation.
+    /// </summary>
+    public async Task<IReadOnlyList<Message>> ListHandoffNotesBeforeTrigger(
+        Guid threadId,
+        int triggerPosition,
+        CancellationToken cancellationToken) =>
+        await db.Messages.FromSql(
+                $"""
+                SELECT * FROM messages
+                WHERE thread_id = {threadId}
+                  AND position < {triggerPosition}
+                  AND shelved_at IS NULL
+                  AND parts -> 0 ->> 'type' = 'handoff'
+                  AND position > COALESCE((
+                      SELECT max(earlier.position) FROM messages AS earlier
+                      WHERE earlier.thread_id = {threadId}
+                        AND earlier.role = 'user'
+                        AND earlier.shelved_at IS NULL
+                        AND earlier.position < {triggerPosition}), 0)
+                ORDER BY position
+                """)
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
 
     /// <summary>
     /// Puts the messages after the thread's last one, in order: new ones are added, pending ones get their position.
@@ -570,13 +691,14 @@ public sealed class MessageRepository(DroverDbContext db)
                        (SELECT COALESCE(jsonb_agg(
                            CASE item.p->>'type'
                              WHEN 'text' THEN jsonb_build_object('type', 'text', 'text', item.p->'text')
+                             WHEN 'quote' THEN jsonb_build_object('type', 'quote', 'author_label', item.p->'author_label', 'excerpt', item.p->'excerpt')
                              WHEN 'image' THEN jsonb_build_object('type', 'image', 'name', item.p->'name', 'media_type', item.p->'media_type', 'size', item.p->'size')
                              WHEN 'file' THEN jsonb_build_object('type', 'file', 'name', item.p->'name', 'media_type', item.p->'media_type', 'size', item.p->'size')
                              WHEN 'tool_call' THEN jsonb_build_object('type', 'tool_call', 'tool_call_id', item.p->'tool_call_id', 'tool_name', item.p->'tool_name')
                            END
                            ORDER BY item.ord), '[]'::jsonb)
                         FROM jsonb_array_elements(parts) WITH ORDINALITY AS item(p, ord)
-                        WHERE item.p->>'type' IN ('text', 'image', 'file', 'tool_call'))::text AS parts_json
+                        WHERE item.p->>'type' IN ('text', 'quote', 'image', 'file', 'tool_call'))::text AS parts_json
                 FROM messages
                 WHERE thread_id = {threadId}
                   AND position IS NOT NULL
@@ -596,13 +718,14 @@ public sealed class MessageRepository(DroverDbContext db)
                        (SELECT COALESCE(jsonb_agg(
                            CASE item.p->>'type'
                              WHEN 'text' THEN jsonb_build_object('type', 'text', 'text', item.p->'text')
+                             WHEN 'quote' THEN jsonb_build_object('type', 'quote', 'author_label', item.p->'author_label', 'excerpt', item.p->'excerpt')
                              WHEN 'image' THEN jsonb_build_object('type', 'image', 'name', item.p->'name', 'media_type', item.p->'media_type', 'size', item.p->'size')
                              WHEN 'file' THEN jsonb_build_object('type', 'file', 'name', item.p->'name', 'media_type', item.p->'media_type', 'size', item.p->'size')
                              WHEN 'tool_call' THEN jsonb_build_object('type', 'tool_call', 'tool_call_id', item.p->'tool_call_id', 'tool_name', item.p->'tool_name')
                            END
                            ORDER BY item.ord), '[]'::jsonb)
                         FROM jsonb_array_elements(parts) WITH ORDINALITY AS item(p, ord)
-                        WHERE item.p->>'type' IN ('text', 'image', 'file', 'tool_call'))::text AS parts_json
+                        WHERE item.p->>'type' IN ('text', 'quote', 'image', 'file', 'tool_call'))::text AS parts_json
                 FROM messages
                 WHERE thread_id = {threadId}
                   AND position IS NOT NULL
@@ -630,13 +753,14 @@ public sealed class MessageRepository(DroverDbContext db)
                        (SELECT COALESCE(jsonb_agg(
                            CASE item.p->>'type'
                              WHEN 'text' THEN jsonb_build_object('type', 'text', 'text', item.p->'text')
+                             WHEN 'quote' THEN jsonb_build_object('type', 'quote', 'author_label', item.p->'author_label', 'excerpt', item.p->'excerpt')
                              WHEN 'image' THEN jsonb_build_object('type', 'image', 'name', item.p->'name', 'media_type', item.p->'media_type', 'size', item.p->'size')
                              WHEN 'file' THEN jsonb_build_object('type', 'file', 'name', item.p->'name', 'media_type', item.p->'media_type', 'size', item.p->'size')
                              WHEN 'tool_call' THEN jsonb_build_object('type', 'tool_call', 'tool_call_id', item.p->'tool_call_id', 'tool_name', item.p->'tool_name')
                            END
                            ORDER BY item.ord), '[]'::jsonb)
                         FROM jsonb_array_elements(parts) WITH ORDINALITY AS item(p, ord)
-                        WHERE item.p->>'type' IN ('text', 'image', 'file', 'tool_call'))::text AS parts_json
+                        WHERE item.p->>'type' IN ('text', 'quote', 'image', 'file', 'tool_call'))::text AS parts_json
                 FROM messages
                 WHERE thread_id = {threadId}
                   AND position IS NULL
@@ -656,13 +780,14 @@ public sealed class MessageRepository(DroverDbContext db)
                        (SELECT COALESCE(jsonb_agg(
                            CASE item.p->>'type'
                              WHEN 'text' THEN jsonb_build_object('type', 'text', 'text', item.p->'text')
+                             WHEN 'quote' THEN jsonb_build_object('type', 'quote', 'author_label', item.p->'author_label', 'excerpt', item.p->'excerpt')
                              WHEN 'image' THEN jsonb_build_object('type', 'image', 'name', item.p->'name', 'media_type', item.p->'media_type', 'size', item.p->'size')
                              WHEN 'file' THEN jsonb_build_object('type', 'file', 'name', item.p->'name', 'media_type', item.p->'media_type', 'size', item.p->'size')
                              WHEN 'tool_call' THEN jsonb_build_object('type', 'tool_call', 'tool_call_id', item.p->'tool_call_id', 'tool_name', item.p->'tool_name')
                            END
                            ORDER BY item.ord), '[]'::jsonb)
                         FROM jsonb_array_elements(parts) WITH ORDINALITY AS item(p, ord)
-                        WHERE item.p->>'type' IN ('text', 'image', 'file', 'tool_call'))::text AS parts_json
+                        WHERE item.p->>'type' IN ('text', 'quote', 'image', 'file', 'tool_call'))::text AS parts_json
                 FROM messages
                 WHERE thread_id = {threadId}
                   AND position IS NULL
@@ -748,6 +873,9 @@ public sealed class MessageRepository(DroverDbContext db)
             && latest.Parts.OfType<ToolCallPart>().Any(call => call.ToolCallId == toolCallId)
             ? latest
             : null;
+
+    private static Guid? HandoffChildRunOf(Message message) =>
+        message.Parts.OfType<HandoffPart>().Select(part => (Guid?)part.ChildRunId).FirstOrDefault();
 
     #endregion
 

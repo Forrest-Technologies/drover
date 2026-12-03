@@ -128,18 +128,35 @@ public sealed class ToolGate(RunContext run, ILogger logger)
         FunctionInvocationContext context,
         ToolDefinition? definition,
         bool wrapped,
-        CancellationToken cancellationToken) => new()
+        CancellationToken cancellationToken)
+    {
+        var current = MessageParts.ToJson(context.Arguments);
+        var approved = wrapped
+            ? await ledger.ArgumentsApprovedByAPerson(context.CallContent.CallId, cancellationToken)
+            : null;
+
+        if (approved is { ValueKind: JsonValueKind.Object } stored)
+        {
+            AIFunctionArguments bound = [];
+
+            foreach (var argument in stored.EnumerateObject())
+            {
+                bound[argument.Name] = argument.Value;
+            }
+
+            context.Arguments = bound;
+        }
+
+        return new()
         {
             RunId = run.Execution.RunId,
             CallId = context.CallContent.CallId,
             ToolName = context.Function.Name,
             ToolId = definition?.ToolId,
-            Arguments = MessageParts.ToJson(context.Arguments),
-
-            // The framework invokes an approval-required function only after it was handed an approval. That is not
-            // taken on trust: the call's row must say a person approved it, so the row is the authority at call time.
-            Approved = wrapped && await ledger.WasApprovedByAPerson(context.CallContent.CallId, cancellationToken),
+            Arguments = approved ?? current,
+            Approved = approved is not null,
         };
+    }
 
     private async Task<JsonElement> Finish(
         ToolCallRequest request,

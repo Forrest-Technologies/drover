@@ -238,7 +238,7 @@ public sealed class ExtensionConnectionApiTests(PostgresServer postgres) : ToolS
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     internal static string Write(ExtensionPackage package) => JsonSerializer.Serialize(package, written);
 

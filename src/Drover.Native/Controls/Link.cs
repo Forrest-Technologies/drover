@@ -52,6 +52,9 @@ public sealed class Link : PlainButton
     /// </summary>
     public bool OpensBeside { get; init; }
 
+    /// <summary>Opens a sign-in page without replacing the form, even if the browser blocks the new tab.</summary>
+    internal bool KeepsFormOpen { get; init; }
+
     /// <summary>Takes an address inside the app to its screen. The app sets it once, at startup.</summary>
     public static Action<string>? Opener { get; set; }
 
@@ -91,6 +94,26 @@ public sealed class Link : PlainButton
         return Launcher.LaunchUriAsync(address).AsTask();
     }
 
+    internal static Task OpenWithoutLeaving(Uri address)
+    {
+#if __WASM__
+        if (OperatingSystem.IsBrowser())
+        {
+            try
+            {
+                // With noopener, a successful open and a blocked popup both return null.
+                Browser.OpenIsolatedTab(address.AbsoluteUri, "_blank", "noopener,noreferrer");
+                return Task.CompletedTask;
+            }
+            catch (JSException exception)
+            {
+                throw new DeviceCallFailedException("The sign-in page could not be opened.", exception);
+            }
+        }
+#endif
+        return PlatformShell.OpenOutside(address.AbsoluteUri);
+    }
+
     #endregion
 
     #region Private Methods
@@ -106,6 +129,12 @@ public sealed class Link : PlainButton
 
         if (Uri.TryCreate(address, UriKind.Absolute, out var outside) && outside.Scheme is "http" or "https" or "mailto")
         {
+            if (KeepsFormOpen)
+            {
+                _ = OpenWithoutLeaving(outside);
+                return;
+            }
+
             _ = OpensBeside ? OpenBeside(outside) : OpenOutside(outside);
             return;
         }

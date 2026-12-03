@@ -11,6 +11,11 @@ public sealed record RunExecution
 
     public required Guid ThreadId { get; init; }
 
+    /// <summary>
+    /// The message that started this run, including an already placed first post whose run id is null.
+    /// </summary>
+    public Guid? TriggerMessageId { get; init; }
+
     /// <summary>The human the run acts for. Every read and write of the run's data is made as this user.</summary>
     public required Guid PrincipalUserId { get; init; }
 
@@ -30,6 +35,9 @@ public sealed record RunExecution
     /// is given none: memory is off, no memory tool is granted, or the conversation is not private to that person.
     /// </summary>
     public RecalledMemory? Memory { get; init; }
+
+    /// <summary>The person's private game plan for this bot. Null when initiative is off or the conversation is shared.</summary>
+    public RecalledPlan? Plan { get; init; }
 
     /// <summary>
     /// What the configured memory service recalled about the run's person for this bot, given as reference material.

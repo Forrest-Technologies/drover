@@ -18,11 +18,36 @@ public sealed class ConversationModelConnectionMigrationTests(PostgresFixture po
         var after = await ThreadFileNode(scratch);
 
         await using var session = await TenantSession.Open(provider, world.SpaceA, world.UserA1);
+        // Only the columns this migration is about: the schema stops here, before later columns exist.
         var thread = await session.Db.Threads.AsNoTracking()
-            .SingleAsync(row => row.Id == threadId, TestContext.Current.CancellationToken);
+            .Where(row => row.Id == threadId)
+            .Select(row => new { row.Model, row.ModelConnectionId })
+            .SingleAsync(TestContext.Current.CancellationToken);
         thread.Model.Should().Be("legacy-choice");
         thread.ModelConnectionId.Should().BeNull();
         after.Should().Be(before, "adding a nullable column with no default must not rewrite the threads table");
+    }
+
+
+    [Fact]
+    public async Task Conversations_stored_before_the_migration_follow_the_bots_settings()
+    {
+        await using var scratch = await postgres.CreateScratchDatabase();
+        await using var provider = scratch.BuildServices();
+        var world = await TenantWorld.Seed(provider);
+        var threadId = await SeedLegacyChoice(provider, world);
+        await MigrateTo(scratch, "20261202200000_LiveSecretSubmissions");
+        var before = await ThreadFileNode(scratch);
+        await MigrateTo(scratch, "20261203114545_ModelPickerData");
+        var after = await ThreadFileNode(scratch);
+
+        await using var session = await TenantSession.Open(provider, world.SpaceA, world.UserA1);
+        var thread = await session.Db.Threads.AsNoTracking()
+            .SingleAsync(row => row.Id == threadId, TestContext.Current.CancellationToken);
+        thread.Model.Should().Be("legacy-choice", "the stored choice is untouched");
+        thread.ReasoningEffort.Should().BeNull("null follows the bot's effort, as every conversation did before");
+        thread.WebSearch.Should().BeNull("null follows the bot's web search, as every conversation did before");
+        after.Should().Be(before, "adding nullable columns with no default must not rewrite the threads table");
     }
 
     #endregion

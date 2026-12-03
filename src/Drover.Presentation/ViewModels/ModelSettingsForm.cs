@@ -35,7 +35,7 @@ public sealed class ModelSettingsForm
     #region Properties
 
     /// <summary>The effort levels a model can take, in the order a person thinks of them.</summary>
-    public static IReadOnlyList<string> EffortLevels { get; } = ["minimal", "low", "medium", "high", "xhigh", "max"];
+    public static IReadOnlyList<string> EffortLevels => ModelEffortLevels.All;
 
     public ModelCatalogResponse? Entry => opened;
 

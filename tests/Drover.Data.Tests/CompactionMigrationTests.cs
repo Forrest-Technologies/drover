@@ -157,7 +157,10 @@ public sealed class CompactionMigrationTests(PostgresFixture postgres)
     private static async Task<MemorySettings> Load(IServiceProvider provider, TenantWorld world, Guid id)
     {
         await using var session = await TenantSession.Open(provider, world.SpaceA, world.UserA1);
-        return (await session.Db.Bots.AsNoTracking().SingleAsync(found => found.Id == id, TestContext.Current.CancellationToken)).MemorySettings;
+        return await session.Db.Bots.AsNoTracking()
+            .Where(found => found.Id == id)
+            .Select(found => found.MemorySettings)
+            .SingleAsync(TestContext.Current.CancellationToken);
     }
 
     private static CompactionStrategy Parse(string word) => word is "sliding_window" ? CompactionStrategy.SlidingWindow : CompactionStrategy.Summarization;

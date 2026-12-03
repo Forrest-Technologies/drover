@@ -383,7 +383,7 @@ public abstract class ModelProviderConformance
 
     #endregion
 
-    #region Helpers
+    #region Protocol Fixtures
 
     private static ModelChatRequest Prompt(string text) => new([new ModelChatMessage("user", [new ModelText(text)])], new ModelChatOptions());
 

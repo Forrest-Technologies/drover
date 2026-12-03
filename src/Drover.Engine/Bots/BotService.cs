@@ -6,6 +6,7 @@ namespace Drover.Engine.Bots;
 /// </summary>
 public sealed class BotService(
     BotRepository bots,
+    FileRepository files,
     ModelConnectionRepository connections,
     ToolRepository tools,
     ToolConnectionRepository toolConnections,
@@ -260,10 +261,32 @@ public sealed class BotService(
             null => bot.HandleChosen || edit.Handle != bot.Handle,
         };
         bot.Handle = edit.Handle;
+        var formerAvatarFileId = bot.Avatar.FileId;
+        var formerSheetFileId = bot.Avatar.SheetFileId;
         bot.Avatar = edit.Avatar;
+        if (formerAvatarFileId is { } replaced
+            && replaced != bot.Avatar.FileId
+            && !await bots.AvatarUsedByAnotherBot(bot.Id, replaced, cancellationToken)
+            && !await bots.AvatarSheetUsesFile(replaced, cancellationToken)
+            && await files.FindFile(replaced, cancellationToken) is { BotId: not null } old)
+        {
+            files.Remove(old);
+            await files.ReleaseBytes(old.SpaceId, old.Size, cancellationToken);
+        }
+
+        if (formerSheetFileId is { } replacedSheet
+            && replacedSheet != bot.Avatar.SheetFileId
+            && !await bots.AvatarSheetUsedByAnotherBot(bot.Id, replacedSheet, cancellationToken)
+            && !await bots.AvatarUsesFile(replacedSheet, cancellationToken)
+            && await files.FindFile(replacedSheet, cancellationToken) is { BotId: not null } oldSheet)
+        {
+            files.Remove(oldSheet);
+            await files.ReleaseBytes(oldSheet.SpaceId, oldSheet.Size, cancellationToken);
+        }
         bot.DescriptionForBots = edit.DescriptionForBots;
         bot.AcceptsBotRequests = edit.AcceptsBotRequests ?? bot.AcceptsBotRequests;
         bot.SuggestRules = edit.SuggestRules ?? bot.SuggestRules;
+        bot.InitiativeAllowed = edit.InitiativeAllowed ?? bot.InitiativeAllowed;
         bot.Instructions = edit.Instructions;
         bot.ModelConnectionId = edit.ModelConnectionId;
         bot.Model = edit.Model.Trim();
@@ -324,6 +347,7 @@ public sealed class BotService(
             RunLimits = source.RunLimits with { UncappedUsageAcknowledged = false },
             AcceptsBotRequests = source.AcceptsBotRequests,
             SuggestRules = source.SuggestRules,
+            InitiativeAllowed = source.InitiativeAllowed,
             CreatedByUserId = actorUserId,
         };
         var sharedWith = await bots.ListSandboxShares(id, cancellationToken);
@@ -493,6 +517,7 @@ public sealed class BotService(
             bot.RunLimits,
             bot.AcceptsBotRequests,
             bot.SuggestRules,
+            bot.InitiativeAllowed,
             bot.Status,
         });
 
@@ -780,16 +805,66 @@ public sealed class BotService(
             : null;
     }
 
-    private async Task<string?> FindAvatarProblem(BotAvatar avatar, CancellationToken cancellationToken)
+    private async Task<string?> FindAvatarProblem(
+        BotAvatar avatar,
+        CancellationToken cancellationToken)
     {
         if (avatar.Emoji is { Length: > MaxSymbolLength })
         {
             return $"Keep the avatar symbol to {MaxSymbolLength} characters.";
         }
 
-        return avatar.FileId is { } fileId && !await bots.FileExists(fileId, cancellationToken)
-            ? "The avatar picture is not a file of this space."
-            : null;
+        if (avatar.FileId is { } fileId)
+        {
+            if (!await bots.FileExists(fileId, cancellationToken))
+            {
+                return "The avatar picture is not a file of this space.";
+            }
+
+            if (!await bots.AvatarFileExists(fileId, cancellationToken))
+            {
+                return "The avatar picture must be a square PNG, JPEG, or WebP file.";
+            }
+        }
+
+        if (avatar.SheetFileId is not { } sheetFileId)
+        {
+            return avatar.Sheet is null ? null : "Choose a sheet for the animation.";
+        }
+
+        if (avatar.Sheet is not { } sheet)
+        {
+            return "The animation needs a description of its frames.";
+        }
+
+        if (tenant.SpaceId is not { } spaceId)
+        {
+            return "The animation needs a space.";
+        }
+
+        var file = await bots.FindBotFile(sheetFileId, cancellationToken);
+        if (file is null
+            || file.BotId is null
+            || file.ContentType != "image/png")
+        {
+            return "The animation sheet must be a PNG picture of this space.";
+        }
+
+        if (file.Width is not { } width
+            || width <= 0
+            || file.Height is not { } height
+            || height <= 0)
+        {
+            return "The animation sheet must be a PNG picture of this space.";
+        }
+
+        var check = SpriteSheetRules.Validate(
+            sheet,
+            width,
+            height,
+            await policies.GetMaxLookFramesPerState(spaceId, cancellationToken),
+            await policies.GetMaxLookFrameEdgePixels(spaceId, cancellationToken));
+        return check.Refusal;
     }
 
     private async Task<string?> FindModelProblem(BotEdit edit, CancellationToken cancellationToken)

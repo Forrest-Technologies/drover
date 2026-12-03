@@ -27,12 +27,12 @@ Checked against the code on the trunk, not against older documents.
 | Area | On the trunk |
 | --- | --- |
 | Server | One .NET server with PostgreSQL. A run is a durable job with a stored event log. Clients resume a stream where it stopped. One `docker compose up` deploys it, with an optional HTTPS proxy |
-| Bots | A hierarchy of bots, each with a character, instructions, a model and tool grants. Delegation to the bots beneath, with depth, run and cost limits. Tokens cap each run; the hosted preset caps each run at 50 model calls and each delegation tree at 50 runs. Self-hosted has no default model-call or delegation-tree run cap, but a run with no model-call limit stops after 200 calls that reported no token use, a bound an operator may raise or remove. Operators may set limits, and spaces and bots may only lower them. A stopped run or refused handoff names the limit with used against cap and links editors straight to the bot's Limits settings. Rules at four points of a run. A sentence asks a person only for the tool calls it applies to, or when it is unsure or the check fails; other calls run and the row records the clear. A rule that was removed can be put back with Undo. A conversation a bot works in for another bot refuses writes from people: posting, editing, regenerating, showing a version and retrying are refused. Routines on a schedule. Memory notes per person. An optional memory provider supports recall, a post-run conversation feed, and durable forget retries. Projects with shared files. A bot saved as a file and imported, paused, after its instructions are read. Extensions as one file of data that adds a tool server, themes, rules and its own settings for a space to pick up, and applies nothing by itself |
-| Conversations | Streaming replies with tool activity, edit and regenerate, side chats, a running summary, search across conversations, export as Markdown or JSON, attachments, document reading, safe previews. One bot turn now reads as one unit with a compact ledger of its work, with one row for each piece of work that opens to the call. A theme sets colors, type, density, shape and motion, including the corners, the yard, the live states and the characters. Every theme is checked at build time for contrast, hues, bounds, touch targets and ink. Large pictures get a static preview of at most 480 pixels on the long edge and the original can still be downloaded. Pictures can be pasted and files dropped anywhere on a conversation, with one sentence when one cannot be taken. The first 100 files are taken, and a pasted picture is bounded to 64 MiB and 32 million pixels. A completed reply holding raw tool-call protocol markup, whole or cut off before its closing tags, shows as an unusable tool request in the conversation and in a handoff card's answer, with the original response behind a closed disclosure for inspection, copy, export and activity and Try again where the reply can be written again. The conversation can show validated cards within policy ceilings, draw the stored card and send the words of a person's answer from it (#880, #924). Approving one of several waiting tool requests keeps the reader's place in the conversation and moves the focus to the card that answered instead of to a composer control |
+| Bots | A hierarchy of bots, each with instructions, a model, tool grants and either its seeded character or a clean square picture uploaded or generated in the editor, with an optional animated look made from that picture. Delegation to the bots beneath, with depth, run and cost limits. A completed, failed or stopped handoff writes one bounded note to the target bot's main conversation for the same person, without starting a run or duplicating the delegated conversation. The note is quoted reference data for later runs, reaches the memory provider with the next completed run in that chat, and the asking card opens the target chat at it. The message API accepts bot mentions that run the recipient with its own grants and recent quoted context, return the answer through the handoff card, and write the recipient's main-chat note. The sender must be able to start a conversation with that bot. Composer suggestions and chips are the separate client slice of #1237. Tokens cap each run; the hosted preset caps each run at 50 model calls and each delegation tree at 50 runs. Self-hosted has no default model-call or delegation-tree run cap, but a run with no model-call limit stops after 200 calls that reported no token use, a bound an operator may raise or remove. Operators may set limits, and spaces and bots may only lower them. A stopped run or refused handoff names the limit with used against cap and links editors straight to the bot's Limits settings. Rules at four points of a run. A sentence asks a person only for the tool calls it applies to, or when it is unsure or the check fails; other calls run and the row records the clear. A rule that was removed can be put back with Undo. A conversation a bot works in for another bot refuses writes from people: posting, editing, regenerating, showing a version and retrying are refused. Routines on a schedule. Memory notes and an initiative game plan per person. The person controls initiative level, sources, quiet hours, brief time, and daily cost or token budget, while an owner or admin can turn it off for one bot. Planning passes start from a change or a brief time, never a blind timer: a check in code compares the person's conversations, plan, and marked change feeds, and a pass runs as the person in a hidden conversation, at most once in 30 minutes, within their level, daily budget, and pause for today. An optional memory provider supports recall, a post-run conversation feed, and durable forget retries. Projects with shared files. A bot saved as a file and imported, paused, after its instructions are read. Extensions as one file of data that adds a tool server, themes, rules and its own settings for a space to pick up, and applies nothing by itself |
+| Conversations | Streaming replies with tool activity, edit and regenerate, side chats, a running summary, search across conversations, export as Markdown or JSON, attachments, document reading, safe previews. A target bot's main conversation draws a completed handoff as a compact card with a two-line task preview, the outcome, an expandable answer, and a link to the handoff conversation. A client that does not know the part shows the note's plain text instead of an empty row. One bot turn now reads as one unit with a compact ledger of its work, with one row for each piece of work that opens to the call. The status line keeps the latest finished reply's token counts even for card or tool-only replies, and leaves out cost when no price is known. A theme sets colors, type, density, shape and motion, including the corners, the yard, the live states and the characters. Every theme is checked at build time for contrast, hues, bounds, touch targets and ink. Large pictures get a static preview of at most 480 pixels on the long edge and the original can still be downloaded. Pictures can be pasted and files dropped anywhere on a conversation, with one sentence when one cannot be taken. The first 100 files are taken, and a pasted picture is bounded to 64 MiB and 32 million pixels. A completed reply holding raw tool-call protocol markup, whole or cut off before its closing tags, shows as an unusable tool request in the conversation and in a handoff card's answer, with the original response behind a closed disclosure for inspection, copy, export and activity and Try again where the reply can be written again. The conversation can show validated cards within policy ceilings, draw the stored card and send the words of a person's answer from it (#880, #924). The card's question stays quoted above the answer live and after reload, and a reachable quote opens the card. Reply in the message menu puts a quote above the message field and the sent reply, keeps its snapshot after reload or source deletion, and gives it to the bot as quoted reference text. Approving one of several waiting tool requests keeps the reader's place in the conversation and moves the focus to the card that answered instead of to a composer control. When a person's own message can be kept as a rule, DroverHand shows a card under that message. Yes adds it and No leaves it, and the card becomes one line, Rule added or Rule not added, preserving the scroll position through native focus changes and keeping the decision when a cached message is redrawn (#1026, #1339) |
 | Code and output | Code, JSON, tables, differences, logs and bytes in a conversation are drawn from what they hold. Lines can wrap, and a block can open full screen. Past 400 lines or 64 KiB only the start is drawn until a person asks for the rest; a table past 400 rows gets a button for the rest |
-| Tools | MCP tool servers with no auth, a header or a sign-in. Built-in tools for time, inline conversation cards (including board snapshots for live or refreshing asks and inline cards during live voice calls), web pages, web search, memory, images, delegation and the crew, synced per space on upgrade when the built-in catalog version changes |
+| Tools | MCP tool servers with no auth, a header or a sign-in. Built-in tools for time, inline conversation cards (including board snapshots for live or refreshing asks and inline cards during live voice calls), web pages, web search, memory, images, delegation and the crew, plus outbound phone calls with provider-scoped status and transcript reads, synced per space on upgrade when the built-in catalog version changes |
 | Sandboxes | Optional, turned on with one sandbox service key in `.env` and a restart; the status page names the setting when none is set. A sandbox runs commands, handles files, shows a screen a bot can use, and a person can watch and take over. A finger or a mouse can press, move and release a pointer, drag a window, right-click with a long press, and scroll with two fingers. Held buttons are let go after 10 seconds idle or 60 seconds in all, more than eight waiting touches are turned away, and input is bounded per person and space. Uploads use a writable directory in the image; a failed write answers 503 with `storage_unavailable` |
-| Models | A person picks a named provider and pastes a key, signs in where the provider offers it, or points at any server that speaks the chat completions API. A stored catalog of each connection's models. Stored fallback lists. Usage and cost per run and per bot |
+| Models | A person picks a named provider and pastes a key, signs in where the provider offers it, or points at any server that speaks the chat completions API. A stored catalog of each connection's models. Stored fallback lists. Streamed providers keep the final cumulative token totals for each call. Usage and cost per run and per bot |
 | Clients | One client codebase. Every work screen starts with one header that names the screen, takes one step back and holds its icon actions. Going back names where it goes: Back to conversations or Back to bots. A thing that is gone reads as not found, as in Bot not found or Conversation not found. Setup and empty states say the next step in plain words, as in Create your first bot, A bot needs a model and Choose a bot. Conversations, search, usage and memory name what they show, as in Search messages and Loading usage. Pressable controls take their smallest height from the device's pointer: 44 px for a finger, 32 px for a mouse. A screen shows at most one primary action at rest. Lists of projects and bots draw each item with a card that opens on tap, click, Enter or Space. Extensions use the same card frame, with what they offer and their actions in words beneath it. Model and tool connections use the same card with their actions in a More menu; their add forms open in a sheet from the header, replacing a key or a header opens a dialog, and Extensions has one import button. Projects read first and open a sheet to change their name and instructions; a new project is made from a dialog. Theme, mode and accent choices apply at once, stay available offline and follow a signed-in person's account across devices. The browser build ships with the server, and an Android preview is released. A share opened on a cold start of Android reaches the share screen and is cleared when a session or a server changes. Desktop builds for Linux, Windows and macOS and an iOS simulator build pass checks on every pull request, and none of them is released yet |
 | People | Password sign-in, a setup code for the first account, device sessions. Each person has their own space. Roles exist (owner, admin, member), and there is no way yet to invite a second person |
 | Security | Row-level security in PostgreSQL enforces isolation between spaces and people. Grants are checked at call time and narrow down the hierarchy. Secrets are encrypted with a key ring and never returned. A deployment policy sets every limit, and limits only narrow. Containers run read-only with capabilities dropped. Every pull request runs code scanning, secret scanning, dependency and license checks |
@@ -457,6 +457,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 **Issues.**
 
 - #361 feat: emoji reactions both ways, as bot events with safe approve, cancel and per-bot commands
+- #1275 feat: reaction bar in the message menu, stored reactions, chips under a message and a sync signal
 - #362 feat: message actions: copy, quote reply, edit earlier messages, another model, send again, side chat
 - #561 feat: jump to latest, and a sign that the reply continued below
 - #564 fix: links too small to tap, number fields that open a text keyboard, and reduced motion read only at startup
@@ -511,6 +512,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #26 ui: bot characters and the DroverHand mark
 - #404 feat: store a bot's chosen head, visor, top, mark, tilt and color
 - #405 feat: pick a bot's look part by part in the native client
+- #1291 fix: discover image models across connections and choose a generated look model in place
 - #425 feat: Signal Room, Paper Ledger and Workbench themes
 - #426 feat: Blueprint, Quiet Hours and Foundry themes
 - #514 feat: the first bot greets a new owner and offers things to set up, at no model cost
@@ -577,7 +579,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 16 Sandbox experience
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/16) · 41 issues
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/16) · 43 issues
 
 **Goal.** See, watch and take over a sandbox with nothing to set up, work with its files, and give a bot a credential it can use without reading it.
 
@@ -613,6 +615,8 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #658 feat: Docker sandboxes reach the internet with no setup, by named hosts or open without private ranges
 - #659 feat: bots on Docker sandboxes get a screen with no setup, from the DroverHand-owned desktop image
 - #660 feat: another hosted sandbox provider, turned on by pasting one key
+- #1253 feat: a secure input card types one secret into a sandbox screen without the bot seeing it
+- #1323 fix: preserve live secret submissions during recovery and resume abandoned claims without retyping
 - #663 design: a bot's sandbox a person can see, watch and take over with nothing to set up
 - #664 feat: see a bot's sandbox state wherever the bot appears, and open it in one press
 - #665 feat: the sandbox page says what state the machine is in, why, and the one thing to do next
@@ -635,6 +639,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 - #80 feat: judged rule conditions, decided by a decision model with a confidence threshold (#1018 is the plan; #1025 offers a person's own sentence back as a rule)
 - #1024 feat: write a rule as one sentence in the bot editor, confirm what it does, and try it
+- #1026 feat: the suggested rule card in the conversation: Yes and No, then one line that says Rule added or Rule not added
 - #152 feat: a bot's history shows what changed and who changed it, and an earlier version can be restored
 - #153 feat: skills, how-tos a person writes once and gives to any bot
 - #158 feat: a bot sets up a routine when asked in conversation, on a card a person approves
@@ -668,6 +673,14 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #493 feat: a routine starts from a signed event from a code host or incident tool, set up from a preset
 - #495 feat: a bot looks over its connected tools while idle, read-only, and suggests work
 - #496 feat: a morning brief: one switch, and a bot tells you each morning what needs you
+- #1254 epic: bots take initiative with a game plan, planning passes, outreach, and dreaming
+- #1255 feat: a private game plan and initiative settings for each person
+- #1284 fix: game plan follow-ups for cost, source, bot switch, and scrolling
+- #1256 feat: planning passes from a change instead of a timer
+- #1257 feat: morning briefs, heads-ups, and ready drafts
+- #1258 feat: dreaming with review and undo
+- #1259 feat: initiative activity and steering
+- #1260 feat: commitments and open loops
 - #499 feat: a bot splits a job into short-lived helpers that run at once and report back
 - #547 feat: a bot hands off work without waiting, checks on it later, and can stop it
 - #577 feat: pick a routine's time and time zone instead of typing them, and see everything scheduled in the space
@@ -675,7 +688,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 
 ### 18 Shared spaces and channels
 
-[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/18) · 28 issues
+[Milestone on GitHub](https://github.com/Forrest-Technologies/droverhand/milestone/18) · 29 issues
 
 **Goal.** Share conversations and set space limits, with rooms, chat channels, mentions, read state, pins and passkeys, and export and deletion of a person's data.
 
@@ -692,6 +705,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #365 feat: typing and working indicators and read state in shared conversations
 - #525 feat: sign in with a passkey
 - #526 feat: sign in to a model provider with a personal plan instead of a key
+- #1096 fix: stop the provider poll when a person cancels model sign-in
 - #714 feat: rooms, the lead bot's members as data on the lead, validated
 - #715 feat: rooms, the cap on bot turns between two messages of a person
 - #716 feat: rooms, member contributions in the lead's conversation, reusing the delegation checks
@@ -709,6 +723,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #731 feat: push is held only while the conversation is on a visible screen, on any server
 - #732 feat: clients report which conversation is on a visible screen
 - #733 feat: pinned messages enter the bot's context as quoted reference data with a size cap
+- #1237 feat: @bot and @#conversation from any chat bring a bot or a conversation in as context
 
 ### 19 Voice and memory
 
@@ -730,6 +745,10 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #498 feat: tell your bots about yourself once, bring notes in from elsewhere, and see what each run is given
 - #500 feat: call a bot: a live spoken conversation you can interrupt
 - #501 feat: a bot calls you when it matters
+- #1225 feat: phone calling domain interface (IPhoneCaller), fake caller, and adapter conformance suite
+- #1227 feat: Bland phone-calling adapter and space setup with encrypted key storage
+- #1228 feat: phone.call with an Ask me first or Call without asking grant, capability-based provider selection, and space-owned call records
+- #1229 feat: phone.status and phone.transcript built-in tools and documentation
 - #532 feat: a long conversation is shortened to fit the model's context, and a message that cannot fit says so
 - #533 feat: prompt caching where a provider offers it, with cached tokens in usage and cost
 - #535 feat: a bot can be given a required answer shape and advanced sampling settings

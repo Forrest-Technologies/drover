@@ -29,6 +29,12 @@ public abstract class TableSeeder
     public abstract Task<IReadOnlyDictionary<string, object?>> Row(SeedRow seed);
 
     /// <summary>
+    /// Rows seeded beside the main one, with the same placement, for a table whose rows come in more than one shape.
+    /// Every shape then meets row-level security on insert; the main row is the one the generated checks act on.
+    /// </summary>
+    public virtual IReadOnlyList<IReadOnlyDictionary<string, object?>> ExtraRows(SeedRow seed) => [];
+
+    /// <summary>
     /// Inserts the row used by positive isolation controls. Most tables use a direct insert. A table whose rows are
     /// produced only by another table's trigger can override this and exercise that production path.
     /// </summary>
@@ -66,7 +72,11 @@ public sealed record SeededRow(
     string Table,
     IReadOnlyDictionary<string, object?> Key,
     RowPlacement Placement,
-    IReadOnlyDictionary<string, SeededRow> Parents);
+    IReadOnlyDictionary<string, SeededRow> Parents)
+{
+    /// <summary>Rows seeded beside the main one, in the order the seeder gave them.</summary>
+    public IReadOnlyList<SeededRow> More { get; init; } = [];
+}
 
 /// <summary>What a seeder is given: the row's placement, its parent rows, and a way to make a user.</summary>
 public sealed class SeedRow(

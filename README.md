@@ -49,17 +49,23 @@ See the [roadmap](#roadmap) for planned work.
 
 ### Bots
 
-Pick a bot in the crew list to open its main conversation. A bot can hand work to a bot below it and wait for an answer. You can open the handoff and read it. People can read handoff conversations. Posting, editing, regenerating, switching versions, and retrying are disabled there.
+Pick a bot in the crew list to open its main conversation. A bot can hand work to a bot below it and wait for an answer. When the handoff ends, its asking bot, task, outcome, and bounded answer are kept as one compact note in the target bot's main conversation for the same person. That bot can use the note as quoted context in a later run, and the note reaches the memory provider with the next completed run in that chat. A client that does not know the part shows the note's plain text instead of an empty row. The asking card can open the target chat at the note, and both cards open the full handoff conversation. People who cannot read the asking conversation cannot read its note. Posting, editing, regenerating, switching versions, and retrying are disabled in the handoff conversation itself.
+
+The message API also accepts structured bot mentions. Mentioning another bot asks that bot to answer with recent conversation context, using its own grants. The person must be able to start a conversation with that bot; mentioning it gives neither bot more access. Its answer appears through the existing handoff card, and its own main conversation receives a handoff note. The original bot reads the answer as quoted reference data on its next turn. Composer suggestions and mention chips follow separately in #1237.
 
 If you grant the crew tools, a bot can list, create, edit, and remove bots below it, including picking any usable model and connection in the space and granting tools within its own effective grants. Creating a bot or granting gated tools always waits for a person's approval.
 
 Each run has a token cap. The hosted preset also limits a run to 50 model calls. Without a model-call limit, the run still stops after 200 calls that report no token use. Self-hosted operators can raise or remove that safeguard. Handoffs stop at five levels or when they reach their cost budget. The hosted preset caps a delegation tree at 50 runs. On your own server, you can raise these defaults. If a run or handoff hits a limit, the conversation card names the limit and shows the usage and cap. Editors can open that bot's Limits settings from the card.
 
-Each bot gets a character drawn from a set of parts (head, visor, top, mark, tilt, and color). The visor lights up while the bot thinks, writes, or runs a tool. The same state shows in words for screen readers and for anyone who turns motion off.
+Each bot gets a character drawn from a set of parts (head, visor, top, mark, tilt, and color), a square picture
+uploaded from the bot editor, or an animated look made from that picture. A space with an image model can generate
+picture options too. The visor, picture ring or animation shows whether the bot is thinking, writing, running a
+tool, waiting, idle, or failed. The same state shows in words for screen readers and for anyone who turns motion
+off.
 
 ### Conversations
 
-Replies stream into the conversation. Each turn lists what the bot did. Open a row to see a tool call's arguments, output, and result. When you answer an approval request, focus moves to that card without scrolling away from the other requests. You can edit a message, regenerate a reply, open a side chat, or read the running summary.
+Replies stream into the conversation. Each turn lists what the bot did. Open a row to see a tool call's arguments, output, and result. When you answer an approval request, focus moves to that card without scrolling away from the other requests. When you say something DroverHand can keep as a rule, a card under your message asks. Yes adds it and No leaves it out. The card then becomes one line, Rule added or Rule not added, which you can open. Answering keeps your scroll position and moves focus to that line. An answer to a bot card keeps the card's question above your message, including after a reload. You can edit a message, regenerate a reply, open a side chat, or read the running summary.
 
 Front Office is the default theme, with rounded message bubbles for both you and the bot. Night Yard is the original theme. Both have dark, light, and black modes, and you can choose an accent color. Themes also set typography, density, shapes, character styling, and motion. Your choices sync across devices when you're signed in. Offline changes sync once the server is reachable. The build checks contrast, colors, layout bounds, touch targets, and ink.
 
@@ -73,27 +79,37 @@ If a conversation fails to load, choose **Try again**. The message field stays d
 
 Sometimes a model replies with raw tool-call markup. DroverHand shows an unusable tool request in the conversation or handoff answer without running a command, even when the markup ends mid-request. Expand the original reply to inspect or copy it. It stays available in exports and activity. Choose **Try again** when the reply can be regenerated.
 
+A bot's Look section can generate picture options through an existing image-capable connection. It chooses a model
+from the bot's connection first, then the lowest known price, then catalog order. Tap the quiet **Made with** line
+to choose another image model in place. If none is available, provider links open **Add connection** with that
+provider selected. Key-based OpenAI, Google Gemini, Venice, and compatible image endpoints are supported; plan
+sign-in does not provide image generation.
+
 ### Tools
 
 You can connect an MCP server without authentication or use a header or sign-in. DroverHand encrypts stored headers. If a server changes a tool's definition, DroverHand marks that tool's grants for review.
 
-Built-in tools include time, web page reading, memory notes, handoffs, and crew management. Web search uses the search service you configure. Image creation uses the bot's model.
+Built-in tools include time, web page reading, memory notes, a private game plan, handoffs, crew management, and
+outbound phone calls. Web search uses the search service you configure. Image creation uses an image-capable model from any connection in the space.
 
 To enable sandboxes, add the provider key to `.env` and restart. The status page confirms setup or tells you which setting is missing. A bot with a sandbox can run commands, read and write files, and send files back to you.
 
-If the sandbox has a screen, the bot can use it and hand it over when you need to act, such as signing in. You can click or drag with a mouse or touch, long-press to right-click, and scroll with two fingers. Held buttons release after 10 seconds idle or 60 seconds total. The screen queues up to eight waiting touches and limits input per person and space.
+If the sandbox has a screen, the bot can use it and hand it over when you need to act, such as signing in. For one value in one field, the bot asks in a secure card instead: the value goes straight to the sandbox screen and never enters the conversation or the bot's model context. You can click or drag with a mouse or touch, long-press to right-click, and scroll with two fingers. Held buttons release after 10 seconds idle or 60 seconds total. The screen queues up to eight waiting touches and limits input per person and space.
+
+A secure card keeps the run and shared screen waiting until its submission finishes. If the server stops after the value may have been typed, recovery reports that typing was not confirmed and never types the value again.
 
 Open a bot's sandbox page to watch its screen, use its terminal, pause or resume it, rebuild it, or turn it off. Uploads need a writable directory. If the destination is unavailable, DroverHand returns HTTP 503 with `storage_unavailable` and asks you to contact the server administrator. When upgrading, check that `Files__Path` points to the persistent upload volume.
 
 ### Models and cost
 
-Use the built-in hosted provider, or any server that speaks the chat completions API, including one on your own network. You can pick a named provider, paste a key, or sign in where the provider offers it. You can set fallback models for a whole space or for one bot. The Usage screen shows cost per run and per bot.
+Use the built-in hosted provider, or any server that speaks the chat completions API, including one on your own network. You can pick a named provider, paste a key, or sign in where the provider offers it. You can set fallback models for a whole space or for one bot. Streamed replies keep their final token totals, including on Anthropic connections. The Usage screen shows cost per run and per bot.
 
 ### Memory, routines, rules, and extensions
 
 - **Memory.** A bot keeps notes per person. You can read, edit, forget, and restore them from the conversation. Self-hosted operators can [connect Honcho](docs/self-hosting.md#memory-service) so a bot can learn from private conversations and recall facts in later chats.
+- **Initiative.** Each bot keeps a private game plan for each person. The person chooses whether the bot stays off, suggests, drafts, or acts within its existing grants, what it may read, quiet hours, a brief time, and no limit or a daily cost or token budget. Today's use stays visible, and a call with no catalog price counts as using the rest of a cost budget, which the page says. The person can read, add, change, and remove every plan entry on the bot's page. A bot thinks ahead for the person on its own, started by a change or by their brief time and never by a blind timer: a check in code, with no model call, compares what changed (their conversations with the bot, the plan, and the read tools they marked as change feeds), and a planning pass runs only when something did, at most once in 30 minutes. A pass is an ordinary run as that person in a hidden conversation that never appears in a list, and their level decides what it may do: suggest offers only tools that read and the plan, draft turns every other call into a request for their approval, and act uses the grants, asking first once the pass has read untrusted text unless they chose otherwise. A spent daily budget stops passes until the next day, and "Pause for today" stops them until midnight where the person is. Owners and admins can turn initiative off for one bot.
 - **Routines.** Give the bot a prompt, a cron schedule, and a time zone. Each run starts a new conversation or continues the last one.
-- **Rules.** Per-bot rules that redact text, ask first, block a call, or stop the run. Starters cover "ask before anything that writes", card numbers and keys, and quiet hours. If you mention a standing rule in a conversation, DroverHand can suggest saving it. You can add it with one press. Removing a rule offers Undo, even after you leave the bot editor.
+- **Rules.** Per-bot rules that redact text, ask first, block a call, or stop the run. Starters cover "ask before anything that writes", card numbers and keys, and quiet hours. If you mention a standing rule in a conversation, DroverHand can suggest saving it. A card under your message asks with Yes and No, then becomes one line, Rule added or Rule not added. You can add it with one press. Removing a rule offers Undo, even after you leave the bot editor.
 - **Extensions.** An extension is a JSON file that can include a tool server, themes, rules, and extension settings. You can review its contents before importing. After import, grant the tools, add rules to bots, or choose a theme yourself.
 - **Bot files.** Save a bot from its menu and import it from the Bots screen. You can review its full instructions before importing. The imported bot starts paused with the same tools as a new bot.
 
@@ -126,7 +142,7 @@ We wrote DroverHand so that a bug in feature code shouldn't leak one person's da
 | What a bot may do | DroverHand only sends a model the tools its bot is granted. A child bot can't have more than its parent. The tool gate reads the grant again when the call happens. |
 | Approval | Set a grant to Ask and the run waits for a person to approve or deny the call. |
 | Rules | Rules run when a message arrives, before and after a tool call, and before a reply. They match on the tool, its kind, text, built-in patterns (email addresses, card numbers, keys), time of day, or how big the run has grown. A rule can also be one sentence, read by the space's decision model, before a tool or before a reply. A sentence about tools asks a person only for the calls it applies to, or when the check is unsure or fails. The other calls run, and the row records that the check cleared them. |
-| Untrusted text | DroverHand treats tool results, web pages, and tool descriptions as data. They can't change a grant. |
+| Untrusted text | DroverHand treats tool results, web pages, call summaries, transcripts, and tool descriptions as data. They can't change a grant. |
 | Secrets | DroverHand encrypts model keys, tool headers, and sign-ins with a key ring on your server, and no endpoint returns them. It scrubs known secrets and common token shapes from tool arguments and results before storing them. |
 | Server policy | The operator sets limits for private network access, sandbox network and size, schedules, file sizes, handoff budgets, and open registration. The self-hosted default is loose, for one trusted operator. A stricter preset locks the rules. A space or a bot can tighten a limit but not loosen it. |
 | Audit | The audit log records changes to bots, projects, extensions, and spaces, with the person who made them, or the bot and the person it acted for. |
@@ -174,9 +190,14 @@ docker compose up --build
 
 The log prints a one-time setup code. Open [localhost:8080/setup](http://localhost:8080/setup), enter the code, create your account, and connect a model. Compose generates the database passwords and keeps them in Docker volumes.
 
-**Connect a model.** Pick a provider and paste its key, or sign in if it offers that option. For a server that supports the chat completions API, choose **Compatible endpoint** and enter the base address. The key is optional there. Select **Test connection** to check your settings. DroverHand stores the key encrypted and won't show it again.
+**Connect a model.** Pick a provider and paste its key, or sign in if it offers that option. If you sign in by code, Cancel stops the server from checking for approval. If approval is already being saved, check Models for the result. For a server that supports the chat completions API, choose **Compatible endpoint** and enter the base address. The key is optional there. Select **Test connection** to check your settings. DroverHand stores the key encrypted and won't show it again.
 
 **Connect a tool server.** In Tool connections (`/tools`), add the server's MCP address. Choose no authentication, a header, or a sign-in. Then grant its tools to a bot in the bot editor (`/bots`).
+
+**Connect a phone provider.** In Tool connections (`/tools`), add a phone provider and test its key. Grant **Place a
+phone call**, **Check a phone call**, and **Read a call transcript** to a bot. Choose **Ask me first** or **Call without
+asking** for placing calls. The [phone setup guide](docs/phone-calls.md) covers connecting Bland and making the first
+call. Calls are off in the hosted preset.
 
 **Reach it from another device.** Point a domain at the machine, open ports 80 and 443, and start DroverHand behind the bundled HTTPS proxy:
 
@@ -244,7 +265,7 @@ flowchart LR
 
 Microsoft Agent Framework (the `Microsoft.Agents.AI` packages) provides DroverHand's agent loop. Each bot runs as a framework agent. DroverHand plugs its own parts into the framework's extension points: a PostgreSQL chat history provider and session store, context providers for memory notes and project instructions, middleware that checks each tool call against the bot's grants, and the framework's approval requests for tools set to Ask. All framework code lives in one project, `Drover.Agents`, so a framework update touches one place. [The agent framework notes](docs/architecture/14-agent-framework.md) list what DroverHand uses and why.
 
-A run is a job on the server with a stored event log. The apps send what you asked for and draw what the server reports, so a dropped connection picks up where it left off. Permissions sit outside the model: grants narrow down the bot tree and DroverHand checks them when a call happens, so a prompt injection reaches no further than the bot's grants. Isolation sits in the database, where each transaction carries its identity and a missing identity returns no rows. Model, tool, sandbox, memory, search, push, file, and secret providers each sit behind an interface with its own adapter project.
+A run is a job on the server with a stored event log. The apps send what you asked for and draw what the server reports, so a dropped connection picks up where it left off. Permissions sit outside the model: grants narrow down the bot tree and DroverHand checks them when a call happens, so a prompt injection reaches no further than the bot's grants. Isolation sits in the database, where each transaction carries its identity and a missing identity returns no rows. Model, tool, sandbox, memory, search, push, file, phone, and secret providers each sit behind an interface with its own adapter project.
 
 More detail: [solution layout](docs/architecture/01-solution-layout.md), [run lifecycle](docs/architecture/03-run-lifecycle.md), [MCP](docs/architecture/06-mcp.md), [sandboxes](docs/architecture/07-sandbox.md), [native client](docs/architecture/18-native-client.md), and the [decision records](docs/adr/README.md).
 
@@ -256,8 +277,7 @@ The plan is in [docs/roadmap.md](docs/roadmap.md). Each piece of work is an issu
 
 Planned features include:
 
-- Bot looks beyond the built-in characters: a picture you upload or a generated head ([#877](https://github.com/Forrest-Technologies/droverhand/issues/877)), then animated looks made from any face, even a realistic one, with a loop for thinking, running a tool, waiting, and getting bored ([#878](https://github.com/Forrest-Technologies/droverhand/issues/878)).
-- Emoji reactions in both directions, so a thumbs up or a check mark reaches the bot ([#361](https://github.com/Forrest-Technologies/droverhand/issues/361), [#730](https://github.com/Forrest-Technologies/droverhand/issues/730)).
+- Reactions that reach the bot as feedback, approve and cancel, and free emoji with a picker; the reaction bar, stored reactions, and the chips under a message are in ([#1275](https://github.com/Forrest-Technologies/droverhand/issues/1275), [#361](https://github.com/Forrest-Technologies/droverhand/issues/361), [#730](https://github.com/Forrest-Technologies/droverhand/issues/730)).
 - An output pane next to the conversation that keeps the draft or code a bot is working on in view ([#879](https://github.com/Forrest-Technologies/droverhand/issues/879)).
 - A tool server's answer as an interactive card in the conversation ([#510](https://github.com/Forrest-Technologies/droverhand/issues/510)).
 - Code and output that read the same everywhere they show: one block with copy, wrap, save and collapse, folding JSON, whole commands, and before and after as one difference ([design](docs/ux/pretty-display.md), [#595](https://github.com/Forrest-Technologies/droverhand/issues/595)).
@@ -278,3 +298,5 @@ See [docs/architecture](docs/architecture/README.md) for the design and [docs/ad
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+A message menu offers **Reply** on a stored message. Its quote appears above the message field and the sent reply, links back to the source, and is passed to the bot as quoted reference text.

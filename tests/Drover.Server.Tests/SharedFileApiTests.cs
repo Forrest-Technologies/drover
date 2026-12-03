@@ -97,7 +97,7 @@ public sealed class SharedFileApiTests(PostgresServer postgres) : ServerTestBase
 
     #endregion
 
-    #region Helpers
+    #region Assertions
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 

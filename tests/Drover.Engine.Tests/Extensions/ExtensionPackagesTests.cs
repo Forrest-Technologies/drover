@@ -300,7 +300,7 @@ public sealed class ExtensionPackagesTests
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static string File(string contents) => $$"""{"version":2,"id":"sample.one","name":"Sample","contents":[{{contents}}]}""";
 

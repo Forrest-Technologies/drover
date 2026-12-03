@@ -157,7 +157,7 @@ public sealed class OfferedThemeTests : ViewModelTest, IDisposable
 
     #endregion
 
-    #region Helpers
+    #region View Fixtures
 
     /// <summary>Night Yard's file under another id, so it passes every theme check.</summary>
     private static string Sample(string id)

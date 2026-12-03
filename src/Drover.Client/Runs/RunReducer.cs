@@ -49,6 +49,7 @@ public static class RunReducer
         RunEventTypes.UsageRecorded => AddUsage(view, RunEventTypes.Read<UsageRecorded>(stored)),
         RunEventTypes.DelegationStarted => StartDelegation(view, RunEventTypes.Read<DelegationStarted>(stored)),
         RunEventTypes.DelegationCompleted => CompleteDelegation(view, RunEventTypes.Read<DelegationCompleted>(stored)),
+        RunEventTypes.RuleSuggested => OfferRule(view, RunEventTypes.Read<RuleSuggested>(stored)),
 
         // A type this client does not know yet is skipped, so an older client keeps working against a newer server.
         _ => view,
@@ -115,6 +116,13 @@ public static class RunReducer
         var completed = MessageView.From(stored) with { Step = index < 0 ? null : view.Messages[index].Step };
         return view with { Messages = index < 0 ? view.Messages.Add(completed) : view.Messages.SetItem(index, completed) };
     }
+
+    // The event names the suggestion and the message. The sentence arrives with the message, so the view
+    // only remembers that a card was offered, once.
+    private static RunView OfferRule(RunView view, RuleSuggested offered) =>
+        view.OfferedRules.Any(item => item.SuggestionId == offered.SuggestionId)
+            ? view
+            : view with { OfferedRules = view.OfferedRules.Add(offered) };
 
     private static RunView RequestTool(RunView view, ToolRequested requested, DateTimeOffset at) =>
         view.ToolCalls.Any(tool => tool.ToolCallId == requested.ToolCallId)
@@ -193,7 +201,17 @@ public static class RunReducer
         ChangeTool(
             view,
             completed.ToolCallId,
-            tool => tool.Delegation is { } work ? tool with { Delegation = work with { Outcome = completed.Outcome, Answer = completed.Summary } } : tool);
+            tool => tool.Delegation is { } work
+                ? tool with
+                {
+                    Delegation = work with
+                    {
+                        Outcome = completed.Outcome,
+                        Answer = completed.Summary,
+                        HandoffMessageId = completed.HandoffMessageId,
+                    },
+                }
+                : tool);
 
     private static RunView AddUsage(RunView view, UsageRecorded used) =>
         view with

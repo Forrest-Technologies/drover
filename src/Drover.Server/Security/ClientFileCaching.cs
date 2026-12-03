@@ -7,6 +7,19 @@ namespace Drover.Server.Security;
 /// </summary>
 public static partial class ClientFileCaching
 {
+    #region Constants
+
+    public const string KeepForGood = "public, max-age=31536000, immutable";
+
+    public const string AskEveryTime = "no-cache, no-store";
+
+    /// <summary>One bot picture, private to the space and never changed under its id, kept for a day.</summary>
+    public const string PrivatePicture = "private, max-age=86400";
+
+    private const string FrameworkFiles = "/_framework";
+
+    #endregion
+
     #region Public Methods
 
     /// <summary>
@@ -21,16 +34,6 @@ public static partial class ClientFileCaching
             || Package().IsMatch(path.Value ?? string.Empty)
             ? KeepForGood
             : AskEveryTime;
-
-    #endregion
-
-    #region Constants
-
-    public const string KeepForGood = "public, max-age=31536000, immutable";
-
-    public const string AskEveryTime = "no-cache, no-store";
-
-    private const string FrameworkFiles = "/_framework";
 
     #endregion
 

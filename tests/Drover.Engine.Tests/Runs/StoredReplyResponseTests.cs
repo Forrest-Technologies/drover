@@ -2,7 +2,8 @@ namespace Drover.Engine.Tests.Runs;
 
 /// <summary>
 /// A stored reply's reasoning and sources reach clients as parts of their own kind: a source carries its web address
-/// and its title, so a screen can show it as a link without reading any provider's shape.
+/// and its title, so a screen can show it as a link without reading any provider's shape. A handoff note also carries
+/// its plain text, for a client that does not know the part.
 /// </summary>
 public sealed class StoredReplyResponseTests
 {
@@ -33,6 +34,28 @@ public sealed class StoredReplyResponseTests
 
         parts.Should().ContainSingle().Which.Kind.Should().Be("text");
         parts.Single().Url.Should().BeNull();
+    }
+
+    [Fact]
+    public void Older_client_payload_shows_handoff_note_text()
+    {
+        var note = Reply(new HandoffPart(
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            "Atlas",
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            "Find three sources.",
+            HandoffOutcome.Done,
+            "I found three current sources."));
+
+        var parts = note.ToResponse().Parts;
+
+        parts.Single(part => part.Kind is "handoff").Handoff.Should().NotBeNull();
+        parts.Single(part => part.Kind is "text").Text.Should()
+            .Contain("Atlas asked: Find three sources.")
+            .And.Contain("Done.")
+            .And.Contain("I found three current sources.");
     }
 
     #endregion

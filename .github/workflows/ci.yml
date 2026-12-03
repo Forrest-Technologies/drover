@@ -18,11 +18,10 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "true"
 
 jobs:
-  build-test:
-    name: Build, format, test
+  build:
+    name: Build, format, other tests
     runs-on: ubuntu-latest
-    # The integration suite (Drover.Server.Tests) alone takes ~30-40 minutes; 45 was not enough headroom.
-    timeout-minutes: 75
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -43,8 +42,9 @@ jobs:
         run: dotnet build Drover.slnx --no-restore -c Release -warnaserror
       - name: Format check
         run: dotnet format Drover.slnx --no-restore --verify-no-changes
-      - name: Test
-        run: dotnet test --solution Drover.slnx --no-build -c Release
+      # Drover.Server.Tests runs in the server-tests shards; here it matches no tests, which is exit code 8.
+      - name: Test everything except Drover.Server.Tests
+        run: dotnet test --solution Drover.slnx --no-build -c Release -- --filter-not-class 'Drover.Server.Tests.*' --ignore-exit-code 8
       - name: Vulnerable packages
         run: dotnet list Drover.slnx package --vulnerable --include-transitive
       - name: License check
@@ -83,6 +83,69 @@ jobs:
           name: test-results
           path: "**/TestResults/**"
           if-no-files-found: ignore
+
+  # Drover.Server.Tests alone took ~45 minutes in one job, so its classes are split by first letter.
+  # The last shard excludes every other shard's letters, so a new class always runs somewhere.
+  server-tests:
+    name: Server tests (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: A-F
+            filter: "--filter-class Drover.Server.Tests.A* --filter-class Drover.Server.Tests.B* --filter-class Drover.Server.Tests.C* --filter-class Drover.Server.Tests.D* --filter-class Drover.Server.Tests.E* --filter-class Drover.Server.Tests.F*"
+          - shard: G-O
+            filter: "--filter-class Drover.Server.Tests.G* --filter-class Drover.Server.Tests.H* --filter-class Drover.Server.Tests.I* --filter-class Drover.Server.Tests.J* --filter-class Drover.Server.Tests.K* --filter-class Drover.Server.Tests.L* --filter-class Drover.Server.Tests.M* --filter-class Drover.Server.Tests.N* --filter-class Drover.Server.Tests.O*"
+          - shard: P-R
+            filter: "--filter-class Drover.Server.Tests.P* --filter-class Drover.Server.Tests.Q* --filter-class Drover.Server.Tests.R*"
+          - shard: rest
+            filter: "--filter-not-class Drover.Server.Tests.A* --filter-not-class Drover.Server.Tests.B* --filter-not-class Drover.Server.Tests.C* --filter-not-class Drover.Server.Tests.D* --filter-not-class Drover.Server.Tests.E* --filter-not-class Drover.Server.Tests.F* --filter-not-class Drover.Server.Tests.G* --filter-not-class Drover.Server.Tests.H* --filter-not-class Drover.Server.Tests.I* --filter-not-class Drover.Server.Tests.J* --filter-not-class Drover.Server.Tests.K* --filter-not-class Drover.Server.Tests.L* --filter-not-class Drover.Server.Tests.M* --filter-not-class Drover.Server.Tests.N* --filter-not-class Drover.Server.Tests.O* --filter-not-class Drover.Server.Tests.P* --filter-not-class Drover.Server.Tests.Q* --filter-not-class Drover.Server.Tests.R*"
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Build
+        run: dotnet build tests/Drover.Server.Tests -c Release
+      - name: Test
+        env:
+          FILTER: ${{ matrix.filter }}
+        run: |
+          read -ra filter <<< "$FILTER"
+          dotnet test --project tests/Drover.Server.Tests --no-build -c Release -- "${filter[@]}"
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-server-${{ matrix.shard }}
+          path: "**/TestResults/**"
+          if-no-files-found: ignore
+
+  # The required check. It passes only when the build and every shard passed.
+  build-test:
+    name: Build, format, test
+    if: always()
+    needs: [build, server-tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require the build and every server test shard
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            if [ "$result" != success ]; then
+              echo "::error::A required job ended with: $result"
+              exit 1
+            fi
+          done
 
   dev-postgres:
     name: Development PostgreSQL helper (${{ matrix.os }})

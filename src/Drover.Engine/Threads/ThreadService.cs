@@ -40,6 +40,7 @@ public sealed class ThreadService(
     ThreadRepository threads,
     ProjectRepository projects,
     MessageRepository messages,
+    MessageReactionRepository reactions,
     BotRepository bots,
     RunRepository runs,
     RunEventRepository events,
@@ -190,7 +191,7 @@ public sealed class ThreadService(
         CancellationToken cancellationToken,
         Guid? projectId = null)
     {
-        if (await bots.FindBot(botId, cancellationToken) is not { Status: BotStatus.Active })
+        if (await bots.FindMessageableBot(botId, cancellationToken) is null)
         {
             return null;
         }
@@ -363,6 +364,30 @@ public sealed class ThreadService(
             : [.. await messages.ListMessages(threadId, cancellationToken), .. await messages.ListPendingMessages(threadId, cancellationToken)];
 
     /// <summary>
+    /// The people a thread can reach: its owner for a private thread, every member of the space for a shared one.
+    /// Runs in the tenant scope the caller opened.
+    /// </summary>
+    public async Task<IReadOnlyList<Guid>> Readers(Guid threadId, CancellationToken cancellationToken) =>
+        await threads.FindThread(threadId, cancellationToken) switch
+        {
+            null => [],
+            { AudienceUserId: var audience } when audience != Audience.Everyone => [audience],
+            { SpaceId: var spaceId } => await threads.ListMemberUserIds(spaceId, cancellationToken),
+        };
+
+    /// <summary>
+    /// How each reaction key stands on these messages, for the person reading them, in one query for all of them.
+    /// Runs in the tenant scope the caller opened.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<ReactionSummary>>> ListReactions(
+        IReadOnlyList<Message> sent,
+        Guid readerId,
+        CancellationToken cancellationToken) =>
+        MessageReactionService.SummarizeByMessage(
+            await reactions.ListForMessages([.. sent.Select(message => message.Id)], cancellationToken),
+            readerId);
+
+    /// <summary>
     /// The suggestions these messages carry for <paramref name="userId"/>, read in the tenant scope the caller already
     /// opened. Nobody else's are returned. Callers outside that scope use <see cref="RuleSuggestions.Briefs"/>.
     /// </summary>
@@ -446,12 +471,17 @@ public sealed class ThreadService(
 
     /// <summary>
     /// Makes the conversation answer with <paramref name="model"/> from its next run, for anyone who may write in it.
-    /// The bot's own model, or none, goes back to the bot's. A model the bot may not use is refused with the reason.
+    /// The bot's own model, or none, keeps the bot's. A model the bot may not use is refused with the reason. The
+    /// request is the whole wanted state: the effort and web search replace whatever the conversation had, null
+    /// following the bot, and a model, effort and web search that are all null go back to the bot's own. An effort or
+    /// web search the model that will answer does not have is refused.
     /// </summary>
     public async Task<ModelChoice> ChooseModel(
         Guid threadId,
         string? model,
         Guid? modelConnectionId,
+        string? reasoningEffort,
+        string? webSearch,
         bool allConnections,
         CancellationToken cancellationToken)
     {
@@ -487,10 +517,25 @@ public sealed class ThreadService(
             return new ModelChoice(null, problem);
         }
 
+        var effort = reasoningEffort?.Trim();
+
+        var (optionsProblem, written) = await models.CheckOptions(
+            chosen is null ? bot.ModelConnectionId : connectionId,
+            chosen ?? bot.Model,
+            effort,
+            webSearch,
+            cancellationToken);
+        if (optionsProblem is not null)
+        {
+            return new ModelChoice(null, optionsProblem);
+        }
+
         thread.Model = chosen;
         thread.ModelConnectionId = chosen is not null && allConnections && modelConnectionId is not null
             ? connectionId
             : null;
+        thread.ReasoningEffort = written;
+        thread.WebSearch = webSearch;
         return new ModelChoice(await DescribeModels(thread, bot, allConnections, cancellationToken));
     }
 
@@ -647,17 +692,22 @@ public sealed class ThreadService(
         }
 
         var allowed = await models.ListAllowedAcrossConnections(bot, cancellationToken);
+        var starred = await models.ListFavorites(cancellationToken);
+        var unavailable = await models.ListUnavailable(cancellationToken);
         return new ConversationModelChoice(
             bot.Model,
             botModelName,
             chosen,
-            [.. allowed.Select(candidate => new ConversationModelOption(
-                candidate.Entry.Model,
-                candidate.Entry.DisplayName,
-                candidate.Entry.ModelConnectionId,
-                candidate.Provider))],
+            [.. allowed.Select(candidate => ConversationModels.ToOption(candidate, starred))],
             bot.ModelConnectionId,
-            chosen is null ? null : answering.ConnectionId);
+            chosen is null ? null : answering.ConnectionId,
+            thread.ReasoningEffort,
+            thread.WebSearch,
+            bot.ModelSettings.ReasoningEffort,
+            Words.Of(bot.ModelSettings.WebSearch))
+        {
+            Unavailable = [.. unavailable.Select(connection => connection.ToResponse())],
+        };
     }
 
     private static string UniqueLegacyValue(Guid connectionId, IReadOnlyCollection<ConversationModelOption> options)

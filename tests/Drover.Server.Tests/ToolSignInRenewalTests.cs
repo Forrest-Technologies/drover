@@ -158,7 +158,7 @@ public sealed class ToolSignInRenewalTests(PostgresServer postgres) : ToolServer
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static ToolServerSignIn ShortLived => new() { TokenLifetime = TimeSpan.FromMinutes(10) };
 
