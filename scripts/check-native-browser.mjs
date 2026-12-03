@@ -4402,22 +4402,44 @@ async function assertLookMoves(context, readHead, label, name) {
 }
 
 /**
- * Every animated head standing fully on the page, the crew list's and the messages' as well as the header's, becomes the
- * cut-out. The page does not draw them all at once, so each is waited for on its own.
+ * Every animated head standing fully on the page, the crew list's and the messages' as well as the header's, is the cut-out
+ * or draws nothing; none is the picture the cut-out was made from, which is the flash the avatar must not show while its
+ * sheet is read. The page does not draw them all at once, so each is given a few seconds to become the cut-out. A head the
+ * page names but does not draw (the one in the pill for a bot that has not yet written, which is not shown once a reply is
+ * there, is still named at its old place) is no failure. At least the header's and one more must be the cut-out, so a page
+ * of heads that never draw still fails, and the header's own film (which must never be blank) is what catches a head that
+ * blinks out.
  */
 async function assertEveryLookHeadIsTheCutout(context, label) {
-    const { page } = context;
+    const { page, scene, width, theme } = context;
     const viewport = page.viewportSize();
     const heads = (await readLookHeads(page)).filter(head => head.x >= 4 && head.y >= 4
         && head.x + head.width + 4 < viewport.width && head.y + head.height + 4 < viewport.height);
     assert.ok(heads.length >= 2, `${label}: expected more than one head standing on the page, and found ${JSON.stringify(heads)}.`);
+    const seen = [];
     for (const head of heads) {
         // The state in a head's name changes as the run goes on, so the head is followed by where it stands.
         const named = async () => (await readLookHeads(page))
             .filter(found => Math.abs(found.x - head.x) < 40 && Math.abs(found.y - head.y) < 40 && Math.abs(found.width - head.width) < 4)
             .sort((one, other) => Math.hypot(one.x - head.x, one.y - head.y) - Math.hypot(other.x - head.x, other.y - head.y))[0] ?? head;
-        await assertLookHeadDrawn(context, named, `${label}, the ${Math.round(head.width)} px head named "${head.name}"`);
+        let measured;
+        await pollLook(page, `${label}, the ${Math.round(head.width)} px head named "${head.name}" to be the cut-out`, async () => {
+            const now = await named();
+            measured = { head: now, ...await measureLookHead(context, now) };
+            return measured;
+        }, found => found.kind === 'cutout', 8000).catch(() => undefined);
+        // A picture that is drawn fills most of its circle. A head with a little drawn in its box is the page's own text
+        // or another control standing where a head that is not shown is still named.
+        const kind = measured?.kind === 'picture' && measured.drawn < lookDrawnShare ? 'not drawn' : measured?.kind ?? 'not drawn';
+        seen.push({ name: head.name, width: head.width, kind });
     }
+
+    lookReport.push({ scene, width, theme, label: `${label}, every head the page names`, heads: seen });
+    const pictures = seen.filter(head => head.kind === 'picture');
+    assert.equal(pictures.length, 0,
+        `${label}: a head shows the picture the cut-out was made from, not the cut-out: ${JSON.stringify(pictures)}. All heads: ${JSON.stringify(seen)}.`);
+    const cutouts = seen.filter(head => head.kind === 'cutout');
+    assert.ok(cutouts.length >= 2, `${label}: at least two heads should be the cut-out, the header's and one more: ${JSON.stringify(seen)}.`);
 }
 
 async function lookScreenshot({ page, scene, width, theme }, name = '') {

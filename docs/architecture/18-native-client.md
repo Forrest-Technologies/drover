@@ -358,8 +358,10 @@ page, with skin tones, and the four corners and the middles of the top and side 
 is waited for until it is the cut-out, because the sheet is read after the page has loaded; then it is filmed for 3 s, back
 to back, with every frame kept in one contact strip. The film must show the cut-out in every frame (no flash back to the
 picture or to nothing) and at least three different frames for a head at work and exactly one for a head with reduced
-motion. The conversation scenes also wait for every head standing on the page, the crew list's and the messages' too, to be
-the cut-out, and the head's accessible name says the state. The pictures, the film strips
+motion. The conversation scenes also give every head standing on the page, the crew list's and the messages' too, a few seconds
+to become the cut-out. None may show the picture the cut-out was made from, at least two (the header's and one more) must
+be the cut-out, and a head the page names but does not draw is reported, not failed: the pill for a bot that has not yet
+written is still named at its old place once a reply is there. The head's accessible name says the state. The pictures, the film strips
 (`<scene>-<name>-film-<width>-<theme>.png`, a red frame round a blank frame and an amber one round a picture), the
 measurements (`look-measurements.json`, with what each film saw, run by run), the portrait, its cut-out, the sheet and its contact strip are the `look-screenshots` artifact
 of the `browser` job.
