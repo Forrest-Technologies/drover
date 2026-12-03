@@ -198,14 +198,16 @@ public sealed class RuleSuggestionCardViewModel : ObservableObject
         new(phase, botName, sentence, whatItDoes, problem, why, suggestionsOff);
 
     /// <summary>
-    /// Shows a suggestion the server stored. A waiting reply does not replace an answer that is on its way, or a
-    /// failure the person has not answered again. A stored read is not announced.
+    /// Shows a suggestion the server stored. A cached message cannot reverse a decision or replace an answer
+    /// that is on its way. A stored read is not announced.
     /// </summary>
     public void ApplyStored(RuleSuggestionResponse suggestion)
     {
         var next = PhaseOf(suggestion.Status);
 
-        if (suggestion.Status == "waiting" && phase is RuleSuggestionPhase.Adding or RuleSuggestionPhase.CouldNotAdd)
+        if (phase == RuleSuggestionPhase.Adding
+            || (next == RuleSuggestionPhase.Waiting && phase != RuleSuggestionPhase.Waiting)
+            || (phase == RuleSuggestionPhase.Added && next == RuleSuggestionPhase.NotAdded))
         {
             return;
         }
