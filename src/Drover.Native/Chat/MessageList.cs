@@ -155,6 +155,14 @@ public sealed class MessageList : Grid
                 floor.MinHeight = scroller.ActualHeight;
                 scroller.InvalidateMeasure();
                 scroller.UpdateLayout();
+#if DROVER_BROWSER
+                // Uno can retain pre-resize semantic coordinates even after the canvas layout has settled.
+                // Rebuild from that settled layout; the bridge restores the managed control's keyboard focus.
+                if (IsLoaded)
+                {
+                    Browser.RefreshAccessibility();
+                }
+#endif
                 KeepFoot();
             });
         };

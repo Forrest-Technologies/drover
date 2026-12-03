@@ -688,7 +688,9 @@ rest are shown as the reader comes to them; nothing is cut from the conversation
 A short conversation fills the viewport and rests at its foot. When the composer changes height, the message
 floor's minimum height is updated after the scroller's layout pass, followed by a measure invalidation and layout
 flush so semantic message bounds follow the canvas before the next input. The reply smoke waits for stable
-message bounds and retries a semantic node with no bounds until its measurement timeout.
+message bounds and retries a semantic node with no bounds until its measurement timeout. The browser also
+refreshes its semantic tree from this settled layout on viewport resize, restoring the managed keyboard focus;
+Uno can otherwise keep coordinates from before a composer quote changed the available height.
 
 Message timestamps default to a 12-hour local clock for today's messages and calendar age for older messages.
 Appearance offers 24-hour clock and relative time as alternatives. The timestamp sits alongside short text or at
