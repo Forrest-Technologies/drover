@@ -34,6 +34,16 @@ public sealed class InitiativeRail : Grid
 
     private readonly Switch toolReads = new() { Label = "Tool reads" };
 
+    private readonly StackPanel feeds = new() { Spacing = Tokens.Number("DvSpace2") };
+
+    private readonly Select afterUntrusted = new() { Label = "After reading text from other people or the web" };
+
+    private readonly Switch pause = new() { Label = "Pause for today" };
+
+    private readonly StatusNote paused = new() { Kind = NoteKind.Info };
+
+    private readonly TextBlock lastPass = Styles.Text(null, "DvTextSecondary");
+
     private readonly PairPanel quiet = new();
 
     private readonly Field quietStart = new() { Label = "Quiet hours start" };
@@ -164,6 +174,13 @@ public sealed class InitiativeRail : Grid
         conversations.OnChanged(() => showing, value => model.Conversations = value);
         notes.OnChanged(() => showing, value => model.Notes = value);
         toolReads.OnChanged(() => showing, value => model.ToolReads = value);
+        afterUntrusted.Options =
+        [
+            .. InitiativeRailViewModel.AfterUntrustedChoices.Select(
+                value => new SelectOption(value, InitiativeRailViewModel.AfterUntrustedName(value))),
+        ];
+        afterUntrusted.OnChanged(() => showing, value => model.ActAfterUntrusted = value);
+        pause.OnChanged(() => showing, value => _ = model.Pause(value));
         quietStart.OnChanged(() => showing, value => model.QuietStart = value);
         quietEnd.OnChanged(() => showing, value => model.QuietEnd = value);
         timeZone.OnChanged(() => showing, value => model.TimeZone = value);
@@ -189,10 +206,15 @@ public sealed class InitiativeRail : Grid
         column.Children.Add(loading);
         column.Children.Add(failed);
         column.Children.Add(availability);
+        column.Children.Add(pause);
+        column.Children.Add(paused);
+        column.Children.Add(lastPass);
         column.Children.Add(level);
+        column.Children.Add(afterUntrusted);
         column.Children.Add(conversations);
         column.Children.Add(notes);
         column.Children.Add(toolReads);
+        column.Children.Add(feeds);
         column.Children.Add(quiet);
         column.Children.Add(timeZone);
         column.Children.Add(briefTime);
@@ -255,6 +277,13 @@ public sealed class InitiativeRail : Grid
 
             level.Label = model.LevelLabel;
             level.Value = model.Level;
+            afterUntrusted.Value = model.ActAfterUntrusted;
+            afterUntrusted.Visibility = Shown(model.ShowsAfterUntrusted);
+            pause.Value = model.Paused;
+            pause.Visibility = Shown(model.Level is not "off");
+            paused.Text = model.PausedWords;
+            lastPass.Text = model.LastPassWords;
+            DrawFeeds();
             conversations.Value = model.Conversations;
             notes.Value = model.Notes;
             toolReads.Value = model.ToolReads;
@@ -277,6 +306,26 @@ public sealed class InitiativeRail : Grid
         finally
         {
             showing = false;
+        }
+    }
+
+    private void DrawFeeds()
+    {
+        feeds.Children.Clear();
+        feeds.Visibility = Shown(model.ShowsFeeds);
+
+        if (!model.ShowsFeeds)
+        {
+            return;
+        }
+
+        feeds.Children.Add(Styles.Text("Start a pass when one of these changes", "DvTextSecondary"));
+
+        foreach (var feed in model.Feeds)
+        {
+            var choice = new Switch { Label = $"{feed.Name} ({feed.Connection})", Value = model.IsFeedChosen(feed.ToolId) };
+            choice.OnChanged(() => showing, value => model.ChooseFeed(feed.ToolId, value));
+            feeds.Children.Add(choice);
         }
     }
 

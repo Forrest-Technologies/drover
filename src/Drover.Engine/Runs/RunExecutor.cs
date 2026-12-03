@@ -353,6 +353,15 @@ public sealed partial class RunExecutor(
                 run.PrincipalUserId,
                 services.GetRequiredService<MemoryService>(),
                 cancellationToken);
+        var passGate = bot is not null && run.Trigger is RunTrigger.Initiative && thread?.Origin is ThreadOrigin.Initiative
+            ? await services.GetRequiredService<InitiativeService>().FindGate(bot, run.PrincipalUserId, cancellationToken)
+            : null;
+
+        if (passGate is { } gate && !gate.Sources.Contains(InitiativeSource.Notes))
+        {
+            memory = null;
+        }
+
         var memoryUnavailableNoted = (await events.ListEventsOfRun(runId, [RunEventTypes.MemoryServiceUnavailable], cancellationToken)).Count > 0;
         var phoneCapabilities = granted.Any(grantedTool => PhoneTools.IsPhoneTool(grantedTool.Tool.Name))
             ? await services.GetRequiredService<PhoneConnectionService>().ReadyCapabilities(cancellationToken)
@@ -400,7 +409,8 @@ public sealed partial class RunExecutor(
             children,
             recipients,
             project,
-            reviewsConversation ? await DailyReview.ReadContext(services, run, time.GetUtcNow(), cancellationToken) : null);
+            reviewsConversation ? await DailyReview.ReadContext(services, run, time.GetUtcNow(), cancellationToken) : null,
+            passGate);
     }
 
     private static async Task<string?> ReadLatestPersonMessage(
@@ -614,7 +624,8 @@ public sealed partial class RunExecutor(
             .Where(granted => granted.Effect is not GrantEffect.Deny
                 && granted.Tool.State is AvailabilityState.Available)
             .Select(granted => ToRunTool(granted, loaded))
-            .OfType<RunTool>())
+            .OfType<RunTool>()
+            .Where(candidate => loaded.PassGate?.Offers(candidate) ?? true))
         {
             if (offered.Add(candidate.ModelName))
             {
@@ -644,7 +655,8 @@ public sealed partial class RunExecutor(
             loaded.Steps.Count,
             loaded.Delivered,
             parent,
-            loaded.UnmeteredCalls);
+            loaded.UnmeteredCalls,
+            loaded.PassGate);
     }
 
     /// <summary>
@@ -917,6 +929,7 @@ public sealed partial class RunExecutor(
         if (!memoryFeed.IsActive
             || loaded.Run.Trigger is RunTrigger.Schedule && loaded.Thread?.Origin is ThreadOrigin.DailyReview
             || loaded.Run.ParentRunId is not null
+            || loaded.PassGate is { } gate && !gate.Sources.Contains(InitiativeSource.Conversations)
             || loaded.Thread is not { Origin: not ThreadOrigin.Delegation } thread
             || thread.AudienceUserId != loaded.Run.PrincipalUserId
             || loaded.Bot is not { MemorySettings.Enabled: true } bot)
@@ -1110,6 +1123,11 @@ public sealed partial class RunExecutor(
         var instructions = session.IsQuietRoutine
             ? JoinInstructions(loaded.Bot!.Instructions, QuietRoutine.Instructions)
             : loaded.Bot!.Instructions;
+
+        if (loaded.PassGate is { } gate)
+        {
+            instructions = JoinInstructions(instructions, InitiativePass.Instructions(gate.Level));
+        }
         var cardToolName = BuiltinTool.ModelName(ConversationCards.ShowName);
 
         return tools.Any(tool => !tool.DefinedByServer && tool.Name == cardToolName)
@@ -1148,7 +1166,8 @@ public sealed partial class RunExecutor(
         RequiresApproval = session.EffectNow(tool, tool.Effect) is GrantEffect.Ask
             || tool.Builtin is { RequiresApprovalForCall: not null }
             || session.RuleAsks(tool)
-            || session.JudgedRuleReaches(tool),
+            || session.JudgedRuleReaches(tool)
+            || session.MayAskLater(tool),
         DefinedByServer = tool.Builtin is null,
     };
 
@@ -1275,6 +1294,11 @@ public sealed partial class RunExecutor(
         if (loaded.Bot is not { Status: BotStatus.Active })
         {
             return Failed("bot_unavailable", "This bot is paused or removed, so it cannot answer.");
+        }
+
+        if (loaded.Run.Trigger is RunTrigger.Initiative && loaded.PassGate is null)
+        {
+            return Failed("initiative_off", "Initiative is off for this person, so the planning pass did not run.");
         }
 
         if (loaded.Connection is not { } connection)
@@ -1491,7 +1515,9 @@ public sealed partial class RunExecutor(
         signal.Wake();
 
         // A child's thread is not one its person watches: what they need to know surfaces on the root.
-        if (session.Parent is not null || session.IsQuietRoutine && ended is { Thread.ArchivedAt: not null })
+        if (session.Parent is not null
+            || session.IsQuietRoutine && ended is { Thread.ArchivedAt: not null }
+            || session.IsInitiativePass)
         {
             return;
         }
@@ -1552,6 +1578,11 @@ public sealed partial class RunExecutor(
         if (session.IsQuietRoutine)
         {
             await FinishQuietRoutine(services.GetRequiredService<MessageRepository>(), run, thread);
+        }
+
+        if (session.IsInitiativePass)
+        {
+            await services.GetRequiredService<InitiativeService>().AcceptPlan(run.BotId, run.PrincipalUserId, CancellationToken.None);
         }
 
         thread.LastActivityAt = now;
@@ -1732,7 +1763,8 @@ public sealed partial class RunExecutor(
         IReadOnlyList<Bot> Children,
         IReadOnlyList<Bot> Recipients,
         Project? Project,
-        string? ReviewContext);
+        string? ReviewContext,
+        InitiativeGate? PassGate);
 
     #endregion
 }

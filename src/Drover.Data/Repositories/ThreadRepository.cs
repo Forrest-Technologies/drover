@@ -241,7 +241,7 @@ public sealed class ThreadRepository(DroverDbContext db)
         CancellationToken cancellationToken) =>
         db.Threads.AsNoTracking()
             .Where(thread => thread.BotId == botId && thread.AudienceUserId == personId
-                && thread.Origin != ThreadOrigin.Delegation
+                && thread.Origin != ThreadOrigin.Delegation && thread.Origin != ThreadOrigin.Initiative
                 && db.Memberships.Any(member => member.SpaceId == thread.SpaceId && member.UserId == personId))
             .OrderByDescending(thread => thread.LastActivityAt)
             .ThenByDescending(thread => thread.Id)

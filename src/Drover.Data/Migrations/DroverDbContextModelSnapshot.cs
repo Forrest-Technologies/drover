@@ -1210,6 +1210,13 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("brief_time")
                     .HasDefaultValue(new TimeOnly(8, 0));
 
+                b.Property<string>("ChangeFeeds")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("change_feeds")
+                    .HasDefaultValueSql("'[]'::jsonb");
+
                 b.Property<string>("DailyBudget")
                     .IsRequired()
                     .ValueGeneratedOnAdd()
@@ -1225,6 +1232,11 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("dream_apply")
                     .HasDefaultValue("review");
 
+                b.Property<string>("Fingerprint")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("fingerprint");
+
                 b.Property<string>("Kinds")
                     .IsRequired()
                     .ValueGeneratedOnAdd()
@@ -1232,6 +1244,10 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("kinds")
                     .HasDefaultValueSql(
                         "'{\"morning_brief\":true,\"heads_up\":true,\"ready_draft\":true}'::jsonb");
+
+                b.Property<DateTimeOffset?>("LastPassAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_pass_at");
 
                 b.Property<string>("Level")
                     .IsRequired()
@@ -1260,6 +1276,10 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("PausedUntil")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("paused_until");
+
+                b.Property<DateTimeOffset?>("PlanSeenAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("plan_seen_at");
 
                 b.Property<string>("QuietHours")
                     .IsRequired()
@@ -2509,7 +2529,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_runs_status", "status IN ('queued', 'running', 'waiting', 'completed', 'failed', 'cancelled')");
 
-                        t.HasCheckConstraint("ck_runs_trigger", "trigger IN ('message', 'schedule', 'delegation')");
+                        t.HasCheckConstraint("ck_runs_trigger", "trigger IN ('message', 'schedule', 'delegation', 'initiative')");
                     });
             });
 
@@ -3272,7 +3292,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_threads_audience", "audience_user_id IN (sys.everyone(), owner_user_id)");
 
-                        t.HasCheckConstraint("ck_threads_origin", "origin IN ('chat', 'schedule', 'delegation', 'routine_check', 'daily_review')");
+                        t.HasCheckConstraint("ck_threads_origin", "origin IN ('chat', 'schedule', 'delegation', 'routine_check', 'daily_review', 'initiative')");
 
                         t.HasCheckConstraint("ck_threads_summary", "(summary IS NULL) = (summary_through_position IS NULL) AND (summary IS NULL OR is_main)");
                     });
