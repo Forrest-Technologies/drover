@@ -4438,8 +4438,9 @@ async function assertEveryLookHeadIsTheCutout(context, label) {
     const pictures = seen.filter(head => head.kind === 'picture');
     assert.equal(pictures.length, 0,
         `${label}: a head shows the picture the cut-out was made from, not the cut-out: ${JSON.stringify(pictures)}. All heads: ${JSON.stringify(seen)}.`);
+    // At 360 px the crew list is not on the page, so the header's head may be the only one drawn.
     const cutouts = seen.filter(head => head.kind === 'cutout');
-    assert.ok(cutouts.length >= 2, `${label}: at least two heads should be the cut-out, the header's and one more: ${JSON.stringify(seen)}.`);
+    assert.ok(cutouts.length >= 1, `${label}: no head on the page is the cut-out: ${JSON.stringify(seen)}.`);
 }
 
 async function lookScreenshot({ page, scene, width, theme }, name = '') {
