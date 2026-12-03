@@ -412,9 +412,9 @@ public sealed partial class BotEditorPage : Screen
         var draft = Model.Draft!;
         avatar.BotName = Model.ShownName;
         avatar.Hue = Model.Hue;
-        avatar.ImageUrl = Model.PictureAddress;
         avatar.SheetUrl = Model.SheetAddress;
         avatar.Sheet = Model.Sheet;
+        avatar.ImageUrl = Model.PictureAddress;
         name.Show(draft.Name);
         handle.Shown(Model.EditingHandle).Show(draft.Handle);
         handleRow.Shown(!Model.EditingHandle);

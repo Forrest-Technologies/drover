@@ -5,7 +5,8 @@ namespace Drover.Native.Controls;
 /// visor is the state: dark at rest, a slow breath when thinking, steady when writing, a bright bar sweeping across
 /// when a tool runs, a pale red when failed. Each state is also said in words, in the avatar's name. An animated
 /// look is drawn with nothing behind it, clipped to the square of its frame, so the cut-out head stands on the
-/// surface it is on.
+/// surface it is on. While the sheet is read the head draws nothing new (<see cref="AvatarFace.Holding"/>), so it
+/// never shows the picture the cut-out was made from and then changes to the cut-out.
 /// </summary>
 public sealed class Avatar : ContentControl
 {
@@ -43,16 +44,7 @@ public sealed class Avatar : ContentControl
 
     private SpriteSheetPlayer? sheetPlayer;
 
-    // What the player was last started for. It starts again only when one of these changes.
-    private SpriteSheetBody? playedSheet;
-
-    private Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap? playedBitmap;
-
-    private AvatarState playedState;
-
-    private int playedSize;
-
-    private bool playedReduced;
+    private double clippedEdge;
 
     private int sheetColumns;
 
@@ -134,7 +126,11 @@ public sealed class Avatar : ContentControl
         set => SetValue(SizeProperty, value);
     }
 
-    /// <summary>An uploaded picture, shown in place of the character.</summary>
+    /// <summary>
+    /// An uploaded picture, shown in place of the character. A bot with an animated look never shows it: set
+    /// <see cref="SheetUrl"/> and <see cref="Sheet"/> first, so the picture is not asked for in the moment before the
+    /// sheet is known.
+    /// </summary>
     public string? ImageUrl
     {
         get => (string?)GetValue(ImageUrlProperty);
@@ -209,35 +205,72 @@ public sealed class Avatar : ContentControl
         Width = Height = Tokens.Number($"DvAvatar{Size}");
         AutomationProperties.SetName(this, AccessibleName());
 
-        if (Sheet is { } sheet
-            && BotLookState.CanShowSheet(SheetUrl, failedSheetUrl)
-            && SheetUrl is { } sheetAddress)
+        var sources = Sources();
+        if (sources.WantsSheet && SheetUrl is { } sheetAddress)
         {
             AskForSheet(sheetAddress);
-            if (sheetBitmap is not null && string.Equals(requestedSheetUrl, sheetAddress, StringComparison.Ordinal))
-            {
-                ShowSheet(sheet);
-                return;
-            }
+            sources = Sources();
         }
-
-        StopSheet();
-        if (BotLookState.CanShowPicture(ImageUrl, failedImageUrl) && ImageUrl is { } address)
+        else if (sources.WantsPicture && ImageUrl is { } pictureAddress)
         {
-            AskForPicture(address);
-            if (imageBitmap is not null && string.Equals(requestedImageUrl, address, StringComparison.Ordinal))
-            {
-                picture.Source = imageBitmap;
-                pictureFrame.Background = Tokens.Brush(this, "DvBg2");
-                var ring = BotLookState.RingToken(State);
-                pictureFrame.BorderBrush = ring is null ? null : Tokens.Brush(this, ring);
-                pictureFrame.BorderThickness = State is AvatarState.Rest ? new(0) : new(2);
-                Content = pictureFrame;
-                canvas.StopMoving();
-                return;
-            }
+            AskForPicture(pictureAddress);
+            sources = Sources();
         }
 
+        switch (sources.Face)
+        {
+            case AvatarFace.Sheet when Sheet is { } sheet:
+                ShowSheet(sheet);
+                break;
+            case AvatarFace.Holding:
+                HoldForSheet();
+                break;
+            case AvatarFace.Picture:
+                ShowPicture();
+                break;
+            default:
+                ShowCharacter();
+                break;
+        }
+    }
+
+    // What the avatar was given, and what of it is read. The sheet and the picture are read once however often this runs.
+    private AvatarSources Sources() => new(
+        Sheet is not null,
+        SheetUrl,
+        failedSheetUrl,
+        sheetBitmap is not null && string.Equals(requestedSheetUrl, SheetUrl, StringComparison.Ordinal),
+        ImageUrl,
+        failedImageUrl,
+        imageBitmap is not null && string.Equals(requestedImageUrl, ImageUrl, StringComparison.Ordinal));
+
+    // A bot with an animated look whose sheet is still being read draws nothing new: not its picture, which is the head
+    // with its backdrop, and not the character. A head already drawn from an earlier sheet stays as it was, still.
+    private void HoldForSheet()
+    {
+        StopSheet();
+        canvas.StopMoving();
+        if (!ReferenceEquals(Content, sheetFrame))
+        {
+            Content = null;
+        }
+    }
+
+    private void ShowPicture()
+    {
+        StopSheet();
+        picture.Source = imageBitmap;
+        pictureFrame.Background = Tokens.Brush(this, "DvBg2");
+        var ring = BotLookState.RingToken(State);
+        pictureFrame.BorderBrush = ring is null ? null : Tokens.Brush(this, ring);
+        pictureFrame.BorderThickness = State is AvatarState.Rest ? new(0) : new(2);
+        Content = pictureFrame;
+        canvas.StopMoving();
+    }
+
+    private void ShowCharacter()
+    {
+        StopSheet();
         picture.Source = null;
         Content = canvas;
         canvas.Show(BotLook.From(Seed ?? BotLook.SeedFrom(BotName, Hue)), ((Hue % HueSteps) + HueSteps) % HueSteps, Size, State);
@@ -323,17 +356,23 @@ public sealed class Avatar : ContentControl
         var circle = Shape is AvatarShape.Circle;
         sheetFrame.Background = circle ? Tokens.Brush(this, "DvBg2") : null;
         sheetFrame.CornerRadius = new(circle ? edge / 2 : 0);
-        sheetFrame.Clip = new RectangleGeometry { Rect = new Rect(0, 0, edge, edge) };
+        if (clippedEdge != edge)
+        {
+            sheetFrame.Clip = new RectangleGeometry { Rect = new Rect(0, 0, edge, edge) };
+            clippedEdge = edge;
+        }
+
         SizeSheet(sheet, edge);
 
-        // A property change that leaves the state, the sheet, the size and the motion setting as they were does not
-        // start the loop over, so a redraw of the screen around the head never makes it jump.
-        if (sheetPlayer is null || NeedsRestart(sheet))
+        // A property change that leaves the state, the sheet's frames, the size and the motion setting as they were does
+        // not start the loop over, so a redraw of the screen around the head never makes it jump. A sheet read again
+        // from the server with the same frames is the same sheet.
+        if (sheetPlayer is null || !sheetPlayer.Plays(sheet))
         {
             sheetPlayer = new SpriteSheetPlayer(sheet);
-            sheetPlayer.Show(State, Motion.IsReduced, Size);
-            (playedSheet, playedBitmap, playedState, playedSize, playedReduced) = (sheet, sheetBitmap, State, Size, Motion.IsReduced);
         }
+
+        sheetPlayer.ShowIfChanged(State, Motion.IsReduced, Size);
 
         sheetClock ??= new AvatarSheetClock(Tick);
         if (sheetPlayer.Moves)
@@ -349,13 +388,6 @@ public sealed class Avatar : ContentControl
         Content = sheetFrame;
         canvas.StopMoving();
     }
-
-    private bool NeedsRestart(SpriteSheetBody sheet) =>
-        !ReferenceEquals(playedSheet, sheet)
-        || !ReferenceEquals(playedBitmap, sheetBitmap)
-        || playedState != State
-        || playedSize != Size
-        || playedReduced != Motion.IsReduced;
 
     // The clock says how long it really was since its last tick, so a busy interface drops frames and does not slow
     // the loop down.

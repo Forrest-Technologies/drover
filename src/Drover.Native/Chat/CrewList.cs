@@ -286,9 +286,9 @@ public sealed class CrewList : Grid
             AutomationProperties.SetName(link, ChatRows.CrewRowName(bot, working, forYou));
             avatar.BotName = bot.Name;
             avatar.Hue = BotIdentity.Hue(bot.Id);
-            avatar.ImageUrl = picture;
             avatar.SheetUrl = sheetAddress;
             avatar.Sheet = sheet;
+            avatar.ImageUrl = picture;
             avatar.State = looks.GetValueOrDefault(bot.Id, AvatarState.Rest);
             name.Text = bot.Name;
             attention.Attention = forYou.GetValueOrDefault(bot.Id);

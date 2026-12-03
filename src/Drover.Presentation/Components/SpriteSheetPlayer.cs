@@ -19,6 +19,15 @@ public sealed class SpriteSheetPlayer(SpriteSheetBody sheet)
 
     private bool once;
 
+    // What the loop was last started for, so a redraw that asks for the same does not start it over.
+    private bool started;
+
+    private AvatarState shownState;
+
+    private bool shownReduced;
+
+    private int shownSize;
+
     #endregion
 
     #region Properties
@@ -39,6 +48,7 @@ public sealed class SpriteSheetPlayer(SpriteSheetBody sheet)
     /// <summary>Starts the loop for a state, or holds its first frame when motion is reduced or the avatar is small.</summary>
     public void Show(AvatarState state, bool reducedMotion, int size)
     {
+        (started, shownState, shownReduced, shownSize) = (true, state, reducedMotion, size);
         frames = FramesFor(state, out var played);
         frame = 0;
         elapsed = 0;
@@ -46,6 +56,32 @@ public sealed class SpriteSheetPlayer(SpriteSheetBody sheet)
         once = PlaysOnce(state);
         Moves = played is not AvatarState.Rest && !reducedMotion && size >= 24 && frames.Count > 1;
     }
+
+    /// <summary>
+    /// Starts the loop for a state only when it is not already the one playing. A screen redrawn around the head asks
+    /// for the state it already shows, and the head keeps its place in the loop. True when the loop was started.
+    /// </summary>
+    public bool ShowIfChanged(AvatarState state, bool reducedMotion, int size)
+    {
+        if (started && shownState == state && shownReduced == reducedMotion && shownSize == size)
+        {
+            return false;
+        }
+
+        Show(state, reducedMotion, size);
+        return true;
+    }
+
+    /// <summary>
+    /// True when the other sheet has the same frame size and the same frames, so a sheet read again from the server
+    /// (a new object with the same content) is the sheet this player already plays.
+    /// </summary>
+    public bool Plays(SpriteSheetBody other) =>
+        ReferenceEquals(sheet, other)
+        || (sheet.FrameWidth == other.FrameWidth
+            && sheet.FrameHeight == other.FrameHeight
+            && sheet.States.Count == other.States.Count
+            && sheet.States.All(pair => other.States.TryGetValue(pair.Key, out var frames) && pair.Value.SequenceEqual(frames)));
 
     /// <summary>Moves on by one clock step. True when the frame changed.</summary>
     public bool Advance(TimeSpan delta)

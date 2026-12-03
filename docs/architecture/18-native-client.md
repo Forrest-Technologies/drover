@@ -340,7 +340,7 @@ a closed `States` disclosure, `Replace animation` and `Remove animation`.
 
 `Avatar` plays the loop of its current state from the sheet. Each state has its own frames and timing; `Idle` plays
 once and holds its last frame, `Rest` holds one still frame, reduced motion shows one still frame per state, and
-below 24 px the avatar shows one still frame. The frame is chosen from the real time elapsed, so a slow redraw skips frames and does not slow the loop, and the player restarts only when the state or the sheet really changes. A sheet is drawn with no plate on a square clip, and `Shape` is `Square` by default. The frame clock is in `AvatarCanvas.cs`, the file the interface rule
+below 24 px the avatar shows one still frame. The frame is chosen from the real time elapsed, so a slow redraw skips frames and does not slow the loop, and the player restarts only when the state or the frames of the sheet really change (a sheet read again with the same frames is the same sheet). While a bot's sheet is being read the avatar draws nothing new (`AvatarFace.Holding`): it does not show the picture the cut-out was made from in its ring, so a head never changes from one picture to another. The picture and the character are the fallback only for a bot with no sheet or a sheet that could not be read. A sheet is drawn with no plate on a square clip, and `Shape` is `Square` by default. The frame clock is in `AvatarCanvas.cs`, the file the interface rule
 allows to move.
 
 **Checks.** The animated look is seen in a run of the browser check of its own: `node scripts/check-native-browser.mjs
@@ -353,10 +353,15 @@ nothing when that is not set; the check reads the folder named by `DROVER_LOOK_F
 look scenes with a message. Four scenes run at 1280 and 360 px in both themes: `look-editor-sheet` (the 96 px head with
 `States` open), `look-conversation-working` (the head thinking, then writing), `look-conversation-waiting` (waiting for
 approval) and `look-conversation-reduced-motion` (reduced motion asked for at startup). Each measures the head from
-pictures of the page: the share of the box that is drawn (unlike the page, and with skin tones), that the four corners of a
-plate-less head match the page beside them, that at least three different pictures are taken of a head at work and exactly
-one of a head with reduced motion, and that the head's accessible name says the state. The pictures, the measurements
-(`look-measurements.json`), the portrait, its cut-out, the sheet and its contact strip are the `look-screenshots` artifact
+pictures of the page and tells each picture apart as blank, the picture in its ring, or the cut-out (drawn unlike the
+page, with skin tones, and the four corners and the middles of the top and side edges matching the page beside it). A head
+is waited for until it is the cut-out, because the sheet is read after the page has loaded; then it is filmed for 3 s, back
+to back, with every frame kept in one contact strip. The film must show the cut-out in every frame (no flash back to the
+picture or to nothing) and at least three different frames for a head at work and exactly one for a head with reduced
+motion. The conversation scenes also wait for every head standing on the page, the crew list's and the messages' too, to be
+the cut-out, and the head's accessible name says the state. The pictures, the film strips
+(`<scene>-<name>-film-<width>-<theme>.png`, a red frame round a blank frame and an amber one round a picture), the
+measurements (`look-measurements.json`, with what each film saw, run by run), the portrait, its cut-out, the sheet and its contact strip are the `look-screenshots` artifact
 of the `browser` job.
 
 Pictures are read once for the whole app. `AvatarPictures` shares a read already under way, bounds the bytes read, decodes on a worker thread within a pixel bound, and keeps the pictures within a count and a pixel total, dropping the least recently used (`PictureLedger`). A picture that cannot be read is not kept, so its avatar draws the seeded character and a later try reads it again.

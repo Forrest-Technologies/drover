@@ -168,5 +168,91 @@ public sealed class AnimatedLookTests
         player.Moves.Should().BeTrue("24 px and larger play the loop");
     }
 
+    [Fact]
+    public void A_redraw_that_asks_for_the_state_already_playing_does_not_start_it_over()
+    {
+        var player = new SpriteSheetPlayer(sheet);
+        player.ShowIfChanged(AvatarState.Writing, reducedMotion: false, size: 48).Should().BeTrue("the first ask starts the loop");
+        player.Advance(TimeSpan.FromMilliseconds(100));
+        player.CurrentFrame!.Frame.Should().Be(5);
+
+        player.ShowIfChanged(AvatarState.Writing, reducedMotion: false, size: 48).Should().BeFalse();
+
+        player.CurrentFrame!.Frame.Should().Be(5, "a screen redrawn around the head must not make it jump back to its first frame");
+    }
+
+    [Fact]
+    public void A_head_asked_again_for_its_state_many_times_a_second_still_moves()
+    {
+        var player = new SpriteSheetPlayer(sheet);
+        var frames = new HashSet<int>();
+
+        for (var step = 0; step < 20; step++)
+        {
+            player.ShowIfChanged(AvatarState.Writing, reducedMotion: false, size: 48);
+            player.Advance(TimeSpan.FromMilliseconds(33));
+            frames.Add(player.CurrentFrame!.Frame);
+        }
+
+        frames.Should().BeEquivalentTo([4, 5], "the loop advances between the redraws and does not hold its first frame");
+    }
+
+    [Theory]
+    [InlineData(AvatarState.Thinking, false, 48)]
+    [InlineData(AvatarState.Writing, true, 48)]
+    [InlineData(AvatarState.Writing, false, 96)]
+    public void A_change_of_state_motion_setting_or_size_starts_the_loop_again(AvatarState state, bool reduced, int size)
+    {
+        var player = new SpriteSheetPlayer(sheet);
+        player.ShowIfChanged(AvatarState.Writing, reducedMotion: false, size: 48);
+        player.Advance(TimeSpan.FromMilliseconds(100));
+
+        player.ShowIfChanged(state, reduced, size).Should().BeTrue();
+
+        player.CurrentFrame!.Frame.Should().Be(sheet.States[state.ToString()][0].Frame);
+    }
+
+    [Fact]
+    public void A_head_with_reduced_motion_holds_one_frame_however_long_it_is_drawn()
+    {
+        var player = new SpriteSheetPlayer(sheet);
+        var frames = new HashSet<int>();
+
+        for (var step = 0; step < 60; step++)
+        {
+            player.ShowIfChanged(AvatarState.Thinking, reducedMotion: true, size: 48);
+            player.Advance(TimeSpan.FromMilliseconds(100));
+            frames.Add(player.CurrentFrame!.Frame);
+        }
+
+        frames.Should().Equal(2);
+        player.Moves.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_sheet_read_again_with_the_same_frames_is_the_sheet_already_playing()
+    {
+        var player = new SpriteSheetPlayer(sheet);
+        var again = new SpriteSheetBody(sheet.FrameWidth, sheet.FrameHeight, sheet.States.ToDictionary(
+            pair => pair.Key,
+            pair => (IReadOnlyList<SpriteFrameBody>)[.. pair.Value.Select(frame => frame with { })]));
+
+        player.Plays(again).Should().BeTrue("the same frames from a fresh read are not a new sheet");
+        ReferenceEquals(again, sheet).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_sheet_with_other_frames_is_not_the_sheet_playing()
+    {
+        var player = new SpriteSheetPlayer(sheet);
+        var slower = sheet.States.ToDictionary(
+            pair => pair.Key,
+            pair => (IReadOnlyList<SpriteFrameBody>)[.. pair.Value.Select(frame => frame with { Milliseconds = frame.Milliseconds + 1 })]);
+
+        player.Plays(new SpriteSheetBody(sheet.FrameWidth, sheet.FrameHeight, slower)).Should().BeFalse();
+        player.Plays(sheet with { FrameWidth = 128 }).Should().BeFalse();
+        player.Plays(sheet with { States = new Dictionary<string, IReadOnlyList<SpriteFrameBody>>() }).Should().BeFalse();
+    }
+
     #endregion
 }

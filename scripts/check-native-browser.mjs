@@ -425,8 +425,13 @@ const lookFailures = [];
 const lookDrawnShare = 0.12;
 const lookSkinShare = 0.03;
 const lookCornerTolerance = 8;
-const lookFilmMilliseconds = 1200;
-const lookFilmLimit = 8000;
+// A film of a moving head runs 3 s, which is a whole loop of every state (the longest, Waiting, is 2 s) and takes the
+// browser a few dozen pictures. A film of a still head runs 1.5 s. Both need at least this many pictures to count.
+const lookFilmMovingMilliseconds = 3000;
+const lookFilmStillMilliseconds = 1500;
+const lookFilmLeastCaptures = 8;
+// What tells a blank head, the picture and the cut-out apart: a head under 3 percent drawn is blank.
+const lookLimits = { tolerance: lookCornerTolerance, blank: 0.03, drawn: lookDrawnShare, skin: lookSkinShare };
 
 const usage = {
     botId, botName: bot.name, model: bot.model, own: { cost: 1.23, inputTokens: 120, outputTokens: 45 }, children: [],
@@ -4083,9 +4088,112 @@ function headStates(heads) {
 }
 
 /**
- * The head's box, measured from a picture of the page with a few pixels around it. The picture is decoded in a separate,
- * blank page with createImageBitmap and a canvas, so no dependency is needed and the app's own page is left alone.
+ * What a head's box shows, told from pictures of it. The pictures are decoded in a separate, blank page with
+ * createImageBitmap and a canvas, so no dependency is needed and the app's own page is left alone. Each picture is
+ * { base64, inner } where inner is the head's box inside it. A picture with a margin round the box (a clip of the page)
+ * is measured against the page just outside its four corners; a picture of the box alone (a film frame) against its own
+ * four corner pixels, which are the page in a cut-out, a blank head and the picture's circle alike.
+ *
+ * A head is one of three things. 'blank' draws nothing. 'cutout' draws a head with skin tones and leaves the four corners
+ * and the middle of the top, left and right edges clear, as a cut-out standing on the page does. 'picture' is anything
+ * else that is drawn: the picture the cut-out was made from, in its ring, or the character. Only the cut-out is the animated
+ * look. With strip set, the pictures are also laid in one contact strip, twice their size, a red frame round a blank one and
+ * an amber frame round a picture.
  */
+async function analyseHeadPictures({ pictures, margin, limits, strip }) {
+    const loaded = [];
+    for (const { base64, inner } of pictures) {
+        const bytes = Uint8Array.from(atob(base64), character => character.charCodeAt(0));
+        loaded.push({ bitmap: await createImageBitmap(new Blob([bytes], { type: 'image/png' })), inner });
+    }
+
+    const analyse = ({ bitmap, inner }) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        context.drawImage(bitmap, 0, 0);
+        const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+        const left = inner.x;
+        const top = inner.y;
+        const right = inner.x + inner.width - 1;
+        const bottom = inner.y + inner.height - 1;
+        if (margin && (left < 3 || top < 3 || right + 3 >= bitmap.width || bottom + 3 >= bitmap.height)) {
+            throw new Error(`The head stands too close to the edge of the page to compare it with the page beside it: ${JSON.stringify({ inner, picture: [bitmap.width, bitmap.height] })}.`);
+        }
+
+        const at = (x, y) => {
+            const index = ((y * bitmap.width) + x) * 4;
+            return [data[index], data[index + 1], data[index + 2]];
+        };
+        const spread = (one, other) => Math.max(Math.abs(one[0] - other[0]), Math.abs(one[1] - other[1]), Math.abs(one[2] - other[2]));
+        const inside = [at(left, top), at(right, top), at(left, bottom), at(right, bottom)];
+        const outside = margin ? [at(left - 2, top - 2), at(right + 2, top - 2), at(left - 2, bottom + 2), at(right + 2, bottom + 2)] : inside;
+        const reference = [0, 1, 2].map(channel => Math.round(outside.reduce((sum, pixel) => sum + pixel[channel], 0) / outside.length));
+        const middleX = left + Math.floor(inner.width / 2);
+        const middleY = top + Math.floor(inner.height / 2);
+        let drawn = 0;
+        let skin = 0;
+        for (let y = top; y <= bottom; y++) {
+            for (let x = left; x <= right; x++) {
+                const [red, green, blue] = at(x, y);
+                if (spread([red, green, blue], reference) > 24) {
+                    drawn++;
+                }
+
+                const high = Math.max(red, green, blue);
+                const low = Math.min(red, green, blue);
+                if (red > 95 && green > 40 && blue > 20 && high - low > 15 && Math.abs(red - green) > 15 && red > green && red > blue) {
+                    skin++;
+                }
+            }
+        }
+
+        const pixels = inner.width * inner.height;
+        // The head's own edge pixels, one in from the box, at the middle of its top, left and right sides.
+        const edges = [at(middleX, top + 1), at(left + 1, middleY), at(right - 1, middleY)].map(pixel => spread(pixel, reference));
+        const corners = margin ? inside.map((pixel, index) => spread(pixel, outside[index])) : inside.map(pixel => spread(pixel, reference));
+        const clear = corners.every(level => level <= limits.tolerance) && edges.every(level => level <= limits.tolerance);
+        const kind = drawn / pixels < limits.blank ? 'blank'
+            : clear && drawn / pixels >= limits.drawn && skin / pixels >= limits.skin ? 'cutout'
+                : 'picture';
+        return { kind, drawn: drawn / pixels, skin: skin / pixels, corners, edges, page: reference };
+    };
+
+    const results = loaded.map(analyse);
+    let image = null;
+    if (strip && loaded.length > 0) {
+        const scale = 2;
+        const gap = 4;
+        const tile = loaded[0].bitmap.width * scale;
+        const tileHeight = loaded[0].bitmap.height * scale;
+        const columns = Math.min(10, loaded.length);
+        const rows = Math.ceil(loaded.length / columns);
+        const canvas = document.createElement('canvas');
+        canvas.width = (columns * (tile + gap)) + gap;
+        canvas.height = (rows * (tileHeight + gap)) + gap;
+        const context = canvas.getContext('2d');
+        context.fillStyle = `rgb(${results[0].page.join(',')})`;
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.imageSmoothingEnabled = false;
+        loaded.forEach(({ bitmap }, index) => {
+            const x = gap + ((index % columns) * (tile + gap));
+            const y = gap + (Math.floor(index / columns) * (tileHeight + gap));
+            context.drawImage(bitmap, x, y, tile, tileHeight);
+            const outline = { blank: '#d33', picture: '#e90' }[results[index].kind];
+            if (outline) {
+                context.strokeStyle = outline;
+                context.lineWidth = 2;
+                context.strokeRect(x - 1, y - 1, tile + 2, tileHeight + 2);
+            }
+        });
+        image = canvas.toDataURL('image/png').split(',')[1];
+    }
+
+    return { results, strip: image };
+}
+
+/** The head's box, measured from a picture of the page with a few pixels around it. */
 async function measureLookHead({ page, analyser }, head) {
     const margin = 4;
     const viewport = page.viewportSize();
@@ -4097,137 +4205,139 @@ async function measureLookHead({ page, analyser }, head) {
     clip.width = Math.min(viewport.width, box.x + box.width + margin) - clip.x;
     clip.height = Math.min(viewport.height, box.y + box.height + margin) - clip.y;
     const picture = await page.screenshot({ clip });
-    return analyser.evaluate(analyseHeadPicture, {
-        base64: picture.toString('base64'),
-        inner: { x: box.x - clip.x, y: box.y - clip.y, width: box.width, height: box.height },
+    const { results } = await analyser.evaluate(analyseHeadPictures, {
+        pictures: [{ base64: picture.toString('base64'), inner: { x: box.x - clip.x, y: box.y - clip.y, width: box.width, height: box.height } }],
+        margin: true,
+        limits: lookLimits,
+        strip: false,
     });
-}
-
-// Runs in the blank analyser page, so it uses nothing from this file.
-async function analyseHeadPicture({ base64, inner }) {
-    const bytes = Uint8Array.from(atob(base64), character => character.charCodeAt(0));
-    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
-    const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    context.drawImage(bitmap, 0, 0);
-    const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
-    const left = inner.x;
-    const top = inner.y;
-    const right = inner.x + inner.width - 1;
-    const bottom = inner.y + inner.height - 1;
-    if (left < 3 || top < 3 || right + 3 >= bitmap.width || bottom + 3 >= bitmap.height) {
-        throw new Error(`The head stands too close to the edge of the page to compare it with the page beside it: ${JSON.stringify({ inner, picture: [bitmap.width, bitmap.height] })}.`);
-    }
-
-    const at = (x, y) => {
-        const index = ((y * bitmap.width) + x) * 4;
-        return [data[index], data[index + 1], data[index + 2]];
-    };
-    const spread = (one, other) => Math.max(Math.abs(one[0] - other[0]), Math.abs(one[1] - other[1]), Math.abs(one[2] - other[2]));
-    // The page beside the box, diagonally outside each corner, and the box's own corner pixels.
-    const outside = [at(left - 2, top - 2), at(right + 2, top - 2), at(left - 2, bottom + 2), at(right + 2, bottom + 2)];
-    const inside = [at(left, top), at(right, top), at(left, bottom), at(right, bottom)];
-    const page = [0, 1, 2].map(channel => Math.round(outside.reduce((sum, pixel) => sum + pixel[channel], 0) / outside.length));
-    let drawn = 0;
-    let skin = 0;
-    for (let y = top; y <= bottom; y++) {
-        for (let x = left; x <= right; x++) {
-            const [red, green, blue] = at(x, y);
-            if (spread([red, green, blue], page) > 24) {
-                drawn++;
-            }
-
-            const high = Math.max(red, green, blue);
-            const low = Math.min(red, green, blue);
-            if (red > 95 && green > 40 && blue > 20 && high - low > 15 && Math.abs(red - green) > 15 && red > green && red > blue) {
-                skin++;
-            }
-        }
-    }
-
-    const pixels = inner.width * inner.height;
-    return {
-        drawn: drawn / pixels,
-        skin: skin / pixels,
-        corners: inside.map((pixel, index) => spread(pixel, outside[index])),
-        page,
-    };
+    return results[0];
 }
 
 function percent(share) {
     return `${(share * 100).toFixed(1)}%`;
 }
 
-/** Measures the head until it has been drawn (the picture loads after the page does), then asserts what was measured. */
-async function assertLookHeadDrawn(context, readHead, label, { clear }) {
+function describeLookMeasure(measured) {
+    return `it is a ${measured?.kind ?? 'head never measured'}: its box differs from the page in ${percent(measured?.drawn ?? 0)} of its pixels `
+        + `(at least ${percent(lookDrawnShare)} expected) and has skin tones in ${percent(measured?.skin ?? 0)} `
+        + `(at least ${percent(lookSkinShare)} expected), and its corners and edge middles differ from the page by `
+        + `${JSON.stringify([...(measured?.corners ?? []), ...(measured?.edges ?? [])])} levels (at most ${lookCornerTolerance} expected)`;
+}
+
+/**
+ * Measures the head until it is the cut-out, then asserts what was measured. The sheet is read and decoded after the page
+ * has loaded, and until then the head is blank or the picture the cut-out was made from, so those are waited through and
+ * never counted as the animated look. A head that is only ever blank or the picture fails here, and the message says which.
+ */
+async function assertLookHeadDrawn(context, readHead, label) {
     const { scene, width, theme } = context;
     let measured;
-    await pollLook(context.page, `${label} to be drawn with skin tones`, async () => {
+    await pollLook(context.page, `${label} to be the cut-out`, async () => {
         const head = await readHead();
         measured = { head, ...await measureLookHead(context, head) };
         return measured;
-    }, found => found.drawn >= lookDrawnShare && found.skin >= lookSkinShare, 30000).catch(error => {
-        throw new Error(`${label} was not drawn: its box differs from the page in ${percent(measured?.drawn ?? 0)} of its pixels `
-            + `(at least ${percent(lookDrawnShare)} expected) and has skin tones in ${percent(measured?.skin ?? 0)} `
-            + `(at least ${percent(lookSkinShare)} expected). ${error.message}`);
+    }, found => found.kind === 'cutout', 45000).catch(error => {
+        throw new Error(`${label} never became the cut-out: ${describeLookMeasure(measured)}. ${error.message}`);
     });
-    if (clear) {
-        assert.ok(measured.corners.every(spread => spread <= lookCornerTolerance),
-            `${label} is not cut out: its four corners differ from the page just outside by ${JSON.stringify(measured.corners)} levels `
-            + `(at most ${lookCornerTolerance} expected), so a backdrop is showing.`);
-    }
 
-    lookReport.push({ scene, width, theme, label, head: measured.head, drawn: measured.drawn, skin: measured.skin, corners: measured.corners });
+    lookReport.push({ scene, width, theme, label, head: measured.head, drawn: measured.drawn, skin: measured.skin, corners: measured.corners, edges: measured.edges });
     return measured;
 }
 
 /**
- * Pictures of the head's box taken about every 70 ms for at least 1.2 s. With moving set it goes on, up to 8 s, until three
- * different pictures have been seen; without it, it takes the whole 1.2 s. The first few different pictures are kept.
+ * Takes pictures of the head's box one after another for the given time (the box is read again before each, so a head that
+ * moves with the layout is followed), then tells each one apart and lays them all in one contact strip. Nothing is dropped,
+ * so a reviewer sees every frame the browser showed.
  */
-async function filmLookHead(page, head, moving) {
-    const clip = { x: Math.round(head.x), y: Math.round(head.y), width: Math.round(head.width), height: Math.round(head.height) };
-    const seen = new Map();
+async function filmLookHead(context, readHead, milliseconds) {
+    const { page, analyser } = context;
+    const frames = [];
     const started = Date.now();
-    let captures = 0;
-    for (;;) {
-        const picture = await page.screenshot({ clip });
-        captures++;
-        const hash = createHash('sha1').update(picture).digest('hex');
-        if (!seen.has(hash)) {
-            seen.set(hash, picture);
-        }
+    do {
+        const head = await readHead();
+        const clip = { x: Math.round(head.x), y: Math.round(head.y), width: Math.round(head.width), height: Math.round(head.height) };
+        frames.push({ picture: await page.screenshot({ clip }), clip, at: Date.now() - started });
+    } while (Date.now() - started < milliseconds);
 
-        const elapsed = Date.now() - started;
-        if (elapsed >= lookFilmMilliseconds && (!moving || seen.size >= 3)) {
-            break;
-        }
+    const { results, strip } = await analyser.evaluate(analyseHeadPictures, {
+        pictures: frames.map(({ picture, clip }) => ({
+            base64: picture.toString('base64'),
+            inner: { x: 0, y: 0, width: clip.width, height: clip.height },
+        })),
+        margin: false,
+        limits: lookLimits,
+        strip: true,
+    });
+    const kinds = results.map(result => result.kind);
+    const cutouts = frames.filter((_, index) => kinds[index] === 'cutout');
+    return {
+        captures: frames.length,
+        milliseconds: Date.now() - started,
+        kinds,
+        distinctAll: new Set(frames.map(({ picture }) => createHash('sha1').update(picture).digest('hex'))).size,
+        distinctCutouts: new Set(cutouts.map(({ picture }) => createHash('sha1').update(picture).digest('hex'))).size,
+        strip: Buffer.from(strip, 'base64'),
+    };
+}
 
-        if (elapsed >= lookFilmLimit) {
-            break;
+/** The kinds of a film in the order they were seen, run by run: 'blank x2, cutout x30'. */
+function summariseKinds(kinds) {
+    const runs = [];
+    for (const kind of kinds) {
+        const last = runs.at(-1);
+        if (last?.kind === kind) {
+            last.count++;
+        } else {
+            runs.push({ kind, count: 1 });
         }
-
-        await page.waitForTimeout(70);
     }
 
-    return { captures, distinct: seen.size, milliseconds: Date.now() - started, pictures: [...seen.values()] };
+    return runs.map(run => `${run.kind} x${run.count}`).join(', ');
 }
 
 async function saveLookFilm({ scene, width, theme }, name, film) {
-    for (const [index, picture] of film.pictures.slice(0, 4).entries()) {
-        await fs.writeFile(path.join(pictures, `${scene}-${name}-frame-${index + 1}-${width}-${theme}.png`), picture);
-    }
+    await fs.writeFile(path.join(pictures, `${scene}-${name}-film-${width}-${theme}.png`), film.strip);
 }
 
+/**
+ * Films the head that is already the cut-out and asserts what the film shows: it stays the cut-out in every frame (it does
+ * not flash back to the picture or to nothing), and it changes between frames, at least three different ones. The film is
+ * saved as a contact strip of every frame taken.
+ */
 async function assertLookMoves(context, readHead, label, name) {
-    const film = await filmLookHead(context.page, await readHead(), true);
+    const film = await filmLookHead(context, readHead, lookFilmMovingMilliseconds);
     await saveLookFilm(context, name, film);
-    lookReport.push({ scene: context.scene, width: context.width, theme: context.theme, label: `${label} frames`, captures: film.captures, distinct: film.distinct, milliseconds: film.milliseconds });
-    assert.ok(film.distinct >= 3,
-        `${label} should change over time, but ${film.captures} pictures taken over ${film.milliseconds} ms showed only ${film.distinct} different `
-        + `(at least 3 expected).`);
+    lookReport.push({
+        scene: context.scene, width: context.width, theme: context.theme, label: `${label} frames`, captures: film.captures,
+        milliseconds: film.milliseconds, distinctCutouts: film.distinctCutouts, distinctAll: film.distinctAll, seen: summariseKinds(film.kinds),
+    });
+    assert.ok(film.captures >= lookFilmLeastCaptures,
+        `${label} was only pictured ${film.captures} times over ${film.milliseconds} ms (at least ${lookFilmLeastCaptures} expected).`);
+    assert.ok(film.kinds.every(kind => kind === 'cutout'),
+        `${label} should stay the cut-out once it is, but over ${film.milliseconds} ms it was seen as ${summariseKinds(film.kinds)}.`);
+    assert.ok(film.distinctCutouts >= 3,
+        `${label} should change over time, but ${film.captures} pictures taken over ${film.milliseconds} ms showed only `
+        + `${film.distinctCutouts} different cut-out frames (at least 3 expected).`);
+}
+
+/**
+ * Every animated head standing fully on the page, the crew list's and the messages' as well as the header's, becomes the
+ * cut-out. The page does not draw them all at once, so each is waited for on its own.
+ */
+async function assertEveryLookHeadIsTheCutout(context, label) {
+    const { page } = context;
+    const viewport = page.viewportSize();
+    const heads = (await readLookHeads(page)).filter(head => head.x >= 4 && head.y >= 4
+        && head.x + head.width + 4 < viewport.width && head.y + head.height + 4 < viewport.height);
+    assert.ok(heads.length >= 2, `${label}: expected more than one head standing on the page, and found ${JSON.stringify(heads)}.`);
+    for (const head of heads) {
+        // The state in a head's name changes as the run goes on, so the head is followed by where it stands.
+        const named = async () => (await readLookHeads(page))
+            .filter(found => Math.abs(found.x - head.x) < 40 && Math.abs(found.y - head.y) < 40 && Math.abs(found.width - head.width) < 4)
+            .sort((one, other) => Math.hypot(one.x - head.x, one.y - head.y) - Math.hypot(other.x - head.x, other.y - head.y))[0] ?? head;
+        await assertLookHeadDrawn(context, named, `${label}, the ${Math.round(head.width)} px head named "${head.name}"`);
+    }
 }
 
 async function lookScreenshot({ page, scene, width, theme }, name = '') {
@@ -4268,7 +4378,7 @@ async function checkLookEditor(context) {
 
         throw new Error('the 96 px head could not be scrolled into view');
     };
-    await assertLookHeadDrawn(context, readBig, 'The 96 px head in the editor', { clear: true });
+    await assertLookHeadDrawn(context, readBig, 'The 96 px head in the editor');
     const heads = await readLookHeads(page);
     lookReport.push({ scene: context.scene, width: context.width, theme: context.theme, label: 'heads named on the page', names: headStates(heads) });
     await lookScreenshot(context);
@@ -4279,8 +4389,9 @@ async function checkLookWorking(context) {
     await openLookScene(context, `/talk/${botId}`, 'no-preference');
     const header = async () => headerHead(await readLookHeads(page));
     await headerNamed(context, ', thinking');
-    await assertLookHeadDrawn(context, header, 'The header head while thinking', { clear: true });
+    await assertLookHeadDrawn(context, header, 'The header head while thinking');
     await assertLookMoves(context, header, 'The header head while thinking', 'thinking');
+    await assertEveryLookHeadIsTheCutout(context, 'While thinking');
     const thinkingHeads = await readLookHeads(page);
     lookReport.push({ scene: context.scene, width: context.width, theme: context.theme, label: 'heads named while thinking', names: headStates(thinkingHeads) });
     assert.ok(thinkingHeads.some(head => head !== headerHead(thinkingHeads) && head.name.endsWith(', thinking')),
@@ -4291,7 +4402,7 @@ async function checkLookWorking(context) {
         kind: 'text', text: 'Here is a short note for tomorrow. ', messageId: lookReplyId, partIndex: 1,
     })]);
     await headerNamed(context, ', writing');
-    await assertLookHeadDrawn(context, header, 'The header head while writing', { clear: true });
+    await assertLookHeadDrawn(context, header, 'The header head while writing');
     await assertLookMoves(context, header, 'The header head while writing', 'writing');
     const writingHeads = await readLookHeads(page);
     lookReport.push({ scene: context.scene, width: context.width, theme: context.theme, label: 'heads named while writing', names: headStates(writingHeads) });
@@ -4305,8 +4416,9 @@ async function checkLookWaiting(context) {
     await openLookScene(context, `/talk/${botId}`, 'no-preference');
     const header = async () => headerHead(await readLookHeads(page));
     await headerNamed(context, ', waiting');
-    await assertLookHeadDrawn(context, header, 'The header head while waiting for approval', { clear: true });
+    await assertLookHeadDrawn(context, header, 'The header head while waiting for approval');
     await assertLookMoves(context, header, 'The header head while waiting for approval', 'waiting');
+    await assertEveryLookHeadIsTheCutout(context, 'While waiting');
     await page.getByRole('button', { name: 'Approve', exact: true }).first().waitFor({ state: 'attached', timeout: 20000 });
     lookReport.push({ scene: context.scene, width: context.width, theme: context.theme, label: 'heads named while waiting', names: headStates(await readLookHeads(page)) });
     await lookScreenshot(context);
@@ -4320,15 +4432,22 @@ async function checkLookReducedMotion(context) {
     const header = async () => headerHead(await readLookHeads(page));
     // The state is still told in words, by the head's name, though the head no longer moves.
     await headerNamed(context, ', thinking');
-    await assertLookHeadDrawn(context, header, 'The header head with reduced motion', { clear: true });
-    const film = await filmLookHead(page, await header(), false);
+    await assertLookHeadDrawn(context, header, 'The header head with reduced motion');
+    // The sheet is read after the page has loaded, so the head is waited for until it is the cut-out. From then on it must
+    // hold exactly one frame: not another pose, and not a flash back to the picture or to nothing.
+    const film = await filmLookHead(context, header, lookFilmStillMilliseconds);
     await saveLookFilm(context, 'still', film);
-    lookReport.push({ scene: context.scene, width: context.width, theme: context.theme, label: 'header head frames', captures: film.captures, distinct: film.distinct, milliseconds: film.milliseconds });
-    assert.ok(film.captures >= 5 && film.milliseconds >= lookFilmMilliseconds,
-        `The still head was only pictured ${film.captures} times over ${film.milliseconds} ms.`);
-    assert.equal(film.distinct, 1,
+    lookReport.push({
+        scene: context.scene, width: context.width, theme: context.theme, label: 'header head frames', captures: film.captures,
+        milliseconds: film.milliseconds, distinctCutouts: film.distinctCutouts, distinctAll: film.distinctAll, seen: summariseKinds(film.kinds),
+    });
+    assert.ok(film.captures >= lookFilmLeastCaptures,
+        `The still head was only pictured ${film.captures} times over ${film.milliseconds} ms (at least ${lookFilmLeastCaptures} expected).`);
+    assert.ok(film.kinds.every(kind => kind === 'cutout'),
+        `With reduced motion the header head should stay the cut-out once it is, but over ${film.milliseconds} ms it was seen as ${summariseKinds(film.kinds)}.`);
+    assert.equal(film.distinctCutouts, 1,
         `With reduced motion the header head should hold one still frame, but ${film.captures} pictures over ${film.milliseconds} ms `
-        + `showed ${film.distinct} different.`);
+        + `showed ${film.distinctCutouts} different cut-out frames.`);
     await lookScreenshot(context);
 }
 

@@ -137,9 +137,9 @@ public sealed class CallSurface : Grid
 
         head.BotName = bot.Name;
         head.Hue = BotIdentity.Hue(bot.Id);
-        head.ImageUrl = model.PictureAddress;
         head.SheetUrl = model.SheetAddress;
         head.Sheet = model.Sheet;
+        head.ImageUrl = model.PictureAddress;
         head.State = current switch
         {
             CallState.Connecting or CallState.Thinking => AvatarState.Thinking,

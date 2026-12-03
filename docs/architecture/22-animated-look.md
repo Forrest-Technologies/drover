@@ -10,6 +10,8 @@ A bot's animated look is a cut-out head that moves. This note holds the choices 
 4. **A preview.** Every state is shown and checked before anything is kept. The server draws one state at a time (`GenerateState`, an instant call that makes no model call and gives the same frames every time, so asking again changes nothing). The preview frames are drawn at a preview edge of 128 px so the payload stays small; `Use this animation` composes the sheet again at the largest edge that fits and keeps it, `Discard` keeps nothing. There is no `Make again`: drawing is deterministic, so a second try would show the same frames. A person who wants a different look chooses another picture.
 5. **Drawing.** `Avatar` plays the state the conversation is in. It draws the sheet with no plate and no circle behind it, so the cut-out stands on the surface it is on. The frame is chosen from the real time elapsed since the state began, so a slow redraw skips frames instead of slowing the loop, and the player restarts only when the state or the sheet really changes. The `Shape` property chooses `Square` (the default: the cut-out on whatever is behind it, clipped to the square of its frame) or `Circle` (the cut-out on a plate in a circle, for the small floating head). A picture and the seeded character keep their own shapes. The clip is a rectangle with a corner radius, so a circle is as round as the frame is small.
 
+   **While the sheet is read.** The sheet is a large picture (2560 by 1536 px for the fixture) read and decoded after the screen appears, so for a moment a bot with an animated look has no frame to draw. The head then draws nothing new. It must not show the bot's picture in its ring in the meantime: that picture is the head with its backdrop, and a head that showed it and then changed to the cut-out is a visible flash from one picture to another, worst at 24 to 48 px where the ring and the grey backdrop are most of what is seen. A head that was already drawn from an earlier sheet keeps its last frame, still. The picture and the character are the fallback only for a bot with no sheet, or a sheet that could not be read. A screen that sets both gives the sheet before the picture, so the picture is not asked for in the moment before the sheet is known. The player restarts a loop only when the state, the size, the motion setting or the frames of the sheet change, so a screen redrawn around the head (a new reply streaming in, a bot list read again) does not hold the head on its first frame.
+
 An uploaded sheet and description still work. They are checked by the same rules.
 
 ## Frames, framing and timing
@@ -73,7 +75,7 @@ the cut-out keeps the head and drops the backdrop.
 The browser check shows that fixture in the four look scenes of `scripts/check-native-browser.mjs --look-only` (see
 "Animated looks" in `18-native-client.md` for the scenes and what each measures). The `browser` job in
 `.github/workflows/native.yml` makes the fixture with the fixture test, runs the look scenes as a step of their own, and
-uploads the `look-screenshots` artifact: the scene pictures, the frames the check took, the measurements and the fixture's
+uploads the `look-screenshots` artifact: the scene pictures, a contact strip of every frame the check filmed, the measurements and the fixture's
 own files. The fixture step needs the Engine test project, so it builds that project and starts its Postgres container,
 which the whole project shares as an assembly fixture; that is the cost of running the real pipeline.
 
