@@ -1073,6 +1073,7 @@ public sealed partial class RunExecutor(
             RunId = loaded.Run.Id,
             SpaceId = loaded.Run.SpaceId,
             ThreadId = loaded.Run.ThreadId,
+            TriggerMessageId = loaded.Run.TriggerMessageId,
             PrincipalUserId = loaded.Run.PrincipalUserId,
             Bot = new BotDefinition
             {
@@ -1228,6 +1229,11 @@ public sealed partial class RunExecutor(
                 : loaded.UnsettledRows.FirstOrDefault(call => call.Id == callId);
 
             if (row?.Status is ToolCallStatus.PendingApproval or ToolCallStatus.Claimed or ToolCallStatus.Approved)
+            {
+                continue;
+            }
+
+            if (row?.ToolName == BotMentionCall.Name)
             {
                 continue;
             }

@@ -34,6 +34,7 @@ public static class DataServiceExtensions
         services.AddScoped<ModelConnectionCredentialRepository>();
         services.AddScoped<ModelFavoriteRepository>();
         services.AddScoped<MessageRepository>();
+        services.AddScoped<MessageReactionRepository>();
         services.AddScoped<AgentSessionRepository>();
         services.AddScoped<ToolCallRepository>();
         services.AddScoped<WorkflowCheckpointRepository>();

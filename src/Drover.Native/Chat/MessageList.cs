@@ -153,6 +153,12 @@ public sealed class MessageList : Grid
         };
         scroller.ViewChanged += (_, _) =>
         {
+            if (keptOffset is { } held)
+            {
+                Restore(held);
+                return;
+            }
+
             atFoot = model is not { Later: > 0 } && scroller.VerticalOffset >= scroller.ScrollableHeight - Tokens.Number("DvFocusWidth");
             if (!atFoot)
             {
@@ -264,9 +270,15 @@ public sealed class MessageList : Grid
     /// <summary>
     /// Keeps the scroll offset while a suggested rule collapses, including after the collapsed line takes focus.
     /// </summary>
-    internal void KeepThisPlace() => keptOffset = scroller.VerticalOffset;
+    internal void KeepThisPlace()
+    {
+        keptOffset = scroller.VerticalOffset;
+        atFoot = false;
+        replyKey = null;
+        scroller.BringIntoViewOnFocusChange = false;
+    }
 
-    /// <summary>Puts the scroll offset back and follows the foot again.</summary>
+    /// <summary>Puts the scroll offset back after focus moves. The next send follows the foot again.</summary>
     internal void PutBack()
     {
         if (keptOffset is not { } held)
@@ -276,6 +288,7 @@ public sealed class MessageList : Grid
 
         Restore(held);
         keptOffset = null;
+        scroller.BringIntoViewOnFocusChange = true;
     }
 
     #endregion
@@ -562,6 +575,7 @@ public sealed class MessageList : Grid
             Edit = list.OnEdit is null ? null : list.Edit,
             Delete = list.OnDelete is null ? null : list.Delete,
             ChangeText = list.OnChangeText is null ? null : list.ChangeText,
+            React = list.CanReact && list.OnReact is not null ? list.React : null,
             Answered = answered,
             FocusAnswer = focusAnswer,
             ShowMessage = ShowMoment,

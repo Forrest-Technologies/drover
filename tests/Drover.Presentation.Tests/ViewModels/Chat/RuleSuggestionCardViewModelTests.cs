@@ -96,6 +96,52 @@ public sealed class RuleSuggestionCardViewModelTests : ViewModelTest
     }
 
     [Fact]
+    public async Task A_cached_waiting_message_does_not_reverse_a_declined_answer()
+    {
+        var card = Card();
+        Server.Answer("POST", answer, Waiting() with { Status = "declined" });
+
+        await card.No();
+        card.ApplyStored(Waiting());
+
+        card.Phase.Should().Be(RuleSuggestionPhase.NotAdded);
+        card.Line.Should().Be("Rule not added");
+        card.ShowsButtons.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Cached_messages_do_not_reverse_an_added_rule()
+    {
+        var card = Card(Waiting() with { Status = "declined" });
+        Server.Answer("POST", answer, Waiting() with { Status = "added", RuleId = ruleId });
+
+        await card.AddAfterAll();
+        card.ApplyStored(Waiting() with { Status = "declined" });
+        card.ApplyStored(Waiting());
+
+        card.Phase.Should().Be(RuleSuggestionPhase.Added);
+        card.ShowsButtons.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_cached_decline_does_not_interrupt_add_it_after_all()
+    {
+        var card = Card(Waiting() with { Status = "declined" });
+        Server.Answer("POST", answer, Waiting() with { Status = "added", RuleId = ruleId });
+        var gate = Server.Hold("POST", answer);
+
+        var adding = card.AddAfterAll();
+        card.ApplyStored(Waiting() with { Status = "declined" });
+
+        card.Phase.Should().Be(RuleSuggestionPhase.Adding);
+        card.ButtonsEnabled.Should().BeFalse();
+        gate.SetResult();
+        await adding;
+
+        card.Phase.Should().Be(RuleSuggestionPhase.Added);
+    }
+
+    [Fact]
     public async Task Add_it_after_all_adds_the_rule()
     {
         var card = Card(Waiting() with { Status = "declined" });

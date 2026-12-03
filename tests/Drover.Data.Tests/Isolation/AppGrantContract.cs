@@ -13,6 +13,7 @@ public sealed record AppGrantContract(
     {
         "audit_log" => new(true),
         "user_profiles" => new(false, AllowDelete: false),
+        "message_reactions" => new(false, []),
         "pending_file_deletions" => new(false, ["id", "cleanup_claim_until"]),
         "pending_upload_deletions" => new(false, ["id", "cleanup_claim_until"], AllowInsert: false),
         "threads" => new(false, ["id", "space_id", "audience_user_id", "bot_id", "project_id", "title", "origin",

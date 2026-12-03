@@ -233,6 +233,29 @@ public sealed partial class DroverApi
         Send<MessageResponse>(HttpMethod.Put, $"{Space(spaceId)}/threads/{threadId}/messages/{messageId}", new ChangeMessageRequest(text, was), cancellationToken);
 
     /// <summary>
+    /// Adds the signed-in person's reaction with <paramref name="key"/> to a shown message, or leaves it as it is
+    /// when already there. Returns how each reaction key stands on the message now.
+    /// </summary>
+    public Task<List<ReactionSummary>> React(Guid spaceId, Guid threadId, Guid messageId, string key, CancellationToken cancellationToken = default) =>
+        Send<List<ReactionSummary>>(
+            HttpMethod.Put,
+            $"{Space(spaceId)}/threads/{threadId}/messages/{messageId}/reactions/{Uri.EscapeDataString(key)}",
+            null,
+            cancellationToken);
+
+    /// <summary>Removes the signed-in person's own reaction with <paramref name="key"/>, and returns what remains.</summary>
+    public Task<List<ReactionSummary>> Unreact(Guid spaceId, Guid threadId, Guid messageId, string key, CancellationToken cancellationToken = default) =>
+        Send<List<ReactionSummary>>(
+            HttpMethod.Delete,
+            $"{Space(spaceId)}/threads/{threadId}/messages/{messageId}/reactions/{Uri.EscapeDataString(key)}",
+            null,
+            cancellationToken);
+
+    /// <summary>How each reaction key stands on one message, and whether the signed-in person is one of them.</summary>
+    public Task<List<ReactionSummary>> ListReactions(Guid spaceId, Guid threadId, Guid messageId, CancellationToken cancellationToken = default) =>
+        Get<List<ReactionSummary>>($"{Space(spaceId)}/threads/{threadId}/messages/{messageId}/reactions", cancellationToken);
+
+    /// <summary>
     /// Shows <paramref name="messageId"/>, one of the <see cref="MessageResponse.Versions"/> of its place, with what
     /// followed it. List the messages again to read the conversation it shows.
     /// </summary>
