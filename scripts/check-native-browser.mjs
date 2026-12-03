@@ -1012,7 +1012,7 @@ try {
                     await route.fulfill({ contentType: 'text/event-stream', body: ': connected\n\n' });
                     return;
                 }
-                else if (address.endsWith(`/files/${sheetFileId}`)) {
+                else if (address.endsWith(`/files/${sheetFileId}`) || address.endsWith(`/files/${lookPictureFileId}`)) {
                     await route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(samplePng, 'base64') });
                     return;
                 }
