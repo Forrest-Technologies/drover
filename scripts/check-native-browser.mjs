@@ -3179,7 +3179,9 @@ async function checkMessageReply(page, width, theme) {
     assert.equal(await field.inputValue(), 'one\ntwo\nthree');
     assert.equal(await page.evaluate(id => document.activeElement?.id === id, composerId), true,
         'The focused composer keeps its semantic input while it grows to three lines.');
-    await field.fill('');
+    await field.press('ControlOrMeta+A');
+    await field.press('Backspace');
+    await page.waitForFunction(() => document.activeElement?.value === '');
 
     // Adding or removing a composer quote moves the messages. Pointer input must use the settled canvas layout.
     async function messageBounds(text) {
@@ -3223,17 +3225,7 @@ async function checkMessageReply(page, width, theme) {
         await page.screenshot({ path: path.join(pictures, `reply-draft-${index}-${width}-${theme}.png`) });
         await focusWhenSettled(page, field, 'Message to Sample bot');
         await page.keyboard.press('Escape');
-        await remove.waitFor({ state: 'detached' }).catch(async cause => {
-            await page.screenshot({ path: path.join(pictures, `reply-escape-failed-${index}-${width}-${theme}.png`) });
-            const state = await page.evaluate(() => ({
-                focus: document.activeElement?.outerHTML,
-                composer: [...document.querySelectorAll('[aria-label="Message to Sample bot"]')]
-                    .map(element => ({ id: element.id, value: element.value })),
-                quote: [...document.querySelectorAll('[aria-label="Remove quote"]')]
-                    .map(element => ({ id: element.id, display: getComputedStyle(element).display })),
-            }));
-            throw new Error(`Escape did not remove the reply quote: ${JSON.stringify(state)}`, { cause });
-        });
+        await remove.waitFor({ state: 'detached' });
 
         const bounds = await messageBounds(text);
         const x = bounds.x + bounds.width / 2;
