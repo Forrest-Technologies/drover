@@ -71,7 +71,8 @@ internal static class SemanticTree
     // The element inside the part that holds the focus, and the id of its node, when the part's rebuild takes it out.
     private static (UIElement Element, string Node)? Holder(UIElement part)
     {
-        if (Browser.FocusedNode() is not { } node
+        if (!OperatingSystem.IsBrowser()
+            || Browser.FocusedNode() is not { } node
             || part.XamlRoot is not { } root
             || FocusManager.GetFocusedElement(root) is not UIElement element)
         {
@@ -110,7 +111,7 @@ internal static class SemanticTree
     private static bool Settled(UIElement element, string node) =>
         element.XamlRoot is not { } root
             || (FocusManager.GetFocusedElement(root) is { } now && !ReferenceEquals(now, element))
-            || Browser.FocusNode(node);
+            || (OperatingSystem.IsBrowser() && Browser.FocusNode(node));
 
     #endregion
 #endif
