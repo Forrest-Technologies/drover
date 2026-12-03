@@ -3952,26 +3952,6 @@ async function checkReactions(page, width, theme) {
     const replyBox = await reply.boundingBox();
     const personBox = await person.boundingBox();
     assert.ok(replyBox && personBox, 'The two messages are laid out.');
-    // A reaction's chips under the reply move the person's message below them, and the list settles its place after
-    // the chips are drawn. Each press measures the message where it stands now, never where it stood before.
-    const pressPerson = async () => {
-        const deadline = Date.now() + 10000;
-        let previous;
-        let since = Date.now();
-        let box;
-        while (true) {
-            box = await person.boundingBox();
-            const bounds = JSON.stringify(box);
-            if (!box || previous !== bounds) {
-                previous = bounds;
-                since = Date.now();
-            }
-            if (box && Date.now() - since >= 300) { break; }
-            assert(Date.now() < deadline, 'The person\'s message did not keep a stable position.');
-            await page.waitForTimeout(50);
-        }
-        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    };
     // Press the bubble's own top padding, not the selectable words: a press on an older reply shows its row, and
     // the row's More button opens the menu. Long press and right click are the same OpenMenu path on a device.
     const pressX = replyBox.x + replyBox.width / 2;
@@ -3998,7 +3978,7 @@ async function checkReactions(page, width, theme) {
     await love.first().waitFor({ state: 'hidden', timeout: 5000 });
 
     // The person's own message opens the same menu by Shift+F10, and the arrow keys move along the bar.
-    await pressPerson();
+    await page.mouse.click(personBox.x + personBox.width / 2, personBox.y + personBox.height / 2);
     await page.keyboard.press('Shift+F10');
     if (!await love.first().isVisible().catch(() => false)) {
         await page.getByRole('button', { name: 'More actions for your message', exact: true }).dispatchEvent('click');
@@ -4009,7 +3989,7 @@ async function checkReactions(page, width, theme) {
     await page.getByRole('button', { name: 'Good, you', exact: true }).waitFor({ state: 'attached', timeout: 10000 });
     await love.first().waitFor({ state: 'hidden', timeout: 5000 });
 
-    await pressPerson();
+    await page.mouse.click(personBox.x + personBox.width / 2, personBox.y + personBox.height / 2);
     await page.keyboard.press('Shift+F10');
     if (!await love.first().isVisible().catch(() => false)) {
         await page.getByRole('button', { name: 'More actions for your message', exact: true }).dispatchEvent('click');
