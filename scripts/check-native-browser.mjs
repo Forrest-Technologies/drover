@@ -2862,10 +2862,13 @@ async function checkWorkspacePanels(page, width, theme) {
     await emptyActivity.waitFor({ state: 'attached' });
 
     async function bounds(control) {
-        await control.waitFor({ state: 'visible' });
-        const box = await control.boundingBox();
-        assert(box, `Missing bounds for ${control}`);
-        return box;
+        const deadline = Date.now() + 12000;
+        while (Date.now() < deadline) {
+            const box = await control.boundingBox();
+            if (box) { return box; }
+            await page.waitForTimeout(50);
+        }
+        assert.fail(`Missing bounds for ${control} after 12 seconds.`);
     }
 
     async function drag(divider, offset) {
