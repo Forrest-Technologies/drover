@@ -2405,8 +2405,7 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
     // One real mouse click opening the preview is the smallest proof that message list hit-testing came back.
     const previewRetry = page.getByRole('button', { name: 'Preview sample-retry.png', exact: true });
     const closeRetry = page.getByRole('button', { name: 'Close preview of sample-retry.png', exact: true });
-    await previewRetry.scrollIntoViewIfNeeded();
-    const previewBox = await previewRetry.boundingBox({ timeout: 5000 });
+    const previewBox = await showOnCanvas(page, previewRetry);
     assert.ok(previewBox, 'Preview sample-retry.png has an accessible box in the message list.');
     await page.mouse.click(previewBox.x + previewBox.width / 2, previewBox.y + previewBox.height / 2);
     await closeRetry.waitFor({ state: 'attached', timeout: 5000 }).catch(cause => {
