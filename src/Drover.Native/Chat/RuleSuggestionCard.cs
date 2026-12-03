@@ -64,6 +64,9 @@ public sealed class RuleSuggestionCard : Grid
         AutomationProperties.SetAutomationId(no, "RuleSuggestionNo");
         AutomationProperties.SetAutomationId(yes, "RuleSuggestionYes");
         AutomationProperties.SetAutomationId(line, "RuleSuggestionLine");
+        // The buttons go disabled while an answer is sent. A disabled control would hand its focus on to the next one,
+        // which scrolls the conversation and, on a phone, can focus the composer and raise the keyboard.
+        no.AllowFocusWhenDisabled = yes.AllowFocusWhenDisabled = true;
         AutomationProperties.SetName(no, "No, do not add this rule");
         AutomationProperties.SetName(yes, "Yes, add this rule");
         AutomationProperties.SetLiveSetting(problem, AutomationLiveSetting.Polite);

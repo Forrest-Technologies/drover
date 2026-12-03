@@ -11,6 +11,14 @@ public sealed class ConversationModelApiTests(PostgresServer postgres) : ServerT
 
     private const string BotModel = "scripted";
 
+    // The efforts are out of order on purpose: a list is read in the order of the shared level list, not the catalog's.
+    private static readonly ModelCapabilities thinkingModel = new()
+    {
+        Reasoning = true,
+        ReasoningEfforts = ["max", "high", "low", "medium"],
+        WebSearch = true,
+    };
+
     private static readonly TimeSpan patience = TimeSpan.FromSeconds(30);
 
     private ScriptedModel script = new();
@@ -490,6 +498,305 @@ public sealed class ConversationModelApiTests(PostgresServer postgres) : ServerT
 
     #endregion
 
+    #region Conversation Options
+
+    [Fact]
+    public async Task Conversation_models_list_each_models_efforts_web_search_and_favorite()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        await SeedModel(alice, bot.ModelConnectionId, "plain", "Plain");
+        await SeedModel(alice, bot.ModelConnectionId, "thinker", "Thinker", capabilities: thinkingModel);
+        var thread = await PostFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads", new CreateThreadRequest(null), HttpStatusCode.Created);
+        var path = $"{Space(alice.SpaceId)}/threads/{thread.Id}";
+        var star = await client.Put(
+            $"{Space(alice.SpaceId)}/model-favorites",
+            new SetModelFavoriteRequest(bot.ModelConnectionId, "thinker", true));
+
+        var listed = await GetFor<ConversationModelChoice>(client, $"{path}/models?allConnections=true");
+
+        star.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var thinker = listed.Models.Single(option => option.Model == "thinker");
+        thinker.ReasoningEfforts.Should().Equal("low", "medium", "high", "max");
+        thinker.WebSearch.Should().BeTrue();
+        thinker.Favorite.Should().BeTrue();
+        thinker.KindName.Should().Be("Scripted model");
+        var plain = listed.Models.Single(option => option.Model == "plain");
+        (plain.ReasoningEfforts ?? []).Should().BeEmpty();
+        plain.WebSearch.Should().BeFalse();
+        plain.Favorite.Should().BeFalse();
+        listed.ReasoningEffort.Should().BeNull();
+        listed.WebSearch.Should().BeNull();
+        listed.BotReasoningEffort.Should().BeNull();
+        listed.BotWebSearch.Should().Be("off");
+        listed.Unavailable.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Conversation_models_name_a_connection_the_person_must_sign_in_to()
+    {
+        var alice = await SeedPerson("alice");
+        var member = await SeedMember(alice.SpaceId, "member", MembershipRole.Member);
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        var personalId = await SeedPersonalConnection(alice);
+        var disabled = await CreateConnection(client, alice.SpaceId, "Paused provider");
+        await SeedModel(alice, disabled.Id, "paused", "Paused");
+        await InSpace(alice, async services =>
+            (await services.GetRequiredService<DroverDbContext>().ModelConnections
+                .SingleAsync(row => row.Id == disabled.Id, Token)).Status = ConnectionStatus.Disabled);
+        var asMember = NewClient();
+        await asMember.SignIn(member.Email, member.Password);
+        var thread = await PostFor<ThreadSummary>(asMember, $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads", new CreateThreadRequest(null), HttpStatusCode.Created);
+
+        var forMember = await GetFor<ConversationModelChoice>(asMember, $"{Space(alice.SpaceId)}/threads/{thread.Id}/models?allConnections=true");
+
+        forMember.Models.Should().NotContain(option => option.ConnectionId == personalId, "its models are not choosable rows");
+        forMember.Models.Should().NotContain(option => option.ConnectionId == disabled.Id);
+        forMember.Unavailable.Should().HaveCount(2, "every connection the person cannot use is listed, none is hidden");
+        var signIn = forMember.Unavailable.Single(connection => connection.ConnectionId == personalId);
+        signIn.Name.Should().Be("Personal provider");
+        signIn.Problem.Should().Be("Sign in to Personal provider before using its models.");
+        signIn.Action.Should().Be("sign-in");
+        var paused = forMember.Unavailable.Single(connection => connection.ConnectionId == disabled.Id);
+        paused.Problem.Should().Be("The model connection Paused provider is disabled.");
+        paused.Action.Should().Be("manage");
+    }
+
+    [Fact]
+    public async Task Choosing_a_model_with_an_effort_stores_it_and_the_next_run_sends_it()
+    {
+        script = new ScriptedModel([new TextOutput("Thought about it.")]);
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        await SeedModel(alice, bot.ModelConnectionId, "thinker", "Thinker", capabilities: thinkingModel);
+        var thread = await PostFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads", new CreateThreadRequest(null), HttpStatusCode.Created);
+        var path = $"{Space(alice.SpaceId)}/threads/{thread.Id}";
+
+        var chosen = await PutFor<ConversationModelChoice>(
+            client,
+            $"{path}/model?allConnections=true",
+            new ChooseModelRequest("thinker", bot.ModelConnectionId, "high", "on"));
+        var sent = await PostFor<SendMessageResponse>(client, $"{path}/messages", new SendMessageRequest("Think."), HttpStatusCode.Accepted);
+        (await WaitForRun(client, alice.SpaceId, sent.Run.Id)).Status.Should().Be("completed");
+
+        chosen.Should().Match<ConversationModelChoice>(choice =>
+            choice.Chosen == "thinker" && choice.ReasoningEffort == "high" && choice.WebSearch == "on");
+        (await StoredOptions(alice, thread.Id)).Should().Be(("high", "on"));
+        model!.ModelsAsked.Should().Equal("thinker");
+        model.SettingsUsed.Should().ContainSingle().Which.Should().Match<ModelSettings>(settings =>
+            settings.ReasoningEffort == "high" && settings.WebSearch == WebSearchMode.On);
+    }
+
+    [Fact]
+    public async Task Choosing_an_effort_in_another_casing_stores_the_models_own_word()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        await SeedModel(alice, bot.ModelConnectionId, "thinker", "Thinker", capabilities: thinkingModel);
+        var thread = await PostFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads", new CreateThreadRequest(null), HttpStatusCode.Created);
+        var path = $"{Space(alice.SpaceId)}/threads/{thread.Id}/model?allConnections=true";
+
+        var chosen = await PutFor<ConversationModelChoice>(client, path, new ChooseModelRequest("thinker", bot.ModelConnectionId, " HIGH "));
+
+        chosen.ReasoningEffort.Should().Be("high");
+        (await StoredOptions(alice, thread.Id)).ReasoningEffort.Should().Be("high", "the stored and sent word is the model's own, whatever case was typed");
+    }
+
+    [Fact]
+    public async Task Choosing_an_effort_the_model_does_not_take_is_refused_with_a_sentence()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        await SeedModel(alice, bot.ModelConnectionId, "plain", "Plain");
+        await SeedModel(alice, bot.ModelConnectionId, "thinker", "Thinker", capabilities: thinkingModel);
+        var thread = await PostFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads", new CreateThreadRequest(null), HttpStatusCode.Created);
+        var path = $"{Space(alice.SpaceId)}/threads/{thread.Id}/model?allConnections=true";
+        var connection = bot.ModelConnectionId;
+
+        var plainEffort = await client.Put(path, new ChooseModelRequest("plain", connection, "high"));
+        var missingEffort = await client.Put(path, new ChooseModelRequest("thinker", connection, "minimal"));
+        var plainSearch = await client.Put(path, new ChooseModelRequest("plain", connection, null, "on"));
+        var badWord = await client.Put(path, new ChooseModelRequest("thinker", connection, null, "sometimes"));
+        var plainOff = await client.Put(path, new ChooseModelRequest("plain", connection, "", "off"));
+
+        foreach (var refused in new[] { plainEffort, missingEffort, plainSearch, badWord })
+        {
+            refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        }
+
+        (await plainEffort.Content.ReadAsStringAsync(Token)).Should().Contain("Plain has no reasoning effort to set.");
+        (await missingEffort.Content.ReadAsStringAsync(Token))
+            .Should().Contain("Thinker takes these reasoning efforts: low, medium, high, max.");
+        (await plainSearch.Content.ReadAsStringAsync(Token)).Should().Contain("Plain has no built-in web search.");
+        (await badWord.Content.ReadAsStringAsync(Token)).Should().Contain("Web search is off, automatic or on.");
+        plainOff.StatusCode.Should().Be(HttpStatusCode.OK, "off and the model's default are always accepted");
+        (await StoredOptions(alice, thread.Id)).Should().Be(("", "off"), "a refusal changes nothing");
+    }
+
+    [Fact]
+    public async Task An_effort_on_the_bots_own_model_applies_to_this_conversation_only()
+    {
+        script = new ScriptedModel([new TextOutput("One.")], [new TextOutput("Two.")]);
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        await SeedModel(alice, bot.ModelConnectionId, BotModel, "Scripted", capabilities: thinkingModel);
+        var first = await PostFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads", new CreateThreadRequest(null), HttpStatusCode.Created);
+        var second = await PostFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads", new CreateThreadRequest(null), HttpStatusCode.Created);
+
+        var chosen = await PutFor<ConversationModelChoice>(
+            client,
+            $"{Space(alice.SpaceId)}/threads/{first.Id}/model?allConnections=true",
+            new ChooseModelRequest(null, null, "low"));
+        var sentFirst = await PostFor<SendMessageResponse>(client, $"{Space(alice.SpaceId)}/threads/{first.Id}/messages", new SendMessageRequest("Low."), HttpStatusCode.Accepted);
+        (await WaitForRun(client, alice.SpaceId, sentFirst.Run.Id)).Status.Should().Be("completed");
+        var sentSecond = await PostFor<SendMessageResponse>(client, $"{Space(alice.SpaceId)}/threads/{second.Id}/messages", new SendMessageRequest("Plain."), HttpStatusCode.Accepted);
+        (await WaitForRun(client, alice.SpaceId, sentSecond.Run.Id)).Status.Should().Be("completed");
+
+        chosen.Chosen.Should().BeNull("the bot keeps its own model");
+        chosen.ReasoningEffort.Should().Be("low");
+        (await StoredChoice(alice, first.Id)).Should().Be((null, null));
+        model!.SettingsUsed.Select(settings => settings.ReasoningEffort).Should().Equal("low", null);
+        await InSpace(alice, async services =>
+        {
+            var stored = await services.GetRequiredService<DroverDbContext>().Bots.SingleAsync(row => row.Id == bot.Id, Token);
+            stored.ModelSettings.ReasoningEffort.Should().BeNull("the bot's stored settings never change");
+        });
+    }
+
+    [Fact]
+    public async Task Choosing_the_bots_default_clears_the_conversations_model_and_options()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        await SeedModel(alice, bot.ModelConnectionId, "thinker", "Thinker", capabilities: thinkingModel);
+        var thread = await PostFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads", new CreateThreadRequest(null), HttpStatusCode.Created);
+        var path = $"{Space(alice.SpaceId)}/threads/{thread.Id}/model?allConnections=true";
+        await PutFor<ConversationModelChoice>(client, path, new ChooseModelRequest("thinker", bot.ModelConnectionId, "high", "on"));
+
+        var reset = await PutFor<ConversationModelChoice>(client, path, new ChooseModelRequest(null));
+
+        reset.Should().Match<ConversationModelChoice>(choice =>
+            choice.Chosen == null && choice.ChosenConnectionId == null && choice.ReasoningEffort == null && choice.WebSearch == null);
+        (await StoredChoice(alice, thread.Id)).Should().Be((null, null));
+        (await StoredOptions(alice, thread.Id)).Should().Be((null, null));
+    }
+
+    [Fact]
+    public async Task Model_default_effort_and_following_the_bot_stay_apart_on_the_wire()
+    {
+        script = new ScriptedModel([new TextOutput("Default.")], [new TextOutput("Bot's.")]);
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        await SeedModel(alice, bot.ModelConnectionId, BotModel, "Scripted", capabilities: thinkingModel);
+        await SetModelSettings(alice, bot.Id, new ModelSettings { ReasoningEffort = "high" });
+        var thread = await PostFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads", new CreateThreadRequest(null), HttpStatusCode.Created);
+        var path = $"{Space(alice.SpaceId)}/threads/{thread.Id}";
+        var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+
+        var modelDefault = await client.Put($"{path}/model?allConnections=true", new ChooseModelRequest(null, null, ""));
+        var modelDefaultBody = await modelDefault.Content.ReadAsStringAsync(Token);
+        var storedDefault = await StoredOptions(alice, thread.Id);
+        var first = await PostFor<SendMessageResponse>(client, $"{path}/messages", new SendMessageRequest("Default."), HttpStatusCode.Accepted);
+        (await WaitForRun(client, alice.SpaceId, first.Run.Id)).Status.Should().Be("completed");
+        var followBot = await client.Put($"{path}/model?allConnections=true", new ChooseModelRequest(null));
+        var followBotBody = await followBot.Content.ReadAsStringAsync(Token);
+        var second = await PostFor<SendMessageResponse>(client, $"{path}/messages", new SendMessageRequest("Bot's."), HttpStatusCode.Accepted);
+        (await WaitForRun(client, alice.SpaceId, second.Run.Id)).Status.Should().Be("completed");
+
+        JsonSerializer.Serialize(new ChooseModelRequest(null, null, "", null), web)
+            .Should().Contain("\"reasoningEffort\":\"\"").And.Contain("\"webSearch\":null");
+        JsonSerializer.Serialize(new ChooseModelRequest(null), web).Should().Contain("\"reasoningEffort\":null");
+        modelDefaultBody.Should().Contain("\"reasoningEffort\":\"\"", "an empty effort is the model's own default, not the bot's");
+        storedDefault.Should().Be(("", null));
+        followBotBody.Should().Contain("\"reasoningEffort\":null");
+        followBotBody.Should().Contain("\"botReasoningEffort\":\"high\"");
+        model!.SettingsUsed.Select(settings => settings.ReasoningEffort).Should().Equal([null, "high"], "empty sends no effort and null follows the bot");
+    }
+
+    [Fact]
+    public async Task An_effort_on_the_bots_own_model_is_checked_against_the_bots_model()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        await SeedModel(alice, bot.ModelConnectionId, BotModel, "Scripted", capabilities: new ModelCapabilities { Reasoning = true, ReasoningEfforts = ["low"] });
+        await SeedModel(alice, bot.ModelConnectionId, "thinker", "Thinker", capabilities: thinkingModel);
+        var thread = await PostFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads", new CreateThreadRequest(null), HttpStatusCode.Created);
+        var path = $"{Space(alice.SpaceId)}/threads/{thread.Id}/model?allConnections=true";
+
+        var tooHigh = await client.Put(path, new ChooseModelRequest(null, null, "high"));
+        var trimmedBotModel = await client.Put(path, new ChooseModelRequest($" {BotModel} ", bot.ModelConnectionId, "high"));
+        var other = await client.Put(path, new ChooseModelRequest("thinker", bot.ModelConnectionId, "high"));
+        var fits = await client.Put(path, new ChooseModelRequest(null, null, "low"));
+
+        tooHigh.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await tooHigh.Content.ReadAsStringAsync(Token)).Should().Contain("Scripted takes these reasoning efforts: low.");
+        trimmedBotModel.StatusCode.Should().Be(HttpStatusCode.BadRequest, "the bot's own model, however written, is the one checked");
+        other.StatusCode.Should().Be(HttpStatusCode.OK, "a chosen model is checked against itself, not the bot's");
+        fits.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await StoredOptions(alice, thread.Id)).Should().Be(("low", null));
+    }
+
+    [Fact]
+    public async Task Older_single_connection_clients_get_the_same_answer_as_before()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        await SeedModel(alice, bot.ModelConnectionId, "thinker", "Thinker", capabilities: thinkingModel);
+        var other = await CreateConnection(client, alice.SpaceId, "Other provider");
+        await SeedModel(alice, other.Id, "elsewhere", "Elsewhere");
+        var thread = await PostFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads", new CreateThreadRequest(null), HttpStatusCode.Created);
+        await client.Put($"{Space(alice.SpaceId)}/model-favorites", new SetModelFavoriteRequest(bot.ModelConnectionId, "thinker", true));
+
+        var legacy = await GetFor<ConversationModelChoice>(client, $"{Space(alice.SpaceId)}/threads/{thread.Id}/models");
+
+        legacy.Models.Should().Equal([new ConversationModelOption("thinker", "Thinker")], "only the bot's own connection, with the four fields it always had");
+        legacy.Unavailable.Should().BeEmpty();
+        legacy.Should().Match<ConversationModelChoice>(choice =>
+            choice.ReasoningEffort == null && choice.WebSearch == null && choice.BotModelConnectionId == null);
+    }
+
+    [Fact]
+    public async Task A_stored_effort_the_model_no_longer_takes_is_dropped_for_the_run()
+    {
+        script = new ScriptedModel([new TextOutput("Dropped.")]);
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        await SeedModel(alice, bot.ModelConnectionId, "thinker", "Thinker", capabilities: thinkingModel);
+        var thread = await PostFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads", new CreateThreadRequest(null), HttpStatusCode.Created);
+        var path = $"{Space(alice.SpaceId)}/threads/{thread.Id}";
+        await PutFor<ConversationModelChoice>(
+            client,
+            $"{path}/model?allConnections=true",
+            new ChooseModelRequest("thinker", bot.ModelConnectionId, "high", "on"));
+
+        // A catalog refresh narrows the model: it no longer takes high, and has no web search.
+        await InSpace(alice, async services =>
+            (await services.GetRequiredService<DroverDbContext>().ModelCatalog
+                .SingleAsync(row => row.Model == "thinker", Token)).Capabilities =
+                    new ModelCapabilities { Reasoning = true, ReasoningEfforts = ["low"] });
+        var sent = await PostFor<SendMessageResponse>(client, $"{path}/messages", new SendMessageRequest("Think."), HttpStatusCode.Accepted);
+        (await WaitForRun(client, alice.SpaceId, sent.Run.Id)).Status.Should().Be("completed");
+        var shown = await GetFor<ConversationModelChoice>(client, $"{path}/models?allConnections=true");
+
+        model!.SettingsUsed.Should().ContainSingle().Which.Should().Match<ModelSettings>(settings =>
+            settings.ReasoningEffort == null && settings.WebSearch == WebSearchMode.Off);
+        shown.ReasoningEffort.Should().Be("high", "the stored choice is kept; only the run drops it");
+        shown.Models.Single().ReasoningEfforts.Should().Equal("low");
+    }
+
+    #endregion
+
     #region Protocol Fixtures
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
@@ -620,6 +927,20 @@ public sealed class ConversationModelApiTests(PostgresServer postgres) : ServerT
             var thread = await services.GetRequiredService<DroverDbContext>().Threads
                 .SingleAsync(row => row.Id == threadId, Token);
             stored = (thread.Model, thread.ModelConnectionId);
+        });
+        return stored;
+    }
+
+    private async Task<(string? ReasoningEffort, string? WebSearch)> StoredOptions(
+        (string Email, string Password, Guid UserId, Guid SpaceId) person,
+        Guid threadId)
+    {
+        (string?, string?) stored = default;
+        await InSpace(person, async services =>
+        {
+            var thread = await services.GetRequiredService<DroverDbContext>().Threads
+                .SingleAsync(row => row.Id == threadId, Token);
+            stored = (thread.ReasoningEffort, thread.WebSearch);
         });
         return stored;
     }

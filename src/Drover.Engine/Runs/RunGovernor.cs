@@ -240,7 +240,7 @@ public sealed class RunGovernor(
     {
         if (session.FindToolByModelName(toolName) is not { } tool
             || session.EffectNow(tool, tool.Effect) is not GrantEffect.Allow
-            || !(session.RuleAsks(tool) || session.JudgedRuleReaches(tool) || tool.Builtin is { RequiresApprovalForCall: not null }))
+            || !(session.RuleAsks(tool) || session.JudgedRuleReaches(tool) || session.MayAskLater(tool) || tool.Builtin is { RequiresApprovalForCall: not null }))
         {
             return false;
         }

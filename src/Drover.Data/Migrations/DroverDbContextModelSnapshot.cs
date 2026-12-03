@@ -18,7 +18,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261203181104_LookJobs";
+    public override string LastMigrationId => "20261203202012_LookJobs";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1304,6 +1304,13 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasDefaultValue(new TimeOnly(8, 0, 0))
                     .HasColumnName("brief_time");
 
+                b.Property<string>("ChangeFeeds")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("change_feeds")
+                    .HasDefaultValueSql("'[]'::jsonb");
+
                 b.Property<string>("DailyBudget")
                     .IsRequired()
                     .ValueGeneratedOnAdd()
@@ -1319,12 +1326,21 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasDefaultValue("review")
                     .HasColumnName("dream_apply");
 
+                b.Property<string>("Fingerprint")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("fingerprint");
+
                 b.Property<string>("Kinds")
                     .IsRequired()
                     .ValueGeneratedOnAdd()
                     .HasColumnType("jsonb")
                     .HasColumnName("kinds")
                     .HasDefaultValueSql("'{\"morning_brief\":true,\"heads_up\":true,\"ready_draft\":true}'::jsonb");
+
+                b.Property<DateTimeOffset?>("LastPassAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_pass_at");
 
                 b.Property<string>("Level")
                     .IsRequired()
@@ -1352,6 +1368,10 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("PausedUntil")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("paused_until");
+
+                b.Property<DateTimeOffset?>("PlanSeenAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("plan_seen_at");
 
                 b.Property<string>("QuietHours")
                     .IsRequired()
@@ -1760,6 +1780,43 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("ck_model_connection_credentials_one_person", "audience_user_id <> '00000000-0000-0000-0000-000000000000'::uuid");
 
                         t.HasCheckConstraint("ck_model_connection_credentials_status", "status IN ('active', 'needs_sign_in')");
+                    });
+            });
+
+        modelBuilder.Entity("Drover.Domain.Models.ModelFavorite", b =>
+            {
+                b.Property<Guid>("SpaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("space_id");
+
+                b.Property<Guid>("AudienceUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("audience_user_id");
+
+                b.Property<Guid>("ModelConnectionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("model_connection_id");
+
+                b.Property<string>("Model")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("model");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at")
+                    .HasDefaultValueSql("now()");
+
+                b.HasKey("SpaceId", "AudienceUserId", "ModelConnectionId", "Model")
+                    .HasName("pk_model_favorites");
+
+                b.HasIndex("SpaceId", "ModelConnectionId")
+                    .HasDatabaseName("ix_model_favorites_space_id_model_connection_id");
+
+                b.ToTable("model_favorites", t =>
+                    {
+                        t.HasCheckConstraint("ck_model_favorites_one_person", "audience_user_id <> '00000000-0000-0000-0000-000000000000'::uuid");
                     });
             });
 
@@ -2574,7 +2631,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_runs_status", "status IN ('queued', 'running', 'waiting', 'completed', 'failed', 'cancelled')");
 
-                        t.HasCheckConstraint("ck_runs_trigger", "trigger IN ('message', 'schedule', 'delegation')");
+                        t.HasCheckConstraint("ck_runs_trigger", "trigger IN ('message', 'schedule', 'delegation', 'initiative')");
                     });
             });
 
@@ -3290,6 +3347,11 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("project_id");
 
+                b.Property<string>("ReasoningEffort")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("reasoning_effort");
+
                 b.Property<Guid>("SpaceId")
                     .HasColumnType("uuid")
                     .HasColumnName("space_id");
@@ -3310,6 +3372,11 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(500)
                     .HasColumnType("character varying(500)")
                     .HasColumnName("title");
+
+                b.Property<string>("WebSearch")
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("web_search");
 
                 b.HasKey("Id")
                     .HasName("pk_threads");
@@ -3335,9 +3402,11 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_threads_audience", "audience_user_id IN (sys.everyone(), owner_user_id)");
 
-                        t.HasCheckConstraint("ck_threads_origin", "origin IN ('chat', 'schedule', 'delegation', 'routine_check', 'daily_review')");
+                        t.HasCheckConstraint("ck_threads_origin", "origin IN ('chat', 'schedule', 'delegation', 'routine_check', 'daily_review', 'initiative')");
 
                         t.HasCheckConstraint("ck_threads_summary", "(summary IS NULL) = (summary_through_position IS NULL) AND (summary IS NULL OR is_main)");
+
+                        t.HasCheckConstraint("ck_threads_web_search", "web_search IS NULL OR web_search IN ('off', 'automatic', 'on')");
                     });
             });
 
@@ -4188,6 +4257,17 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("fk_model_connection_credentials_model_connections_space_id_mod");
+            });
+
+        modelBuilder.Entity("Drover.Domain.Models.ModelFavorite", b =>
+            {
+                b.HasOne("Drover.Domain.Models.ModelConnection", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "ModelConnectionId")
+                    .HasPrincipalKey("SpaceId", "Id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_model_favorites_model_connections_space_id_model_connection");
             });
 
         modelBuilder.Entity("Drover.Domain.Permissions.AllowAllWindow", b =>

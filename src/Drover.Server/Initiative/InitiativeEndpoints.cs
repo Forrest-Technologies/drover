@@ -9,6 +9,7 @@ public static class InitiativeEndpoints
     {
         bots.MapGet("/{botId:guid}/initiative", GetInitiative).WithName("GetBotInitiative");
         bots.MapPut("/{botId:guid}/initiative", SetInitiative).WithName("SetBotInitiative");
+        bots.MapPut("/{botId:guid}/initiative/pause", PauseInitiative).WithName("PauseBotInitiative");
         bots.MapGet("/{botId:guid}/plan", GetPlan).WithName("GetBotPlan");
         bots.MapPost("/{botId:guid}/plan", AddPlanEntry).WithName("AddBotPlanEntry");
         bots.MapPut("/{botId:guid}/plan/{entryId:guid}", ChangePlanEntry).WithName("ChangeBotPlanEntry");
@@ -56,6 +57,20 @@ public static class InitiativeEndpoints
             return TypedResults.Problem(title: exception.Message, statusCode: StatusCodes.Status400BadRequest);
         }
     }
+
+    private static async Task<Results<Ok<BotInitiativeResponse>, NotFound>> PauseInitiative(
+        Guid botId,
+        PauseInitiativeRequest request,
+        HttpContext context,
+        InitiativeService initiatives) =>
+        await initiatives.Pause(
+            botId,
+            context.GetSpaceAccess().UserId,
+            request.Paused,
+            request.TimeZone ?? "UTC",
+            context.RequestAborted) is { } found
+            ? TypedResults.Ok(ToResponse(found))
+            : TypedResults.NotFound();
 
     #endregion
 
@@ -193,7 +208,8 @@ public static class InitiativeEndpoints
             act,
             request.MutedTopics ?? [],
             new(kinds.MorningBrief, kinds.HeadsUp, kinds.ReadyDraft),
-            dream);
+            dream,
+            request.ChangeFeeds);
     }
 
     private static BotInitiativeResponse ToResponse(PersonInitiative found)
@@ -220,7 +236,9 @@ public static class InitiativeEndpoints
             Entries(found.Plan),
             setting.NextCheckAt,
             setting.NextBriefAt,
-            setting.PausedUntil);
+            setting.PausedUntil,
+            setting.LastPassAt,
+            [.. found.Feeds.Select(feed => new FeedChoiceBody(feed.ToolId, feed.Name, feed.Connection, feed.Selected))]);
     }
 
     private static IReadOnlyList<PlanEntryBody> Entries(PlanContent plan) =>

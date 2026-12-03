@@ -18,6 +18,13 @@ public sealed partial class DroverApi
         CancellationToken cancellationToken = default) =>
         Send<BotInitiativeResponse>(HttpMethod.Put, $"{Space(spaceId)}/bots/{botId}/initiative", request, cancellationToken);
 
+    public Task<BotInitiativeResponse> PauseBotInitiative(
+        Guid spaceId,
+        Guid botId,
+        PauseInitiativeRequest request,
+        CancellationToken cancellationToken = default) =>
+        Send<BotInitiativeResponse>(HttpMethod.Put, $"{Space(spaceId)}/bots/{botId}/initiative/pause", request, cancellationToken);
+
     public Task<List<PlanEntryBody>> GetBotPlan(
         Guid spaceId,
         Guid botId,

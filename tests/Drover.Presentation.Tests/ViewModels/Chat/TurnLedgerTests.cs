@@ -38,6 +38,26 @@ public sealed class TurnLedgerTests
     }
 
     [Fact]
+    public void A_step_further_on_in_a_turn_without_words_shows_no_time_of_its_own()
+    {
+        var at = new DateTimeOffset(2026, 12, 3, 9, 5, 0, TimeSpan.Zero);
+        IReadOnlyList<ChatMessage> messages =
+        [
+            Person("1", "Check the prices") with { At = at },
+            Bot("2", run) with { At = at, Tools = [Call("sandbox.run", "curl -s https://example.test")] },
+            Bot("3", run) with { At = at, Tools = [Call("sandbox.run", "python3 parse.py")] },
+            Bot("4", run) with { At = at, Tools = [Call("sandbox.run", "python3 report.py")] },
+            Bot("5", run, "Here are the prices.") with { At = at },
+        ];
+
+        var turns = messages.InTurns();
+        var shapes = turns.Select(message => ChatRows.Shape(message, compact: false)).ToList();
+
+        turns.Select((message, index) => ChatRows.TimeStandsAlone(message, shapes[index]))
+            .Should().Equal([true, true, false, false, false], "the folded steps are rows of the ledger, not messages with a time");
+    }
+
+    [Fact]
     public void A_person_between_or_another_run_starts_a_new_turn()
     {
         IReadOnlyList<ChatMessage> messages =

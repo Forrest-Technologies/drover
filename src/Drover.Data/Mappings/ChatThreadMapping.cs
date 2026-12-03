@@ -11,6 +11,8 @@ public sealed class ChatThreadMapping : IEntityTypeConfiguration<ChatThread>
         builder.Property(thread => thread.Id).ValueGeneratedNever();
         builder.Property(thread => thread.Title).HasMaxLength(500);
         builder.Property(thread => thread.Model).HasMaxLength(200);
+        builder.Property(thread => thread.ReasoningEffort).HasMaxLength(32);
+        builder.Property(thread => thread.WebSearch).HasMaxLength(16);
         builder.Property(thread => thread.LastActivityAt).HasDefaultValueSql("now()");
         builder.HasEnumColumn(thread => thread.Origin);
 
@@ -35,6 +37,11 @@ public sealed class ChatThreadMapping : IEntityTypeConfiguration<ChatThread>
         builder.ToTable(table => table.HasCheckConstraint(
             "ck_threads_summary",
             "(summary IS NULL) = (summary_through_position IS NULL) AND (summary IS NULL OR is_main)"));
+
+        // The conversation's own web search is one of the bot's three words, or null to follow the bot.
+        builder.ToTable(table => table.HasCheckConstraint(
+            "ck_threads_web_search",
+            "web_search IS NULL OR web_search IN ('off', 'automatic', 'on')"));
         builder.HasAlternateKey(thread => new { thread.SpaceId, thread.Id, thread.AudienceUserId });
         builder.WithinSpace<ChatThread, Bot>(nameof(ChatThread.BotId));
         builder.WithinSpace<ChatThread, Project>(nameof(ChatThread.ProjectId));

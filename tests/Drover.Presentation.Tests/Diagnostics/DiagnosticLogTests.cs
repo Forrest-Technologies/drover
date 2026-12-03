@@ -86,6 +86,25 @@ public sealed class DiagnosticLogTests : IDisposable
         next.Compose(app).Should().Contain("entry 01499").And.Contain(typeof(InvalidOperationException).FullName);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("..")]
+    [InlineData("../outside")]
+    [InlineData("..\\outside")]
+    [InlineData("nested/part")]
+    [InlineData("/absolute")]
+    [InlineData("part.txt")]
+    public void A_folder_refuses_a_part_name_that_is_not_a_plain_file_name(string name)
+    {
+        var store = new DiagnosticFolder(folder);
+
+        ((Action)(() => store.Write(name, "text"))).Should().Throw<ArgumentException>();
+        ((Action)(() => store.Append(name, "text"))).Should().Throw<ArgumentException>();
+        ((Action)(() => store.Append("diagnostics", name, new string('x', 10), 5))).Should().Throw<ArgumentException>();
+        ((Action)(() => store.Remove(name))).Should().Throw<ArgumentException>();
+        Directory.GetFiles(Path.GetDirectoryName(folder)!, "outside*").Should().BeEmpty();
+    }
+
     [Fact]
     public void A_store_that_refuses_never_stops_the_app_and_the_saved_file_says_so()
     {

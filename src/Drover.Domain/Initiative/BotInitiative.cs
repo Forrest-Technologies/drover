@@ -71,6 +71,24 @@ public sealed class BotInitiative : ISpaceOwned, IAudienceScoped
 
     public DateTimeOffset? PausedUntil { get; set; }
 
+    /// <summary>
+    /// The granted read tools the person marked as cheap change feeds. A change check reads each as the person, with no
+    /// model, and a pass starts only when what they answer, or anything else the check compares, changed.
+    /// </summary>
+    public IReadOnlyList<Guid> ChangeFeeds { get; set; } = [];
+
+    /// <summary>What the last change check compared, as a hash. A pass starts only when it differs from the next check's.</summary>
+    public string? Fingerprint { get; set; }
+
+    /// <summary>
+    /// The plan's last change the checks have accounted for: the person's own edits are a change, and so are the edits a
+    /// pass makes, which a pass must not start the next pass for.
+    /// </summary>
+    public DateTimeOffset? PlanSeenAt { get; set; }
+
+    /// <summary>When the last planning pass started. A change starts a pass at most once in the deployment's pass interval.</summary>
+    public DateTimeOffset? LastPassAt { get; set; }
+
     public UntrustedAction ActAfterUntrusted { get; set; } = UntrustedAction.Ask;
 
     public IReadOnlyList<string> MutedTopics { get; set; } = [];

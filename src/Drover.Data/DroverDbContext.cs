@@ -66,6 +66,8 @@ public sealed class DroverDbContext : IdentityUserContext<User, Guid, UserClaim,
 
     public DbSet<ModelConnectionCredential> ModelConnectionCredentials => Set<ModelConnectionCredential>();
 
+    public DbSet<ModelFavorite> ModelFavorites => Set<ModelFavorite>();
+
     public DbSet<ModelCatalogEntry> ModelCatalog => Set<ModelCatalogEntry>();
 
     public DbSet<ToolConnection> ToolConnections => Set<ToolConnection>();

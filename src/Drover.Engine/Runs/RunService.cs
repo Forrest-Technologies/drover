@@ -53,6 +53,7 @@ public sealed partial class RunService(
     CardAnswers cardAnswers,
     AccountRepository accounts,
     ThreadLine queue,
+    InitiativeService initiative,
     RuleSuggestions suggestions,
     TenantScope scope,
     RunSignal signal,
@@ -218,6 +219,11 @@ public sealed partial class RunService(
                 TitleFromFirstMessage(thread, ChooseFirstTitle(text, attached.Files, referenced.Parts));
                 (run, appended, _) = await queue.Queue(thread, message, userId, cancellationToken);
                 startedHere = true;
+
+                if (thread.AudienceUserId == userId)
+                {
+                    await initiative.Enroll(bot, userId, cancellationToken);
+                }
             }
 
             foreach (var file in attached.Files)
@@ -387,7 +393,7 @@ public sealed partial class RunService(
     #region Private Methods
 
     /// <summary>A conversation a bot works in for another bot takes no messages from people.</summary>
-    private static bool IsHandoff(ChatThread thread) => thread.Origin is ThreadOrigin.Delegation;
+    private static bool IsHandoff(ChatThread thread) => thread.Origin is ThreadOrigin.Delegation or ThreadOrigin.Initiative;
 
     /// <summary>
     /// A child run that waits for a person holds its whole tree. When it is cancelled, the approvals it and the runs

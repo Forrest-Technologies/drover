@@ -24,6 +24,8 @@ public sealed class InitiativeRailViewModel(
 
     private string? saveProblem;
 
+    private HashSet<Guid> chosenFeeds = [];
+
     private readonly ListWindow<PlanEntryBody> planWindow = new(entry => entry.Id.ToString());
 
     #endregion
@@ -71,7 +73,33 @@ public sealed class InitiativeRailViewModel(
 
     public string Budget { get; set; } = string.Empty;
 
-    public string ActAfterUntrusted { get; private set; } = "ask";
+    public string ActAfterUntrusted { get; set; } = "ask";
+
+    public static string[] AfterUntrustedChoices { get; } = ["ask", "allow"];
+
+    public static string AfterUntrustedName(string value) => value switch
+    {
+        "allow" => "Go ahead anyway",
+        _ => "Ask me first",
+    };
+
+    /// <summary>Whether the choice of what happens after reading untrusted text matters: only when it may act.</summary>
+    public bool ShowsAfterUntrusted => Level is "act";
+
+    /// <summary>The read tools that can be marked as change feeds, with what the person chose.</summary>
+    public IReadOnlyList<FeedChoiceBody> Feeds => response?.ChangeFeeds ?? [];
+
+    public bool ShowsFeeds => ToolReads && Feeds.Count > 0;
+
+    public bool Paused => response?.PausedUntil is { } until && until > DateTimeOffset.UtcNow;
+
+    public string PausedWords => Paused
+        ? $"Paused for today. {Bot.Name} will not start a planning pass until midnight."
+        : string.Empty;
+
+    public string LastPassWords => response?.LastPassAt is { } last
+        ? $"{Bot.Name} last thought ahead for you at {last.ToLocalTime():g}."
+        : string.Empty;
 
     public IReadOnlyList<string> MutedTopics { get; private set; } = [];
 
@@ -207,6 +235,34 @@ public sealed class InitiativeRailViewModel(
         OnPropertyChanged(string.Empty);
     }
 
+    /// <summary>Stops planning passes until the end of the person's day, or lets them go on. Takes effect at once.</summary>
+    public async Task Pause(bool paused)
+    {
+        try
+        {
+            var found = await api.PauseBotInitiative(SpaceId, Bot.Id, new(paused, LocalTimeZone()));
+            response = response is null ? found : response with { PausedUntil = found.PausedUntil };
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(
+                exception,
+                "A pause could not be saved in the {Screen}",
+                nameof(InitiativeRailViewModel));
+            saveProblem = Failures.Sentence(exception, "Check that the server is running.");
+        }
+
+        OnPropertyChanged(string.Empty);
+    }
+
+    /// <summary>Marks a read tool as a change feed, or not. Kept until the settings are saved.</summary>
+    public void ChooseFeed(Guid toolId, bool chosen)
+    {
+        _ = chosen ? chosenFeeds.Add(toolId) : chosenFeeds.Remove(toolId);
+    }
+
+    public bool IsFeedChosen(Guid toolId) => chosenFeeds.Contains(toolId);
+
     public async Task Add(string list, string text)
     {
         try
@@ -308,6 +364,7 @@ public sealed class InitiativeRailViewModel(
         MutedTopics = found.MutedTopics;
         Kinds = found.Kinds;
         DreamApply = found.DreamApply;
+        chosenFeeds = [.. (found.ChangeFeeds ?? []).Where(feed => feed.Selected).Select(feed => feed.ToolId)];
         Plan = found.Plan;
         planWindow.Show(Plan);
         Problem = null;
@@ -362,7 +419,8 @@ public sealed class InitiativeRailViewModel(
             ActAfterUntrusted,
             MutedTopics,
             Kinds,
-            DreamApply);
+            DreamApply,
+            [.. chosenFeeds]);
     }
 
     private static string LocalTimeZone() =>

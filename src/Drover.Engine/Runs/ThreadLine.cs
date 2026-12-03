@@ -47,7 +47,7 @@ public sealed class ThreadLine(
             ThreadId = thread.Id,
             BotId = thread.BotId,
             PrincipalUserId = principalUserId,
-            Trigger = trigger.ScheduleId is null ? RunTrigger.Message : RunTrigger.Schedule,
+            Trigger = TriggerOf(thread, trigger),
             TriggerMessageId = trigger.Id,
         };
         run.RootRunId = run.Id;
@@ -155,6 +155,17 @@ public sealed class ThreadLine(
 
         return written;
     }
+
+    #endregion
+
+    #region Private Methods
+
+    private static RunTrigger TriggerOf(ChatThread thread, Message trigger) => thread.Origin switch
+    {
+        ThreadOrigin.Initiative => RunTrigger.Initiative,
+        _ when trigger.ScheduleId is not null => RunTrigger.Schedule,
+        _ => RunTrigger.Message,
+    };
 
     #endregion
 }

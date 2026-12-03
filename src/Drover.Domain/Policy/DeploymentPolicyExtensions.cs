@@ -22,6 +22,7 @@ public static class DeploymentPolicyExtensions
             .WithBoundedBotsPerSpace()
             .WithBoundedRules()
             .WithBoundedSchedules()
+            .WithPacedInitiative()
             .WithBoundedFiles()
             .WithBoundedDelegation()
             .WithBoundedRuns()
@@ -131,6 +132,13 @@ public static class DeploymentPolicyExtensions
         {
             MinScheduleIntervalMinutes = DeploymentPolicy.HostedMinScheduleIntervalMinutes,
             MaxSchedulesPerSpace = DeploymentPolicy.HostedMaxSchedulesPerSpace,
+        };
+
+    public static DeploymentPolicy WithPacedInitiative(this DeploymentPolicy policy) =>
+        policy with
+        {
+            InitiativeCheckMinutes = DeploymentPolicy.HostedInitiativeCheckMinutes,
+            InitiativePassMinutes = DeploymentPolicy.HostedInitiativePassMinutes,
         };
 
     public static DeploymentPolicy WithBoundedFiles(this DeploymentPolicy policy) =>
