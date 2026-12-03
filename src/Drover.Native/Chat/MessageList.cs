@@ -100,7 +100,7 @@ public sealed class MessageList : Grid
     private bool atFoot = true;
 
 #if __WASM__
-    private double viewportHeight;
+    private double windowHeight;
 
     private bool semanticRefreshQueued;
 #endif
@@ -155,8 +155,9 @@ public sealed class MessageList : Grid
         scroller.SizeChanged += (_, size) =>
         {
 #if __WASM__
-            var heightChanged = viewportHeight > 0 && viewportHeight != size.NewSize.Height;
-            viewportHeight = size.NewSize.Height;
+            var rootHeight = XamlRoot?.Size.Height ?? 0;
+            var heightChanged = windowHeight > 0 && windowHeight != rootHeight;
+            windowHeight = rootHeight;
 #endif
 #if __WASM__
             // Resizing the floor during the scroller's arrange can leave its measured extent at the old height.
