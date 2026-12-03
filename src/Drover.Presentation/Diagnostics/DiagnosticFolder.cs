@@ -1,6 +1,9 @@
 namespace Drover.Presentation.Diagnostics;
 
-/// <summary>The diagnostic log as text files in a folder of the app's own, made when first written to.</summary>
+/// <summary>
+/// The diagnostic log as text files in a folder of the app's own, made when first written to. A part's name is a plain
+/// file name of letters, digits, hyphens, and underscores, so no name can reach a file outside the folder.
+/// </summary>
 public sealed class DiagnosticFolder(string folder) : IDiagnosticStore
 {
     #region Private Fields
@@ -101,7 +104,7 @@ public sealed class DiagnosticFolder(string folder) : IDiagnosticStore
     private void WriteCore(string name, string text)
     {
         var target = PathOf(name);
-        var temp = Path.Combine(folder, $"{name}.{Guid.NewGuid():N}.tmp");
+        var temp = Path.Combine(folder, $"{CheckedName(name)}.{Guid.NewGuid():N}.tmp");
         File.WriteAllText(temp, text);
         File.Move(temp, target, overwrite: true);
     }
@@ -131,7 +134,12 @@ public sealed class DiagnosticFolder(string folder) : IDiagnosticStore
     private static string TailOf(string text, int limit) =>
         text.Length <= limit ? text : text[^limit..];
 
-    private string PathOf(string name) => Path.Combine(folder, $"{name}.txt");
+    private string PathOf(string name) => Path.Combine(folder, $"{CheckedName(name)}.txt");
+
+    private static string CheckedName(string name) =>
+        name.Length > 0 && name.All(static character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_')
+            ? name
+            : throw new ArgumentException("A diagnostic part's name must be a plain file name.", nameof(name));
 
     #endregion
 }
