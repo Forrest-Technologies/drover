@@ -158,7 +158,7 @@ public sealed class MessageList : Grid
 #if __WASM__
                 // Rendering drains the layout notifications that can otherwise overwrite a refreshed tree
                 // with pre-resize coordinates. Keep only one refresh for all resizes before that frame.
-                if (IsLoaded)
+                if (IsLoaded && OperatingSystem.IsBrowser())
                 {
                     Browser.RefreshAccessibilityAfterLayout();
                 }
