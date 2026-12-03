@@ -127,6 +127,7 @@ A bot's instructions are assembled by the engine from an ordered list of instruc
 | `phone_connections` | Space-owned | `id`, `kind`, `key_secret_id null` (a plain column, like a model connection's), `status` (`pending`, `ready`, `failed`), `tested_at null`, `last_error null`, `created_by_user_id null`, `created_at`, `updated_at`. Unique per space and kind (`(space_id, kind)`): the phone providers connected to a space ([#1227]) |
 | `phone_calls` | Space-owned with an audience | `id`, `bot_id`, `thread_id`, `audience_user_id`, `run_id`, `principal_user_id`, `provider_kind`, `provider_call_id`, `phone_number`, `task_summary`, `status`, `created_at`, `updated_at`. One row for every outbound call the provider accepted ([#1228]) |
 | `model_connection_credentials` | Space-owned with an audience, always one person | `id`, `model_connection_id`, `audience_user_id`, `secret_id`, `account_label null`, `expires_at null`, `renewed_at null`, `renew_attempted_at null`, `status` |
+| `model_favorites` | Space-owned with an audience, always one person | `space_id`, `audience_user_id`, `model_connection_id`, `model`, `created_at`. Primary key `(space_id, audience_user_id, model_connection_id, model)`: the models a person starred in a space |
 | `model_catalog` | Space-owned | `model_connection_id`, `model`, `display_name`, `capabilities jsonb`, `pricing jsonb`, `operator_capabilities jsonb null`, `operator_pricing jsonb null`, `privacy_mode`, `traits`, `state`, `last_seen_at` |
 | `tool_connections` | Space-owned | `id`, `name`, `slug`, `url`, `transport`, `auth_kind`, `credential_scope`, `oauth jsonb`, `trust`, `status`, `last_listed_at`, `last_error` |
 | `tool_connection_credentials` | Space-owned with an audience | `id`, `tool_connection_id`, `audience_user_id`, `secret_id`, `expires_at`, `status` |
@@ -149,7 +150,7 @@ Notes:
 | Table | Class | Key columns |
 | --- | --- | --- |
 | `projects` | Space-owned | `id`, `name`, `instructions`, `created_at`, `updated_at` |
-| `threads` | Space-owned with an audience | `id`, `bot_id`, `project_id null`, `owner_user_id`, `audience_user_id`, `title`, `origin`, `last_activity_at`, `archived_at null`, `is_main`, `summary null`, `summary_through_position null`, `summary_updated_at null`, `model null`, `model_connection_id null` |
+| `threads` | Space-owned with an audience | `id`, `bot_id`, `project_id null`, `owner_user_id`, `audience_user_id`, `title`, `origin`, `last_activity_at`, `archived_at null`, `is_main`, `summary null`, `summary_through_position null`, `summary_updated_at null`, `model null`, `model_connection_id null`, `reasoning_effort null`, `web_search null` |
 | `messages` | Space-owned with an audience, inherited from the thread | `id`, `thread_id`, `audience_user_id`, `position null`, `parent_id null`, `shelved_at null`, `steers`, `withheld`, `role`, `author_user_id null`, `author_bot_id null`, `run_id null`, `schedule_id null`, `parts jsonb`, `model null`, `created_at` |
 | `thread_reads` | Space-owned with an audience: the person whose marker it is | `thread_id` (no foreign key), `audience_user_id`, `seen_through_position`, `seen_at`. Primary key `(space_id, thread_id, audience_user_id)` |
 | `runs` | Space-owned | `id`, `thread_id`, `bot_id`, `principal_user_id`, `trigger`, `trigger_message_id null`, `parent_run_id null`, `root_run_id`, `parent_tool_call_id null`, `depth`, `status`, `status_reason`, `error jsonb`, `tainted`, `attempt`, `lease_owner null`, `lease_expires_at null`, `cancel_requested_at null`, `last_event_seq`, `usage jsonb`, `subtree_usage jsonb`, `started_at`, `finished_at`, `waiting_since null` (when the run last began to wait for a person) |
@@ -199,9 +200,35 @@ Notes:
   allowance when a choice is made and when a run loads. A personal sign-in must be active for the person making
   the choice or starting the run. If the saved choice is no longer eligible for that person, the run uses the
   bot's default. A connection change waits until the conversation has no active run.
+- `threads.reasoning_effort` and `threads.web_search` are the conversation's own effort and web search, and a
+  conversation stored before they existed has neither. `null` follows the bot's setting. For the effort, an empty
+  string is the model's own default (no effort is sent) and any other value is one level. `web_search` is `off`,
+  `automatic` or `on` (`ck_threads_web_search`). The application role may update both columns, by column like the
+  others. A choice stores the whole state: `PUT .../threads/{threadId}/model` takes the model, its connection, the
+  effort and the web search together, and all of them null resets the conversation to the bot's own. The server
+  checks them against the model that will answer, the chosen model or the bot's own when the model is null, and
+  refuses with 400 an effort the model does not take (`{model} takes these reasoning efforts: low, medium, high.`)
+  and `automatic` or `on` web search on a model without it. A run applies them over the bot's model settings and
+  then drops what the model cannot honor, the same way it does for the bot's own settings, so a stored effort that a
+  catalog refresh made unsupported is dropped for the run and never refused. The bot's stored settings never change.
+  The answer to a client that asked for all connections also carries the conversation's values, the bot's effort and
+  web search so the client can say what following the bot means, and `Unavailable`, every connection of the space
+  the person cannot use yet with the sentence that says why and the one action, `sign-in` or `manage`. Each option
+  carries the efforts the model takes, whether it has built-in web search, its connection's kind name and whether the
+  caller starred it. `GET /api/spaces/{spaceId}/models` returns the same options for every connection with no cost
+  filter, and `Unavailable`, as the list the bot editor chooses from.
+- `model_favorites` is one person's own list, like `model_connection_credentials`: a check refuses the everyone
+  audience and a second restrictive policy (`one_person`) shows and writes a row only in a transaction running for its
+  own person. The foreign key `(space_id, model_connection_id)` to `model_connections` cascades, so a removed
+  connection takes its favorites. A favorite for a model a catalog refresh removed is kept and is simply not shown. It
+  has no cap. `PUT /api/spaces/{spaceId}/model-favorites` (`SetModelFavoriteRequest`: connection, model, favorite) is
+  idempotent and answers 204, 404 when the connection is not in the space, and 400 with a sentence for an empty or too
+  long model. The person is always the caller, never a value from the request, and the repository filters on the
+  caller as well as the policy. Reads have no endpoint: `Favorite` is filled on every option for the caller.
 - Anyone who may write in the conversation may choose. `GET .../threads/{threadId}/models?allConnections=true`
-  returns the allowed catalog with connection IDs and provider labels. `PUT .../threads/{threadId}/model?allConnections=true`
-  accepts a model and connection ID, or a null model to reset. A refused choice returns 400 and the reason.
+  returns the allowed catalog with connection IDs, provider labels and the options of each model.
+  `PUT .../threads/{threadId}/model?allConnections=true` accepts a model, a connection ID, an effort and a web search,
+  or all null to reset. A refused choice returns 400 and the reason.
   Clients that omit the query flag keep the bot-connection catalog and can send a model ID alone. If a different
   connection is active, the older picker can display the current choice and reset to the bot's default.
 - `messages.parent_id` is the message before this one in its version of the conversation, null for the first message and while a message is pending. The key carries the space and the audience, like the key to the thread, so sharing a thread carries its audience along it too. Messages that share a parent are versions of one place: a person's message and its edits, or the replies to one message. `messages.shelved_at` is set on every message of a version a person moved away from; such a message is kept, and is not part of the conversation shown or read by a model until its version is shown again. See [03-run-lifecycle.md](03-run-lifecycle.md#versions-of-a-conversation). The migration that added them linked every positioned message to the one before it in its thread.

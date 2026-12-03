@@ -134,7 +134,16 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         Composer.OnFiles = files => Rendered(Attach(files));
         Composer.OnNotice = (words, kind) => toasts.Show(words, kind);
         Composer.OnRemoveFile = id => Rendered(RemoveFile(id));
-        Composer.OnModelChosen = (model, connectionId) => Rendered(ChooseModel(model, connectionId));
+
+        // The footer picker that is drawn today sends no effort and no web search, so a model change from it follows
+        // the bot as it always has and is never refused for an effort the new model lacks.
+        Composer.OnModelChosen = (model, connectionId) => Rendered(ChooseModel(new(connectionId, model, null, null)));
+        Composer.OnPickerChosen = choice => Rendered(ChooseModel(choice));
+        Composer.CanAddModelConnections = () => CanEditBot;
+        Composer.Picker.Logger = logger;
+        Composer.Picker.Notice = (words, kind) => toasts.Show(words, kind);
+        Composer.Picker.SaveFavorite = (connectionId, model, favorite) => api.SetModelFavorite(SpaceId, connectionId, model, favorite);
+        Composer.Picker.OnRetry = ReloadModels;
         List.OnRetry = () => Rendered(Retry());
         List.OnShowVersion = messageId => Rendered(ShowVersion(messageId));
         List.OnRegenerate = replyId => Rendered(Regenerate(replyId));
@@ -588,8 +597,9 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         }
     }
 
-    // The server decides whether the bot may answer with the model. A refusal says why, and the choice goes back.
-    private async Task ChooseModel(string? model, Guid? connectionId)
+    // The server decides whether the bot may answer with the model and its options. A refusal says why, and the
+    // choice goes back. The whole wanted state goes together, so nothing is left to what was stored before.
+    private async Task ChooseModel(ModelPickerChoice choice)
     {
         if (thread is not { } shown)
         {
@@ -598,12 +608,13 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
         try
         {
-            var choice = await api.ChooseConversationModelAcrossConnections(SpaceId, shown.Id, model, connectionId);
-            Composer.ShowModels(choice);
-            if (session.Current is { } person && model is not null
-                && choice.Chosen == model && choice.ChosenConnectionId == connectionId)
+            ChooseModelRequest request = new(choice.Model, choice.ConnectionId, choice.ReasoningEffort, choice.WebSearch);
+            var chosen = await api.ChooseConversationModelAcrossConnections(SpaceId, shown.Id, request);
+            Composer.ShowModels(chosen);
+            if (session.Current is { } person && choice.Model is not null
+                && chosen.Chosen == choice.Model && chosen.ChosenConnectionId == choice.ConnectionId)
             {
-                display?.Remember(person.UserId, connectionId ?? Bot.ModelConnectionId, model);
+                display?.Remember(person.UserId, choice.ConnectionId ?? Bot.ModelConnectionId, choice.Model);
             }
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
@@ -612,6 +623,18 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
             toasts.Show(Failures.Sentence(exception, "Check that the server is running."), ToastKind.Error);
             Composer.ShowModels(await LoadModels(shown.Id));
         }
+    }
+
+    // The picker's Try again: the models are read once more, with the picker saying it is loading meanwhile.
+    private async Task ReloadModels()
+    {
+        if (thread is not { } shown)
+        {
+            return;
+        }
+
+        Composer.Picker.ShowLoading();
+        Composer.ShowModels(await LoadModels(shown.Id));
     }
 
     // A reply that was under way when the conversation loaded is picked up again: its events are read from the first,

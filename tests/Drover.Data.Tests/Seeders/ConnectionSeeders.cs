@@ -48,6 +48,25 @@ public sealed class ModelConnectionCredentialSeeder : PlainSeeder<ModelConnectio
     #endregion
 }
 
+public sealed class ModelFavoriteSeeder : PlainSeeder<ModelFavorite>
+{
+    #region Properties
+
+    public override bool ForOnePersonOnly => true;
+
+    #endregion
+
+    #region Protected Methods
+
+    protected override Dictionary<string, object?> Columns(SeedRow seed) => new()
+    {
+        ["model_connection_id"] = seed.Parent("model_connections"),
+        ["model"] = seed.Unique("model"),
+    };
+
+    #endregion
+}
+
 public sealed class ToolConnectionSeeder : PlainSeeder<ToolConnection>
 {
     protected override Dictionary<string, object?> Columns(SeedRow seed) => new()

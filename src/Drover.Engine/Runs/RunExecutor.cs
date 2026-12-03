@@ -452,15 +452,17 @@ public sealed partial class RunExecutor(
 
         var models = services.GetRequiredService<ConversationModels>();
         var selected = await models.SelectionFor(thread, bot, cancellationToken);
-        if (selected.ConnectionId == bot.ModelConnectionId && selected.Model == bot.Model)
+        if (selected.ConnectionId == bot.ModelConnectionId && selected.Model == bot.Model
+            && !ConversationModels.HasOptions(thread))
         {
             return bot;
         }
 
         // A model this bot could not honor the bot's settings with answers either way: the settings it cannot honor
-        // are dropped for this run, the rest still stand.
+        // are dropped for this run, the rest still stand. The conversation's own effort and web search apply to the
+        // bot's model too, on this copy only.
         var answering = bot.AnsweringWith(selected.ConnectionId, selected.Model);
-        answering.ModelSettings = await models.EffectiveSettings(bot, selected.ConnectionId, selected.Model, cancellationToken);
+        answering.ModelSettings = await models.EffectiveSettings(bot, selected.ConnectionId, selected.Model, thread, cancellationToken);
         return answering;
     }
 

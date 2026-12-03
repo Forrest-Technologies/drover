@@ -1,6 +1,6 @@
 # Conversation display: the status line, a bot's work, and message times
 
-Issues: #862 (the status line), #863 (how much of a bot's work shows), #594 (which model answers, and how long a run has taken), #598 (message times and day separators), #600 (the Settings screen these switches live on).
+Issues: #862 (the status line), #863 (how much of a bot's work shows), #594 (which model answers, and how long a run has taken), #598 (message times and day separators), #600 (the Settings screen these switches live on), #1277 and #1278 (the model picker, and the effort the chip names).
 
 Wording follows the [copy guide](copy-guide.md).
 
@@ -26,9 +26,14 @@ runs it handed to other bots, including replies that contain only a card or tool
 visible when cost is unknown; only the unknown cost is omitted. A run with no recorded usage shows no cost.
 
 Choose the model name to open the model picker, where the bot's default is a separate action. The picker
-shows recently selected models from this session first, then the models from every connected provider the
-person may use, each under its provider's name. The list loads more as the person scrolls to the end of it.
-Search matches the model's name, id, or provider, and the current choice has a checkmark.
+shows favorites first, then recently selected models, then the models from every connected provider the
+person may use, each under its provider's name, in one list that grows as the person scrolls in either direction.
+Search matches the model's name, id, provider and kind of provider, and the current choice has a checkmark. The
+picker, its options and its strings are specified in [model-picker.md](model-picker.md).
+
+The model name is the chip. When an effort is in effect and the model takes it, the chip names it:
+`{model name} · {Level}`, for example `Sample model · High`. Otherwise it is the model name alone. With the
+bot's own model and the bot's effort, it shows the bot's effort.
 
 The composer's plus button opens Attach file in a popup above the button. Opening it leaves the composer
 in place. Selecting an action closes its popup. Escape and a press outside dismiss it as well.
