@@ -1,0 +1,168 @@
+namespace Drover.Engine.Bots;
+
+/// <summary>
+/// The words sent to an image model for a bot's look. A person describes a character; these say how it must be
+/// drawn so the server can use it: one subject, framed like a headshot, on a flat colour that can be taken out.
+/// The person's description is quoted inside the prompt as the character and never replaces these rules.
+/// </summary>
+internal static class LookPrompts
+{
+    #region Constants
+
+    private const string Framing =
+        "Frame it like a professional headshot: head and shoulders, facing the viewer, centred. If the character is a small creature, a toy or an object, show all of it instead.";
+
+    #endregion
+
+    #region Public Methods
+
+    /// <summary>One still picture of the described character.</summary>
+    public static string Picture(string description, KeyColour key) =>
+        string.Join(
+            ' ',
+            [
+                $"Draw one character: {Sentence(description)}",
+                Framing,
+                $"Only this one character is in the picture. {Background(key)}",
+            ]);
+
+    /// <summary>
+    /// One picture holding the character in nine poses. Asking for every pose in a single picture is what keeps the
+    /// face, hair, clothes and style the same in all of them; one request for each pose gives nine different
+    /// characters.
+    /// </summary>
+    public static string PoseSheet(string description, bool fromPicture, KeyColour key)
+    {
+        var character = fromPicture
+            ? "the one character in the attached picture, exactly as it looks there: the same face, hair, skin, clothes, colours and drawing or photo style"
+            : $"one character: {Sentence(description)}".TrimEnd('.');
+        var extra = fromPicture && !string.IsNullOrWhiteSpace(description)
+            ? $" The character is described as: {Sentence(description)}"
+            : string.Empty;
+        return string.Join(
+            ' ',
+            [
+                $"Make a character expression sheet of {character}.{extra}",
+                "Lay out exactly 9 portraits in a 3 by 3 grid of equal squares.",
+                "It is the same character in every square, as if photographed in one session: only the expression changes.",
+                "In every square the character has the same size, the same position, the same framing, the same lighting and faces the viewer.",
+                Framing,
+                "Leave clear space around the character in every square, and let nothing cross from one square into another.",
+                "No hands near the face, no props, no objects.",
+                Background(key),
+                "No grid lines, borders, frames, labels, numbers or text anywhere.",
+                "The 9 expressions, left to right, top row first:",
+                "1. neutral and relaxed, mouth closed, eyes open, looking at the viewer.",
+                "2. exactly the same as 1, but with the eyes closed, as in a blink.",
+                "3. speaking, mouth open in the middle of a word.",
+                "4. thinking, eyes looking up and to one side.",
+                "5. concentrating, eyes looking down.",
+                "6. delighted, with a big smile.",
+                "7. sad and disappointed.",
+                "8. curious, head tilted a little, one eyebrow raised.",
+                "9. sleepy and bored, eyes half closed.",
+            ]);
+    }
+
+    #endregion
+
+    #region Private Methods
+
+    private static string Background(KeyColour key) =>
+        string.Join(
+            ' ',
+            [
+                $"The whole background is one flat, solid, evenly lit {key.Name} ({key.Hex}), edge to edge,",
+                $"with no shadow, gradient, texture, floor or scenery. Nothing on the character is {key.Name}.",
+            ]);
+
+    private static string Sentence(string description)
+    {
+        var words = description.Trim();
+        return words.EndsWith('.') || words.EndsWith('!') || words.EndsWith('?') ? words : $"{words}.";
+    }
+
+    #endregion
+}
+
+/// <summary>
+/// The flat colour a look is drawn on so it can be taken out. It is chosen to be unlike the character: unlike the
+/// colours of the picture the look is made from, or unlike the colours its description names.
+/// </summary>
+internal sealed record KeyColour(string Name, string Hex, SKColor Colour)
+{
+    #region Private Fields
+
+    private static readonly KeyColour magenta = new("magenta", "#FF00FF", new SKColor(255, 0, 255));
+
+    private static readonly KeyColour green = new("green", "#00FF00", new SKColor(0, 255, 0));
+
+    private static readonly KeyColour blue = new("blue", "#0000FF", new SKColor(0, 0, 255));
+
+    private static readonly string[] magentaWords = ["pink", "magenta", "purple", "violet", "fuchsia", "lilac"];
+
+    private static readonly string[] greenWords = ["green", "lime", "frog", "plant", "leaf", "alien"];
+
+    #endregion
+
+    #region Public Methods
+
+    public static KeyColour For(string description)
+    {
+        bool Names(string[] words) =>
+            words.Any(word => description.Contains(word, StringComparison.OrdinalIgnoreCase));
+
+        return !Names(magentaWords) ? magenta : !Names(greenWords) ? green : blue;
+    }
+
+    /// <summary>The key colour the fewest of the picture's pixels come close to.</summary>
+    public static KeyColour For(SKBitmap picture)
+    {
+        var pixels = picture.Pixels;
+        var step = Math.Max(1, pixels.Length / 4096);
+
+        int Near(KeyColour key)
+        {
+            var near = 0;
+            for (var index = 0; index < pixels.Length; index += step)
+            {
+                if (pixels[index].Alpha >= 128 && BackgroundKey.Distance(pixels[index], key.Colour) < 170)
+                {
+                    near++;
+                }
+            }
+
+            return near;
+        }
+
+        KeyColour[] keys = [magenta, green, blue];
+        return keys.MinBy(Near)!;
+    }
+
+    #endregion
+}
+
+/// <summary>Generated pictures made ready to be a bot's look.</summary>
+internal static class LookPictures
+{
+    #region Public Methods
+
+    /// <summary>
+    /// The generated picture with its flat background taken out, as a PNG. A picture whose background is not flat is
+    /// returned as it came, so a model that ignored the background still gives a usable picture.
+    /// </summary>
+    public static ReadOnlyMemory<byte> CutOut(ReadOnlyMemory<byte> generated, KeyColour key)
+    {
+        using var bitmap = PoseSheet.Decode(generated);
+        if (bitmap is null || !BackgroundKey.Remove(bitmap, key.Colour))
+        {
+            return generated;
+        }
+
+        using var image = SKImage.FromBitmap(bitmap);
+        using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
+        return encoded?.ToArray() ?? generated;
+    }
+
+    #endregion
+}

@@ -19,6 +19,14 @@ public abstract class ImageGeneratorConformance
         sent.Json.TryGetProperty("response_format", out _).Should().BeFalse();
     }
 
+    /// <summary>
+    /// How this adapter's wire carries a reference picture. An adapter with a model that keeps one overrides this;
+    /// the others are never sent one and are held to the plain generation request.
+    /// </summary>
+    protected virtual void AssertReferenceRequest(WireRequest sent, ModelImageRequest request) =>
+        throw new NotSupportedException(
+            "An adapter whose model keeps a reference picture must say how the picture is sent.");
+
     #endregion
 
     #region Generation
@@ -46,6 +54,38 @@ public abstract class ImageGeneratorConformance
 
         var sent = subject.SentRequests().Where(wire => wire.Method == "POST").Should().ContainSingle().Which;
         AssertGenerationRequest(sent, request);
+    }
+
+    [Fact]
+    public async Task Sends_the_reference_picture_exactly_when_the_model_keeps_one()
+    {
+        var subject = Start();
+        byte[] picture = [137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4];
+        var request = new ModelImageRequest(
+            "The same character, smiling.",
+            subject.Model,
+            "1024x1024",
+            1024 * 1024)
+        {
+            Reference = new ModelReferenceImage(picture, "image/png"),
+        };
+
+        var result = await subject.Generator.Generate(
+            subject.Connection,
+            subject.ApiKey,
+            request,
+            CancellationToken.None);
+
+        result.MediaType.Should().Be("image/png");
+        var sent = subject.SentRequests().Where(wire => wire.Method == "POST").Should().ContainSingle().Which;
+        if (subject.Generator.KeepsReference(subject.Model))
+        {
+            AssertReferenceRequest(sent, request);
+        }
+        else
+        {
+            AssertGenerationRequest(sent, request);
+        }
     }
 
     #endregion

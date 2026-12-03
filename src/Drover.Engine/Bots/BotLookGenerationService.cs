@@ -1,6 +1,6 @@
 namespace Drover.Engine.Bots;
 
-/// <summary>Generates square bot look options without storing any of them.</summary>
+/// <summary>Draws pictures for a bot's look through the space's image models, without storing any of them.</summary>
 public sealed class BotLookGenerationService(
     TenantScope scope,
     TenantContext tenant,
@@ -17,6 +17,8 @@ public sealed class BotLookGenerationService(
     #region Constants
 
     internal const int MaxDescriptionCharacters = 1500;
+
+    private const string Size = "1024x1024";
 
     #endregion
 
@@ -48,8 +50,7 @@ public sealed class BotLookGenerationService(
             maximum,
             deployment.Value.Rules.MaxFileBytes)
         {
-            ImageModels = [.. choices.Select(choice => new BotLookModel(
-                choice.Connection.Id, choice.Entry.Model, choice.Entry.DisplayName, choice.Connection.Name))],
+            ImageModels = [.. choices.Select(ToModel)],
             Providers = deployment.Value.Rules.AllowImageGeneration ? images.ListProviders() : [],
         };
     }
@@ -96,26 +97,29 @@ public sealed class BotLookGenerationService(
             return (null, $"The image could not be generated. {ready.Message}");
         }
 
+        var key = KeyColour.For(description);
         List<GeneratedBotLookOption> options = [];
         for (var number = 1; number <= request.Count; number++)
         {
             var (generated, failure) = await GenerateOnce(
                 prepared,
                 ready,
-                description,
-                "1024x1024",
+                LookPrompts.Picture(description, key),
+                Size,
                 null,
                 userId,
                 cancellationToken);
             if (failure is not null)
             {
-                return (null, $"Drover could not generate options. {failure}");
+                return (null, $"DroverHand could not generate options. {failure}");
             }
 
-            var clean = AvatarImage.Clean(generated!.Data, deployment.Value.Rules.MaxFileBytes);
+            var clean = AvatarImage.Clean(
+                LookPictures.CutOut(generated!.Data, key),
+                deployment.Value.Rules.MaxFileBytes);
             if (clean.Bytes is not { } bytes)
             {
-                return (null, $"Drover could not generate options. {clean.Refusal}");
+                return (null, $"DroverHand could not generate options. {clean.Refusal}");
             }
 
             options.Add(
@@ -128,15 +132,42 @@ public sealed class BotLookGenerationService(
         return (new GeneratedBotLookOptions(options), null);
     }
 
-    /// <summary>
-    /// Makes one frame of an animated look from the same character description, with the accepted picture as the
-    /// reference where the model connection takes one. Usage is recorded for the space like any generated picture.
-    /// </summary>
-    public async Task<(ModelImageResult? Frame, string? Problem)> GenerateFrame(
+    /// <summary>The image model a look would be drawn with: the one named, or the automatic choice.</summary>
+    public async Task<(BotLookModel? Model, string? Problem)> FindModel(
         Guid botId,
-        string description,
+        Guid? connectionId,
+        string? model,
+        CancellationToken cancellationToken)
+    {
+        if (!deployment.Value.Rules.AllowImageGeneration)
+        {
+            return (null, "This server does not allow generating pictures.");
+        }
+
+        await images.RefreshMissingModels(botId, cancellationToken);
+        await using var work = await scope.Begin(cancellationToken);
+        if (await bots.FindBot(botId, cancellationToken) is not { } bot)
+        {
+            return (null, "Bot not found.");
+        }
+
+        var choices = await images.List(bot.ModelConnectionId, cancellationToken);
+        await work.Commit(cancellationToken);
+        var found = Choose(choices, connectionId, model);
+        return found is null
+            ? (null, choices.Count == 0
+                ? "Generating a picture needs a model that makes images."
+                : "Choose an available image model.")
+            : (ToModel(found), null);
+    }
+
+    /// <summary>
+    /// Draws one picture from a prompt this server wrote, with a reference picture where the model keeps one. Usage
+    /// is recorded for the space like any generated picture.
+    /// </summary>
+    public async Task<(ModelImageResult? Picture, string? Problem)> Draw(
+        Guid botId,
         string prompt,
-        string size,
         Guid userId,
         Guid? connectionId,
         string? model,
@@ -148,28 +179,9 @@ public sealed class BotLookGenerationService(
             return (null, "This server does not allow generating pictures.");
         }
 
-        var character = description.Trim();
-        if (character.Length > MaxDescriptionCharacters)
-        {
-            return (null, $"Write a description of up to {MaxDescriptionCharacters} characters.");
-        }
-
-        if (RealPersonLook.Refuses(character))
-        {
-            return (
-                null,
-                string.Join(
-                    ' ',
-                    [
-                        "DroverHand cannot generate a likeness of a real, named person.",
-                        "Describe a made-up person or character.",
-                    ]));
-        }
-
-        await images.RefreshMissingModels(botId, cancellationToken);
         var prepared = await Prepare(
             botId,
-            new GenerateBotLookRequest(character, 1)
+            new GenerateBotLookRequest(string.Empty, 1)
             {
                 ConnectionId = connectionId,
                 Model = model,
@@ -186,7 +198,7 @@ public sealed class BotLookGenerationService(
             return (null, $"The image could not be generated. {ready.Message}");
         }
 
-        return await GenerateOnce(prepared, ready, prompt, size, reference, userId, cancellationToken);
+        return await GenerateOnce(prepared, ready, prompt, Size, reference, userId, cancellationToken);
     }
 
     #endregion
@@ -221,7 +233,7 @@ public sealed class BotLookGenerationService(
                     size,
                     deployment.Value.Rules.MaxFileBytes)
                 {
-                    Reference = prepared.Generator.AcceptsReferenceImage ? reference : null,
+                    Reference = prepared.Generator.KeepsReference(prepared.Model!) ? reference : null,
                 },
                 cancellationToken);
         }
@@ -262,10 +274,7 @@ public sealed class BotLookGenerationService(
         }
 
         var choices = await images.List(bot.ModelConnectionId, cancellationToken);
-        var found = request.ConnectionId is null && request.Model is null
-            ? (choices.Count > 0 ? choices[0] : null)
-            : choices.FirstOrDefault(choice =>
-                choice.Connection.Id == request.ConnectionId && choice.Entry.Model == request.Model);
+        var found = Choose(choices, request.ConnectionId, request.Model);
         if (found is null)
         {
             return new Prepared(choices.Count == 0
@@ -328,6 +337,17 @@ public sealed class BotLookGenerationService(
             });
         await work.Commit(cancellationToken);
     }
+
+    private static ImageModelChoice? Choose(IReadOnlyList<ImageModelChoice> choices, Guid? connectionId, string? model) =>
+        connectionId is null && model is null
+            ? (choices.Count > 0 ? choices[0] : null)
+            : choices.FirstOrDefault(choice => choice.Connection.Id == connectionId && choice.Entry.Model == model);
+
+    private static BotLookModel ToModel(ImageModelChoice choice) =>
+        new(choice.Connection.Id, choice.Entry.Model, choice.Entry.DisplayName, choice.Connection.Name)
+        {
+            KeepsPicture = choice.Generator.KeepsReference(choice.Entry.Model),
+        };
 
     private static string Count(int maximum) =>
         maximum == 1 ? "1 generated picture" : $"{maximum} generated pictures";

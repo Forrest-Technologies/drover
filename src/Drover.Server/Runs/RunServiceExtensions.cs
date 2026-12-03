@@ -55,6 +55,7 @@ public static class RunServiceExtensions
         services.AddHostedService<RunWorker>();
         services.AddHostedService<ScheduleLoop>();
         services.AddHostedService<UploadSweeper>();
+        services.AddHostedService<LookJobWorker>();
         return services;
     }
 
