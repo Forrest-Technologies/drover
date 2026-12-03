@@ -103,6 +103,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
     private AvatarState reportedLook = AvatarState.Rest;
 
+    private bool lookSettled;
+
     // Wakes the head when ten minutes have passed since the last run ended, so it settles to Idle with no event to say so.
     private ITimer? idleTimer;
 
@@ -477,7 +479,6 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         markedOnOpen = parameters.Opened;
         loading = false;
         Changed();
-        SettleLook();
         await MarkSeen();
     }
 
@@ -1710,8 +1711,6 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
             reportedTakeover = waiting;
             await Tell(OnTakeoverChanged, waiting);
         }
-
-        await ReportLook();
     }
 
     // The head waits for a person while a call awaits approval, the person is asked to take over, or the bot asked a
@@ -1730,12 +1729,26 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
             },
             List.Live.EndedAt);
 
-    // The first state after a read is shown by the screen redrawing for the read itself, so it is taken without a
-    // report. Only the idle clock needs starting.
-    private void SettleLook()
+    // The head is looked at once the list holds what this change brought (what the run does now, when it ended), never
+    // before: from the facts of the change before it, a run that has just ended reads as ended at no time, which is Idle.
+    // The first look after a read is shown by the screen redrawing for the read itself, so it is taken without a report;
+    // only the idle clock needs starting.
+    private void ShowLook()
     {
-        reportedLook = LookState;
-        ScheduleIdle(LookFacts());
+        if (loading)
+        {
+            return;
+        }
+
+        if (!lookSettled)
+        {
+            lookSettled = true;
+            reportedLook = LookState;
+            ScheduleIdle(LookFacts());
+            return;
+        }
+
+        _ = ReportLook();
     }
 
     private async Task ReportLook()
@@ -1918,6 +1931,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
         Messages = Build();
         ShowList();
+        ShowLook();
         ShowComposer();
         OnPropertyChanged(string.Empty);
         _ = AfterShown();

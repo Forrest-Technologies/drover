@@ -2898,6 +2898,30 @@ public sealed class TalkViewModelTests : WorkspaceTest
     }
 
     [Fact]
+    public async Task A_run_that_ends_never_tells_the_head_it_is_Idle_on_the_way_to_rest()
+    {
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 3, 9, 0, 0, TimeSpan.Zero));
+        var ended = time.GetUtcNow().AddMinutes(-2);
+        Main(Thread(runId));
+        var events = Server.Stream($"{Space}/runs/{runId}/events");
+        using var talk = new TalkViewModel(Server.CreateApi(), Session, Navigator, Toasts, Inbox, Ui, NullLoggerFactory.Instance, time: time);
+        await Do(() => talk.Open(new TalkAddress(botId)));
+        var changes = new List<AvatarState>();
+        talk.MainPane!.OnLookChanged = state =>
+        {
+            changes.Add(state);
+            return Task.CompletedTask;
+        };
+
+        await events.Send(Event(1, RunEventTypes.RunStarted, new RunStatusChanged("running", null, null, 1, null)));
+        await Until(() => talk.MainPane.LookState.Should().Be(AvatarState.Thinking));
+        await events.Send(new RunEventResponse(2, runId, RunEventTypes.RunCompleted, RunEventTypes.Write(new RunStatusChanged("completed", null, null, 1, null)), ended));
+
+        await Until(() => talk.MainPane.LookState.Should().Be(AvatarState.Rest, "the run ended two minutes ago"));
+        changes.Should().NotContain(AvatarState.Idle, "the head rests for ten minutes after a run, and was never idle in between");
+    }
+
+    [Fact]
     public async Task A_conversation_opened_long_after_its_last_run_is_Idle_at_once()
     {
         var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 3, 9, 0, 0, TimeSpan.Zero));
