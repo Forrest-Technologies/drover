@@ -22,6 +22,9 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
     private readonly IUiThread ui;
 
+    // One drawing of the conversation waits at a time; see PendingDraw.
+    private readonly PendingDraw draws;
+
     private readonly ILogger<ConversationViewModel> logger;
 
     private readonly ConversationDisplaySettings? display;
@@ -123,6 +126,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     {
         (this.api, this.session, this.toasts, this.inbox, this.ui, this.logger, this.parameters) = (api, session, toasts, inbox, ui, logger, parameters);
         this.display = display;
+        draws = new(ui, Show);
         display?.PropertyChanged += DisplayChanged;
 
         Composer.RecentModels = () => session.Current is { } person && display is not null
@@ -1842,7 +1846,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void Changed() => ui.Post(Show);
+    private void Changed() => draws.Request();
 
     // Everything the screen reads is worked out here, once for each change, on the interface's thread.
     private void Show()

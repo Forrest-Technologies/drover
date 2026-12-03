@@ -690,7 +690,8 @@ rest are shown as the reader comes to them; nothing is cut from the conversation
 
 Message timestamps default to a 12-hour local clock for today's messages and calendar age for older messages.
 Appearance offers 24-hour clock and relative time as alternatives. The timestamp sits alongside short text or at
-the trailing edge of a wrapped message. When the reader scrolls away from the latest messages, a date pill in
+the trailing edge of a wrapped message. A step of a bot's turn that has no words of its own is a row of the turn's
+work ledger and shows no timestamp. When the reader scrolls away from the latest messages, a date pill in
 its own row shows the date of the first visible timed message.
 Hover over the timestamp, or press it, to see the full local date and time with its UTC offset.
 The conversation's live strip has its own row below the message list and counts elapsed time from the run event log. At the end it holds the final duration,
