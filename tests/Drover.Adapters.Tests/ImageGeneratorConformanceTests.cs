@@ -153,6 +153,56 @@ public sealed class CompatibleImageGeneratorConformanceTests : ImageGeneratorCon
 }
 
 
+/// <summary>The provider's own image model, which draws the character of a picture sent to the editing route.</summary>
+public sealed class OpenAIImageGeneratorConformanceTests : ImageGeneratorConformance
+{
+    #region Adapter Hooks
+
+    protected override ImageGeneratorUnderTest Start()
+    {
+        const string Answer = """
+            {
+              "data": [{
+                "b64_json": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZzB8AAAAASUVORK5CYII="
+              }],
+              "usage": { "input_tokens": 12, "output_tokens": 34 }
+            }
+            """;
+        var handler = new RecordedHandler(RecordedFixture.Parse(
+            $$"""
+            {
+              "provenance": "hand-written",
+              "note": "Shaped from the public images format: one answer for generating and one for editing from a picture.",
+              "exchanges": [
+                { "method": "POST", "path": "/images/generations", "body": {{Answer}} },
+                { "method": "POST", "path": "/images/edits", "body": {{Answer}} }
+              ]
+            }
+            """));
+        var generator = new OpenAIProvider(new FixtureHttpClientFactory(handler));
+        return new ImageGeneratorUnderTest(
+            generator,
+            new ModelEndpoint(OpenAIProvider.ConnectionKind, OpenAIProvider.BaseAddress),
+            TestKeys.Generate(),
+            "gpt-image-1",
+            new ModelImageUsage { InputTokens = 12, OutputTokens = 34 },
+            handler.Wire);
+    }
+
+    protected override void AssertReferenceRequest(WireRequest sent, ModelImageRequest request)
+    {
+        sent.Uri.AbsolutePath.Should().EndWith("/images/edits");
+        sent.Body.Should().Contain("name=model").And.Contain(request.Model);
+        sent.Body.Should().Contain("name=prompt").And.Contain(request.Prompt);
+        sent.Body.Should().Contain("name=image; filename=reference.png");
+        sent.Body.Should().Contain("Content-Type: image/png");
+        sent.Body.Should().Contain("name=input_fidelity", "this model is asked to hold closely to the picture");
+    }
+
+    #endregion
+}
+
+
 public sealed class VeniceImageGeneratorConformanceTests : ImageGeneratorConformance
 {
     #region Adapter Hooks

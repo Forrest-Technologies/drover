@@ -1,6 +1,6 @@
 namespace Drover.Server.Bots;
 
-/// <summary>Uploads and removes a bot's picture, sheet and animation preview.</summary>
+/// <summary>Uploads and removes a bot's picture and sheet, and starts, shows and settles its look job.</summary>
 public static class BotLookEndpoints
 {
     #region Public Methods
@@ -25,10 +25,9 @@ public static class BotLookEndpoints
         looks.MapPost("/animation", StartAnimation)
             .WithBodyLimit(rules.MaxFileBytes * 2L, declared => FileWords.TooLarge(declared, rules.MaxFileBytes * 2L))
             .WithName("StartBotAnimation");
-        looks.MapPost("/animation/{previewId}/states/{state}", GenerateAnimationState)
-            .WithName("GenerateBotAnimationState");
-        looks.MapPost("/animation/{previewId}/accept", AcceptAnimation).WithName("AcceptBotAnimation");
-        looks.MapDelete("/animation/{previewId}", DiscardAnimation).WithName("DiscardBotAnimation");
+        looks.MapGet("/animation/job", GetAnimationJob).WithName("GetBotAnimationJob");
+        looks.MapPost("/animation/job/accept", AcceptAnimation).WithName("AcceptBotAnimation");
+        looks.MapDelete("/animation/job", DiscardAnimation).WithName("DiscardBotAnimation");
         looks.MapDelete("/animation", RemoveAnimation).WithName("RemoveBotAnimation");
         return space;
     }
@@ -121,49 +120,35 @@ public static class BotLookEndpoints
             : TypedResults.Problem(title: result.Problem, statusCode: StatusCodes.Status400BadRequest);
     }
 
-    private static async Task<Results<Ok<AnimatedLookPreviewBody>, NotFound, ProblemHttpResult>> StartAnimation(
+    private static async Task<Results<Accepted<LookJobBody>, NotFound, ProblemHttpResult>> StartAnimation(
         Guid botId,
-        StartAnimatedLookRequest request,
+        StartLookJobRequest request,
         HttpContext context,
-        AnimatedLookService animated)
+        LookJobService jobs)
     {
-        var result = await animated.Start(botId, request, context.GetSpaceAccess().UserId, context.RequestAborted);
-        return result.Preview is { } preview
-            ? TypedResults.Ok(preview)
+        var access = context.GetSpaceAccess();
+        var result = await jobs.Start(botId, request, access.UserId, context.RequestAborted);
+        return result.Job is { } job
+            ? TypedResults.Accepted($"/api/spaces/{access.SpaceId}/bots/{botId}/look/animation/job", job)
             : result.Problem is "Bot not found."
                 ? TypedResults.NotFound()
                 : TypedResults.Problem(title: result.Problem, statusCode: StatusCodes.Status400BadRequest);
     }
 
-    private static async Task<Results<Ok<AnimatedLookPreviewBody>, NotFound, ProblemHttpResult>> GenerateAnimationState(
+    private static async Task<Results<Ok<LookJobBody>, NoContent>> GetAnimationJob(
         Guid botId,
-        string previewId,
-        string state,
         HttpContext context,
-        AnimatedLookService animated)
-    {
-        var result = await animated.GenerateState(
-            botId,
-            previewId,
-            state,
-            context.GetSpaceAccess().UserId,
-            context.RequestAborted);
-        return result.Preview is { } preview
-            ? TypedResults.Ok(preview)
-            : TypedResults.Problem(title: result.Problem, statusCode: StatusCodes.Status400BadRequest);
-    }
+        LookJobService jobs) =>
+        await jobs.Find(botId, context.RequestAborted) is { } job
+            ? TypedResults.Ok(job)
+            : TypedResults.NoContent();
 
     private static async Task<Results<Ok<BotDetail>, NotFound, ProblemHttpResult>> AcceptAnimation(
         Guid botId,
-        string previewId,
         HttpContext context,
-        AnimatedLookService animated)
+        LookJobService jobs)
     {
-        var result = await animated.Accept(
-            botId,
-            previewId,
-            context.GetSpaceAccess().UserId,
-            context.RequestAborted);
+        var result = await jobs.Accept(botId, context.GetSpaceAccess().UserId, context.RequestAborted);
         if (result.Detail is { } detail)
         {
             return TypedResults.Ok(detail);
@@ -174,20 +159,19 @@ public static class BotLookEndpoints
             : TypedResults.Problem(title: result.Problem, statusCode: StatusCodes.Status400BadRequest);
     }
 
-    private static Results<NoContent, NotFound> DiscardAnimation(
+    private static async Task<Results<NoContent, NotFound>> DiscardAnimation(
         Guid botId,
-        string previewId,
         HttpContext context,
-        AnimatedLookService animated) =>
-        animated.Discard(botId, previewId, context.GetSpaceAccess().UserId)
+        LookJobService jobs) =>
+        await jobs.Discard(botId, context.RequestAborted)
             ? TypedResults.NoContent()
             : TypedResults.NotFound();
 
     private static async Task<Results<NoContent, NotFound>> RemoveAnimation(
         Guid botId,
         HttpContext context,
-        AnimatedLookService animated) =>
-        await animated.RemoveAnimation(botId, context.RequestAborted)
+        BotAvatarService avatars) =>
+        await avatars.RemoveAnimation(botId, context.RequestAborted)
             ? TypedResults.NoContent()
             : TypedResults.NotFound();
 

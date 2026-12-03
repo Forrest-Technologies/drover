@@ -40,7 +40,7 @@ public static class ThreadEndpoints
             .WithSummary("The models the conversation may answer with: the bot's own, the one chosen in its place, and every model it may choose.");
         threads.MapPut("/{threadId:guid}/model", ChooseModel)
             .WithName("ChooseConversationModel")
-            .WithSummary("Makes the conversation answer with another of the bot's models from its next run. Null goes back to the bot's own. A model the bot may not use, or one that could cost more than the space allows, is refused.");
+            .WithSummary("Makes the conversation answer with another of the bot's models from its next run, at the reasoning effort and web search it names. The request is the whole wanted state. Null model, effort and web search go back to the bot's own. A model the bot may not use, one that could cost more than the space allows, or an effort or web search the model does not have, is refused.");
         threads.MapPut("/{threadId:guid}/project", SetProject)
             .WithName("SetThreadProject")
             .WithSummary("Moves a conversation into a project of the same space, or out of its project when projectId is null. Only the conversation's owner may move it.");
@@ -206,6 +206,8 @@ public static class ThreadEndpoints
             threadId,
             request.Model,
             request.ConnectionId,
+            request.ReasoningEffort,
+            request.WebSearch,
             allConnections is true,
             context.RequestAborted);
         return outcome switch

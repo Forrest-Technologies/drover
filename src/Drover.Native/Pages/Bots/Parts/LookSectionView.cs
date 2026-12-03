@@ -1,11 +1,14 @@
 namespace Drover.Native.Pages;
 
-/// <summary>The bot editor's compact section for choosing a character, a picture, or generated options.</summary>
+/// <summary>
+/// The bot editor's section for the bot's look: a character, a picture, or an animated head. The server makes an
+/// animated head, so this section starts it, shows how far it is, and offers the finished one to keep.
+/// </summary>
 public sealed class LookSectionView : EditorPart
 {
     #region Private Fields
 
-    private readonly SegmentedControl way = new() { Label = "Look" };
+    private readonly SegmentedControl way = new() { Label = "Look", Fills = true };
 
     private readonly Avatar character = new() { Size = 96 };
 
@@ -56,9 +59,11 @@ public sealed class LookSectionView : EditorPart
 
     private readonly Field description = new() { Label = "Description" };
 
-    private readonly Button generate = new() { Content = "Generate options" };
+    private readonly TextBlock hint = Styles.Text(BotLookWords.PictureHint, "DvTextSecondary");
 
-    private readonly TextBlock generating = Styles.Text("Generating options.", "DvTextSecondary");
+    private readonly Button generate = new() { Content = "Draw options" };
+
+    private readonly TextBlock generating = Styles.Text("Drawing options.", "DvTextSecondary");
 
     private readonly FlowPanel options = new() { Gap = Tokens.Number("DvSpace2") };
 
@@ -86,21 +91,19 @@ public sealed class LookSectionView : EditorPart
         Spacing = Tokens.Number("DvSpace2"),
     };
 
-    private readonly StackPanel animationEmpty = new() { Spacing = Tokens.Number("DvSpace2") };
+    private readonly Button makeFromPicture = new() { Content = "Animate this picture" };
 
-    private readonly TextBlock noAnimation = Styles.Text("No animation yet", "DvTextSecondary");
+    private readonly Button makeFromDescription = new() { Content = "Animate from the description" };
 
-    private readonly Button makeFromPicture = new() { Content = "Make from the picture" };
+    private readonly TextBlock onlyMoves = Styles.Text(string.Empty, "DvTextSecondary");
 
-    private readonly Button describeCharacter = new() { Content = "Describe a character" };
+    private readonly StackPanel makingPanel = new() { Spacing = Tokens.Number("DvSpace2") };
 
-    private readonly Field animationDescription = new() { Label = "Description" };
+    private readonly TextBlock making = Styles.Text(string.Empty, "DvTextBody");
 
-    private readonly TextBlock making = Styles.Text(string.Empty, "DvTextSecondary");
+    private readonly TextBlock keepsGoing = Styles.Text(BotLookWords.KeepsGoing, "DvTextSecondary");
 
     private readonly Button stopAnimation = new() { Content = "Stop" };
-
-    private readonly IconButton replaceAnimation = new() { Icon = IconName.Edit, Label = "Replace animation" };
 
     private readonly IconButton removeAnimation = new() { Icon = IconName.Remove, Label = "Remove animation" };
 
@@ -110,9 +113,19 @@ public sealed class LookSectionView : EditorPart
 
     private readonly Disclosure states = new() { Title = "States" };
 
-    private readonly Dialog previewDialog = new() { Title = "Check the animation" };
+    private readonly StackPanel readyPanel = new() { Spacing = Tokens.Number("DvSpace2") };
 
-    private readonly FlowPanel previewTiles = new() { Gap = Tokens.Number("DvSpace2") };
+    private readonly TextBlock readyTitle = Styles.Text("The new look is ready", "DvTextLabel");
+
+    private readonly StatusNote readyNote = new() { Kind = NoteKind.Info };
+
+    private readonly FlowPanel readyTiles = new() { Gap = Tokens.Number("DvSpace2") };
+
+    private readonly Button useLook = new() { Content = "Use this look", Kind = ButtonKind.Primary };
+
+    private readonly Button discardLook = new() { Content = "Discard" };
+
+    private readonly Button dismiss = new() { Content = "Dismiss" };
 
     private readonly TextBlock reducedMotion = Styles.Text(
         "Motion is reduced on this device, so each state shows one frame.",
@@ -120,7 +133,7 @@ public sealed class LookSectionView : EditorPart
 
     private string? sheetKey;
 
-    private string? previewKey;
+    private string? readyKey;
 
     private byte[]? cropSource;
 
@@ -139,20 +152,19 @@ public sealed class LookSectionView : EditorPart
             Editor.LookPart.Description = value;
             Editor.Notify();
         });
-        animationDescription.OnChanged(Quiet, value =>
-        {
-            Editor.LookPart.Description = value;
-            Editor.Notify();
-        });
         choose.Click += (_, _) => _ = ChoosePicture();
         replace.Click += (_, _) => _ = ChoosePicture();
         remove.Click += (_, _) => Editor.LookPart.Remove();
         generate.Click += (_, _) => _ = Editor.LookPart.GenerateOptions();
-        use.Click += (_, _) => _ = Editor.LookPart.UseSelected();
-        describeCharacter.Click += (_, _) => _ = Editor.LookPart.DescribeCharacter();
+        use.Click += (_, _) => Editor.LookPart.UseSelected();
+        makeFromDescription.Click += (_, _) => _ = Editor.LookPart.StartFromDescription();
         makeFromPicture.Click += (_, _) => _ = Editor.LookPart.StartFromPicture();
-        stopAnimation.Click += (_, _) => _ = Editor.LookPart.StopAnimation();
-        replaceAnimation.Click += (_, _) => _ = Editor.LookPart.StartFromPicture();
+        stopAnimation.Click += (_, _) => _ = Editor.LookPart.DiscardAnimation();
+        useLook.Click += (_, _) => _ = Editor.LookPart.AcceptAnimation();
+        discardLook.Click += (_, _) => _ = Editor.LookPart.DiscardAnimation();
+        dismiss.Click += (_, _) => _ = Editor.LookPart.DiscardAnimation();
+        Loaded += (_, _) => _ = Editor.LookPart.Refresh();
+        Unloaded += (_, _) => Editor.LookPart.StopWatching();
         removeAnimation.Click += (_, _) => _ = Editor.LookPart.RemoveAnimation();
         tryAgain.Click += (_, _) => _ = Editor.LookPart.TryAgain();
         zoom.ValueChanged += (_, _) => ShowCrop();
@@ -178,28 +190,25 @@ public sealed class LookSectionView : EditorPart
         pictureRow.Children.Add(noPicture);
         pictureRow.Children.Add(BotParts.Column("DvSpace1", replace, remove));
 
-        animationEmpty.Children.Add(noAnimation);
-        animationEmpty.Children.Add(animationDescription);
-        animationEmpty.Children.Add(animationActions);
         animationActions.Children.Add(makeFromPicture);
-        animationActions.Children.Add(describeCharacter);
+        animationActions.Children.Add(makeFromDescription);
 
         states.Body = stateTiles;
-        sheetInUse.Children.Add(animatedHead);
-        sheetInUse.Children.Add(BotParts.Column(
-            "DvSpace1",
-            states,
-            Row("DvSpace2", replaceAnimation, removeAnimation)));
         states.MinWidth = Tokens.Number("DvTooltipWidth");
+        sheetInUse.Children.Add(Row("DvSpace2", animatedHead, removeAnimation));
+        sheetInUse.Children.Add(states);
 
-        var makingRow = Row("DvSpace2", making, stopAnimation);
-        var animationPanel = BotParts.Column("DvSpace2", animationEmpty, makingRow, sheetInUse);
-        previewDialog.Body = BotParts.Column("DvSpace3", previewTiles, reducedMotion);
-        var previewDiscard = BotParts.Action("Discard", () => _ = Editor.LookPart.DiscardAnimation());
-        var previewUse = new Button { Content = "Use this animation", Kind = ButtonKind.Primary };
-        previewUse.Click += (_, _) => _ = Editor.LookPart.AcceptAnimation();
-        previewDialog.Actions = Row("DvSpace2", previewDiscard, previewUse);
-        previewDialog.Closed += () => _ = Editor.LookPart.DiscardAnimation();
+        makingPanel.Children.Add(making);
+        makingPanel.Children.Add(keepsGoing);
+        makingPanel.Children.Add(stopAnimation);
+        stopAnimation.HorizontalAlignment = HorizontalAlignment.Left;
+
+        // The choice comes before the thirteen states, so a phone does not scroll past them all to reach it.
+        readyPanel.Children.Add(readyTitle);
+        readyPanel.Children.Add(readyNote);
+        readyPanel.Children.Add(Row("DvSpace2", discardLook, useLook));
+        readyPanel.Children.Add(reducedMotion);
+        readyPanel.Children.Add(readyTiles);
 
         Parts.Add(way);
         Parts.Add(character);
@@ -207,19 +216,24 @@ public sealed class LookSectionView : EditorPart
         Parts.Add(choose);
         Parts.Add(notAllowed);
         Parts.Add(missing);
+        Parts.Add(makingPanel);
+        Parts.Add(readyPanel);
+        Parts.Add(sheetInUse);
+        Parts.Add(hint);
+        Parts.Add(description);
         Parts.Add(madeWith);
         Parts.Add(madeWithOnly);
-        Parts.Add(animationPanel);
-        Parts.Add(description);
+        Parts.Add(onlyMoves);
+        Parts.Add(animationActions);
         Parts.Add(generate);
         Parts.Add(generating);
         Parts.Add(options);
         Parts.Add(use);
         Parts.Add(problem);
         Parts.Add(tryAgain);
+        Parts.Add(dismiss);
         Beside(CropDialog());
         Beside(modelChooser);
-        Beside(previewDialog);
     }
 
     #endregion
@@ -232,9 +246,8 @@ public sealed class LookSectionView : EditorPart
         _ = part.Load();
         way.Show(
             [
-                new("character", "Character"),
-                new("picture", "Picture"),
-                new("generate", "Generate"),
+                new(LookSectionViewModel.Character, "Character"),
+                new(LookSectionViewModel.Picture, "Picture"),
                 new(LookSectionViewModel.Animated, "Animated"),
             ],
             part.Mode);
@@ -242,19 +255,23 @@ public sealed class LookSectionView : EditorPart
         character.Hue = Editor.Hue;
         character.Visibility = Shown(part.IsCharacter);
 
+        // An animated look is started from a picture, a description, or both, so the picture is shown there too,
+        // until the bot has a look of its own or the server is busy with one.
+        var starting = part.IsAnimated && !part.MakingAnimation && !part.LookReady;
+        var showsPicture = part.IsPicture || (starting && !part.HasAnimation);
         var hasKept = Draft.Avatar.FileId is not null;
         keptPicture.BotName = Editor.ShownName;
         keptPicture.Hue = Editor.Hue;
         keptPicture.ImageUrl = Editor.PictureAddress;
-        keptPicture.Visibility = Shown(part.IsPicture && hasKept && !part.HasPendingPicture);
+        keptPicture.Visibility = Shown(hasKept && !part.HasPendingPicture);
         pendingPicture.Show(part.PendingPicture);
         AutomationProperties.SetName(pendingPicture, BotLookState.PictureName(Editor.ShownName, AvatarState.Rest));
-        pendingPicture.Visibility = Shown(part.IsPicture && part.HasPendingPicture);
-        noPicture.Visibility = Shown(part.IsPicture && !hasKept && !part.HasPendingPicture);
-        replace.Visibility = Shown(part.IsPicture && (hasKept || part.HasPendingPicture));
+        pendingPicture.Visibility = Shown(part.HasPendingPicture);
+        noPicture.Visibility = Shown(!hasKept && !part.HasPendingPicture);
+        replace.Visibility = Shown(hasKept || part.HasPendingPicture);
         remove.Visibility = replace.Visibility;
-        pictureRow.Visibility = Shown(part.IsPicture);
-        choose.Visibility = Shown(part.IsPicture && !hasKept && !part.HasPendingPicture);
+        pictureRow.Visibility = Shown(showsPicture);
+        choose.Visibility = Shown(showsPicture && !hasKept && !part.HasPendingPicture);
 
         notAllowed.Visibility = Shown(part.GenerationNotAllowed);
         missing.Visibility = Shown(part.MissingImageModel);
@@ -269,55 +286,57 @@ public sealed class LookSectionView : EditorPart
             });
         }
 
+        var canGenerate = part.CanGenerate;
+        var canAnimate = part.CanAnimate && starting;
+        var describes = canGenerate || canAnimate;
+        hint.Visibility = Shown(showsPicture || canAnimate);
         madeWithWords.Text = part.MadeWith ?? string.Empty;
         AutomationProperties.SetName(madeWith, part.MadeWith ?? "Choose an image model");
-        madeWith.Visibility = Shown(part.CanChooseImageModel);
-        madeWith.IsEnabled = !part.Generating && !part.MakingAnimation;
+        madeWith.Visibility = Shown(describes && part.CanChooseImageModel);
+        madeWith.IsEnabled = !part.Generating;
         madeWithOnly.Text = part.MadeWith ?? string.Empty;
-        madeWithOnly.Visibility = Shown(
-            (part.CanGenerate || part.CanDescribe) && !part.CanChooseImageModel && part.MadeWith is not null);
+        madeWithOnly.Visibility = Shown(describes && !part.CanChooseImageModel && part.MadeWith is not null);
         // The server catalog is bounded by deployment discovery policy.
         imageModels.Options = [.. part.ImageModels.Select(model =>
-            new SelectOption(ModelValue(model), $"{model.DisplayName} · {model.ConnectionName}"))];
+            new SelectOption(ModelValue(model), BotLookWords.ModelChoice(model)))];
         imageModels.Value = part.ImageModel is { } selected ? ModelValue(selected) : string.Empty;
-        var canGenerate = part.CanGenerate;
-        var canDescribe = part.CanDescribe;
-        description.Visibility = Shown(canGenerate);
-        animationDescription.Visibility = Shown(canDescribe);
-        generate.Visibility = Shown(canGenerate);
+        description.Visibility = Shown(describes);
         description.Show(part.Description);
-        animationDescription.Show(part.Description);
+        generate.Visibility = Shown(canGenerate);
         generate.IsEnabled = !part.Generating && part.Description.Trim().Length > 0;
-        describeCharacter.IsEnabled = !part.Generating && part.Description.Trim().Length > 0;
-        generating.Visibility = Shown((part.IsGenerate || part.IsAnimated) && part.Generating);
-        options.Visibility = Shown((part.IsGenerate || part.IsAnimated) && part.Options.Count > 0 && !part.Generating);
+        generating.Visibility = Shown(part.IsPicture && part.Generating);
+        options.Visibility = Shown(part.IsPicture && part.Options.Count > 0 && !part.Generating);
         ShowOptions();
-        use.Visibility = Shown((part.IsGenerate || part.IsAnimated) && part.SelectedOption is not null && !part.Generating);
+        use.Visibility = Shown(part.IsPicture && part.SelectedOption is not null && !part.Generating);
 
-        animationEmpty.Visibility = Shown(
-            part.IsAnimated && !part.HasAnimation && !part.MakingAnimation && !part.PreviewOpen);
-        makeFromPicture.Visibility = Shown(part.CanStartFromPicture);
-        describeCharacter.Visibility = Shown(canDescribe);
-        making.Text = part.MakingState is { } makingState ? $"Making the frames for {makingState}." : "Making the frames.";
-        making.Visibility = stopAnimation.Visibility = Shown(part.MakingAnimation);
+        animationActions.Visibility = Shown(canAnimate);
+        makeFromPicture.Visibility = Shown(part.HasPicture);
+        makeFromPicture.IsEnabled = part.CanStartFromPicture;
+        makeFromDescription.IsEnabled = part.CanStartFromDescription;
+        onlyMoves.Text = part.PictureOnlyMoves ?? string.Empty;
+        onlyMoves.Visibility = Shown(canAnimate && part.PictureOnlyMoves is not null);
+
+        making.Text = part.MakingStep is { } step
+            ? $"{step}. Step {part.MakingStepNumber} of {LookSectionViewModel.MakingStepCount}."
+            : string.Empty;
+        makingPanel.Visibility = Shown(part.IsAnimated && part.MakingAnimation);
+
         animatedHead.BotName = Editor.ShownName;
         animatedHead.Hue = Editor.Hue;
         animatedHead.Sheet = part.AnimationSheet;
         animatedHead.SheetUrl = part.AnimationSheetAddress;
         animatedHead.State = AvatarState.Rest;
-        animatedHead.Visibility = Shown(part.HasAnimation);
-        replaceAnimation.Visibility = Shown(part.HasPicture);
-        sheetInUse.Visibility = Shown(part.IsAnimated && part.HasAnimation && !part.MakingAnimation && !part.PreviewOpen);
-        ShowSheetTiles();
+        sheetInUse.Visibility = Shown(part.IsAnimated && part.HasAnimation && !part.LookReady);
+        ShowTiles(stateTiles, part.HasAnimation ? part.AnimationSheet : null, part.AnimationSheetAddress, BotLookStates.Run, ref sheetKey);
 
-        previewDialog.Open = part.PreviewOpen;
+        readyPanel.Visibility = Shown(part.IsAnimated && part.LookReady);
+        readyNote.Show(part.ReadyNote);
         reducedMotion.Visibility = Shown(Motion.IsReduced);
-        ShowPreviewTiles();
+        ShowTiles(readyTiles, part.ReadySheet, part.ReadySheetAddress, BotLookStates.All, ref readyKey);
 
-        problem.Show(part.IsAnimated ? part.AnimationProblem : part.Problem);
-        tryAgain.Visibility = Shown(
-            ((part.IsGenerate && part.Problem is not null) || (part.IsAnimated && part.AnimationProblem is not null))
-            && !part.Generating && !part.MakingAnimation);
+        problem.Show(part.IsAnimated ? part.AnimationProblem : part.IsPicture ? part.Problem : null);
+        tryAgain.Visibility = Shown(part.IsPicture && part.Problem is not null && !part.Generating);
+        dismiss.Visibility = Shown(part.IsAnimated && part.LookFailed);
     }
 
     #endregion
@@ -396,71 +415,49 @@ public sealed class LookSectionView : EditorPart
         cropPreview.Show(cropped);
     }
 
-    private void ShowSheetTiles()
+    // Every state of a sheet, playing, with its name. The tiles are rebuilt only when the sheet changes.
+    private void ShowTiles(
+        FlowPanel tiles,
+        SpriteSheetBody? sheet,
+        string? address,
+        IReadOnlyList<string> shown,
+        ref string? key)
     {
-        var part = Editor.LookPart;
-        var key = $"{part.AnimationSheetAddress}|{string.Join(',', BotLookStates.Run.Select(state => part.AnimationFrames(state).Count))}";
-        if (string.Equals(key, sheetKey, StringComparison.Ordinal))
+        var next = sheet is null
+            ? string.Empty
+            : $"{address}|{string.Join(',', shown.Select(state => Frames(sheet, state).Count))}";
+        if (string.Equals(next, key, StringComparison.Ordinal))
         {
             return;
         }
 
-        sheetKey = key;
-        stateTiles.Children.Clear();
-        if (!part.HasAnimation)
+        key = next;
+        tiles.Children.Clear();
+        if (sheet is null)
         {
             return;
         }
 
-        foreach (var name in BotLookStates.Run)
+        foreach (var name in shown)
         {
-            var frames = part.AnimationFrames(name);
             var head = new Avatar
             {
                 Size = 96,
                 BotName = Editor.ShownName,
                 Hue = Editor.Hue,
                 State = Enum.Parse<AvatarState>(name),
-                Sheet = part.AnimationSheet,
-                SheetUrl = part.AnimationSheetAddress,
+                Sheet = sheet,
+                SheetUrl = address,
             };
-            AutomationProperties.SetName(head, $"{name}, {BotLookState.FramesName(frames.Count)}");
-            var again = new IconButton { Icon = IconName.Play, Label = "Play again" };
+            AutomationProperties.SetName(head, $"{name}, {BotLookState.FramesName(Frames(sheet, name).Count)}");
+            var again = new IconButton { Icon = IconName.Play, Label = $"Play {name} again" };
             again.Click += (_, _) => head.Replay();
-            stateTiles.Children.Add(BotParts.Column("DvSpace1", head, Styles.Text(name, "DvTextCaption"), again));
+            tiles.Children.Add(BotParts.Column("DvSpace1", head, Styles.Text(name, "DvTextCaption"), again));
         }
     }
 
-    private void ShowPreviewTiles()
-    {
-        var part = Editor.LookPart;
-        var key = string.Join('|', part.AnimatedStates.Select(state =>
-            $"{state.State}:{state.Frames.Count}:{string.Join(',', state.Frames.Select(frame => frame.Data.GetHashCode()))}:{state.Note}"));
-        if (string.Equals(key, previewKey, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        previewKey = key;
-        previewTiles.Children.Clear();
-        if (part.AnimatedStates.Count == 0)
-        {
-            previewTiles.Children.Add(Styles.Text(
-                part.MakingState is { } making ? $"Making the frames for {making}." : "Making the frames.",
-                "DvTextSecondary"));
-            return;
-        }
-
-        foreach (var state in part.AnimatedStates)
-        {
-            previewTiles.Children.Add(new AnimatedStateTile(state, () => _ = Editor.LookPart.MakeAgain(state.State)));
-        }
-
-        foreach (var missing in part.MissingAnimationStates)
-        {
-            previewTiles.Children.Add(Styles.Text($"Making the frames for {missing}.", "DvTextSecondary"));
-        }
-    }
+    private static IReadOnlyList<SpriteFrameBody> Frames(SpriteSheetBody sheet, string state) =>
+        sheet.States.TryGetValue(BotLookStates.FallbackFor(state), out var frames) ? frames : [];
 
     private void ShowOptions()
     {
@@ -498,107 +495,6 @@ public sealed class LookSectionView : EditorPart
     }
 
     private static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
-
-    #endregion
-}
-
-internal sealed class AnimatedStateTile : StackPanel
-{
-    #region Private Fields
-
-    private readonly IReadOnlyList<byte[]> pictures;
-
-    private readonly LookPicturePreview preview = new()
-    {
-        Width = Tokens.Number("DvAvatar96"),
-        Height = Tokens.Number("DvAvatar96"),
-    };
-
-    private readonly AvatarSheetClock clock;
-
-    private readonly bool once;
-
-    private readonly bool still;
-
-    private int index;
-
-    #endregion
-
-    #region Constructors
-
-    public AnimatedStateTile(AnimatedLookStatePreview state, Action makeAgain)
-    {
-        Orientation = Orientation.Vertical;
-        Spacing = Tokens.Number("DvSpace1");
-        pictures = [.. state.Frames.Select(frame => Convert.FromBase64String(frame.Data))];
-        once = state.State == BotLookStates.Idle;
-        still = state.State == BotLookStates.Rest;
-        clock = new AvatarSheetClock(Next);
-        AutomationProperties.SetName(this, $"{state.State}, {BotLookState.FramesName(pictures.Count)}");
-        Children.Add(preview);
-        Children.Add(Styles.Text(state.State, "DvTextCaption"));
-        if (state.Note is { } note)
-        {
-            Children.Add(Styles.Text(note, "DvTextSecondary"));
-        }
-
-        var again = new IconButton { Icon = IconName.Play, Label = "Play again" };
-        again.Click += (_, _) => Restart();
-        var remake = new IconButton { Icon = IconName.Regenerate, Label = "Make again" };
-        remake.Click += (_, _) => makeAgain();
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.Number("DvSpace2") };
-        actions.Children.Add(again);
-        actions.Children.Add(remake);
-        Children.Add(actions);
-        Restart();
-    }
-
-    #endregion
-
-    #region Private Methods
-
-    private void Restart()
-    {
-        if (pictures.Count == 0)
-        {
-            return;
-        }
-
-        index = 0;
-        preview.Show(pictures[0]);
-        if (pictures.Count > 1 && !still && !Motion.IsReduced)
-        {
-            clock.Start();
-        }
-        else
-        {
-            clock.Stop();
-        }
-    }
-
-    private void Next()
-    {
-        if (pictures.Count <= 1)
-        {
-            clock.Stop();
-            return;
-        }
-
-        if (index + 1 < pictures.Count)
-        {
-            index++;
-        }
-        else if (once)
-        {
-            clock.Stop();
-        }
-        else
-        {
-            index = 0;
-        }
-
-        preview.Show(pictures[index]);
-    }
 
     #endregion
 }

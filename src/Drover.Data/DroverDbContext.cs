@@ -66,6 +66,8 @@ public sealed class DroverDbContext : IdentityUserContext<User, Guid, UserClaim,
 
     public DbSet<ModelConnectionCredential> ModelConnectionCredentials => Set<ModelConnectionCredential>();
 
+    public DbSet<ModelFavorite> ModelFavorites => Set<ModelFavorite>();
+
     public DbSet<ModelCatalogEntry> ModelCatalog => Set<ModelCatalogEntry>();
 
     public DbSet<ToolConnection> ToolConnections => Set<ToolConnection>();
@@ -75,6 +77,8 @@ public sealed class DroverDbContext : IdentityUserContext<User, Guid, UserClaim,
     public DbSet<OAuthFlow> OAuthFlows => Set<OAuthFlow>();
 
     public DbSet<Tool> Tools => Set<Tool>();
+
+    public DbSet<LookJob> LookJobs => Set<LookJob>();
 
     public DbSet<ChatThread> Threads => Set<ChatThread>();
 

@@ -143,7 +143,7 @@ public sealed class CallSurface : Grid
         head.State = current switch
         {
             CallState.Connecting or CallState.Thinking => AvatarState.Thinking,
-            CallState.Speaking => AvatarState.Writing,
+            CallState.Speaking => AvatarState.Talking,
             _ => AvatarState.Rest,
         };
 

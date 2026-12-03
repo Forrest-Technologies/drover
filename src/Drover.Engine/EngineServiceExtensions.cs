@@ -88,8 +88,9 @@ public static class EngineServiceExtensions
         services.AddScoped<BotAvatarService>();
         services.AddScoped<ImageModelLookup>();
         services.AddScoped<BotLookGenerationService>();
-        services.AddSingleton<AnimatedLookPreviews>();
-        services.AddScoped<AnimatedLookService>();
+        services.AddSingleton<LookJobRunner>();
+        services.AddScoped<LookJobMaker>();
+        services.AddScoped<LookJobService>();
         services.AddScoped<ModelFallbackService>();
         services.AddScoped<BotFileService>();
         services.AddScoped<ExtensionService>();
@@ -108,6 +109,7 @@ public static class EngineServiceExtensions
         services.AddScoped<MessageReactionService>();
         services.AddScoped<ProjectService>();
         services.AddScoped<ConversationModels>();
+        services.AddScoped<ModelFavoriteService>();
         services.AddScoped<ConversationSearchService>();
         services.AddScoped<ConversationExporter>();
         services.AddScoped<PushService>();

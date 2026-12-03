@@ -2615,6 +2615,64 @@ public sealed class TalkViewModelTests : WorkspaceTest
     }
 
     [Fact]
+    public async Task Composer_model_choice_from_the_old_picker_sends_no_effort()
+    {
+        Server.Answer("GET", $"{Space}/threads/{threadId}/models", Models(null));
+        Server.Answer("PUT", $"{Space}/threads/{threadId}/model", Models("sample-stronger"));
+
+        await Go($"/talk/{botId}");
+        await Until(() => MainPane.Composer.HasModelChoice.Should().BeTrue());
+        await Do(() => MainPane.Composer.ChooseModel("sample-stronger"));
+
+        await Until(() => MainPane.Composer.ChosenModel.Should().Be("sample-stronger"));
+        var body = JsonNode.Parse(Server.Sent("PUT", $"{Space}/threads/{threadId}/model").Single())!.AsObject();
+        body["model"]!.GetValue<string>().Should().Be("sample-stronger");
+        body.ContainsKey("reasoningEffort").Should().BeTrue("the request always names the effort");
+        body["reasoningEffort"].Should().BeNull("a null effort follows the bot, so the new model is never refused for an effort it lacks");
+        body.ContainsKey("webSearch").Should().BeTrue();
+        body["webSearch"].Should().BeNull("a null web search follows the bot");
+    }
+
+    [Fact]
+    public async Task The_new_picker_sends_the_whole_choice_and_the_chip_names_the_effort()
+    {
+        Server.Answer("GET", $"{Space}/threads/{threadId}/models", PickerModels(null, null));
+        Server.Answer("PUT", $"{Space}/threads/{threadId}/model", PickerModels("sample-stronger", "high"));
+
+        await Go($"/talk/{botId}");
+        await Until(() => MainPane.Composer.Picker.State.Should().Be(ModelPickerState.Ready));
+        MainPane.Composer.ChipLabel.Should().Be("Sample default · Low", "the bot's own model shows the bot's effort");
+
+        MainPane.Composer.Picker.Open();
+        var stronger = MainPane.Composer.Picker.Shown.Single(entry => entry.Model == "sample-stronger");
+        await Do(() => MainPane.Composer.Picker.ChooseEffort(stronger, "high"));
+
+        await Until(() => MainPane.Composer.ChipLabel.Should().Be("Sample stronger · High"));
+        var body = JsonNode.Parse(Server.Sent("PUT", $"{Space}/threads/{threadId}/model").Single())!.AsObject();
+        body["model"]!.GetValue<string>().Should().Be("sample-stronger");
+        body["connectionId"]!.GetValue<Guid>().Should().Be(connectionId);
+        body["reasoningEffort"]!.GetValue<string>().Should().Be("high");
+        body["webSearch"].Should().BeNull("the model has no web search, so none is sent");
+        Server.Addresses.Should().Contain($"PUT {Space}/threads/{threadId}/model?allConnections=true");
+    }
+
+    [Fact]
+    public async Task Without_the_models_the_picker_says_it_could_not_load_them_and_tries_again()
+    {
+        Server.Answer("GET", $"{Space}/threads/{threadId}/models", HttpStatusCode.InternalServerError);
+
+        await Go($"/talk/{botId}");
+
+        await Until(() => MainPane.Composer.Picker.State.Should().Be(ModelPickerState.Failed));
+        MainPane.Composer.Picker.StateMessage.Should().Be("DroverHand could not load the models.");
+
+        Server.Answer("GET", $"{Space}/threads/{threadId}/models", PickerModels(null, null));
+        await Do(() => MainPane.Composer.Picker.Retry());
+
+        await Until(() => MainPane.Composer.Picker.State.Should().Be(ModelPickerState.Ready));
+    }
+
+    [Fact]
     public async Task A_choice_the_server_refuses_is_said_and_the_choice_goes_back()
     {
         const string Refusal = "Sample stronger could cost more in one run than this space lets a run cost (10.00 USD).";
@@ -3127,6 +3185,23 @@ public sealed class TalkViewModelTests : WorkspaceTest
 
     private static ConversationModelChoice Models(string? chosen) =>
         new("sample-default", "Sample default", chosen, [new("sample-default", "Sample default"), new("sample-stronger", "Sample stronger")]);
+
+    // The models of every connection, with the efforts they take, as the picker reads them. The bot's effort is low.
+    private static ConversationModelChoice PickerModels(string? chosen, string? effort) =>
+        new(
+            "sample-default",
+            "Sample default",
+            chosen,
+            [
+                new("sample-default", "Sample default", connectionId, "Sample connection", ["low", "high"], true, "Sample provider"),
+                new("sample-stronger", "Sample stronger", connectionId, "Sample connection", ["low", "high"], false, "Sample provider"),
+            ],
+            connectionId,
+            chosen is null ? null : connectionId,
+            effort,
+            null,
+            "low",
+            "off");
 
     private static ThreadSummary Thread(Guid? activeRunId) =>
         new(threadId, botId, null, false, DateTimeOffset.UnixEpoch, activeRunId, IsMain: true);

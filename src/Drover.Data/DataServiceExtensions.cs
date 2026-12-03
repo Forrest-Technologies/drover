@@ -32,6 +32,7 @@ public static class DataServiceExtensions
         services.AddScoped<PhoneConnectionRepository>();
         services.AddScoped<PhoneCallRepository>();
         services.AddScoped<ModelConnectionCredentialRepository>();
+        services.AddScoped<ModelFavoriteRepository>();
         services.AddScoped<MessageRepository>();
         services.AddScoped<MessageReactionRepository>();
         services.AddScoped<AgentSessionRepository>();
@@ -43,6 +44,7 @@ public static class DataServiceExtensions
         services.AddScoped<ThreadRepository>();
         services.AddScoped<ProjectRepository>();
         services.AddScoped<BotRepository>();
+        services.AddScoped<LookJobRepository>();
         services.AddScoped<ToolRepository>();
         services.AddScoped<ToolConnectionRepository>();
         services.AddScoped<BotScheduleRepository>();

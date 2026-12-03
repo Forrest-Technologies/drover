@@ -37,5 +37,15 @@ public sealed class GeminiImageGeneratorConformanceTests : ImageGeneratorConform
         configuration.GetProperty("imageConfig").GetProperty("aspectRatio").GetString().Should().Be("1:1");
     }
 
+    protected override void AssertReferenceRequest(WireRequest sent, ModelImageRequest request)
+    {
+        sent.Uri.AbsolutePath.Should().EndWith($"/models/{request.Model}:generateContent");
+        var parts = sent.Json.GetProperty("contents")[0].GetProperty("parts");
+        var picture = parts[0].GetProperty("inlineData");
+        picture.GetProperty("mimeType").GetString().Should().Be(request.Reference!.MediaType);
+        picture.GetProperty("data").GetString().Should().Be(Convert.ToBase64String(request.Reference.Data.Span));
+        parts[1].GetProperty("text").GetString().Should().Be(request.Prompt);
+    }
+
     #endregion
 }

@@ -810,12 +810,62 @@ public sealed partial class BotEditorViewModel : ObservableObject
     /// <summary>Asks the screen to read everything it shows again.</summary>
     public void Notify() => OnPropertyChanged(string.Empty);
 
+    /// <summary>
+    /// Takes a change to the look that the server has already stored, so the editor shows it without counting it as
+    /// an unsaved change.
+    /// </summary>
+    public void TakeStoredLook(Func<BotAvatarBody, BotAvatarBody> change)
+    {
+        if (Draft is null || baseline is null || Saved is null)
+        {
+            return;
+        }
+
+        Draft.Avatar = change(Draft.Avatar);
+        baseline.Avatar = change(baseline.Avatar);
+        Saved = Saved with { Avatar = change(Saved.Avatar) };
+        Notify();
+    }
+
     #endregion
 
     #region Internal Methods
 
     /// <summary>The rule is gone: offer the one press that puts it back, on this bot, wherever the person goes next.</summary>
     internal void OfferRuleUndo(BotRuleResponse rule) => OfferRuleUndo(rule, SpaceId, BotId);
+
+    /// <summary>Every model of the space the person may use, and the connections they cannot use yet, for the model picker.</summary>
+    internal Task<ModelChoices> ReadSpaceModels() => api.ListSpaceModels(SpaceId);
+
+    /// <summary>Stars or unstars a model for the signed-in person in this space.</summary>
+    internal Task SaveModelFavorite(Guid connectionId, string model, bool favorite) => api.SetModelFavorite(SpaceId, connectionId, model, favorite);
+
+    /// <summary>Whether the person may add model connections, which gives the picker its last line.</summary>
+    internal bool CanAddModelConnections => session.Space?.Role is "owner" or "admin";
+
+    internal ILogger Log => logger;
+
+    internal void Tell(string words, ToastKind kind) => toasts.Show(words, kind);
+
+    /// <summary>
+    /// Reads the catalog of a connection the model picker chose a model on, for the capability checks of the other
+    /// settings. The draft's model stays as chosen: unlike <see cref="ChooseConnection"/> this never swaps it for the
+    /// connection's default. The catalog already shown is kept when the connection did not change.
+    /// </summary>
+    internal async Task ShowCatalogOf(Guid connectionId, bool reload)
+    {
+        if (reload || Models is null)
+        {
+            Models = null;
+            JustSaved = false;
+            Notify();
+            await Try(async () => Models = await api.ListModels(SpaceId, connectionId), problem => SaveProblem = problem);
+            Models ??= [];
+        }
+
+        Draft!.KeepWhatModelSupports(Models.FirstOrDefault(entry => entry.Model == Draft.Model)?.Capabilities);
+        Notify();
+    }
 
     internal async Task ChooseConnection(Guid connectionId)
     {

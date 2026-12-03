@@ -9,6 +9,7 @@ global using System.Text.Json;
 global using System.Text.Json.Serialization;
 global using System.Threading;
 global using System.Threading.Tasks;
+global using Drover.Contracts;
 global using Drover.Contracts.Appearance;
 global using Drover.Contracts.Bots;
 global using Drover.Contracts.Permissions;

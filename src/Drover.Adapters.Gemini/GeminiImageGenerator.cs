@@ -18,11 +18,25 @@ internal sealed class GeminiImageGenerator(HttpClient client)
         using var request = new HttpRequestMessage(HttpMethod.Post,
             new Uri(GeminiProvider.BaseAddress, $"v1beta/models/{Uri.EscapeDataString(generation.Model)}:generateContent"));
         request.Headers.TryAddWithoutValidation(GeminiChatClient.KeyHeader, apiKey);
+        var parts = new JsonArray();
+        if (generation.Reference is { } reference)
+        {
+            parts.Add(new JsonObject
+            {
+                ["inlineData"] = new JsonObject
+                {
+                    ["mimeType"] = reference.MediaType,
+                    ["data"] = Convert.ToBase64String(reference.Data.Span),
+                },
+            });
+        }
+
+        parts.Add(new JsonObject { ["text"] = generation.Prompt });
         request.Content = JsonContent.Create(new JsonObject
         {
             ["contents"] = new JsonArray(new JsonObject
             {
-                ["parts"] = new JsonArray(new JsonObject { ["text"] = generation.Prompt }),
+                ["parts"] = parts,
             }),
             ["generationConfig"] = new JsonObject
             {
