@@ -155,7 +155,7 @@ public sealed class MessageList : Grid
                 floor.MinHeight = scroller.ActualHeight;
                 scroller.InvalidateMeasure();
                 scroller.UpdateLayout();
-#if DROVER_BROWSER
+#if __WASM__
                 // Rendering drains the layout notifications that can otherwise overwrite a refreshed tree
                 // with pre-resize coordinates. Keep only one refresh for all resizes before that frame.
                 if (IsLoaded)
