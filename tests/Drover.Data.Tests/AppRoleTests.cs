@@ -115,7 +115,7 @@ public sealed class AppRoleTests(PostgresFixture postgres)
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private async Task<NpgsqlConnection> OpenAsApp()
     {

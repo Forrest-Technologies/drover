@@ -1,9 +1,11 @@
 namespace Drover.Presentation.ViewModels;
 
 /// <summary>The Model section of the bot editor: which model the bot thinks with, and only the settings that model has.</summary>
-public sealed class ModelSectionViewModel(BotEditorViewModel editor)
+public sealed class ModelSectionViewModel
 {
     #region Private Fields
+
+    private readonly BotEditorViewModel editor;
 
     private static readonly SegmentOption<string>[] webSearch = [new("off", "Off"), new("automatic", "When needed"), new("on", "Always")];
 
@@ -11,7 +13,27 @@ public sealed class ModelSectionViewModel(BotEditorViewModel editor)
 
     #endregion
 
+    #region Constructors
+
+    public ModelSectionViewModel(BotEditorViewModel editor)
+    {
+        this.editor = editor;
+        Picker.Chosen = ChooseFromPicker;
+        Picker.SaveFavorite = editor.SaveModelFavorite;
+        Picker.Notice = editor.Tell;
+        Picker.Logger = editor.Log;
+        Picker.OnRetry = LoadPicker;
+    }
+
+    #endregion
+
     #region Properties
+
+    /// <summary>
+    /// The model picker over every model of the space, with no default row and no recent list: the bot has no
+    /// default to fall back to. It is empty until <see cref="LoadPicker"/> reads the models.
+    /// </summary>
+    public ModelPickerViewModel Picker { get; } = new();
 
     public static string ConnectionLabel => "Connection";
 
@@ -147,6 +169,7 @@ public sealed class ModelSectionViewModel(BotEditorViewModel editor)
             enterModelId = false;
             Draft.ModelConnectionId = connectionId;
             await editor.ChooseConnection(connectionId);
+            ShowDraftInPicker();
         }
     }
 
@@ -155,6 +178,58 @@ public sealed class ModelSectionViewModel(BotEditorViewModel editor)
         Draft.Model = model;
         Draft.KeepWhatModelSupports(Known);
         editor.Changed();
+        ShowDraftInPicker();
+    }
+
+    /// <summary>
+    /// Reads the models of every connection of the space for the picker. A failure is not the editor's: the picker
+    /// says it could not load them, with the way to try again, and the Model section keeps working.
+    /// </summary>
+    public async Task LoadPicker()
+    {
+        if (editor.Draft is null)
+        {
+            return;
+        }
+
+        Picker.ShowLoading();
+        try
+        {
+            var choices = await editor.ReadSpaceModels();
+            Picker.Offer(new(
+                choices.Models,
+                choices.Unavailable,
+                CurrentChoice(),
+                CanAddConnections: editor.CanAddModelConnections));
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            editor.Log.LogWarning(exception, "The models of the space could not be read for the picker of the {Screen} screen", nameof(BotEditorViewModel));
+            Picker.ShowFailed();
+        }
+    }
+
+    /// <summary>
+    /// The picker chose a model: the connection, the model, the effort and the web search all go into the draft in
+    /// one step, and the connection's catalog is read for the other capability checks. The model is kept: the
+    /// connection's default never replaces it.
+    /// </summary>
+    public async Task ChooseFromPicker(ModelPickerChoice choice)
+    {
+        if (choice.ConnectionId is not { } connectionId || choice.Model is not { } model)
+        {
+            return;
+        }
+
+        var reload = connectionId != Draft.ModelConnectionId;
+        enterModelId = false;
+        Draft.ModelConnectionId = connectionId;
+        Draft.Model = model;
+        Draft.ReasoningEffort = choice.ReasoningEffort ?? string.Empty;
+        Draft.WebSearch = choice.WebSearch ?? "off";
+        editor.Changed();
+        await editor.ShowCatalogOf(connectionId, reload);
+        ShowDraftInPicker();
     }
 
     public void ChooseReader(string value)
@@ -171,6 +246,15 @@ public sealed class ModelSectionViewModel(BotEditorViewModel editor)
         enterModelId = !enterModelId;
         editor.Notify();
     }
+
+    #endregion
+
+    #region Private Methods
+
+    private ModelPickerChoice CurrentChoice() => new(Draft.ModelConnectionId, Draft.Model, Draft.ReasoningEffort, Draft.WebSearch);
+
+    // The picker shows what the draft says, whichever control last changed it.
+    private void ShowDraftInPicker() => Picker.UpdateCurrent(CurrentChoice());
 
     #endregion
 }

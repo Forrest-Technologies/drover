@@ -36,7 +36,7 @@ public static class ImageTools
         new(
             CreateName,
             "Create image",
-            "Creates one PNG through an image model on this bot's model connection and adds it to this conversation.",
+            "Creates one picture through an available image model in this space and adds it to this conversation.",
             JsonElement.Parse(
                 """
                 {
@@ -48,7 +48,7 @@ public static class ImageTools
                     },
                     "model": {
                       "type": "string",
-                      "description": "The exact image model name offered by this bot's model connection."
+                      "description": "An optional image model name. Leave it out to choose automatically."
                     },
                     "size": {
                       "type": "string",
@@ -57,7 +57,7 @@ public static class ImageTools
                     },
                     "caption": { "type": "string", "description": "An optional short caption shown with the image." }
                   },
-                  "required": ["prompt", "model"]
+                  "required": ["prompt"]
                 }
                 """),
             ToolSensitivity.Write,
@@ -73,7 +73,7 @@ public static class ImageTools
                     maxBytes => Generate(
                         generators,
                         call,
-                        new ModelImageRequest(prompt, model, size, maxBytes),
+                        new ModelImageRequest(prompt, model ?? string.Empty, size, maxBytes),
                         deployment.Value.Rules,
                         logger,
                         cancellationToken),
@@ -101,8 +101,10 @@ public static class ImageTools
         ILogger logger,
         CancellationToken cancellationToken)
     {
+        await call.Tenant.InScope(services => services.GetRequiredService<ImageModelLookup>()
+            .RefreshMissingModels(call.BotId, cancellationToken));
         var prepared = await call.Tenant.Transact(
-            services => Prepare(services, call.Tenant.SpaceId, call.BotId, request.Model, cancellationToken),
+            services => Prepare(services, call.Tenant.SpaceId, call.BotId, string.IsNullOrEmpty(request.Model) ? null : request.Model, cancellationToken),
             cancellationToken);
         if (!rules.OffersModelProvider(prepared.Connection.Kind))
         {
@@ -135,7 +137,7 @@ public static class ImageTools
             var generated = await generator.Generate(
                 endpoint,
                 credential.Value,
-                request,
+                request with { Model = prepared.Model },
                 cancellationToken);
             var pricing = generated.Usage.Cost is not null
                 ? prepared.Pricing with { Currency = generated.Usage.Currency }
@@ -167,36 +169,37 @@ public static class ImageTools
         IServiceProvider services,
         Guid spaceId,
         Guid botId,
-        string model,
+        string? model,
         CancellationToken cancellationToken)
     {
         var bot = await services.GetRequiredService<BotRepository>().FindBot(botId, cancellationToken)
             ?? throw new BuiltinToolException("This bot no longer exists.");
-        var connections = services.GetRequiredService<ModelConnectionRepository>();
-        var connection = await connections.FindConnection(bot.ModelConnectionId, cancellationToken)
-            ?? throw new BuiltinToolException("This bot's model connection no longer exists.");
-        var catalog = await connections.ListCatalog(connection.Id, cancellationToken);
-        var entry = catalog.SingleOrDefault(candidate =>
-            candidate.Model == model
-            && candidate.State == AvailabilityState.Available
-            && candidate.EffectiveCapabilities.ImageGeneration);
-
-        if (entry is null)
+        var choices = await services.GetRequiredService<ImageModelLookup>()
+            .List(bot.ModelConnectionId, cancellationToken);
+        var found = model is null
+            ? (choices.Count > 0 ? choices[0] : null)
+            : choices.FirstOrDefault(choice => choice.Entry.Model == model);
+        if (found is null)
         {
-            var allowed = catalog
-                .Where(candidate => candidate.State == AvailabilityState.Available && candidate.EffectiveCapabilities.ImageGeneration)
-                .Select(candidate => candidate.Model)
-                .ToArray();
-            throw new BuiltinToolException(
-                allowed.Length == 0
-                    ? "This bot's model connection has no enabled image models in its catalog."
-                    : $"That image model is not enabled in this connection's catalog. Allowed image models: {string.Join(", ", allowed)}.");
+            var botConnection = await services.GetRequiredService<ModelConnectionRepository>()
+                .FindConnection(bot.ModelConnectionId, cancellationToken);
+            if (choices.Count == 0 && botConnection is not null
+                && services.GetRequiredService<ModelProviderCatalog>().Resolve(botConnection.Kind).Refusal is { } problem)
+            {
+                throw new BuiltinToolException(problem);
+            }
+
+            throw new BuiltinToolException(choices.Count == 0
+                ? "This space has no enabled image models in its catalog."
+                : $"That image model is not enabled in this space's catalog. Allowed image models: {string.Join(", ", choices.Select(choice => choice.Entry.Model))}.");
         }
 
+        var connection = found.Connection;
+        var entry = found.Entry;
         var credentials = services.GetRequiredService<ModelCredentials>();
         var credential = await credentials.Read(services, connection, cancellationToken);
         var policy = await services.GetRequiredService<PolicyService>().GetEffective(spaceId, cancellationToken);
-        return new Prepared(connection, credential, entry.EffectivePricing, policy, credentials);
+        return new Prepared(connection, credential, entry.EffectivePricing, policy, credentials, entry.Model);
     }
 
     #endregion
@@ -218,14 +221,14 @@ public static class ImageTools
             : throw new BuiltinToolException(
                 $"The argument prompt is required and holds at most {MaxPromptCharacters} characters.");
 
-    private static string Model(JsonElement arguments)
+    private static string? Model(JsonElement arguments)
     {
         var model = Text(arguments, "model");
 
-        if (model is not { Length: > 0 and <= MaxModelCharacters })
+        if (model is not null && model is not { Length: > 0 and <= MaxModelCharacters })
         {
             throw new BuiltinToolException(
-                $"The argument model is required and holds at most {MaxModelCharacters} characters.");
+                $"The argument model holds at most {MaxModelCharacters} characters.");
         }
 
         return model;
@@ -255,7 +258,8 @@ public static class ImageTools
         ModelCredential Credential,
         ModelPricing Pricing,
         EffectivePolicy Policy,
-        ModelCredentials Credentials);
+        ModelCredentials Credentials,
+        string Model);
 
     #endregion
 }

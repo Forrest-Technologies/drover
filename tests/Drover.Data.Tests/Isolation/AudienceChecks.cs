@@ -41,6 +41,17 @@ public static class AudienceChecks
     public static async Task CannotUpdateAnotherMembersPrivateRows(IsolationHarness harness, string tableName)
     {
         var (table, world, mine, _) = await Arrange(harness, tableName);
+        if (table.Grants is { AppendOnly: false, UpdateColumns.Count: 0 })
+        {
+            // The app role cannot update the table at all, which refuses even the member's own row.
+            await using var refused = await harness.Open(world.SpaceA, world.UserA2);
+            await Expect.Refused(
+                $"A2 updating a row of '{tableName}'",
+                "42501",
+                async () => { await harness.TouchRow(refused, table, mine); });
+            return;
+        }
+
         await using var asA1 = await harness.Open(world.SpaceA, world.UserA1);
         await using var asA2 = await harness.Open(world.SpaceA, world.UserA2);
 
@@ -139,6 +150,17 @@ public static class AudienceChecks
     {
         var (table, world, mine, _) = await Arrange(harness, tableName);
         RequireAudienceParent(harness, table);
+        if (table.Grants is { AppendOnly: false, UpdateColumns.Count: 0 })
+        {
+            // The app role cannot update the table, so it cannot widen a row's audience either.
+            await using var refused = await harness.Open(world.SpaceA, world.UserA1);
+            await Expect.Refused(
+                $"Sharing a row of '{tableName}' while its parent stays private",
+                "42501",
+                async () => { await harness.SetColumn(refused, table, mine, "audience_user_id", Audience.Everyone); });
+            return;
+        }
+
         await using var asA1 = await harness.Open(world.SpaceA, world.UserA1);
 
         await Expect.Refused(

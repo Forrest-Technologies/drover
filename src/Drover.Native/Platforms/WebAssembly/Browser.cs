@@ -57,6 +57,9 @@ internal static partial class Browser
         return true;
     }
 
+    [JSImport("globalThis.open")]
+    public static partial void OpenIsolatedTab(string address, string target, string features);
+
     [JSImport("globalThis.history.back")]
     public static partial void GoBack();
 

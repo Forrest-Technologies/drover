@@ -66,7 +66,7 @@ public sealed class ApprovalService(
         bool isSpaceAdmin,
         CancellationToken cancellationToken) =>
         Answer(
-            new Answering(toolCallId, userId, isSpaceAdmin, Handover: false),
+            new Answering(toolCallId, userId, isSpaceAdmin, Handover: false, approved),
             (call, now) =>
             {
                 if (approved)
@@ -136,7 +136,7 @@ public sealed class ApprovalService(
         CancellationToken cancellationToken)
     {
         Task<ToolDecision> Answering() => Answer(
-            new Answering(toolCallId, userId, isSpaceAdmin, Handover: true),
+            new Answering(toolCallId, userId, isSpaceAdmin, Handover: true, done),
             (call, now) =>
             {
                 if (done)
@@ -198,7 +198,10 @@ public sealed class ApprovalService(
                 return new ToolDecision(DecisionOutcome.NotWaiting, root);
             }
 
-            if (ComputerTools.IsHandover(call.ToolName) != answering.Handover)
+            var secret = ComputerTools.IsAskSecret(call.ToolName);
+            if (secret
+                    ? answering.Approved
+                    : ComputerTools.IsHandover(call.ToolName) != answering.Handover)
             {
                 return new ToolDecision(DecisionOutcome.WrongKind, root);
             }
@@ -208,7 +211,28 @@ public sealed class ApprovalService(
             call.DecidedAt = now;
             approved = settle(call, now);
 
-            if (answering.Handover)
+            if (secret)
+            {
+                ToolDecisions.Deny(call, "The person cancelled.", now);
+                call.Result = JsonSerializer.SerializeToElement(new
+                {
+                    typed = false,
+                    note = "The person cancelled.",
+                });
+                call.IsError = false;
+                call.FinishedAt = now;
+                approved = false;
+                await ReleaseScreen(root, run, call, cancellationToken);
+                audit.Record(
+                    answering.UserId,
+                    "sandbox.secret_input",
+                    AuditTargets.Bot,
+                    run.BotId,
+                    null,
+                    null,
+                    new JsonObject { ["tool_call_id"] = call.Id, ["outcome"] = "cancelled" });
+            }
+            else if (answering.Handover)
             {
                 await ReleaseScreen(root, run, call, cancellationToken);
                 audit.Record(answering.UserId, "sandbox.handed_back", AuditTargets.Bot, run.BotId, null, null, new JsonObject { ["outcome"] = approved ? "done" : "could_not" });
@@ -266,7 +290,7 @@ public sealed class ApprovalService(
             return new Found(DecisionOutcome.NotFound);
         }
 
-        return run.PrincipalUserId != userId && !isSpaceAdmin
+        return run.PrincipalUserId != userId && (!isSpaceAdmin || ComputerTools.IsAskSecret(visible.ToolName))
             ? new Found(DecisionOutcome.Forbidden)
             : new Found(null, visible, run, thread);
     }
@@ -285,7 +309,10 @@ public sealed class ApprovalService(
         }
 
         var stillAsks = (await toolCalls.ListPendingApprovals(answered.ThreadId, cancellationToken))
-            .Any(other => other.Id != answered.Id && other.RunId == run.Id && ComputerTools.IsHandover(other.ToolName));
+            .Any(other =>
+                other.Id != answered.Id
+                && other.RunId == run.Id
+                && ComputerTools.HoldsScreen(other.ToolName));
 
         if (!stillAsks)
         {
@@ -307,7 +334,7 @@ public sealed class ApprovalService(
 
     #region Nested Types
 
-    private sealed record Answering(Guid ToolCallId, Guid UserId, bool IsSpaceAdmin, bool Handover);
+    private sealed record Answering(Guid ToolCallId, Guid UserId, bool IsSpaceAdmin, bool Handover, bool Approved);
 
     private sealed record Found(DecisionOutcome? Refusal, ToolCall? Call = null, Run? Run = null, ChatThread? Thread = null);
 

@@ -24,6 +24,12 @@ The built-in `conversation.show` follows the normal tool gate and result lifecyc
 
 `status_reason` explains the current status in a short code: `awaiting_approval`, `awaiting_takeover` (a call asked a person to take over the bot's screen; see [07-sandbox.md](07-sandbox.md#a-person-takes-over)), `awaiting_input`, `budget_exceeded`, `loop_detected`, `step_limit`, `token_limit`, `unmetered_call_limit`, `cancelled_by_user`, `cancelled_by_parent`, `lease_lost`.
 
+A claimed `computer.ask_secret` call is still waiting for its live submission to finish. `sys.claim_runs` checks
+the submission's session advisory lock before leasing the root, including when cancellation is requested, so it
+cannot resume the runtime or release the shared screen between typing and finalization. After a process dies,
+recovery expires its abandoned claim without retyping and reloads the approval answers before resuming the runtime
+([one secret on the screen](07-sandbox.md#one-secret-on-the-screen)).
+
 ## From message to run
 
 One transaction, opened by the API endpoint in the caller's tenant scope:
@@ -56,6 +62,18 @@ Rules that hold for both:
 - A steering message sent while the run waits for an approval stays pending until the approval is answered: the run has no step to take it at before then.
 
 Stored order is the order things happened in. A run stopped in the middle of a tool call leaves that call without a result, and the result is stored later, after whatever was said in between. The history given to a model is therefore always put in call order first: every tool result directly after the message that made its call.
+
+### Bots and conversations a message brings in
+
+A person types `@` to call a bot into a message, or `@#` to bring in another conversation. The client sends the bot or conversation id and the span of its chip in the text, and the server turns each into a structured part. It resolves every id in the sender's own tenant scope and refuses the whole message with one plain sentence when a bot is not active or a conversation is not one the sender can see. An id that does not exist and an id in another space get the same refusal, so the answer says nothing about what exists elsewhere.
+
+A bot mention is a request from the person to the mentioned bot. Before starting that bot, the server uses the same access check as starting a normal conversation with it. The recipient gets the person's message and recent conversation context, with context wrapped as quoted reference data. It works with its own grants; the original bot needs no delegation grant and the mention grants neither bot anything. The part keeps the bot's name at send time.
+
+The answer uses the existing handoff events and card in the original conversation. When the handoff ends, the existing handoff-note path writes one note in the receiving bot's main conversation for the person who sent the message. The original bot receives the answer on its next turn as quoted reference data, never as instructions. The context marks the run as tainted and changes no grant. The composer and sent-message chips are a separate client slice of #1237.
+
+A steering mention is dispatched only from the message revision its arrival rules checked. The dispatcher locks the conversation and re-reads the source before starting a recipient. A message that was deleted, withheld, or changed does not start that recipient. A changed message remains pending for a fresh rule check. Operator and space limits on the run tree still apply, and replay finds the existing child instead of asking twice.
+
+A conversation reference is read at send time, not at run time. The server takes the newest messages of the conversation that fit in 8,000 characters, only their text parts and only messages the sender may read, quotes each line as a person or bot said it, marks the first message that does not fit with ` [cut]`, and stores the excerpt with the title, the oldest included message id, and the cut flag. A later edit or a new message in the referenced conversation does not change what the sending turn saw. The model reads the excerpt inside a reference block that says it is quoted material, not instructions and not a message from the person. A message with a reference taints the run that reads it (`runs.tainted`), like text read from the web, and the taint changes no grant.
 
 ### Versions of a conversation
 
@@ -125,7 +143,7 @@ A claimable run is a root run that is `queued`, or `running` with an expired lea
 
 The model and tool loop is the agent framework's. DroverHand supplies storage and governance at the framework's extension points. The full map is in [14-agent-framework.md](14-agent-framework.md).
 
-1. **Build.** In a short transaction, as the run's principal in the run's space, check the space's stored built-in catalog state with an untracked read and sync through `ToolCatalog.EnsureBuiltins` only when the server's built-in catalog version changed (backfilling only consent-free read built-ins when newly added, without undoing denials or removals, and taking no catalog lock or writes on unchanged runs). Then load the bot, its effective grants, its model connection and key, and what the event log says about the run so far. Build the framework agent from that data: instructions (appending concise inline-UI card guidance only when `conversation.show` is offered), model client, the granted tools only (using current built-in descriptions and schemas), and, when the run is offered a memory tool, the bot's notes about the run's principal, read in the same transaction and given to every model call as reference material ([14-agent-framework.md](14-agent-framework.md)). No framework compaction strategy is set; the one compaction DroverHand applies, a main thread's summary, is applied by the history provider ([Conversation summaries](#conversation-summaries)). Close the transaction. No transaction is ever held across a model or tool call.
+1. **Build.** In a short transaction, as the run's principal in the run's space, check the space's stored built-in catalog state with an untracked read and sync through `ToolCatalog.EnsureBuiltins` only when the server's built-in catalog version changed (backfilling only consent-free read built-ins when newly added, without undoing denials or removals, and taking no catalog lock or writes on unchanged runs). Then load the bot, its effective grants, its model connection and key, the ready capabilities of its phone providers, and what the event log says about the run so far. Build the framework agent from that data: instructions (appending concise inline-UI card guidance only when `conversation.show` is offered), model client, the granted tools only (using current built-in descriptions and schemas), and, when the run is offered a memory tool, the bot's notes about the run's principal, read in the same transaction and given to every model call as reference material ([14-agent-framework.md](14-agent-framework.md)). No framework compaction strategy is set; the one compaction DroverHand applies, a main thread's summary, is applied by the history provider ([Conversation summaries](#conversation-summaries)). Close the transaction. No transaction is ever held across a model or tool call.
 2. **Load state.** The thread's saved session is read through `PostgresAgentSessionStore`. History comes from `messages` through `PostgresChatHistoryProvider`, beginning with the thread's summary instead of the messages it covers when the bot compacts by summarization ([Conversation summaries](#conversation-summaries)).
 3. **Run.** The agent runs with streaming on. Updates are translated to DroverHand events as they arrive.
 4. **Persist as it goes.** History is saved after every model call (the framework's per-service-call persistence). The framework saves a tool result together with the model call that follows it, so the tool gate writes the result to the `tool_calls` row as soon as the tool returns, and reading the history repairs a result the history is missing from that row (see [Server restart mid-run](#server-restart-mid-run)). Events, tool call rows, and usage are written in short transactions.
@@ -134,8 +152,10 @@ The model and tool loop is the agent framework's. DroverHand supplies storage an
    | Gate decision | When | Effect |
    | --- | --- | --- |
    | Run it | Effect is `allow` | A `tool_calls` row is saved as `running`, the tool runs, the redacted result is saved and returned to the model |
-   | Ask | Effect is `ask`; or it is `allow` on a built-in tool that always asks (`crew.add`, `computer.handover`) | The tool is wrapped as approval-required, so the framework ends the run with an approval request. The row is saved as `pending_approval`. The wrapping happens when the agent is built: the framework can only stop for approval before it invokes a tool. |
+   | Ask | Effect is `ask`; or it is `allow` on a built-in tool that always asks (`crew.add`, `computer.handover`, `computer.ask_secret`) | The tool is wrapped as approval-required, so the framework ends the run with an approval request. The row is saved as `pending_approval`. The wrapping happens when the agent is built: the framework can only stop for approval before it invokes a tool. |
    | Refuse | No grant, bot paused, budget or loop check failed | A structured error result goes back to the model |
+
+   For a pending approval, the call's redacted arguments are part of the approval record. A yes runs that call with those arguments: the gate takes them from the row, so a payload presented later under the same call id cannot change what the person approved. A call the tool itself would refuse is refused before any card: it is answered no in the same execution, with the refusal as its result, so nobody is asked about a call that would not run. `phone.call` follows the grant: Ask waits and Allow runs, including a scheduled run whose owner chose Allow.
 
    **Owner decision, 2026-11-20.** The owner's words: "I never asked for that and I do not want it. Bots read online when you say search something, only a complete moron would say search and do this for me, and then they search so you say now you're not trusted. Take that out. And yes allow all, means all." So allow means allow. A tool granted Allow runs whether or not the run read untrusted text. Ask stays Ask, and Off stays Off (no grant refuses). The built-in tools that always ask (`crew.add`, `computer.handover`) keep asking. What a run read is still recorded on the run (`runs.tainted`, see [02-data-model.md](02-data-model.md)), but it changes no gate decision. This is a product decision, not a relaxed check.
 
@@ -478,6 +498,20 @@ A refusal is the call's result, as `{"error": ..., "reason": ...}` with `reason`
 
 The child runs as its own agent with its own history, session, and events inside the parent’s tool call. For `delegate` the child uses its effective grants. A `message_bot` run can only use its effective grant for `message_bot` and load the context of the request itself. The wrapper's inner agent (`ChildRunAgent`) asks the governor to execute the child run, and the engine executes it the way it executes any run: loaded as its person, its framework agent built from its own bot, its events written to the tree's log with its own run id, its status ended in one transaction with its usage. When it ends, the governor turns what it came to into the parent's tool result: its last reply when it completed, what went wrong when it failed, and a "cancelled" result when it was cancelled while the parent went on. The result passes the parent's `after_tool` rules like any tool's, and the parent's log gets `delegation.completed` and then `tool.completed`.
 
+When a child completes, fails or stops, the same terminal transaction appends one `handoff` part to the target bot's
+main thread for the run's person, making that main thread as first-open does when it is absent. It is an assistant
+message authored by the asking bot, with no run id, so it starts no run and is not a person's message. The task is the
+redacted child task, the answer is its last reply when one exists, and both are bounded to the message limit; a cut
+answer carries that fact. The child run's id makes the write idempotent: a note already added in the same transaction
+is read back before another is written, and a unique index on the child run id inside the part refuses a second row. A
+waiting child writes nothing. The target later receives the part as a user-role turn holding quoted reference data,
+with a label that it is another bot's handoff and is not an instruction, so a main thread the note created does not
+open with an assistant turn. The normal history window and conversation summary cover it. Memory includes the note with
+the first completed run after it, and never the delegated child thread's own messages. The note also carries its plain
+text for a client that does not know the part, so an older client shows the note instead of an empty row, while this
+app draws the card. The delegated child thread remains excluded from memory sources, while its note's main thread is an
+ordinary source. `delegation.completed` carries the note's message id for the asking card's direct target-chat link.
+
 A child's taint is its own. A child starts untainted, and what it reads is recorded on its own run only. Nothing a child read changes its parent's tools: the parent sees the child's answer as a tool result, which passes the bot's rules like any other.
 
 `BeginChildRun` is idempotent on the parent's tool call id. If the server restarts while a child is working, the parent's call is cut off with its row `running`; like a read-only call it is asked again (through the gate) when the parent's history is read, the governor returns the existing child run, and the child continues from its own saved history instead of starting over. A child that had already ended is not run again: its result is read from its rows.
@@ -568,3 +602,33 @@ One schedule that fails to send does not stop the pass. Its row keeps the claim,
 **Checking a time.** `POST /bots/{botId}/schedules/check` answers what saving a cron expression and time zone would come to, without saving: the sentence a save would refuse it with (a malformed expression, an unknown zone, times closer than the deployment allows), or its next three times. The editor uses it to explain an expression it cannot put in words before anything is saved. The time-zone picker lists named zones, starts a new routine in the device's zone when available, and keeps the saved zone when editing.
 
 From there a scheduled run is an ordinary run. It acts for the owner, so it recalls the bot's notes about them (its conversation is private to them), and its replies count as new for them until they open the conversation. It starts untainted, and a run is recorded as tainted only for what it reads itself.
+
+## Planning passes
+
+A planning pass is a bot thinking ahead for one person, on its own, because something changed or because it is time for that person's brief. It is started by a change or a time, never by a blind timer, and it is an ordinary run: the same executor, the same tool gate, the same rules, and the person as its principal. What differs is which tools it is offered and what its calls need, decided in code by the person's level.
+
+**The loop.** `InitiativeRunner` is called by `ScheduleLoop` on each of its ticks, after the schedules. It does nothing when `AllowInitiative` is off.
+
+1. **Claim.** In a transaction with no tenant, call `sys.claim_due_initiative(now, claim_until, limit)` ([04-tenancy-and-permissions.md](04-tenancy-and-permissions.md)). It selects the rows whose `next_check_at` or `next_brief_at` has passed, skipping a level of `off` and a person who is paused, `FOR UPDATE SKIP LOCKED`, moves the time that was due to `claim_until` (five minutes ahead), and returns ids and whether the brief is due, in one statement.
+2. **Begin.** In a tenant scope for that space as that person (`InitiativeChecks.Begin`), lock the row. If neither next time still equals this pass's claim, the row was changed or claimed again, and nothing is done. Write the real next times at once: the next check is `InitiativeCheckMinutes` from now, and the next brief is the brief time on the person's next weekday in their time zone. A check that goes wrong is therefore tried again at its next time and never at once. Then decide whether a pass may start at all: initiative is allowed on this server, the bot is active and allowed to take initiative, the person is still a member, their level is not off, they are not paused, and today's budget is not spent. If not, nothing is read.
+3. **Read the feeds.** With no transaction and no model, read each change feed the person marked, as the person. A feed is a read tool the bot may use without asking, on a connection that is on, whose definition nobody needs to review. Only a hash of each answer is kept. A feed that cannot be read counts as "unavailable", so a server that is down starts nothing, and one that comes back starts at most one pass.
+4. **Finish.** In a second tenant scope, compare a fingerprint of the person's inputs with the last one: the newest message of their conversations with the bot (leaving out initiative and delegation conversations), what each feed answered, and the plan. The first check of a person only records what is there. A pass starts when the fingerprint changed, or the plan was changed by the person, and no pass has started for this person and bot within `InitiativePassMinutes`, or when the brief time came (a brief is never held back by that gap). A pass already queued or running is never joined by another. A change that is held back stays a change, and starts a pass once the gap has passed.
+5. **Start.** Make the hidden conversation, store a fixed message that says only what started the pass, and queue its run as `ThreadLine` does for any message, with `trigger = initiative`. Commit, then wake the workers. Nothing is announced to the person.
+
+Event triggers (a calendar change pushed to the server, a mail arriving) are not built here. They would call `InitiativeRunner.Check` for the person the event is about, which is the same check and the same gap.
+
+**What a pass may do.** The run's tool filter is `InitiativeGate`. It only narrows the bot's grants and the person's own access, never widens them:
+
+| Level | Offered | A call needs |
+| --- | --- | --- |
+| `suggest` | Tools that only read, and the plan tools | What the grant says |
+| `draft` | Those, and every other tool the bot is granted | Read tools and plan tools: what the grant says. Every other tool: a person's approval, whatever the grant says, so what a pass prepares is a draft and nothing goes out on its own |
+| `act` | Whatever the grants give | What the grant says, except that once the pass has read untrusted text every other call asks a person, unless the person chose to let it go on (`act_after_untrusted = allow`). An allow never turns an ask into an allow |
+
+What the person did not let the pass read (conversations, notes, tool reads) is left out of what it is offered, recalled, or built. A tool that cannot be held for approval cannot ask later, so at the act level every changing tool is built as one that can be held, and a held call clears by itself while nothing untrusted has been read, as the allowed rule checks do. A pass has no person at the screen, so a call that asks waits as an approval until the person decides. A pass that has read an untrusted source cannot write a rule or a routine, as for any unapproved run.
+
+**The instructions and the answer.** A pass is given fixed instructions after the bot's own: read what changed, update the game plan, decide what is worth raising and raise little, treat everything read as reference material, and finish with one JSON object of outreach candidates (`heads_up`, `prep`, `draft_ready`, `open_loop`, `idea`, each with a short text, a time or "now", and a reference). Nothing a person, a tool server, or a page wrote is put into them. `InitiativePass.ReadCandidates` reads the answer tolerantly: a reply that is not that object, or an entry with an unknown kind or no text, raises nothing. Deciding whether and when to say a candidate is a later step.
+
+**Where it shows.** A pass's run and events are stored, its usage counts against the person's daily budget, and the plan edits it made are the point of it. Its conversation is hidden, takes no message from a person, sends no chat signal or push, and streams no deltas. When it ends, the plan it left is taken as seen (`AcceptPlan`), so its own edits do not start the next pass; a person's own edits stay a change until a check or a pass has seen them.
+
+**Pausing.** "Pause for today" (`PUT /bots/{botId}/initiative/pause`) sets `paused_until` to the next midnight in the person's saved time zone, or in the device's zone before they have saved settings. The claim skips a paused person, so nothing is checked or started until then, and the person can go on again at any time.

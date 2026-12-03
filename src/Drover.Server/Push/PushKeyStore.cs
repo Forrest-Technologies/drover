@@ -16,6 +16,10 @@ public sealed class PushKeyStore(string keyRingPath, IDataProtectionProvider pro
 
     private const string Purpose = "Drover.Push.WebPushKeys.v1";
 
+    private const int ReadAttempts = 50;
+
+    private const int ReadPauseMilliseconds = 10;
+
     #endregion
 
     #region Properties
@@ -48,18 +52,7 @@ public sealed class PushKeyStore(string keyRingPath, IDataProtectionProvider pro
             }
         }
 
-        try
-        {
-            var stored = JsonSerializer.Deserialize<StoredKeys>(protector.Unprotect(File.ReadAllText(FilePath)))
-                ?? throw new InvalidDataException($"{FileName} is empty.");
-            return PushAvailability.On(new WebPushKeys { PublicKey = stored.PublicKey, PrivateKey = stored.PrivateKey, Subject = subject });
-        }
-        catch (Exception exception) when (exception is CryptographicException or JsonException or InvalidDataException or IOException)
-        {
-            logger.LogError(exception, "The server's Web Push keys at {Path} cannot be read; notifications are off", FilePath);
-            return PushAvailability.Off(
-                $"Notifications are off: {FilePath} cannot be read with the current key ring. Restore the key ring it was made with, or delete the file to make a new pair, after which every device has to turn notifications on again.");
-        }
+        return Read(protector, subject);
     }
 
     #endregion
@@ -67,36 +60,74 @@ public sealed class PushKeyStore(string keyRingPath, IDataProtectionProvider pro
     #region Private Methods
 
     /// <summary>
-    /// Writes a new pair to a file of its own, then moves it into place only if no pair is there. When another server
-    /// process got there first, its pair stays and is the one used, so two servers never hold different pairs.
+    /// Creates the file only if it is not there yet, and writes the new pair into that one file. A file created
+    /// exclusively is the insert that decides the winner: when another server process got there first, this attempt
+    /// fails at the create and the caller reads the stored pair, so two servers never hold different pairs.
     /// </summary>
     private void TryCreate(IDataProtector protector, string subject)
     {
         var keys = WebPushKeys.Generate(subject);
-        var draft = $"{FilePath}.{Guid.NewGuid():N}.new";
-        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+        var stored = Encoding.UTF8.GetBytes(protector.Protect(JsonSerializer.Serialize(new StoredKeys(keys.PublicKey, keys.PrivateKey))));
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.Write,
+            Share = FileShare.None,
+        };
 
         if (!OperatingSystem.IsWindows())
         {
             options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
         }
 
-        using (var writer = new StreamWriter(new FileStream(draft, options)))
-        {
-            writer.Write(protector.Protect(JsonSerializer.Serialize(new StoredKeys(keys.PublicKey, keys.PrivateKey))));
-        }
-
+        var created = false;
         try
         {
-            File.Move(draft, FilePath, overwrite: false);
+            using (var writer = new FileStream(FilePath, options))
+            {
+                created = true;
+                writer.Write(stored, 0, stored.Length);
+                writer.Flush(flushToDisk: true);
+            }
+
             logger.LogInformation("Made the server's Web Push key pair");
         }
-        catch (IOException exception) when (File.Exists(FilePath))
+        catch (IOException exception) when (!created && File.Exists(FilePath))
         {
-            File.Delete(draft);
             logger.LogInformation(exception, "Another server process made the Web Push key pair first; using it");
         }
     }
+
+    /// <summary>
+    /// Reads the stored pair while another process may still be writing the one it created. A writer holds the file
+    /// exclusively until it is complete, so a reader waits for that and then sees the whole pair.
+    /// </summary>
+    private PushAvailability Read(IDataProtector protector, string subject)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                var stored = JsonSerializer.Deserialize<StoredKeys>(protector.Unprotect(File.ReadAllText(FilePath)))
+                    ?? throw new InvalidDataException($"{FileName} is empty.");
+                return PushAvailability.On(new WebPushKeys { PublicKey = stored.PublicKey, PrivateKey = stored.PrivateKey, Subject = subject });
+            }
+            catch (Exception exception) when (attempt < ReadAttempts && IsReadFailure(exception))
+            {
+                logger.LogDebug(exception, "The server's Web Push keys are not ready to read yet; reading again");
+                Thread.Sleep(ReadPauseMilliseconds);
+            }
+            catch (Exception exception) when (IsReadFailure(exception))
+            {
+                logger.LogError(exception, "The server's Web Push keys at {Path} cannot be read; notifications are off", FilePath);
+                return PushAvailability.Off(
+                    $"Notifications are off: {FilePath} cannot be read with the current key ring. Restore the key ring it was made with, or delete the file to make a new pair, after which every device has to turn notifications on again.");
+            }
+        }
+    }
+
+    private static bool IsReadFailure(Exception exception) =>
+        exception is CryptographicException or JsonException or InvalidDataException or IOException;
 
     #endregion
 

@@ -116,7 +116,7 @@ public sealed class OpenAIResponsesLiveTests
 
     #endregion
 
-    #region Helpers
+    #region Protocol Fixtures
 
     private static OpenAIProvider BuildProvider()
     {

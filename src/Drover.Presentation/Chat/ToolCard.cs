@@ -53,6 +53,9 @@ public sealed record ToolCard(
     /// <summary>Set for a call that asks a person to take over the bot's screen, which shows as its own card.</summary>
     public Takeover? Takeover { get; init; }
 
+    /// <summary>Set for a call that asks the run's person for one masked value.</summary>
+    public SecretInput? SecretInput { get; init; }
+
     /// <summary>A validated card returned by a successful conversation.show call.</summary>
     public CardSpec? Card { get; init; }
 

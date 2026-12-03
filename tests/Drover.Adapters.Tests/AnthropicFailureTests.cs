@@ -105,7 +105,7 @@ public sealed class AnthropicFailureTests
 
     #endregion
 
-    #region Helpers
+    #region Assertions
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

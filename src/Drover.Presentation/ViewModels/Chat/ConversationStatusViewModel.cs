@@ -133,7 +133,7 @@ public sealed class ConversationStatusViewModel : ObservableObject
 
     private void UsageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs change)
     {
-        if (change.PropertyName is nameof(ReplyUsageViewModel.Detail) && !working && Parts.Count > 0)
+        if (change.PropertyName is nameof(ReplyUsageViewModel.Detail) && !working)
         {
             Parts = [.. Parts.Where(part => !part.IsNumber), .. Figures(read?.Detail)];
             OnPropertyChanged(string.Empty);

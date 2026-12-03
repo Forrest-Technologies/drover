@@ -586,7 +586,7 @@ public sealed class E2BWireTests
 
     #endregion
 
-    #region Helpers
+    #region Protocol Fixtures
 
     private static EnvdClient UploadClient(HttpMessageHandler handler, TimeProvider time, ILogger? logger = null) =>
         new(new FixtureHttpClientFactory(handler), new E2BOptions { Domain = E2BRig.Domain }, time, logger ?? NullLogger.Instance);

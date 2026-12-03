@@ -136,6 +136,26 @@ public sealed partial class DroverApi
     }
 
     /// <summary>
+    /// Every chat model the caller may use in the space, on every model connection, with what each takes and whether
+    /// the caller starred it, and the connections they cannot use yet. This is the bot editor's list.
+    /// </summary>
+    public Task<ModelChoices> ListSpaceModels(Guid spaceId, CancellationToken cancellationToken = default) =>
+        Get<ModelChoices>($"{Space(spaceId)}/models", cancellationToken);
+
+    /// <summary>Stars or unstars a model for the caller in the space. Safe to repeat.</summary>
+    public Task SetModelFavorite(
+        Guid spaceId,
+        Guid connectionId,
+        string model,
+        bool favorite,
+        CancellationToken cancellationToken = default) =>
+        SendForNothing(
+            HttpMethod.Put,
+            $"{Space(spaceId)}/model-favorites",
+            new SetModelFavoriteRequest(connectionId, model, favorite),
+            cancellationToken);
+
+    /// <summary>
     /// Says what one model of a connection can do and costs, over what the provider reported. A member left null is
     /// cleared. A model the catalog does not have is added. Admins only.
     /// </summary>
@@ -186,6 +206,10 @@ public sealed partial class DroverApi
         using var response = await http.GetAsync($"api/spaces/{spaceId}/model-connections/sign-in/{attemptId}", cancellationToken);
         return await response.ReadValue<ModelSignInProgress>(cancellationToken);
     }
+
+    /// <summary>Stops the caller's sign-in by code.</summary>
+    public Task CancelModelSignIn(Guid spaceId, Guid attemptId, CancellationToken cancellationToken = default) =>
+        SendForNothing(HttpMethod.Delete, $"api/spaces/{spaceId}/model-connections/sign-in/{attemptId}", cancellationToken);
 
     /// <summary>Signs the caller out of their own sign-in to a connection.</summary>
     public async Task SignOutOfModelConnection(Guid spaceId, Guid connectionId, CancellationToken cancellationToken = default)

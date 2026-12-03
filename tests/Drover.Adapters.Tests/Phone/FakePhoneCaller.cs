@@ -20,6 +20,8 @@ public sealed class FakePhoneCallerProvider : IPhoneCallerProvider
 
     public string DisplayName => "Fake phone";
 
+    public PhoneCapabilities Capabilities => PhoneCapabilities.Calls;
+
     /// <summary>The key this provider accepts. Built at run time; never a real credential.</summary>
     public string ValidKey => validKey;
 

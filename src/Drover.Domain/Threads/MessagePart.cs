@@ -2,7 +2,8 @@ namespace Drover.Domain.Threads;
 
 /// <summary>
 /// One part of a message, in Drover's own shape. No vendor message type is ever serialized into the column. The
-/// <c>type</c> property names the part: text, reasoning, source, image, file, tool_call, tool_result, answer.
+/// <c>type</c> property names the part: text, reasoning, source, image, file, tool_call, tool_result, handoff,
+/// bot_mention, thread_reference, answer, quote.
 /// </summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(TextPart), "text")]
@@ -12,8 +13,15 @@ namespace Drover.Domain.Threads;
 [JsonDerivedType(typeof(FilePart), "file")]
 [JsonDerivedType(typeof(ToolCallPart), "tool_call")]
 [JsonDerivedType(typeof(ToolResultPart), "tool_result")]
+[JsonDerivedType(typeof(HandoffPart), "handoff")]
+[JsonDerivedType(typeof(BotMentionPart), "bot_mention")]
+[JsonDerivedType(typeof(ThreadReferencePart), "thread_reference")]
 [JsonDerivedType(typeof(AnswerPart), "answer")]
+[JsonDerivedType(typeof(QuotePart), "quote")]
 public abstract record MessagePart;
+
+/// <summary>A reply's source and the server-written snapshot that survives changes to that source.</summary>
+public sealed record QuotePart(Guid MessageId, string AuthorLabel, string Excerpt, Guid? AuthorUserId) : MessagePart;
 
 public sealed record TextPart(string Text) : MessagePart;
 
@@ -56,3 +64,61 @@ public sealed record ToolCallPart(Guid ToolCallId, string CallId, string ToolNam
     : MessagePart;
 
 public sealed record ToolResultPart(Guid ToolCallId, string CallId, bool IsError, JsonElement Result) : MessagePart;
+
+/// <summary>How a bot's handoff ended when its note was written to the target bot's main conversation.</summary>
+public enum HandoffOutcome
+{
+    Done,
+    Failed,
+    Stopped,
+    Waiting,
+}
+
+/// <summary>
+/// A bounded note from one bot to the bot that worked a handoff, stored in the target bot's main conversation for
+/// the same person. <see cref="ChildRunId"/> identifies the handoff for idempotent writes; the note itself is not a
+/// run or a message from the person.
+/// </summary>
+public sealed record HandoffPart(
+    Guid ChildRunId,
+    Guid FromBotId,
+    string FromBotName,
+    Guid ToBotId,
+    Guid DelegationThreadId,
+    string Task,
+    HandoffOutcome Outcome,
+    string? Answer = null,
+    bool AnswerCut = false) : MessagePart;
+
+/// <summary>
+/// A bot a person called in with <c>@</c> in their message. <see cref="BotName"/> is the name at the time it was
+/// chosen, so the conversation still reads when the bot is renamed. A mention grants the bot nothing.
+/// </summary>
+public sealed record BotMentionPart(Guid BotId, string BotName) : MessagePart;
+
+/// <summary>
+/// The internal tool-shaped history entry that keeps a mentioned bot's answer in the asking conversation.
+/// </summary>
+public static class BotMentionCall
+{
+    #region Constants
+
+    public const string Name = "bot_mention";
+
+    public const string IdPrefix = "mention-";
+
+    #endregion
+}
+
+/// <summary>
+/// Another conversation a person brought into their message with <c>@#</c>. <see cref="Excerpt"/> is what the server
+/// read from that conversation at send time, so a later edit does not change what the turn saw;
+/// <see cref="CutoffMessageId"/> is the oldest message the excerpt includes, and <see cref="Cut"/> says the character
+/// limit cut it. The excerpt is quoted reference data, and the run that reads it is tainted.
+/// </summary>
+public sealed record ThreadReferencePart(
+    Guid ThreadId,
+    string Title,
+    string Excerpt,
+    Guid? CutoffMessageId = null,
+    bool Cut = false) : MessagePart;

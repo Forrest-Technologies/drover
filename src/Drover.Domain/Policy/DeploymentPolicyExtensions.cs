@@ -22,6 +22,7 @@ public static class DeploymentPolicyExtensions
             .WithBoundedBotsPerSpace()
             .WithBoundedRules()
             .WithBoundedSchedules()
+            .WithPacedInitiative()
             .WithBoundedFiles()
             .WithBoundedDelegation()
             .WithBoundedRuns()
@@ -40,6 +41,7 @@ public static class DeploymentPolicyExtensions
             .WithBoundedMemory()
             .WithoutWebTools()
             .WithoutImageGeneration()
+            .WithBoundedLookGeneration()
             .WithBoundedPushTests()
             .WithBoundedVoice()
             .WithoutPhoneCalls();
@@ -132,6 +134,13 @@ public static class DeploymentPolicyExtensions
             MaxSchedulesPerSpace = DeploymentPolicy.HostedMaxSchedulesPerSpace,
         };
 
+    public static DeploymentPolicy WithPacedInitiative(this DeploymentPolicy policy) =>
+        policy with
+        {
+            InitiativeCheckMinutes = DeploymentPolicy.HostedInitiativeCheckMinutes,
+            InitiativePassMinutes = DeploymentPolicy.HostedInitiativePassMinutes,
+        };
+
     public static DeploymentPolicy WithBoundedFiles(this DeploymentPolicy policy) =>
         policy with
         {
@@ -209,6 +218,14 @@ public static class DeploymentPolicyExtensions
 
     public static DeploymentPolicy WithoutImageGeneration(this DeploymentPolicy policy) =>
         policy with { AllowImageGeneration = false };
+
+    public static DeploymentPolicy WithBoundedLookGeneration(this DeploymentPolicy policy) =>
+        policy with
+        {
+            MaxGeneratedLookOptions = DeploymentPolicy.HostedMaxGeneratedLookOptions,
+            MaxLookFramesPerState = DeploymentPolicy.HostedMaxLookFramesPerState,
+            MaxLookFrameEdgePixels = DeploymentPolicy.HostedMaxLookFrameEdgePixels,
+        };
 
     #endregion
 }

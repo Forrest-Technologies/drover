@@ -12,4 +12,5 @@ public enum SecretKind
     SandboxEnvironment,
     DecisionKey,
     GitToken,
+    PhoneCallerKey,
 }

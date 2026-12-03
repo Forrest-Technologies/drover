@@ -117,7 +117,7 @@ public sealed class GeminiLiveTests
 
     #endregion
 
-    #region Helpers
+    #region Protocol Fixtures
 
     private static GeminiProvider BuildProvider()
     {

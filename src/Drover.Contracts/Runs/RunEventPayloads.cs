@@ -39,6 +39,10 @@ public sealed record ToolApprovalRequested(Guid ToolCallId, string RequestId, st
     public const string ToolsDetail = "tools";
 
     public const string BotDetail = "bot";
+
+    public const string SecretWindowTitleDetail = "secret_window_title";
+
+    public const string SecretOriginDetail = "secret_origin";
 }
 
 /// <summary>One thing a person is shown about a call that waits for them: a stable name a screen can find it by, and its text.</summary>
@@ -99,9 +103,16 @@ public sealed record DelegationStarted(Guid ToolCallId, Guid ChildRunId, Guid Ch
 
 /// <summary>
 /// Data of <c>delegation.completed</c>: how the child run ended (<c>completed</c>, <c>failed</c>, or <c>cancelled</c>)
-/// and the start of the result its parent was given, redacted.
+/// and the start of the result its parent was given, redacted. <see cref="HandoffMessageId"/> is the note in the
+/// target bot's main conversation, when one was written.
 /// </summary>
-public sealed record DelegationCompleted(Guid ToolCallId, Guid ChildRunId, Guid ChildBotId, string Outcome, string Summary);
+public sealed record DelegationCompleted(
+    Guid ToolCallId,
+    Guid ChildRunId,
+    Guid ChildBotId,
+    string Outcome,
+    string Summary,
+    Guid? HandoffMessageId = null);
 
 
 /// <summary>

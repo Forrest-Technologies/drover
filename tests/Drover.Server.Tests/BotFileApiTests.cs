@@ -180,7 +180,7 @@ public sealed class BotFileApiTests(PostgresServer postgres) : ServerTestBase(po
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 

@@ -431,7 +431,7 @@ public sealed class ToolSignInApiTests(PostgresServer postgres) : ToolServerTest
 
     #endregion
 
-    #region Helpers
+    #region Test Operations
 
     private const string AppScheme = "com.forresttechnologies.drover.preview";
 

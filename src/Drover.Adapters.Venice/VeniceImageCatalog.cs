@@ -23,11 +23,7 @@ internal static class VeniceImageCatalog
         return null;
     }
 
-    #endregion
-
-    #region Private Methods
-
-    private static decimal? ReadFlatUsd(JsonElement model)
+    public static decimal? ReadFlatUsd(JsonElement model)
     {
         if (!model.TryGetProperty("model_spec", out var spec)
             || !spec.TryGetProperty("pricing", out var pricing)
@@ -44,6 +40,10 @@ internal static class VeniceImageCatalog
 
         return price >= 0 ? price : null;
     }
+
+    #endregion
+
+    #region Private Methods
 
     private static bool IsOffline(JsonElement model) =>
         model.TryGetProperty("model_spec", out var spec)

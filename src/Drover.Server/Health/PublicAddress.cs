@@ -6,20 +6,20 @@ namespace Drover.Server.Health;
 /// </summary>
 public static class PublicAddress
 {
+    #region Constants
+
+    public const string Variable = "DROVER_PUBLIC_URL";
+
+    public const string Setting = "Drover:PublicUrl";
+
+    #endregion
+
     #region Public Methods
 
     public static Uri? Read(IConfiguration configuration) =>
         new[] { configuration[Variable], configuration[Setting] }
             .Select(value => Uri.TryCreate(value, UriKind.Absolute, out var address) ? address : null)
             .FirstOrDefault(address => address is { Scheme: "https" or "http" });
-
-    #endregion
-
-    #region Constants
-
-    public const string Variable = "DROVER_PUBLIC_URL";
-
-    public const string Setting = "Drover:PublicUrl";
 
     #endregion
 }

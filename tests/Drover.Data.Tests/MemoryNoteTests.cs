@@ -117,7 +117,7 @@ public sealed class MemoryNoteTests(PostgresFixture postgres)
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

@@ -6,16 +6,6 @@ namespace Drover.Engine.Files;
 /// </summary>
 public sealed class FilesOptions
 {
-    #region Properties
-
-    /// <summary>
-    /// How many days an unsent upload is kept before the sweep removes it. Unsent files are the ones a person
-    /// uploaded but never sent with a message. Set to zero to keep them forever; defaults to seven.
-    /// </summary>
-    public int UnsentUploadDays { get; set; } = DefaultUnsentUploadDays;
-
-    #endregion
-
     #region Constants
 
     public const string Section = "Files";
@@ -27,6 +17,16 @@ public sealed class FilesOptions
     /// the database's timestamp can hold, so a larger value cannot crash the sweep at run time.
     /// </summary>
     public const int MaxUnsentUploadDays = 100_000;
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// How many days an unsent upload is kept before the sweep removes it. Unsent files are the ones a person
+    /// uploaded but never sent with a message. Set to zero to keep them forever; defaults to seven.
+    /// </summary>
+    public int UnsentUploadDays { get; set; } = DefaultUnsentUploadDays;
 
     #endregion
 }

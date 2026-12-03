@@ -131,13 +131,21 @@ public sealed class RunGovernor(
         await session.Writer.Append(
             session.RunId,
             RunEventTypes.DelegationCompleted,
-            new DelegationCompleted(toolCallId, child.RunId, child.BotId, report.Outcome.ToString().ToLowerInvariant(), session.Preview(outcome.Result)));
+            new DelegationCompleted(
+                toolCallId,
+                child.RunId,
+                child.BotId,
+                report.Outcome.ToString().ToLowerInvariant(),
+                session.Preview(outcome.Result),
+                report.HandoffMessageId));
         await session.CompleteTool(callId, outcome);
         return outcome;
     }
 
     public Task RecordUsage(ModelUsage usage, CancellationToken cancellationToken) =>
         Record(new ToolModelUsage(bot.ModelConnectionId, bot.Model, pricing, usage.InputTokens, usage.OutputTokens));
+
+    public Task Taint() => session.Taint();
 
     public JsonElement Redact(JsonElement value) => session.Redactor.Redact(value);
 
@@ -213,6 +221,16 @@ public sealed class RunGovernor(
         session.FindToolByModelName(modelName) is { } tool
         && await RuleFor(callId, tool, arguments, cancellationToken) is { Effect: RuleEffect.Block or RuleEffect.Stop };
 
+    /// <summary>Why the tool itself refuses a held call, or null when a person is asked. Reads only, with no tenant scope open.</summary>
+    public Task<string?> RefusesBeforeAsking(string callId, string toolName, JsonElement arguments, CancellationToken cancellationToken) =>
+        session.FindToolByModelName(toolName)?.Builtin is { RefuseBeforeAsking: { } refuse }
+            ? refuse(
+                BuiltinCall(
+                    new ToolCallRequest { RunId = session.RunId, CallId = callId, ToolName = toolName, Arguments = arguments },
+                    []),
+                cancellationToken)
+            : Task.FromResult<string?>(null);
+
     /// <summary>
     /// True when a held call may go on with no person. A rule must have reached the tool when it was offered.
     /// The live grant must allow the call and the rules must ask nothing about these arguments.
@@ -222,7 +240,7 @@ public sealed class RunGovernor(
     {
         if (session.FindToolByModelName(toolName) is not { } tool
             || session.EffectNow(tool, tool.Effect) is not GrantEffect.Allow
-            || !(session.RuleAsks(tool) || session.JudgedRuleReaches(tool) || tool.Builtin is { RequiresApprovalForCall: not null }))
+            || !(session.RuleAsks(tool) || session.JudgedRuleReaches(tool) || session.MayAskLater(tool) || tool.Builtin is { RequiresApprovalForCall: not null }))
         {
             return false;
         }
@@ -259,7 +277,8 @@ public sealed class RunGovernor(
         JsonElement arguments,
         CancellationToken cancellationToken)
     {
-        if (session.FindToolByModelName(modelName)?.Builtin is not { DescribeForApproval: { } describe })
+        if (session.FindToolByModelName(modelName)?.Builtin is not { } builtin
+            || builtin is { PrepareApproval: null, DescribeForApproval: null })
         {
             return null;
         }
@@ -267,7 +286,9 @@ public sealed class RunGovernor(
         try
         {
             var call = new ToolCallRequest { RunId = session.RunId, CallId = callId, ToolName = modelName, Arguments = arguments };
-            var details = await describe(BuiltinCall(call, []), cancellationToken);
+            var details = builtin.PrepareApproval is { } prepare
+                ? await PrepareApproval(call, prepare, cancellationToken)
+                : await builtin.DescribeForApproval!(BuiltinCall(call, []), cancellationToken);
             return [.. details.Select(detail => detail with { Text = session.Redactor.Redact(detail.Text) })];
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -285,9 +306,53 @@ public sealed class RunGovernor(
         }
     }
 
+    public Task<BotMentionContext> RunBotMentions(
+        IReadOnlyList<Message> messages,
+        CancellationToken cancellationToken) =>
+        children is null
+            ? Task.FromResult(new BotMentionContext(
+                ImmutableDictionary<Guid, IReadOnlyList<MessagePart>>.Empty,
+                ImmutableHashSet<Guid>.Empty))
+            : children.RunMentions(messages, cancellationToken);
+
     #endregion
 
     #region Gate
+
+    private async Task<IReadOnlyList<ToolApprovalDetail>> PrepareApproval(
+        ToolCallRequest call,
+        Func<BuiltinToolCall, CancellationToken, Task<ToolApprovalPreparation>> prepare,
+        CancellationToken cancellationToken)
+    {
+        var arguments = await session.Tenant.Transact(
+            async services =>
+            {
+                var id = ToolCallIds.For(session.RunId, call.CallId);
+                var requested = await services.GetRequiredService<ToolCallRepository>()
+                    .GetToolCall(id, cancellationToken);
+                return requested?.Arguments ?? call.Arguments;
+            },
+            cancellationToken);
+        call = call with { Arguments = arguments };
+        var prepared = await prepare(BuiltinCall(call, []), cancellationToken);
+        await session.Tenant.Transact(
+            async services =>
+            {
+                var id = ToolCallIds.For(session.RunId, call.CallId);
+                var row = await services.GetRequiredService<ToolCallRepository>()
+                    .GetToolCallForUpdate(id, cancellationToken);
+
+                if (row is not { Status: ToolCallStatus.PendingApproval })
+                {
+                    throw new InvalidOperationException("The approval call changed before its arguments were bound.");
+                }
+
+                row.Arguments = prepared.Arguments;
+                return true;
+            },
+            cancellationToken);
+        return prepared.Details;
+    }
 
     private async Task<ToolGateDecision> DecideNow(ToolCallRequest toolCall, CancellationToken cancellationToken)
     {
@@ -508,13 +573,14 @@ public sealed class RunGovernor(
             ToolCallIds.For(session.RunId, toolCall.CallId),
             session.Tenant,
             chunk => session.ToolOutput(toolCall.CallId, chunk),
-            session.Taint,
+            () => session.Taint(SourceName(toolCall)),
             images.Add)
         {
             ModelSeesImages = modelSeesImages,
             BeginModelCall = session.BeginToolModelCall,
             RecordModelUsage = Record,
             ThreadId = session.Thread.Id,
+            AudienceUserId = session.Thread.AudienceUserId,
             IsDelegated = session.RootRunId != session.RunId,
             Approved = toolCall.Approved,
             EarlierCallsOfSameTool = toolCall.EarlierCallsOfSameTool,
@@ -522,6 +588,7 @@ public sealed class RunGovernor(
             RedactJson = session.Redactor.Redact,
             RememberSecret = session.Redactor.Remember,
             IsTainted = () => session.Tainted,
+            TaintSource = () => session.TaintSource,
             AnnounceMessage = session.AnnounceChangedMessage,
         };
 
@@ -587,7 +654,7 @@ public sealed class RunGovernor(
 
         if (connection.Trust is TrustLevel.Untrusted)
         {
-            await session.Taint();
+            await session.Taint(tool.Tool.Name);
         }
 
         var scrubbed = new Redactor(resolved.Secrets).Redact(session.Redactor.Redact(outcome.Result));
@@ -703,6 +770,12 @@ public sealed class RunGovernor(
         { InputTokens: > 0, Pricing.InputPerMillion: null } or { OutputTokens: > 0, Pricing.OutputPerMillion: null } => null,
         _ => ((usage.InputTokens * (usage.Pricing.InputPerMillion ?? 0)) + (usage.OutputTokens * (usage.Pricing.OutputPerMillion ?? 0))) / 1_000_000m,
     };
+
+    /// <summary>The tool's own name, as a plan entry records the origin of what a run read.</summary>
+    private string SourceName(ToolCallRequest toolCall) =>
+        toolCall.ToolId is { } toolId && session.FindTool(toolId) is { } tool
+            ? tool.Tool.Name
+            : toolCall.ToolName;
 
     #endregion
 }

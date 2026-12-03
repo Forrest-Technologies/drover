@@ -318,7 +318,7 @@ public sealed class ProviderBoundaryTests
 
     #endregion
 
-    #region Helpers
+    #region Adapter Fixtures
 
     private sealed class TimeoutCapture : PipelinePolicy
     {

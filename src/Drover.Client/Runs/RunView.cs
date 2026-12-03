@@ -35,6 +35,12 @@ public sealed record RunView
     /// <summary>The run's tool calls in the order the model asked for them.</summary>
     public ImmutableList<ToolCallView> ToolCalls { get; init; } = [];
 
+    /// <summary>
+    /// Suggestions this run offered while it worked, in the order they were stored. The sentence is on the message,
+    /// not here.
+    /// </summary>
+    public ImmutableList<RuleSuggested> OfferedRules { get; init; } = [];
+
     /// <summary>True until the run has completed, failed, or been cancelled.</summary>
     public bool IsActive => Status is "queued" or "running" or "waiting";
 
@@ -72,6 +78,11 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
 
     public bool IsPending { get; init; }
 
+    public int? Position { get; init; }
+
+    /// <summary>True when a rule kept the message from the bot. It is shown, but it takes no reaction.</summary>
+    public bool Withheld { get; init; }
+
     public bool Steers { get; init; }
 
     public Guid? ScheduleId { get; init; }
@@ -93,6 +104,12 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
     /// <summary>The person who wrote a stored message of a person's.</summary>
     public Guid? AuthorUserId { get; init; }
 
+    /// <summary>How each reaction key stands on the message, in reaction key order.</summary>
+    public IReadOnlyList<ReactionSummary> Reactions { get; init; } = [];
+
+    /// <summary>A rule this person's message offered to keep, when the server sent one. Only that person is sent it.</summary>
+    public RuleSuggestionResponse? Suggestion { get; init; }
+
     /// <summary>
     /// Every version of the message's place, oldest first, this one among them, when there is more than one: the
     /// person edited it, or asked for another reply.
@@ -103,12 +120,28 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
         new(
             stored.Id,
             stored.Role,
-            [.. stored.Parts.Select(part => new PartView(part.Kind, part.Text, part.ToolCallId, part.ToolName, part.Arguments, part.Result, part.IsError, part.File, part.Url, part.Answer))],
+            [.. stored.Parts.Select(part => new PartView(
+                part.Kind,
+                part.Text,
+                part.ToolCallId,
+                part.ToolName,
+                part.Arguments,
+                part.Result,
+                part.IsError,
+                part.File,
+                part.Url,
+                part.Answer,
+                part.Handoff,
+                part.QuotedMessageId,
+                part.Author,
+                part.QuotedAuthorUserId))],
             IsStreaming: false,
             Step: null)
         {
             At = stored.CreatedAt,
             IsPending = stored.Position is null,
+            Position = stored.Position,
+            Withheld = stored.Withheld,
             Steers = stored.Steers,
             ScheduleId = stored.ScheduleId,
             ScheduleCron = stored.ScheduleCron,
@@ -117,15 +150,17 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
             Model = stored.Model,
             Edited = stored.Edited,
             AuthorUserId = stored.AuthorUserId,
+            Reactions = stored.Reactions ?? [],
             Versions = stored.Versions,
+            Suggestion = stored.Suggestion,
         };
 }
 
 
 /// <summary>
-/// One part of a message: text, reasoning, source, tool_call, tool_result, image, or file. Arguments and result are
-/// JSON text, already redacted. A source is a web address the reply cites (<see cref="Url"/>) with its title as the
-/// text; both came from outside Drover.
+/// One part of a message: text, reasoning, source, tool_call, tool_result, handoff, image, file, answer or quote. Arguments and
+/// result are JSON text, already redacted. A source is a web address the reply cites (<see cref="Url"/>) with its
+/// title as the text; both came from outside Drover.
 /// </summary>
 public sealed record PartView(
     string Kind,
@@ -137,7 +172,11 @@ public sealed record PartView(
     bool IsError = false,
     FileResponse? File = null,
     string? Url = null,
-    CardAnswer? Answer = null);
+    CardAnswer? Answer = null,
+    HandoffPartResponse? Handoff = null,
+    Guid? QuotedMessageId = null,
+    string? Author = null,
+    Guid? QuotedAuthorUserId = null);
 
 
 /// <summary>
@@ -192,6 +231,9 @@ public sealed record DelegationView(Guid ChildRunId, Guid ChildBotId, Guid? Chil
     public string? Outcome { get; init; }
 
     public string? Answer { get; init; }
+
+    /// <summary>The note in the target bot's main conversation, when the completed event named one.</summary>
+    public Guid? HandoffMessageId { get; init; }
 
     /// <summary>True while the child has not reported back.</summary>
     public bool IsOut => Outcome is null;

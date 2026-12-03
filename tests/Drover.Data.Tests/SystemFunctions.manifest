@@ -7,7 +7,7 @@
 sys.current_space()                  # Reads the space id the transaction was opened for
 sys.current_user_id()                # Reads the user id the transaction was opened for
 sys.everyone()                       # The all-zero audience that means every member of the space
-sys.claim_runs(text, integer)        # A worker leases runnable root runs across all spaces: queued, running with an expired lease, waiting with every approval answered, or waiting with a cancel request; returns ids only
+sys.claim_runs(text, integer)        # A worker leases runnable root runs across all spaces: queued, running with an expired lease, waiting with every approval answered, or waiting with a cancel request, after any live secret submission releases its session lock; returns ids only
 sys.find_user_for_sign_in(text)      # Sign-in knows an email and no space; returns the user id only
 sys.memberships_for_user()           # After sign-in, before a space is chosen: the spaces of the transaction's own user
 sys.resolve_oauth_state(text)        # An OAuth callback has no tenant; maps the hash of its state to a space and user
@@ -21,6 +21,7 @@ sys.queue_upload_deletion()         # A guarded trigger records the tenant ident
 sys.expired_uploads(integer, interval)  # Cleanup has no tenant: finds uploads older than the given interval that were never sent, bounded to 50 rows; returns space, audience, file, and thread ids only
 sys.claim_pending_upload_deletions(integer)  # Cleanup has no tenant: claims due stored-byte deletion receipts for five minutes, bounded to 50 rows; returns space, audience, and file ids only
 sys.claim_due_schedules(timestamp with time zone, timestamp with time zone, integer)  # The scheduler finds enabled schedules due in every space and moves each one's next_run_at to the caller's claim in the same statement; the caller's moment must be within an hour behind or a minute ahead of the database clock and the claim end at most an hour after it, so a schedule is claimed once per due time; returns space, schedule, and owner ids only, never a prompt
+sys.claim_due_initiative(timestamp with time zone, timestamp with time zone, integer)  # The initiative loop finds, in every space, the people whose change check or brief time is due and who are not paused and have not turned initiative off, and moves each due time to the caller's claim in the same statement; the caller's moment must be within an hour behind or a minute ahead of the database clock and the claim end at most an hour after it, so a check is claimed once per due time; returns space, bot, and person ids and whether the brief time was reached, never a setting
 sys.purge_expired(integer)           # Deletes expired OAuth flows and destroyed, unreferenced sandboxes across spaces
 sys.health()                         # Counts for the status page and the first-run check; no tenant data
 sys.applied_migration()              # The status page compares the newest applied migration with the build's own; returns one migration id, no tenant data

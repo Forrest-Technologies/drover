@@ -23,7 +23,11 @@ public partial class Dialog : Grid
     private protected Dialog(bool atEdge)
     {
         surface = new(this, atEdge);
-        surface.Closed += () => Open = false;
+        surface.Closed += () =>
+        {
+            Open = false;
+            Closed?.Invoke();
+        };
         Loaded += (_, _) => Show();
         Unloaded += (_, _) => surface.Hide();
         ActualThemeChanged += (_, _) => Show();
@@ -32,6 +36,8 @@ public partial class Dialog : Grid
     #endregion
 
     #region Properties
+
+    public event Action? Closed;
 
     public static readonly DependencyProperty OpenProperty = Dp.Register<Dialog, bool>(nameof(Open), false, dialog => dialog.Show());
 
