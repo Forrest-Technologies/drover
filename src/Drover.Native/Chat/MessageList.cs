@@ -154,6 +154,8 @@ public sealed class MessageList : Grid
             {
                 floor.MinHeight = scroller.ActualHeight;
                 scroller.InvalidateMeasure();
+                column.InvalidateArrange();
+                scroller.InvalidateArrange();
                 scroller.UpdateLayout();
                 KeepFoot();
             });

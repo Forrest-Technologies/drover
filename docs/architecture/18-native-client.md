@@ -686,9 +686,10 @@ details by event the same way, so a node or a control in its details keeps the f
 rest are shown as the reader comes to them; nothing is cut from the conversation. See [Long lists](#long-lists).
 
 A short conversation fills the viewport and rests at its foot. After the scroller changes size, the message
-floor's minimum height is updated after the scroller's layout pass, followed by a measure invalidation and layout
-flush. The browser reply smoke waits for stable message bounds and retries a semantic node with no bounds until
-its measurement timeout. While a person types a multi-line message, the focused composer remains the same input.
+floor's minimum height is updated after the scroller's layout pass, followed by measure and arrange invalidation
+on the scroller and message column, then a layout flush. This updates message bounds without rebuilding the page's
+semantic tree. The browser reply smoke waits for stable message bounds and retries a semantic node with no bounds
+until its measurement timeout. While a person types a multi-line message, the focused composer remains the same input.
 
 Message timestamps default to a 12-hour local clock for today's messages and calendar age for older messages.
 Appearance offers 24-hour clock and relative time as alternatives. The timestamp sits alongside short text or at
