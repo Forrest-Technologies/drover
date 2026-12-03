@@ -160,6 +160,74 @@ public sealed class BotLookTests : WorkspaceTest
     }
 
     [Fact]
+    public async Task An_animation_starts_from_a_picture_when_the_server_offers_no_image_model()
+    {
+        var fileId = Guid.CreateVersion7();
+        var api = Server.CreateApi();
+        Server.Answer("GET", $"{space}/bots/{botId}/look/options", new BotLookOffer(false, false, 4, 1024));
+        AnswerAnimation();
+        var editor = NewEditor(api, Bot(fileId));
+        await editor.Open(botId, null);
+        await editor.LookPart.Load();
+        editor.LookPart.ChooseMode(LookSectionViewModel.Animated);
+
+        editor.LookPart.CanStartFromPicture.Should().BeTrue("the picture is drawn on the server, which needs no image model");
+        editor.LookPart.CanDescribe.Should().BeFalse("describing a character does need one");
+        editor.LookPart.GenerationNotAllowed.Should().BeFalse("a bot with a picture to animate is not told about generation");
+        await editor.LookPart.StartFromPicture();
+
+        editor.LookPart.AnimationProblem.Should().BeNull();
+        editor.LookPart.PreviewOpen.Should().BeTrue();
+        editor.LookPart.AnimatedStates.Select(state => state.State).Should().Equal(BotLookStates.All);
+        var sent = Server.Requests.Where(request => request.Path.EndsWith("/look/animation", StringComparison.Ordinal)).Single();
+        JsonSerializer.Deserialize<StartAnimatedLookRequest>(sent.Body, JsonSerializerOptions.Web)!
+            .PictureFileId.Should().Be(fileId);
+        sent.Body.Should().NotContainEquivalentOf("connectionId").And.NotContainEquivalentOf("\"model\"");
+        Server.Requests.Where(request => request.Path.Contains("/states/", StringComparison.Ordinal))
+            .Select(request => request.Path[(request.Path.LastIndexOf('/') + 1)..])
+            .Should().Equal(BotLookStates.All);
+        Server.Requests.Should().NotContain(request => request.Path.EndsWith("/look/generate", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_bot_with_no_picture_is_told_that_describing_a_character_needs_a_model()
+    {
+        var api = Server.CreateApi();
+        Server.Answer("GET", $"{space}/bots/{botId}/look/options", new BotLookOffer(true, false, 4, 1024));
+        var editor = NewEditor(api, Bot(null));
+        await editor.Open(botId, null);
+        await editor.LookPart.Load();
+        editor.LookPart.ChooseMode(LookSectionViewModel.Animated);
+
+        editor.LookPart.CanStartFromPicture.Should().BeFalse("there is no picture to animate");
+        editor.LookPart.MissingImageModel.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task The_in_use_view_plays_a_states_own_frames_and_falls_back_for_a_sheet_without_it()
+    {
+        var api = Server.CreateApi();
+        var editor = NewEditor(api, Bot(Guid.CreateVersion7()));
+        await editor.Open(botId, null);
+        SpriteSheetBody sheet = new(
+            64,
+            64,
+            new Dictionary<string, IReadOnlyList<SpriteFrameBody>>
+            {
+                [BotLookStates.Rest] = [new(0, 1000)],
+                [BotLookStates.Writing] = [new(1, 110), new(2, 110)],
+                [BotLookStates.Yes] = [new(3, 80), new(4, 80)],
+            });
+        editor.Edit(draft => draft.Avatar = draft.Avatar with { SheetFileId = Guid.CreateVersion7(), Sheet = sheet });
+
+        editor.LookPart.AnimationFrames(BotLookStates.Yes).Select(frame => frame.Frame).Should().Equal(3, 4);
+        editor.LookPart.AnimationFrames(BotLookStates.Talking).Select(frame => frame.Frame).Should().Equal(
+            1,
+            2);
+        editor.LookPart.AnimationFrames(BotLookStates.No).Select(frame => frame.Frame).Should().Equal(0);
+    }
+
+    [Fact]
     public void A_pictured_bot_shows_its_state_by_a_ring_and_in_words()
     {
         BotLookState.RingToken(AvatarState.Thinking).Should().Be("DvIon");
@@ -234,6 +302,27 @@ public sealed class BotLookTests : WorkspaceTest
         Server.Answer("GET", $"{space}/bots/{botId}/definition", Detail(bot));
         Server.Answer("GET", $"{space}/model-connections", (ModelConnectionSummary[])[Connection]);
         Server.Answer("GET", $"{space}/bots", (BotSummary[])[bot]);
+    }
+
+    // The server draws a state at once and returns every state drawn so far.
+    private void AnswerAnimation()
+    {
+        const string Id = "preview-one";
+        Server.Answer(
+            "POST",
+            $"{space}/bots/{botId}/look/animation",
+            new AnimatedLookPreviewBody(Id, [], BotLookStates.Run));
+        for (var index = 0; index < BotLookStates.All.Count; index++)
+        {
+            var made = BotLookStates.All.Take(index + 1).ToList();
+            Server.Answer(
+                "POST",
+                $"{space}/bots/{botId}/look/animation/{Id}/states/{BotLookStates.All[index]}",
+                new AnimatedLookPreviewBody(
+                    Id,
+                    [.. made.Select(state => new AnimatedLookStatePreview(state, [new("image/png", "AAAA")], 100))],
+                    [.. BotLookStates.Run.Where(state => !made.Contains(state))]));
+        }
     }
 
     private void AnswerWorkspace(BotSummary bot, ThreadSummary thread)

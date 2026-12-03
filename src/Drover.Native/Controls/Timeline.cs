@@ -525,17 +525,8 @@ public sealed class Timeline : StackPanel
         _ => isOpen ? "DvText3" : null,
     };
 
-    private AvatarState HeadState(int lane)
-    {
-        var live = Model.Nodes.Where(node => node.Lane == lane && node.Event.State is TimelineState.Live).Select(node => node.Event).ToList();
-        return live switch
-        {
-            _ when live.Any(item => item.Kind is TimelineKind.Tool) => AvatarState.Tool,
-            _ when live.Any(item => item is { Kind: TimelineKind.Step, Writing: true }) => AvatarState.Writing,
-            _ when live.Any(item => item.Kind is TimelineKind.Step) => AvatarState.Thinking,
-            _ => AvatarState.Rest,
-        };
-    }
+    private AvatarState HeadState(int lane) =>
+        BotLookDriver.Of([.. Model.Nodes.Where(node => node.Lane == lane).Select(node => node.Event)]);
 
     private void OnKey(TimelineNode node, KeyRoutedEventArgs key)
     {

@@ -18,6 +18,14 @@ public sealed class BotLookGenerationService(
 
     internal const int MaxDescriptionCharacters = 1500;
 
+    /// <summary>
+    /// Added to what the person typed, on the server, so the picture can be cut out for an animated look: a
+    /// centered head and shoulders portrait facing the viewer on a plain, flat background, with no text. The person's
+    /// own words are never changed in the interface.
+    /// </summary>
+    internal const string HeadshotRequest =
+        "A centered head and shoulders portrait, facing the viewer, on a plain flat background. No text.";
+
     #endregion
 
     #region Public Methods
@@ -102,9 +110,8 @@ public sealed class BotLookGenerationService(
             var (generated, failure) = await GenerateOnce(
                 prepared,
                 ready,
-                description,
+                $"{description} {HeadshotRequest}",
                 "1024x1024",
-                null,
                 userId,
                 cancellationToken);
             if (failure is not null)
@@ -128,67 +135,6 @@ public sealed class BotLookGenerationService(
         return (new GeneratedBotLookOptions(options), null);
     }
 
-    /// <summary>
-    /// Makes one frame of an animated look from the same character description, with the accepted picture as the
-    /// reference where the model connection takes one. Usage is recorded for the space like any generated picture.
-    /// </summary>
-    public async Task<(ModelImageResult? Frame, string? Problem)> GenerateFrame(
-        Guid botId,
-        string description,
-        string prompt,
-        string size,
-        Guid userId,
-        Guid? connectionId,
-        string? model,
-        ModelReferenceImage? reference,
-        CancellationToken cancellationToken)
-    {
-        if (!deployment.Value.Rules.AllowImageGeneration)
-        {
-            return (null, "This server does not allow generating pictures.");
-        }
-
-        var character = description.Trim();
-        if (character.Length > MaxDescriptionCharacters)
-        {
-            return (null, $"Write a description of up to {MaxDescriptionCharacters} characters.");
-        }
-
-        if (RealPersonLook.Refuses(character))
-        {
-            return (
-                null,
-                string.Join(
-                    ' ',
-                    [
-                        "DroverHand cannot generate a likeness of a real, named person.",
-                        "Describe a made-up person or character.",
-                    ]));
-        }
-
-        await images.RefreshMissingModels(botId, cancellationToken);
-        var prepared = await Prepare(
-            botId,
-            new GenerateBotLookRequest(character, 1)
-            {
-                ConnectionId = connectionId,
-                Model = model,
-            },
-            cancellationToken);
-        if (prepared.Problem is { } problem)
-        {
-            return (null, problem);
-        }
-
-        var ready = await credentials.Ready(prepared.Credential!, cancellationToken);
-        if (ready.Problem is not null)
-        {
-            return (null, $"The image could not be generated. {ready.Message}");
-        }
-
-        return await GenerateOnce(prepared, ready, prompt, size, reference, userId, cancellationToken);
-    }
-
     #endregion
 
     #region Private Methods
@@ -198,7 +144,6 @@ public sealed class BotLookGenerationService(
         ModelCredential ready,
         string prompt,
         string size,
-        ModelReferenceImage? reference,
         Guid userId,
         CancellationToken cancellationToken)
     {
@@ -219,10 +164,7 @@ public sealed class BotLookGenerationService(
                     prompt,
                     prepared.Model!,
                     size,
-                    deployment.Value.Rules.MaxFileBytes)
-                {
-                    Reference = prepared.Generator.AcceptsReferenceImage ? reference : null,
-                },
+                    deployment.Value.Rules.MaxFileBytes),
                 cancellationToken);
         }
         catch (ModelProviderException failure)

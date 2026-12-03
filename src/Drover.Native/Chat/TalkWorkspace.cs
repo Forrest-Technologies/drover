@@ -582,6 +582,7 @@ internal sealed class TalkWorkspace : Grid
             crew.SelectedId = model.Shown?.Id;
             crew.Working = model.WorkingBots;
             crew.ForYou = model.ForYou;
+            crew.Looks = model.Looks;
             crew.Handoffs = model.Handoffs;
         }
 

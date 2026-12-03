@@ -75,6 +75,84 @@ public sealed class AnimatedLookTests
         player.Moves.Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData(AvatarState.Yes, 16)]
+    [InlineData(AvatarState.No, 18)]
+    [InlineData(AvatarState.Excited, 20)]
+    [InlineData(AvatarState.Curious, 22)]
+    [InlineData(AvatarState.Sorry, 24)]
+    public void An_expression_plays_its_own_frames_once_and_then_holds(AvatarState state, int first)
+    {
+        var player = new SpriteSheetPlayer(sheet);
+
+        player.Show(state, reducedMotion: false, size: 96);
+
+        player.CurrentFrame!.Frame.Should().Be(first, "a sheet that has the expression plays it, not the run state it falls back to");
+        player.Moves.Should().BeTrue();
+        player.Finished.Should().BeFalse();
+        player.Advance(TimeSpan.FromMilliseconds(5000)).Should().BeTrue();
+        player.CurrentFrame!.Frame.Should().Be(first + 1, "one pass, then the last frame holds");
+        player.Moves.Should().BeFalse();
+        player.Finished.Should().BeTrue("the avatar goes back to its run state now");
+    }
+
+    [Fact]
+    public void Talking_has_its_own_loop_that_does_not_end()
+    {
+        var player = new SpriteSheetPlayer(sheet);
+
+        player.Show(AvatarState.Talking, reducedMotion: false, size: 96);
+        player.CurrentFrame!.Frame.Should().Be(14);
+        player.Advance(TimeSpan.FromMilliseconds(120)).Should().BeTrue();
+        player.Advance(TimeSpan.FromMilliseconds(120)).Should().BeTrue();
+
+        player.CurrentFrame!.Frame.Should().Be(14);
+        player.Moves.Should().BeTrue();
+        player.Finished.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_sheet_without_expressions_plays_the_run_state_each_one_falls_back_to()
+    {
+        var run = new SpriteSheetBody(
+            64,
+            64,
+            sheet.States.Where(entry => BotLookStates.Run.Contains(entry.Key)).ToDictionary());
+        var player = new SpriteSheetPlayer(run);
+
+        player.Show(AvatarState.Talking, reducedMotion: false, size: 96);
+        player.CurrentFrame!.Frame.Should().Be(4, "Talking falls back to Writing");
+        player.Moves.Should().BeTrue();
+
+        player.Show(AvatarState.Yes, reducedMotion: false, size: 96);
+        player.CurrentFrame!.Frame.Should().Be(0, "an expression with no frames shows Rest");
+        player.Moves.Should().BeFalse("Rest never moves");
+    }
+
+    [Fact]
+    public void Rest_never_moves_even_when_its_sheet_has_more_than_one_frame()
+    {
+        var player = new SpriteSheetPlayer(sheet);
+
+        player.Show(AvatarState.Rest, reducedMotion: false, size: 96);
+
+        player.Moves.Should().BeFalse();
+        player.Advance(TimeSpan.FromSeconds(10)).Should().BeFalse();
+        player.CurrentFrame!.Frame.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_long_pause_in_the_clock_skips_whole_loops_and_lands_on_the_right_frame()
+    {
+        var player = new SpriteSheetPlayer(sheet);
+        player.Show(AvatarState.Thinking, reducedMotion: false, size: 96);
+
+        player.Advance(TimeSpan.FromMilliseconds(3 * 400 + 200));
+
+        player.CurrentFrame!.Frame.Should().Be(3, "three whole loops of 400 ms and the first frame's 200 ms");
+        player.Finished.Should().BeFalse();
+    }
+
     [Fact]
     public void Below_24_px_one_still_frame_is_shown()
     {

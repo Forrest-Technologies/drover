@@ -298,7 +298,7 @@ public sealed class LookSectionView : EditorPart
             part.IsAnimated && !part.HasAnimation && !part.MakingAnimation && !part.PreviewOpen);
         makeFromPicture.Visibility = Shown(part.CanStartFromPicture);
         describeCharacter.Visibility = Shown(canDescribe);
-        making.Text = part.MakingState is { } makingState ? $"Making the frames for {makingState}." : "Making the frames.";
+        making.Text = part.MakingState is { } makingState ? $"Drawing the frames for {makingState}." : "Drawing the frames.";
         making.Visibility = stopAnimation.Visibility = Shown(part.MakingAnimation);
         animatedHead.BotName = Editor.ShownName;
         animatedHead.Hue = Editor.Hue;
@@ -446,19 +446,19 @@ public sealed class LookSectionView : EditorPart
         if (part.AnimatedStates.Count == 0)
         {
             previewTiles.Children.Add(Styles.Text(
-                part.MakingState is { } making ? $"Making the frames for {making}." : "Making the frames.",
+                part.MakingState is { } making ? $"Drawing the frames for {making}." : "Drawing the frames.",
                 "DvTextSecondary"));
             return;
         }
 
         foreach (var state in part.AnimatedStates)
         {
-            previewTiles.Children.Add(new AnimatedStateTile(state, () => _ = Editor.LookPart.MakeAgain(state.State)));
+            previewTiles.Children.Add(new AnimatedStateTile(state));
         }
 
         foreach (var missing in part.MissingAnimationStates)
         {
-            previewTiles.Children.Add(Styles.Text($"Making the frames for {missing}.", "DvTextSecondary"));
+            previewTiles.Children.Add(Styles.Text($"Drawing the frames for {missing}.", "DvTextSecondary"));
         }
     }
 
@@ -502,11 +502,15 @@ public sealed class LookSectionView : EditorPart
     #endregion
 }
 
+/// <summary>
+/// One state of an animation preview. It plays the state's frames with the player and the timing the bot's head uses:
+/// the state's own frame time, Idle holding its last frame, Rest its one frame, and the rest looping.
+/// </summary>
 internal sealed class AnimatedStateTile : StackPanel
 {
     #region Private Fields
 
-    private readonly IReadOnlyList<byte[]> pictures;
+    private readonly IReadOnlyList<SKBitmap> frames;
 
     private readonly LookPicturePreview preview = new()
     {
@@ -516,40 +520,34 @@ internal sealed class AnimatedStateTile : StackPanel
 
     private readonly AvatarSheetClock clock;
 
-    private readonly bool once;
+    private readonly SpriteSheetPlayer player;
 
-    private readonly bool still;
-
-    private int index;
+    private readonly AvatarState state;
 
     #endregion
 
     #region Constructors
 
-    public AnimatedStateTile(AnimatedLookStatePreview state, Action makeAgain)
+    public AnimatedStateTile(AnimatedLookStatePreview made)
     {
         Orientation = Orientation.Vertical;
         Spacing = Tokens.Number("DvSpace1");
-        pictures = [.. state.Frames.Select(frame => Convert.FromBase64String(frame.Data))];
-        once = state.State == BotLookStates.Idle;
-        still = state.State == BotLookStates.Rest;
+        frames = [.. made.Frames.Select(frame => SKBitmap.Decode(Convert.FromBase64String(frame.Data))).OfType<SKBitmap>()];
+        state = Enum.Parse<AvatarState>(made.State);
+        player = new SpriteSheetPlayer(made.ToSheet());
         clock = new AvatarSheetClock(Next);
-        AutomationProperties.SetName(this, $"{state.State}, {BotLookState.FramesName(pictures.Count)}");
+        AutomationProperties.SetName(this, $"{made.State}, {BotLookState.FramesName(frames.Count)}");
         Children.Add(preview);
-        Children.Add(Styles.Text(state.State, "DvTextCaption"));
-        if (state.Note is { } note)
+        Children.Add(Styles.Text(made.State, "DvTextCaption"));
+        if (made.Note is { } note)
         {
             Children.Add(Styles.Text(note, "DvTextSecondary"));
         }
 
         var again = new IconButton { Icon = IconName.Play, Label = "Play again" };
         again.Click += (_, _) => Restart();
-        var remake = new IconButton { Icon = IconName.Regenerate, Label = "Make again" };
-        remake.Click += (_, _) => makeAgain();
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.Number("DvSpace2") };
-        actions.Children.Add(again);
-        actions.Children.Add(remake);
-        Children.Add(actions);
+        Children.Add(again);
+        Unloaded += (_, _) => clock.Stop();
         Restart();
     }
 
@@ -559,14 +557,14 @@ internal sealed class AnimatedStateTile : StackPanel
 
     private void Restart()
     {
-        if (pictures.Count == 0)
+        if (frames.Count == 0)
         {
             return;
         }
 
-        index = 0;
-        preview.Show(pictures[0]);
-        if (pictures.Count > 1 && !still && !Motion.IsReduced)
+        player.Show(state, Motion.IsReduced, (int)Tokens.Number("DvAvatar96"));
+        Draw();
+        if (player.Moves)
         {
             clock.Start();
         }
@@ -576,28 +574,25 @@ internal sealed class AnimatedStateTile : StackPanel
         }
     }
 
-    private void Next()
+    private void Next(TimeSpan elapsed)
     {
-        if (pictures.Count <= 1)
+        if (player.Advance(elapsed))
         {
-            clock.Stop();
-            return;
+            Draw();
         }
 
-        if (index + 1 < pictures.Count)
-        {
-            index++;
-        }
-        else if (once)
+        if (!player.Moves)
         {
             clock.Stop();
         }
-        else
-        {
-            index = 0;
-        }
+    }
 
-        preview.Show(pictures[index]);
+    private void Draw()
+    {
+        if (player.CurrentFrame is { } frame && frame.Frame < frames.Count)
+        {
+            preview.Show(frames[frame.Frame]);
+        }
     }
 
     #endregion
@@ -611,14 +606,27 @@ internal sealed class LookPicturePreview : SKCanvasElement
 
     private SKBitmap? bitmap;
 
+    // A picture decoded here is disposed with it. One a tile lent for its frames is the tile's.
+    private bool owns;
+
     #endregion
 
     #region Public Methods
 
     public void Show(byte[]? bytes)
     {
-        bitmap?.Dispose();
+        Release();
         bitmap = bytes is null ? null : SKBitmap.Decode(bytes);
+        owns = bitmap is not null;
+        Invalidate();
+    }
+
+    /// <summary>Draws a bitmap that stays the caller's, as each frame of a tile that plays its frames in turn.</summary>
+    public void Show(SKBitmap? lent)
+    {
+        Release();
+        bitmap = lent;
+        owns = false;
         Invalidate();
     }
 
@@ -641,6 +649,18 @@ internal sealed class LookPicturePreview : SKCanvasElement
 
         var destination = new SKRect(0, 0, (float)area.Width, (float)area.Height);
         canvas.DrawBitmap(image, destination, sampling);
+    }
+
+    #endregion
+
+    #region Private Methods
+
+    private void Release()
+    {
+        if (owns)
+        {
+            bitmap?.Dispose();
+        }
     }
 
     #endregion

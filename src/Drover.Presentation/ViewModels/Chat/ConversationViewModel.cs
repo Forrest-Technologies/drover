@@ -26,6 +26,10 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
     private readonly ConversationDisplaySettings? display;
 
+    private readonly BotLookDriver look;
+
+    private readonly TimeProvider time;
+
     private readonly AttachmentDraft draft = new();
 
     // The notes forgotten from this conversation's cards, so each card says so, and says so no longer once undone.
@@ -97,6 +101,11 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
     private Takeover? reportedTakeover;
 
+    private AvatarState reportedLook = AvatarState.Rest;
+
+    // Wakes the head when ten minutes have passed since the last run ended, so it settles to Idle with no event to say so.
+    private ITimer? idleTimer;
+
     private ImmutableDictionary<Guid, Handoff> reportedHandoffs = [];
 
     private bool started;
@@ -119,10 +128,13 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         IUiThread ui,
         ILogger<ConversationViewModel> logger,
         ConversationParameters parameters,
-        ConversationDisplaySettings? display = null)
+        ConversationDisplaySettings? display = null,
+        TimeProvider? time = null)
     {
         (this.api, this.session, this.toasts, this.inbox, this.ui, this.logger, this.parameters) = (api, session, toasts, inbox, ui, logger, parameters);
         this.display = display;
+        this.time = time ?? TimeProvider.System;
+        look = new BotLookDriver(this.time);
         display?.PropertyChanged += DisplayChanged;
 
         Composer.RecentModels = () => session.Current is { } person && display is not null
@@ -160,15 +172,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     /// <summary>The bot this conversation is with.</summary>
     public BotSummary Bot => parameters.Bot;
 
-    public AvatarState LookState => Failure is not null
-        ? AvatarState.Failed
-        : List.Live.Edge switch
-        {
-            LiveEdge.Tool => AvatarState.Tool,
-            LiveEdge.Writing => AvatarState.Writing,
-            LiveEdge.Thinking => AvatarState.Thinking,
-            _ => AvatarState.Rest,
-        };
+    /// <summary>What the bot's head does: its run, a wait for the person, a failure, or rest and then idle.</summary>
+    public AvatarState LookState => loading ? AvatarState.Rest : look.StateOf(LookFacts());
 
     public bool Main => parameters.Main;
 
@@ -278,6 +283,9 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     /// <summary>The request for the person at the bot's screen that waits here changed, or none waits any more.</summary>
     public Func<Takeover?, Task>? OnTakeoverChanged { get; set; }
 
+    /// <summary>What the bot's head does here changed: it waits for the person, works, fails, rests or goes idle.</summary>
+    public Func<AvatarState, Task>? OnLookChanged { get; set; }
+
     private Guid SpaceId => session.Space?.Id ?? throw new InvalidOperationException("A signed-in person always has a space.");
 
     private bool Busy => Working && run?.Status is not "waiting";
@@ -304,6 +312,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         display?.PropertyChanged -= DisplayChanged;
 
         Composer.TakesFiles = false;
+        idleTimer?.Dispose();
         watch?.Cancel();
         watch?.Dispose();
         leaving.Cancel();
@@ -467,6 +476,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         markedOnOpen = parameters.Opened;
         loading = false;
         Changed();
+        SettleLook();
         await MarkSeen();
     }
 
@@ -1586,6 +1596,60 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
             reportedTakeover = waiting;
             await Tell(OnTakeoverChanged, waiting);
         }
+
+        await ReportLook();
+    }
+
+    // The head waits for a person while a call awaits approval, the person is asked to take over, or the bot asked a
+    // question, and the run is not working then. It is told each time the state changes, and once more when ten
+    // quiet minutes make it idle.
+    private BotLookFacts LookFacts() =>
+        new(
+            Working,
+            Waiting || Messages.AllTools().Any(tool => tool.Phase is ToolPhase.WaitingForYou || tool.Takeover is { Waits: true }),
+            Failure is not null,
+            List.Live.Edge switch
+            {
+                LiveEdge.Tool => AvatarState.Tool,
+                LiveEdge.Writing => AvatarState.Writing,
+                _ => AvatarState.Thinking,
+            },
+            List.Live.EndedAt);
+
+    // The first state after a read is shown by the screen redrawing for the read itself, so it is taken without a
+    // report. Only the idle clock needs starting.
+    private void SettleLook()
+    {
+        reportedLook = LookState;
+        ScheduleIdle(LookFacts());
+    }
+
+    private async Task ReportLook()
+    {
+        var facts = LookFacts();
+        var state = LookState;
+        ScheduleIdle(facts);
+        if (state != reportedLook)
+        {
+            reportedLook = state;
+            await Tell(OnLookChanged, state);
+        }
+    }
+
+    private void ScheduleIdle(BotLookFacts facts)
+    {
+        idleTimer?.Dispose();
+        idleTimer = null;
+        if (gone || loading || look.UntilIdle(facts) is not { } wait || wait <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        idleTimer = time.CreateTimer(
+            _ => ui.Post(() => _ = ReportLook()),
+            null,
+            wait + TimeSpan.FromMilliseconds(50),
+            Timeout.InfiniteTimeSpan);
     }
 
     private static Task Tell<T>(Func<T, Task>? listener, T value) => listener?.Invoke(value) ?? Task.CompletedTask;

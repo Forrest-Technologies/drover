@@ -56,6 +56,8 @@ public sealed class LookSectionViewModel(
 
     public bool IsAnimated => Mode == Animated;
 
+    private bool NeedsGeneration => IsGenerate || (IsAnimated && !HasPicture);
+
     private bool GenerationReady => Offer is { GenerationAllowed: true, HasImageModel: true };
 
     /// <summary>Whether the description field and the generate button are shown.</summary>
@@ -64,11 +66,14 @@ public sealed class LookSectionViewModel(
     /// <summary>Whether the description field and the Describe a character button are shown.</summary>
     public bool CanDescribe => IsAnimated && GenerationReady;
 
-    /// <summary>Whether the section says that no model in the space makes images.</summary>
-    public bool MissingImageModel => (IsGenerate || IsAnimated) && Offer is { GenerationAllowed: true, HasImageModel: false };
+    /// <summary>
+    /// Whether the section says that no model in the space makes images. An animation made from a picture needs none,
+    /// so with a picture in hand only picking a picture to generate says it.
+    /// </summary>
+    public bool MissingImageModel => NeedsGeneration && Offer is { GenerationAllowed: true, HasImageModel: false };
 
-    /// <summary>Whether the section says that the server does not allow generating pictures.</summary>
-    public bool GenerationNotAllowed => (IsGenerate || IsAnimated) && Offer is { GenerationAllowed: false };
+    /// <summary>Whether the section says that the server does not allow generating pictures. Not said to a bot that has a picture to animate.</summary>
+    public bool GenerationNotAllowed => NeedsGeneration && Offer is { GenerationAllowed: false };
 
     public bool HasPicture => editor.Draft?.Avatar.FileId is not null || pending is not null;
 
@@ -79,7 +84,11 @@ public sealed class LookSectionViewModel(
     public string? AnimationSheetAddress =>
         editor.Draft?.Avatar.SheetFileId is { } sheet ? api.FileAddress(editor.SpaceId, sheet) : null;
 
-    public bool CanStartFromPicture => IsAnimated && HasPicture && GenerationReady && !MakingAnimation;
+    /// <summary>
+    /// An animation is drawn from the picture on the server, with no image model and no image generation rule, so a
+    /// picture is all it needs. Only describing a character needs a model.
+    /// </summary>
+    public bool CanStartFromPicture => IsAnimated && HasPicture && !MakingAnimation;
 
     public bool MakingAnimation => startingAnimation || makingState is not null;
 
@@ -308,51 +317,12 @@ public sealed class LookSectionViewModel(
         editor.Notify();
     }
 
-    /// <summary>Makes every frame for a bot picture already kept or held in the draft.</summary>
+    /// <summary>Draws every state from a bot picture already kept or held in the draft. It needs no image model.</summary>
     public Task StartFromPicture() =>
         HasPicture ? StartAnimation(pending, pending is null ? editor.Draft?.Avatar.FileId : null) : Task.CompletedTask;
 
     /// <summary>Asks the image model for picture options from the description.</summary>
     public Task DescribeCharacter() => GenerateOptions();
-
-    public async Task MakeAgain(string state)
-    {
-        if (preview is null || MakingAnimation)
-        {
-            return;
-        }
-
-        using var work = new CancellationTokenSource();
-        cancelMaking = work.CancelAsync;
-        var token = work.Token;
-        makingState = state;
-        animationProblem = null;
-        editor.Notify();
-        try
-        {
-            preview = await api.GenerateBotAnimationState(
-                editor.SpaceId,
-                editor.BotId,
-                preview.Id,
-                state,
-                token);
-        }
-        catch (OperationCanceledException exception)
-        {
-            logger.LogDebug(exception, "Making {State} again was stopped", state);
-        }
-        catch (Exception exception) when (Failures.IsReportable(exception))
-        {
-            logger.LogWarning(exception, "The frames for {State} could not be made again", state);
-            animationProblem = Failures.Sentence(exception);
-        }
-        finally
-        {
-            cancelMaking = null;
-            makingState = null;
-            editor.Notify();
-        }
-    }
 
     public async Task StopAnimation()
     {
@@ -446,9 +416,11 @@ public sealed class LookSectionViewModel(
         editor.Notify();
     }
 
+    /// <summary>A state's own frames, or those of the run state a sheet without it falls back to.</summary>
     public IReadOnlyList<SpriteFrameBody> AnimationFrames(string state) =>
-        AnimationSheet is { } sheet && sheet.States.TryGetValue(BotLookStates.FallbackFor(state), out var frames)
-            ? frames
+        AnimationSheet is { } sheet
+            ? sheet.States.TryGetValue(state, out var own) && own.Count > 0 ? own
+            : sheet.States.TryGetValue(BotLookStates.FallbackFor(state), out var frames) ? frames : []
             : [];
 
     #endregion
@@ -457,7 +429,7 @@ public sealed class LookSectionViewModel(
 
     private async Task StartAnimation(byte[]? picture, Guid? fileId)
     {
-        if (!GenerationReady || MakingAnimation)
+        if (MakingAnimation)
         {
             return;
         }
@@ -485,11 +457,7 @@ public sealed class LookSectionViewModel(
                 new StartAnimatedLookRequest(
                     Description,
                     picture is null ? null : Convert.ToBase64String(picture),
-                    fileId)
-                {
-                    ConnectionId = ImageModel?.ConnectionId,
-                    Model = ImageModel?.Model,
-                },
+                    fileId),
                 token);
             editor.Notify();
             while (preview is { } current

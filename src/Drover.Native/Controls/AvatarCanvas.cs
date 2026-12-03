@@ -249,33 +249,65 @@ internal sealed class AvatarCanvas : SKCanvasElement
 }
 
 
-/// <summary>The clock of one animated sheet, kept in the avatar's own animation file so nothing else ticks.</summary>
+/// <summary>
+/// The clock of one animated sheet, kept in the avatar's own animation file so nothing else ticks. It ticks about
+/// every 33 ms and says how long it really was since the last tick, which a busy interface makes longer than that.
+/// </summary>
 internal sealed class AvatarSheetClock
 {
     #region Private Fields
 
+    // A tick after a long pause (a suspended app, a stalled interface) counts as this much at most, so the loop picks
+    // up where it was and does not run through its states in one jump.
+    private static readonly TimeSpan longest = TimeSpan.FromSeconds(1);
+
     private readonly DispatcherTimer clock;
+
+    private readonly System.Diagnostics.Stopwatch watch = new();
+
+    private TimeSpan last;
 
     #endregion
 
     #region Constructors
 
-    public AvatarSheetClock(Action tick)
+    public AvatarSheetClock(Action<TimeSpan> tick)
     {
         clock = new() { Interval = Frame };
-        clock.Tick += (_, _) => tick();
+        clock.Tick += (_, _) =>
+        {
+            var now = watch.Elapsed;
+            var elapsed = now - last;
+            last = now;
+            tick(elapsed > longest ? longest : elapsed);
+        };
     }
 
     #endregion
 
     #region Public Methods
 
-    /// <summary>The time one frame of a sheet shows between clock ticks.</summary>
+    /// <summary>The time between clock ticks. A tick says how long it really took.</summary>
     public static TimeSpan Frame => TimeSpan.FromMilliseconds(33);
 
-    public void Start() => clock.Start();
+    /// <summary>Starts the clock, or leaves it running: the time since the last tick is not lost.</summary>
+    public void Start()
+    {
+        if (clock.IsEnabled)
+        {
+            return;
+        }
 
-    public void Stop() => clock.Stop();
+        last = TimeSpan.Zero;
+        watch.Restart();
+        clock.Start();
+    }
+
+    public void Stop()
+    {
+        clock.Stop();
+        watch.Stop();
+    }
 
     #endregion
 }

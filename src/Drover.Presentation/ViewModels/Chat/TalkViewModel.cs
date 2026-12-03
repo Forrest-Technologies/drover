@@ -13,7 +13,8 @@ public sealed class TalkViewModel(
     ShareInbox inbox,
     IUiThread ui,
     ILoggerFactory loggers,
-    ConversationDisplaySettings? display = null) : ObservableObject, IDisposable
+    ConversationDisplaySettings? display = null,
+    TimeProvider? time = null) : ObservableObject, IDisposable
 {
     #region Private Fields
 
@@ -42,6 +43,8 @@ public sealed class TalkViewModel(
     private const string AtSide = "side";
 
     private readonly ILogger<TalkViewModel> logger = loggers.CreateLogger<TalkViewModel>();
+
+    private readonly BotLookDriver look = new(time ?? TimeProvider.System);
 
     private readonly Dictionary<Guid, ThreadSummary> threads = [];
 
@@ -256,6 +259,32 @@ public sealed class TalkViewModel(
             .Concat(mainBusy && Shown is not null ? [Shown.Id] : [])
             .Concat(Handoffs.Where(pair => pair.Value is Handoff.Working).Select(pair => pair.Key))
             .ToHashSet();
+
+    /// <summary>
+    /// What each bot's head does in the crew column: waiting for the person, working, failed, resting, or idle once ten
+    /// minutes have passed since the bot's last run ended in any of its threads with the person. Idle changes with the
+    /// clock only, so it shows the next time the column is drawn after that.
+    /// </summary>
+    public IReadOnlyDictionary<Guid, AvatarState> Looks
+    {
+        get
+        {
+            var working = WorkingBots;
+            var forYou = ForYou;
+            var ended = threads.Values
+                .Where(thread => thread.LastRunTiming is not null)
+                .GroupBy(thread => thread.BotId)
+                .ToDictionary(group => group.Key, group => group.Max(thread => thread.LastRunTiming!.FinishedAt));
+            return (bots ?? []).ToDictionary(
+                bot => bot.Id,
+                bot => look.StateOf(new BotLookFacts(
+                    working.Contains(bot.Id),
+                    forYou.GetValueOrDefault(bot.Id) is Attention.WaitingForYou,
+                    forYou.GetValueOrDefault(bot.Id) is Attention.Failed,
+                    AvatarState.Thinking,
+                    ended.TryGetValue(bot.Id, out var at) ? at : null)));
+        }
+    }
 
     /// <summary>
     /// Work out wins over work that came back, so a bot both conversations handed work to shows it out. A side chat's
@@ -1025,6 +1054,7 @@ public sealed class TalkViewModel(
                 pane.OnHandoffsChanged = handoffs => Heard(() => mainHandoffs = handoffs);
                 pane.OnOpenScreen = takeover => Heard(() => ScreenTakenOver(takeover));
                 pane.OnTakeoverChanged = takeover => Heard(() => MainTakeoverChanged(takeover));
+                pane.OnLookChanged = _ => Heard(() => { });
             });
 
         WorkPane = Keep(
@@ -1086,7 +1116,7 @@ public sealed class TalkViewModel(
         if (current is null || !Equals(key, wanted))
         {
             current?.Dispose();
-            current = new(api, session, toasts, inbox, ui, loggers.CreateLogger<ConversationViewModel>(), next, display);
+            current = new(api, session, toasts, inbox, ui, loggers.CreateLogger<ConversationViewModel>(), next, display, time);
             listen(current);
             key = wanted;
         }

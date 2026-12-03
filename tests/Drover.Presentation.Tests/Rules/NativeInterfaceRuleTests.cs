@@ -224,6 +224,28 @@ public sealed partial class NativeInterfaceRuleTests
     }
 
     [Fact]
+    public void A_bots_picture_is_read_through_the_apps_client_and_never_handed_to_an_image_control_as_an_address()
+    {
+        // The address of a stored file names a placeholder host. Only the app's client turns it into the server with the
+        // person's sign-in, so an image control that fetches it on its own gets nothing.
+        var found = from file in Repository.NativeFiles(".cs")
+                    where file.Path is "Controls/Avatar.cs" or "Pages/Bots/Parts/LookSectionView.cs"
+                    from match in AddressedBitmap().Matches(file.Text).Cast<Match>()
+                    select $"{file.Path}: {match.Value}";
+
+        found.Should().BeEmpty("a picture's bytes come from DroverApi.ReadPictureBytes through AvatarPictures");
+    }
+
+    [Fact]
+    public void The_avatars_sheet_has_no_plate_and_no_circle_unless_it_is_asked_for()
+    {
+        var avatar = Repository.NativeFiles(".cs").Single(file => file.Path == "Controls/Avatar.cs").Text;
+
+        avatar.Should().NotContain("Pill.Round(sheetFrame)", "an animated look stands on the surface behind it");
+        avatar.Should().Contain("AvatarShape.Square", "the shape is a property, and the default is the square");
+    }
+
+    [Fact]
     public void The_interface_names_no_other_product()
     {
         var found = from file in Repository.NativeFiles(".xaml", ".cs")
@@ -817,6 +839,9 @@ public sealed partial class NativeInterfaceRuleTests
 
     [GeneratedRegex(@"RepeatBehavior|DispatcherTimer|DispatcherQueueTimer|CompositionTarget\.Rendering")]
     private static partial Regex Looping();
+
+    [GeneratedRegex(@"BitmapImage\s*\(\s*new\s+Uri")]
+    private static partial Regex AddressedBitmap();
 
     [GeneratedRegex("\"(?:[^\"\\\\\\n]|\\\\.)*\"")]
     private static partial Regex StringLiteral();

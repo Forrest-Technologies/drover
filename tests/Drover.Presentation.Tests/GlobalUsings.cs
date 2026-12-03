@@ -51,6 +51,7 @@ global using Drover.Contracts.Tools;
 global using Drover.Contracts.Voice;
 global using Drover.Native.Chat;
 global using Drover.Native.Checks;
+global using Drover.Native.Controls;
 global using Drover.Native.Platform;
 global using Drover.Native.UITests;
 global using Drover.Presentation.Code;

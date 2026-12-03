@@ -246,6 +246,46 @@ public sealed partial class DroverApi
     public string FileAddress(Guid spaceId, Guid fileId, bool download = false) =>
         new Uri(http.BaseAddress!, $"{Space(spaceId)}/files/{fileId}{(download ? "?download=true" : string.Empty)}").ToString();
 
+    /// <summary>
+    /// A stored picture's bytes, read through the same client that signs every other call, so the address
+    /// <see cref="FileAddress"/> gave is reached with the person's sign-in. A picture over <paramref name="maxBytes"/>
+    /// is refused as too large before it is held, however big the server says it is.
+    /// </summary>
+    public async Task<byte[]> ReadPictureBytes(string address, long maxBytes, CancellationToken cancellationToken = default)
+    {
+        if (!TryConversationFile(address, out var spaceId, out var fileId))
+        {
+            throw new ArgumentException("A picture must be a file on the DroverHand server.", nameof(address));
+        }
+
+        using var response = await http.GetAsync(
+            $"{Space(spaceId)}/files/{fileId}",
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken);
+        await response.ThrowIfRefused(cancellationToken);
+        if (response.Content.Headers.ContentLength is { } length && length > maxBytes)
+        {
+            throw TooLarge();
+        }
+
+        await using var content = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var held = new MemoryStream();
+        const int ChunkBytes = 64 * 1024;
+        var buffer = new byte[ChunkBytes];
+        int read;
+        while ((read = await content.ReadAsync(buffer, cancellationToken)) > 0)
+        {
+            if (held.Length + read > maxBytes)
+            {
+                throw TooLarge();
+            }
+
+            await held.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+        }
+
+        return held.ToArray();
+    }
+
     /// <summary>The files the caller and the bot exchanged in the caller's conversations with it, newest first.</summary>
     public Task<IReadOnlyList<ExchangedFileResponse>> ListExchangedFiles(Guid spaceId, Guid botId, CancellationToken cancellationToken = default) =>
         Get<IReadOnlyList<ExchangedFileResponse>>($"{Space(spaceId)}/bots/{botId}/files", cancellationToken);
@@ -311,6 +351,12 @@ public sealed partial class DroverApi
         using var response = await http.SendAsync(request, cancellationToken);
         return await Read<T>(response, cancellationToken);
     }
+
+    private static DroverApiException TooLarge() =>
+        new(HttpStatusCode.RequestEntityTooLarge, "The picture is larger than this device shows.")
+        {
+            Refusal = FileRefusals.TooLarge,
+        };
 
     private bool TryConversationFile(string address, out Guid spaceId, out Guid fileId)
     {

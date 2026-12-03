@@ -40,6 +40,9 @@ public sealed class CrewList : Grid
     public static readonly DependencyProperty ForYouProperty = Dp.Register<CrewList, IReadOnlyDictionary<Guid, Attention>>(
         nameof(ForYou), ImmutableDictionary<Guid, Attention>.Empty, crew => crew.Show());
 
+    public static readonly DependencyProperty LooksProperty = Dp.Register<CrewList, IReadOnlyDictionary<Guid, AvatarState>>(
+        nameof(Looks), ImmutableDictionary<Guid, AvatarState>.Empty, crew => crew.Show());
+
     public static readonly DependencyProperty HandoffsProperty = Dp.Register<CrewList, IReadOnlyDictionary<Guid, Handoff>>(
         nameof(Handoffs), ImmutableDictionary<Guid, Handoff>.Empty, crew => crew.Show());
 
@@ -68,6 +71,13 @@ public sealed class CrewList : Grid
     {
         get => (IReadOnlyDictionary<Guid, Attention>)GetValue(ForYouProperty);
         set => SetValue(ForYouProperty, value);
+    }
+
+    /// <summary>What each bot's head does: waiting, working, failed, resting or idle. A bot that is not here rests.</summary>
+    public IReadOnlyDictionary<Guid, AvatarState> Looks
+    {
+        get => (IReadOnlyDictionary<Guid, AvatarState>)GetValue(LooksProperty);
+        set => SetValue(LooksProperty, value);
     }
 
     /// <summary>Work handed to bots in this crew from the conversations on screen, by the bot that has it.</summary>
@@ -107,6 +117,7 @@ public sealed class CrewList : Grid
                 bot.Id == SelectedId,
                 Working,
                 ForYou,
+                Looks,
                 Handoffs.TryGetValue(bot.Id, out var handoff) ? handoff : null,
                 PictureOf?.Invoke(bot),
                 SheetAddressOf?.Invoke(bot),
@@ -264,6 +275,7 @@ public sealed class CrewList : Grid
             bool selected,
             IReadOnlySet<Guid> working,
             IReadOnlyDictionary<Guid, Attention> forYou,
+            IReadOnlyDictionary<Guid, AvatarState> looks,
             Handoff? handoff,
             string? picture,
             string? sheetAddress,
@@ -277,7 +289,7 @@ public sealed class CrewList : Grid
             avatar.ImageUrl = picture;
             avatar.SheetUrl = sheetAddress;
             avatar.Sheet = sheet;
-            avatar.State = working.Contains(bot.Id) ? AvatarState.Thinking : AvatarState.Rest;
+            avatar.State = looks.GetValueOrDefault(bot.Id, AvatarState.Rest);
             name.Text = bot.Name;
             attention.Attention = forYou.GetValueOrDefault(bot.Id);
             paused.Visibility = ChatRows.IsPaused(bot) ? Visibility.Visible : Visibility.Collapsed;

@@ -1,7 +1,7 @@
 namespace Drover.Engine.Bots;
 
 /// <summary>
-/// Holds animated look previews in memory between the frames being made and the person accepting them. Nothing here
+/// Holds animated look previews in memory between the frames being drawn and the person accepting them. Nothing here
 /// is a stored file or row, so discarding a preview leaves nothing behind, and a server restart only loses previews.
 /// </summary>
 public sealed class AnimatedLookPreviews(TimeProvider time)
@@ -9,6 +9,9 @@ public sealed class AnimatedLookPreviews(TimeProvider time)
     #region Private Fields
 
     private static readonly TimeSpan lifetime = TimeSpan.FromHours(1);
+
+    /// <summary>The most previews held at once, across every person. A new one beyond that replaces the oldest.</summary>
+    public const int MostPreviews = 256;
 
     private readonly ConcurrentDictionary<string, AnimatedLookPreview> previews = new(StringComparer.Ordinal);
 
@@ -22,14 +25,11 @@ public sealed class AnimatedLookPreviews(TimeProvider time)
         Guid spaceId,
         Guid botId,
         Guid userId,
-        string description,
         byte[] picture,
-        string mediaType,
         Guid? pictureFileId,
         int pictureEdge,
-        int edge,
-        Guid? connectionId,
-        string? model)
+        byte[] cutout,
+        bool keptBackground)
     {
         var id = Guid.CreateVersion7().ToString("N");
         var preview = new AnimatedLookPreview
@@ -38,14 +38,11 @@ public sealed class AnimatedLookPreviews(TimeProvider time)
             SpaceId = spaceId,
             BotId = botId,
             UserId = userId,
-            Description = description,
             Picture = picture,
-            MediaType = mediaType,
             PictureFileId = pictureFileId,
             PictureEdge = pictureEdge,
-            Edge = edge,
-            ConnectionId = connectionId,
-            Model = model,
+            Cutout = cutout,
+            KeptBackground = keptBackground,
             States = [],
             ExpiresAt = time.GetUtcNow() + lifetime,
         };
@@ -65,6 +62,14 @@ public sealed class AnimatedLookPreviews(TimeProvider time)
             }
 
             previews[id] = preview;
+            while (previews.Count > MostPreviews)
+            {
+                var oldest = previews.Values.Where(candidate => candidate.Id != id).MinBy(candidate => candidate.ExpiresAt);
+                if (oldest is null || !previews.TryRemove(oldest.Id, out _))
+                {
+                    break;
+                }
+            }
         }
 
         return preview;
@@ -88,11 +93,16 @@ public sealed class AnimatedLookPreviews(TimeProvider time)
             : null;
     }
 
-    public AnimatedLookPreview SetState(string id, AnimatedLookStateFrames state)
+    /// <summary>Adds a state to a preview, or returns null when the preview was discarded, replaced or expired meanwhile.</summary>
+    public AnimatedLookPreview? SetState(string id, AnimatedLookStateFrames state)
     {
         lock (gate)
         {
-            var preview = previews[id];
+            if (!previews.TryGetValue(id, out var preview))
+            {
+                return null;
+            }
+
             var states = preview.States.ToDictionary(entry => entry.Key, entry => entry.Value);
             states[state.State] = state;
             var updated = preview with { States = states };
@@ -119,21 +129,18 @@ public sealed record AnimatedLookPreview
 
     public required Guid UserId { get; init; }
 
-    public required string Description { get; init; }
-
+    /// <summary>The picture as it was accepted, kept when the animation is, if it is not a file already.</summary>
     public required byte[] Picture { get; init; }
-
-    public required string MediaType { get; init; }
 
     public Guid? PictureFileId { get; init; }
 
     public required int PictureEdge { get; init; }
 
-    public required int Edge { get; init; }
+    /// <summary>The picture with its background taken out, as a PNG with alpha, cropped to the subject.</summary>
+    public required byte[] Cutout { get; init; }
 
-    public Guid? ConnectionId { get; init; }
-
-    public string? Model { get; init; }
+    /// <summary>True when the picture's border was not one background, so the whole picture is moved.</summary>
+    public required bool KeptBackground { get; init; }
 
     public required Dictionary<string, AnimatedLookStateFrames> States { get; init; }
 
@@ -142,9 +149,5 @@ public sealed record AnimatedLookPreview
     #endregion
 }
 
-/// <summary>One state's frames made for a preview, and whether its background was kept.</summary>
-public sealed record AnimatedLookStateFrames(
-    string State,
-    IReadOnlyList<byte[]> Frames,
-    int Milliseconds,
-    bool KeptBackground);
+/// <summary>One state's frames drawn for a preview, and how long each shows.</summary>
+public sealed record AnimatedLookStateFrames(string State, IReadOnlyList<byte[]> Frames, int Milliseconds);

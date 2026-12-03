@@ -2836,6 +2836,81 @@ public sealed class TalkViewModelTests : WorkspaceTest
 
     #endregion
 
+    #region The Look
+
+    [Fact]
+    public async Task The_head_works_then_waits_while_the_run_waits_for_the_person_and_works_again_when_it_goes_on()
+    {
+        Main(Thread(runId));
+        var events = Server.Stream($"{Space}/runs/{runId}/events");
+        await Go($"/talk/{botId}");
+
+        await events.Send(Event(1, RunEventTypes.RunStarted, new RunStatusChanged("running", null, null, 1, null)));
+        await Until(() => MainPane.LookState.Should().Be(AvatarState.Thinking));
+
+        await events.Send(Event(2, RunEventTypes.RunWaiting, new RunStatusChanged("waiting", "awaiting_approval", null, 1, null)));
+        await Until(() => MainPane.LookState.Should().Be(AvatarState.Waiting, "a call awaits approval, so nothing happens until the person answers"));
+
+        await events.Send(Event(3, RunEventTypes.RunStarted, new RunStatusChanged("running", null, null, 1, null)));
+        await Until(() => MainPane.LookState.Should().Be(AvatarState.Thinking));
+    }
+
+    [Fact]
+    public async Task The_head_waits_while_the_person_is_asked_to_take_over_the_screen()
+    {
+        var callId = Guid.Parse("0196f1a0-0000-7000-8000-0000000000c8");
+        Main(Thread(runId));
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", new[] { Said("user", "Sample question"), Handover() });
+        var events = Server.Stream($"{Space}/runs/{runId}/events");
+        await Go($"/talk/{botId}");
+
+        await events.Send(Event(1, RunEventTypes.RunStarted, new RunStatusChanged("running", null, null, 1, null)));
+        await events.Send(Event(2, RunEventTypes.RunWaiting, new RunStatusChanged("waiting", "awaiting_takeover", null, 1, null)));
+
+        await Until(() => MainPane.LookState.Should().Be(AvatarState.Waiting, $"the request for the screen ({callId}) waits for the person"));
+    }
+
+    [Fact]
+    public async Task A_conversation_opened_with_no_run_in_ten_minutes_is_Idle_and_a_recent_run_rests_then_goes_Idle_with_the_clock()
+    {
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 3, 9, 0, 0, TimeSpan.Zero));
+        var ended = time.GetUtcNow().AddMinutes(-2);
+        Main(Thread(null) with { LastRunTiming = new(runId, "completed", ended.AddSeconds(-30), ended) });
+        Server.Answer("GET", $"{Space}/bots/{botId}/threads", new[] { Thread(null) with { LastRunTiming = new(runId, "completed", ended.AddSeconds(-30), ended) } });
+        using var talk = new TalkViewModel(Server.CreateApi(), Session, Navigator, Toasts, Inbox, Ui, NullLoggerFactory.Instance, time: time);
+        await Do(() => talk.Open(new TalkAddress(botId)));
+        await Until(() => talk.MainPane!.Messages.Should().HaveCount(2));
+
+        talk.MainPane!.LookState.Should().Be(AvatarState.Rest, "the last run ended two minutes ago");
+        talk.Looks[botId].Should().Be(AvatarState.Rest);
+
+        var changes = new List<AvatarState>();
+        talk.MainPane.OnLookChanged = state =>
+        {
+            changes.Add(state);
+            return Task.CompletedTask;
+        };
+        time.Advance(TimeSpan.FromMinutes(8) + TimeSpan.FromSeconds(1));
+
+        await Until(() => talk.MainPane.LookState.Should().Be(AvatarState.Idle, "ten minutes after the run ended"));
+        talk.Looks[botId].Should().Be(AvatarState.Idle);
+        await Until(() => changes.Should().ContainSingle("the head is told once, with no event from the server").Which.Should().Be(AvatarState.Idle));
+    }
+
+    [Fact]
+    public async Task A_conversation_opened_long_after_its_last_run_is_Idle_at_once()
+    {
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 3, 9, 0, 0, TimeSpan.Zero));
+        var ended = time.GetUtcNow().AddHours(-3);
+        Main(Thread(null) with { LastRunTiming = new(runId, "completed", ended.AddSeconds(-30), ended) });
+        using var talk = new TalkViewModel(Server.CreateApi(), Session, Navigator, Toasts, Inbox, Ui, NullLoggerFactory.Instance, time: time);
+        await Do(() => talk.Open(new TalkAddress(botId)));
+
+        await Until(() => talk.MainPane!.LookState.Should().Be(AvatarState.Idle));
+    }
+
+    #endregion
+
     #region Private Methods
 
     private static ConversationModelChoice Models(string? chosen) =>

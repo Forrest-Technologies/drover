@@ -112,20 +112,15 @@ public sealed record SpriteFrameBody(int Frame, int Milliseconds);
 
 /// <summary>
 /// Starts a preview of an animated look from a picture: one returned by the picture options, or one already in
-/// the bot's space. The image model is the one the person chose for the options, or the automatic choice when left
-/// out. Nothing is stored until the preview is accepted.
+/// the bot's space. The server cuts the background out of the picture once. Nothing is stored until the preview is
+/// accepted, and no image model is needed.
 /// </summary>
-public sealed record StartAnimatedLookRequest(string? Description, string? Picture, Guid? PictureFileId)
-{
-    public Guid? ConnectionId { get; init; }
-
-    public string? Model { get; init; }
-}
+public sealed record StartAnimatedLookRequest(string? Description, string? Picture, Guid? PictureFileId);
 
 /// <summary>One frame of a state, returned only for the preview.</summary>
 public sealed record GeneratedLookFrame(string MediaType, string Data);
 
-/// <summary>One state's frames in a preview, and a note when the frame keeps its background.</summary>
+/// <summary>One state's frames in a preview, and a note when the picture keeps its background.</summary>
 public sealed record AnimatedLookStatePreview(
     string State,
     IReadOnlyList<GeneratedLookFrame> Frames,

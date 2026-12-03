@@ -32,6 +32,12 @@
     <Compile Include="..\..\src\Drover.Native\Device\DeviceServerChoice.cs" Link="Shell\DeviceServerChoice.cs" />
   </ItemGroup>
 
+  <!-- The avatar's picture cache keeps within its bounds and decodes with SkiaSharp. Neither draws, so both are checked here. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\Drover.Native\Controls\PictureLedger.cs" Link="Native\PictureLedger.cs" />
+    <Compile Include="..\..\src\Drover.Native\Controls\PictureDecoder.cs" Link="Native\PictureDecoder.cs" />
+  </ItemGroup>
+
   <!-- The device checks' guard, report, drop retry, and automation names, read by the rules that hold them in step
        with the app. -->
   <ItemGroup>

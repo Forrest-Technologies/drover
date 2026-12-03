@@ -1,21 +1,17 @@
 namespace Drover.Server.Tests;
 
-public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerTestBase(postgres)
+public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : AnimatedLookServerTestBase(postgres)
 {
     #region Private Fields
 
-    private const string ImageModel = "look-model";
-
     private readonly AnimatedImageGenerator generator = new();
-
-    private readonly ScriptedModelProvider model = new(new ScriptedModel());
 
     #endregion
 
     #region Public Methods
 
     [Fact]
-    public async Task Describe_a_character_stores_nothing_until_the_preview_is_accepted()
+    public async Task Describe_a_character_makes_one_picture_call_and_no_frame_calls()
     {
         var (client, _, spaceId) = await SeedOwner("animated-describe");
         var bot = await CreateBot(client, spaceId);
@@ -32,29 +28,22 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
                     ConnectionId = chosen.ConnectionId,
                     Model = chosen.Model,
                 }));
+        var callsForThePicture = generator.Requests.Count;
         var preview = await Read<AnimatedLookPreviewBody>(
             await client.Post(
                 $"{Space(spaceId)}/bots/{bot.Id}/look/animation",
-                new StartAnimatedLookRequest(description, options.Options[0].Data, null)
-                {
-                    ConnectionId = chosen.ConnectionId,
-                    Model = chosen.Model,
-                }));
+                new StartAnimatedLookRequest(description, options.Options[0].Data, null)));
         preview.States.Should().BeEmpty();
         preview.MissingStates.Should().BeEquivalentTo(BotLookStates.Run);
 
-        foreach (var state in BotLookStates.Run)
-        {
-            preview = await Read<AnimatedLookPreviewBody>(
-                await client.Post(
-                    $"{Space(spaceId)}/bots/{bot.Id}/look/animation/{preview.Id}/states/{state}",
-                    null));
-        }
+        preview = await MakeEveryState(client, spaceId, bot.Id, preview);
 
-        generator.Requests
-            .Where(request => request.Prompt.Contains("state.", StringComparison.Ordinal))
-            .Should().OnlyContain(request =>
-                request.Prompt.Contains(description, StringComparison.Ordinal) && request.Model == chosen.Model);
+        callsForThePicture.Should().Be(1);
+        generator.Requests.Should().ContainSingle("only the picture is made by the model, never a frame");
+        generator.Requests[0].Prompt.Should().Contain(description, "the person's words reach the model as typed");
+        generator.Requests[0].Prompt.Should().Contain(
+            "head and shoulders",
+            "the server asks for a headshot, so the cut-out has one subject to lift off its background");
         (await Files(spaceId, bot.Id)).Should().Be(0L, "a preview is not stored");
         (await Definition(client, spaceId, bot.Id)).Avatar.SheetFileId.Should().BeNull();
 
@@ -66,8 +55,9 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
         kept.Avatar.FileId.Should().NotBeNull();
         kept.Avatar.SheetFileId.Should().NotBeNull();
         kept.Avatar.Sheet.Should().NotBeNull();
-        kept.Avatar.Sheet!.States.Keys.Should().BeEquivalentTo(BotLookStates.Run);
+        kept.Avatar.Sheet!.States.Keys.Should().BeEquivalentTo(BotLookStates.All);
         (await Files(spaceId, bot.Id)).Should().Be(2L);
+        generator.Requests.Should().ContainSingle("accepting the animation calls no model");
     }
 
     [Fact]
@@ -75,15 +65,12 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
     {
         var (client, _, spaceId) = await SeedOwner("animated-discard");
         var bot = await CreateBot(client, spaceId);
-        var picture = await Upload(client, spaceId, bot.Id, Png(96, 96));
+        var picture = await Upload(client, spaceId, bot.Id, Portrait());
         var preview = await Read<AnimatedLookPreviewBody>(
             await client.Post(
                 $"{Space(spaceId)}/bots/{bot.Id}/look/animation",
                 new StartAnimatedLookRequest("a made-up robot", null, picture.Id)));
-        preview = await Read<AnimatedLookPreviewBody>(
-            await client.Post(
-                $"{Space(spaceId)}/bots/{bot.Id}/look/animation/{preview.Id}/states/{BotLookStates.Rest}",
-                null));
+        preview = await MakeState(client, spaceId, bot.Id, preview.Id, BotLookStates.Rest);
 
         (await client.Delete($"{Space(spaceId)}/bots/{bot.Id}/look/animation/{preview.Id}")).StatusCode
             .Should().Be(HttpStatusCode.NoContent);
@@ -93,55 +80,116 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
     }
 
     [Fact]
-    public async Task Make_again_redoes_one_state_and_keeps_the_others()
+    public async Task Drawing_a_state_again_gives_the_same_frames_makes_no_model_call_and_keeps_the_others()
     {
         var (client, _, spaceId) = await SeedOwner("animated-again");
         var bot = await CreateBot(client, spaceId);
-        var picture = await Upload(client, spaceId, bot.Id, Png(96, 96));
+        var picture = await Upload(client, spaceId, bot.Id, Portrait());
         var preview = await Read<AnimatedLookPreviewBody>(
             await client.Post(
                 $"{Space(spaceId)}/bots/{bot.Id}/look/animation",
-                new StartAnimatedLookRequest("a made-up robot", null, picture.Id)));
-
-        preview = await Read<AnimatedLookPreviewBody>(
-            await client.Post(
-                $"{Space(spaceId)}/bots/{bot.Id}/look/animation/{preview.Id}/states/{BotLookStates.Rest}",
-                null));
+                new StartAnimatedLookRequest(null, null, picture.Id)));
+        preview = await MakeState(client, spaceId, bot.Id, preview.Id, BotLookStates.Rest);
         var rest = State(preview, BotLookStates.Rest);
-
-        preview = await Read<AnimatedLookPreviewBody>(
-            await client.Post(
-                $"{Space(spaceId)}/bots/{bot.Id}/look/animation/{preview.Id}/states/{BotLookStates.Thinking}",
-                null));
+        preview = await MakeState(client, spaceId, bot.Id, preview.Id, BotLookStates.Thinking);
         var thinking = State(preview, BotLookStates.Thinking);
-        foreach (var other in BotLookStates.Run.Where(state =>
-            state != BotLookStates.Rest && state != BotLookStates.Thinking))
-        {
-            preview = await Read<AnimatedLookPreviewBody>(
-                await client.Post(
-                    $"{Space(spaceId)}/bots/{bot.Id}/look/animation/{preview.Id}/states/{other}",
-                    null));
-        }
 
-        var callsBeforeAgain = generator.Requests.Count;
-        preview = await Read<AnimatedLookPreviewBody>(
+        preview = await MakeState(client, spaceId, bot.Id, preview.Id, BotLookStates.Thinking);
+
+        generator.Requests.Should().BeEmpty("drawing a state calls no model");
+        State(preview, BotLookStates.Thinking).Frames.Select(frame => frame.Data)
+            .Should().Equal(thinking.Frames.Select(frame => frame.Data), "the same picture draws the same frames");
+        State(preview, BotLookStates.Rest).Frames.Select(frame => frame.Data)
+            .Should().Equal(rest.Frames.Select(frame => frame.Data), "the other state is not touched");
+        preview.States.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task Starting_an_animation_needs_no_image_model()
+    {
+        var (client, _, spaceId) = await SeedOwner("animated-no-model");
+        var bot = await CreateBot(client, spaceId, withImageModel: false);
+        var picture = await Upload(client, spaceId, bot.Id, Portrait());
+
+        var preview = await Read<AnimatedLookPreviewBody>(
             await client.Post(
-                $"{Space(spaceId)}/bots/{bot.Id}/look/animation/{preview.Id}/states/{BotLookStates.Thinking}",
-                null));
+                $"{Space(spaceId)}/bots/{bot.Id}/look/animation",
+                new StartAnimatedLookRequest(null, null, picture.Id)));
+        preview = await MakeState(client, spaceId, bot.Id, preview.Id, BotLookStates.Thinking);
 
-        generator.Requests.Count.Should().Be(callsBeforeAgain + thinking.Frames.Count);
-        State(preview, BotLookStates.Rest).Frames.Should().Equal(rest.Frames, "the other state is not made again");
-        State(preview, BotLookStates.Thinking).Frames.Should().NotBeEquivalentTo(thinking.Frames);
-        generator.Requests
-            .Where(request => request.Prompt.Contains(BotLookStates.Thinking, StringComparison.Ordinal))
-            .Should().OnlyContain(request => request.Reference != null);
+        State(preview, BotLookStates.Thinking).Frames.Should().NotBeEmpty();
+        generator.Requests.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_uploaded_picture_becomes_a_stored_sheet_every_described_frame_lies_inside()
+    {
+        var (client, _, spaceId) = await SeedOwner("animated-end-to-end");
+        var bot = await CreateBot(client, spaceId, withImageModel: false);
+        var picture = await Upload(client, spaceId, bot.Id, Portrait());
+
+        var preview = await Read<AnimatedLookPreviewBody>(
+            await client.Post(
+                $"{Space(spaceId)}/bots/{bot.Id}/look/animation",
+                new StartAnimatedLookRequest(null, null, picture.Id)));
+        preview = await MakeEveryState(client, spaceId, bot.Id, preview);
+        preview.MissingStates.Should().BeEmpty();
+        preview.States.Select(state => state.State).Should().BeEquivalentTo(BotLookStates.All);
+        preview.States.Should().OnlyContain(state => state.Note == null, "this picture has one background to cut out");
 
         var kept = await Read<BotDetail>(
             await client.Post(
                 $"{Space(spaceId)}/bots/{bot.Id}/look/animation/{preview.Id}/accept",
                 null));
+
+        var sheet = kept.Avatar.Sheet!;
+        kept.Avatar.SheetFileId.Should().NotBeNull();
         kept.Avatar.FileId.Should().Be(picture.Id);
-        kept.Avatar.Sheet!.States.Keys.Should().Contain(BotLookStates.Rest).And.Contain(BotLookStates.Thinking);
+        sheet.States.Keys.Should().BeEquivalentTo(BotLookStates.All);
+
+        var served = await client.Get($"{Space(spaceId)}/files/{kept.Avatar.SheetFileId}");
+        served.StatusCode.Should().Be(HttpStatusCode.OK);
+        served.Content.Headers.ContentType!.MediaType.Should().Be("image/png");
+        served.Headers.CacheControl!.Private.Should().BeTrue();
+        served.Headers.CacheControl.MaxAge.Should().BeGreaterThan(TimeSpan.Zero);
+        var bytes = await served.Content.ReadAsByteArrayAsync(Token);
+        using var image = SKBitmap.Decode(bytes);
+        image.Should().NotBeNull();
+        image.AlphaType.Should().NotBe(SKAlphaType.Opaque);
+
+        var columns = image.Width / sheet.FrameWidth;
+        columns.Should().BeGreaterThan(0);
+        image.Width.Should().Be(columns * sheet.FrameWidth);
+        image.Height.Should().Be(((image.Height + sheet.FrameHeight - 1) / sheet.FrameHeight) * sheet.FrameHeight);
+        var rows = image.Height / sheet.FrameHeight;
+        sheet.FrameWidth.Should().Be(sheet.FrameHeight);
+        sheet.FrameWidth.Should().BeLessThanOrEqualTo(512, "the self-hosted preset's frame edge");
+
+        foreach (var (state, frames) in sheet.States)
+        {
+            frames.Count.Should().BeInRange(1, 24, $"{state} stays within the frames-per-state rule");
+            foreach (var frame in frames)
+            {
+                frame.Frame.Should().BeInRange(0, columns * rows - 1, $"{state} names a cell inside the sheet");
+                frame.Milliseconds.Should().BeGreaterThan(0);
+                var left = frame.Frame % columns * sheet.FrameWidth;
+                var top = frame.Frame / columns * sheet.FrameHeight;
+                (left + sheet.FrameWidth).Should().BeLessThanOrEqualTo(image.Width);
+                (top + sheet.FrameHeight).Should().BeLessThanOrEqualTo(image.Height);
+                image.GetPixel(left, top).Alpha.Should().Be(0, $"{state} frame {frame.Frame} has a clear corner");
+                image.GetPixel(left + sheet.FrameWidth - 1, top).Alpha.Should().Be(0);
+                image.GetPixel(left, top + sheet.FrameHeight - 1).Alpha.Should().Be(0);
+                image.GetPixel(left + sheet.FrameWidth - 1, top + sheet.FrameHeight - 1).Alpha.Should().Be(0);
+            }
+        }
+
+        image.GetPixel(0, 0).Alpha.Should().Be(0);
+        image.GetPixel(image.Width - 1, 0).Alpha.Should().Be(0);
+        image.GetPixel(0, image.Height - 1).Alpha.Should().Be(0);
+        image.GetPixel(image.Width - 1, image.Height - 1).Alpha.Should().Be(0);
+        ShowsSomething(image, sheet).Should().BeTrue("every state draws the head, not an empty frame");
+        bytes.Length.Should().BeLessThan(25 * 1024 * 1024, "the sheet is within the file size rule");
+        generator.Requests.Should().BeEmpty("no model drew a frame");
     }
 
     [Fact]
@@ -189,16 +237,13 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
     {
         var (client, _, spaceId) = await SeedOwner("animated-portrait");
         var bot = await CreateBot(client, spaceId);
-        var picture = await Upload(client, spaceId, bot.Id, Png(96, 96));
+        var picture = await Upload(client, spaceId, bot.Id, Portrait());
 
         var preview = await Read<AnimatedLookPreviewBody>(
             await client.Post(
                 $"{Space(spaceId)}/bots/{bot.Id}/look/animation",
                 new StartAnimatedLookRequest("a realistic portrait of a made-up person", null, picture.Id)));
-        var made = await Read<AnimatedLookPreviewBody>(
-            await client.Post(
-                $"{Space(spaceId)}/bots/{bot.Id}/look/animation/{preview.Id}/states/{BotLookStates.Rest}",
-                null));
+        var made = await MakeState(client, spaceId, bot.Id, preview.Id, BotLookStates.Rest);
 
         made.States.Should().ContainSingle(state => state.State == BotLookStates.Rest);
     }
@@ -208,7 +253,7 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
     {
         var (client, _, spaceId) = await SeedOwner("animated-named-person");
         var bot = await CreateBot(client, spaceId);
-        var picture = await Upload(client, spaceId, bot.Id, Png(96, 96));
+        var picture = await Upload(client, spaceId, bot.Id, Portrait());
 
         var refused = await client.Post(
             $"{Space(spaceId)}/bots/{bot.Id}/look/animation",
@@ -224,145 +269,27 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
 
     #region Overrides
 
-    protected override void ConfigureServices(IServiceCollection services) =>
-        services
-            .AddSingleton<IModelClientProvider>(model)
-            .AddSingleton<IModelImageGenerator>(generator);
+    protected override void ConfigureServices(IServiceCollection services)
+    {
+        base.ConfigureServices(services);
+        services.AddSingleton<IModelImageGenerator>(generator);
+    }
 
     #endregion
 
     #region Private Helpers
 
-    private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
-
-    private async Task<(ApiClient Client, Guid UserId, Guid SpaceId)> SeedOwner(string name)
+    /// <summary>Whether every state's first cell holds some opaque pixels, so no state is an empty frame.</summary>
+    private static bool ShowsSomething(SKBitmap image, SpriteSheetBody sheet)
     {
-        var (email, password, userId, spaceId) = await SeedPerson(name);
-        var client = NewClient();
-        (await client.SignIn(email, password)).EnsureSuccessStatusCode();
-        return (client, userId, spaceId);
-    }
-
-    private async Task<BotSummary> CreateBot(ApiClient client, Guid spaceId)
-    {
-        var connection = await Read<ModelConnectionSummary>(
-            await client.Post(
-                $"{Space(spaceId)}/model-connections",
-                new CreateModelConnectionRequest(
-                    ScriptedModelProvider.ConnectionKind,
-                    "Scripted",
-                    null,
-                    null,
-                    "scripted")));
-        await using (var scope = Services.CreateAsyncScope())
+        var columns = image.Width / sheet.FrameWidth;
+        return sheet.States.Values.All(frames =>
         {
-            var provider = scope.ServiceProvider;
-            provider.GetRequiredService<TenantContext>().Set(spaceId, Guid.NewGuid());
-            await using var work = await provider.GetRequiredService<TenantScope>().Begin(Token);
-            provider.GetRequiredService<DroverDbContext>().ModelCatalog.Add(
-                new ModelCatalogEntry
-                {
-                    ModelConnectionId = connection.Id,
-                    Model = ImageModel,
-                    DisplayName = ImageModel,
-                    Capabilities = new ModelCapabilities { ImageGeneration = true },
-                });
-            await work.Commit(Token);
-        }
-
-        return await Read<BotSummary>(
-            await client.Post(
-                $"{Space(spaceId)}/bots",
-                new CreateBotRequest("Helper", "Answer briefly.", connection.Id, null)));
-    }
-
-    private async Task<long> Files(Guid spaceId, Guid botId)
-    {
-        await using var scope = Services.CreateAsyncScope();
-        scope.ServiceProvider.GetRequiredService<TenantContext>().Set(spaceId, Guid.NewGuid());
-        await using var work = await scope.ServiceProvider.GetRequiredService<TenantScope>().Begin(Token);
-        var count = await scope.ServiceProvider.GetRequiredService<DroverDbContext>()
-            .Files.CountAsync(file => file.BotId == botId, Token);
-        await work.Commit(Token);
-        return count;
-    }
-
-    private static AnimatedLookStatePreview State(AnimatedLookPreviewBody preview, string state) =>
-        preview.States.Single(candidate => candidate.State == state);
-
-    private static async Task<FileResponse> Upload(
-        ApiClient client,
-        Guid spaceId,
-        Guid botId,
-        byte[] bytes)
-    {
-        var response = await client.PostContent(
-            $"{Space(spaceId)}/bots/{botId}/look/picture",
-            new ByteArrayContent(bytes));
-        response.StatusCode.Should().Be(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(Token));
-        return (await response.Content.ReadFromJsonAsync<FileResponse>(Token))!;
-    }
-
-    private static async Task<FileResponse> UploadSheet(
-        ApiClient client,
-        Guid spaceId,
-        Guid botId,
-        byte[] bytes)
-    {
-        var response = await client.PostContent(
-            $"{Space(spaceId)}/bots/{botId}/look/sheet",
-            new ByteArrayContent(bytes));
-        response.StatusCode.Should().Be(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(Token));
-        return (await response.Content.ReadFromJsonAsync<FileResponse>(Token))!;
-    }
-
-    private static async Task<BotDetail> Definition(ApiClient client, Guid spaceId, Guid botId) =>
-        await Read<BotDetail>(await client.Get($"{Space(spaceId)}/bots/{botId}/definition"));
-
-    private static UpdateBotRequest AvatarChange(Guid? sheetId, SpriteSheetBody? sheet) =>
-        new(
-            null,
-            null,
-            new BotAvatarBody(null, null, sheetId, sheet),
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null);
-
-    private static SpriteSheetBody ValidSheet()
-    {
-        Dictionary<string, IReadOnlyList<SpriteFrameBody>> states = new()
-        {
-            [BotLookStates.Rest] = [new SpriteFrameBody(0, 500)],
-            [BotLookStates.Thinking] = [new SpriteFrameBody(1, 200)],
-            [BotLookStates.Writing] = [new SpriteFrameBody(2, 200)],
-            [BotLookStates.Tool] = [new SpriteFrameBody(3, 160)],
-            [BotLookStates.Waiting] = [new SpriteFrameBody(4, 400)],
-            [BotLookStates.Idle] = [new SpriteFrameBody(5, 800)],
-            [BotLookStates.Failed] = [new SpriteFrameBody(6, 300)],
-        };
-        return new SpriteSheetBody(64, 64, states);
-    }
-
-    private static async Task<T> Read<T>(HttpResponseMessage response)
-    {
-        response.IsSuccessStatusCode.Should().BeTrue(await response.Content.ReadAsStringAsync(Token));
-        return (await response.Content.ReadFromJsonAsync<T>(Token))!;
-    }
-
-    private static byte[] Png(int width, int height)
-    {
-        using var bitmap = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
-        bitmap.Erase(SKColors.CornflowerBlue);
-        using var image = SKImage.FromBitmap(bitmap);
-        using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
-        return encoded.ToArray();
+            var left = frames[0].Frame % columns * sheet.FrameWidth;
+            var top = frames[0].Frame / columns * sheet.FrameHeight;
+            return Enumerable.Range(0, sheet.FrameHeight).Any(y =>
+                Enumerable.Range(0, sheet.FrameWidth).Any(x => image.GetPixel(left + x, top + y).Alpha > 200));
+        });
     }
 
     #endregion
@@ -392,9 +319,8 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
             CancellationToken cancellationToken)
         {
             Requests.Add(request);
-            var shade = (byte)(Requests.Count * 11 % 200 + 20);
             return Task.FromResult(
-                new ModelImageResult(Frame(shade), "image/png", ImageModel)
+                new ModelImageResult(Portrait(), "image/png", ImageModel)
                 {
                     Usage = new ModelImageUsage
                     {
@@ -403,26 +329,6 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
                         Cost = 0.02m,
                     },
                 });
-        }
-
-        #endregion
-
-        #region Private Methods
-
-        private static byte[] Frame(byte shade)
-        {
-            using var bitmap = new SKBitmap(96, 96, SKColorType.Bgra8888, SKAlphaType.Premul);
-            using (var canvas = new SKCanvas(bitmap))
-            {
-                canvas.Clear(SKColors.CornflowerBlue);
-                using var paint = new SKPaint { Color = new SKColor(shade, 40, 120) };
-                canvas.DrawCircle(48, 48, 20, paint);
-                canvas.Flush();
-            }
-
-            using var image = SKImage.FromBitmap(bitmap);
-            using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
-            return encoded.ToArray();
         }
 
         #endregion

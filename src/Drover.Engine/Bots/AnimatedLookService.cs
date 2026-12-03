@@ -1,8 +1,10 @@
 namespace Drover.Engine.Bots;
 
 /// <summary>
-/// Makes an animated look from an accepted picture, one state at a time, and keeps a sheet only when the person
-/// accepts the preview. Generation follows <c>AllowImageGeneration</c> and spends the space's model credit.
+/// Makes an animated look from an accepted picture and keeps a sheet only when the person accepts the preview. The
+/// background is cut out once, each state is drawn from that cut-out one state at a time, and the states are laid
+/// in one sheet. Nothing here calls a model, so it needs no image model, spends no credit and follows no image
+/// generation rule.
 /// </summary>
 public sealed class AnimatedLookService(
     TenantScope scope,
@@ -10,7 +12,6 @@ public sealed class AnimatedLookService(
     BotRepository bots,
     FileRepository files,
     IFileStore store,
-    BotLookGenerationService generation,
     BotAvatarService avatars,
     BotService botService,
     AnimatedLookPreviews previews,
@@ -18,9 +19,10 @@ public sealed class AnimatedLookService(
     IOptions<DeploymentPolicyOptions> deployment,
     ILogger<AnimatedLookService> logger)
 {
-    #region Private Fields
+    #region Constants
 
-    private const string FrameSize = "1024x1024";
+    /// <summary>What a preview says when the picture's border was not one background, so it was kept whole.</summary>
+    public const string KeptBackgroundNote = "This picture has a background.";
 
     #endregion
 
@@ -35,7 +37,6 @@ public sealed class AnimatedLookService(
         var spaceId = tenant.SpaceId ?? throw new InvalidOperationException("Animated looks need a space.");
         Bot? bot = null;
         StoredFile? stored = null;
-        var maxFrameEdge = 0;
 
         await using (var work = await scope.Begin(cancellationToken))
         {
@@ -53,7 +54,6 @@ public sealed class AnimatedLookService(
                 stored = await files.FindFile(id, cancellationToken);
             }
 
-            maxFrameEdge = await policies.GetMaxLookFrameEdgePixels(spaceId, cancellationToken);
             await work.Commit(cancellationToken);
         }
 
@@ -93,21 +93,21 @@ public sealed class AnimatedLookService(
             return (null, "Choose a picture for the animation.");
         }
 
-        var edge = Math.Max(
-            1,
-            Math.Min(BotPicture.Edge, maxFrameEdge));
+        using var cut = await Task.Run(() => PictureCutout.Cut(picture), cancellationToken);
+        if (cut is null)
+        {
+            return (null, "The picture could not be read. Choose another.");
+        }
+
         var preview = previews.Start(
             spaceId,
             botId,
             userId,
-            description,
             picture,
-            "image/png",
             pictureFileId,
             pictureEdge,
-            edge,
-            request.ConnectionId,
-            request.Model);
+            cut.Encode(),
+            cut.KeptBackground);
         return (ToBody(preview), null);
     }
 
@@ -130,57 +130,33 @@ public sealed class AnimatedLookService(
             return (null, $"Choose a state the sheet holds, not {state}.");
         }
 
-        var maximum = 0;
-        await using (var work = await scope.Begin(cancellationToken))
-        {
-            maximum = await policies.GetMaxLookFramesPerState(spaceId, cancellationToken);
-            await work.Commit(cancellationToken);
-        }
-
-        var count = Math.Min(AnimatedLookFrames.Desired(named), maximum);
+        var (maximum, maxEdge) = await ReadLimits(spaceId, cancellationToken);
+        var count = SheetComposer.FrameCount(named, maximum);
         if (count <= 0)
         {
             return (null, $"This server allows at most {maximum} frames for each state.");
         }
 
-        var model = new ModelReferenceImage(preview.Picture, preview.MediaType);
-        List<byte[]> frames = [];
-        var keptBackground = false;
-        for (var index = 0; index < count; index++)
+        var frames = await Task.Run(
+            () =>
+            {
+                using var cut = PictureCut.FromPng(preview.Cutout, preview.KeptBackground);
+                return cut is null
+                    ? null
+                    : SheetComposer.RenderState(cut, named, count, SheetComposer.EdgesWithin(maxEdge)[^1]);
+            },
+            cancellationToken);
+        if (frames is null)
         {
-            var (generated, failure) = await generation.GenerateFrame(
-                botId,
-                preview.Description,
-                AnimatedLookFrames.Prompt(preview.Description, named, index, count),
-                FrameSize,
-                userId,
-                preview.ConnectionId,
-                preview.Model,
-                model,
-                cancellationToken);
-            if (failure is not null)
-            {
-                logger.LogWarning("Making {State} for bot {BotId} failed: {Failure}", named, botId, failure);
-                return (null, $"Drover could not make the frames. {failure}");
-            }
-
-            var clean = AnimatedFrameImage.Clean(
-                generated!.Data,
-                deployment.Value.Rules.MaxFileBytes,
-                preview.Edge);
-            if (clean.Bytes is not { } bytes)
-            {
-                return (null, $"Drover could not make the frames. {clean.Refusal}");
-            }
-
-            frames.Add(bytes);
-            keptBackground |= clean.KeptBackground;
+            return (null, "The picture could not be read. Choose another.");
         }
 
         var updated = previews.SetState(
             previewId,
-            new AnimatedLookStateFrames(named, frames, AnimatedLookFrames.Milliseconds(named), keptBackground));
-        return (ToBody(updated), null);
+            new AnimatedLookStateFrames(named, frames, LookMotions.For(named).Milliseconds));
+        return updated is null
+            ? (null, "This animation preview is no longer open.")
+            : (ToBody(updated), null);
     }
 
     public async Task<(BotDetail? Detail, string? Problem)> Accept(
@@ -202,17 +178,24 @@ public sealed class AnimatedLookService(
             return (null, $"The animation is not ready. Make the frames for {missing[0]}.");
         }
 
-        var ordered = BotLookStates.All
-            .Where(preview.States.ContainsKey)
-            .Select(state => new AnimatedStateFrames(
-                state,
-                preview.States[state].Frames,
-                preview.States[state].Milliseconds))
-            .ToList();
-        var composed = SheetComposer.Compose(ordered, preview.Edge, deployment.Value.Rules.MaxFileBytes);
+        var (maximum, maxEdge) = await ReadLimits(spaceId, cancellationToken);
+        var composed = await Task.Run(
+            () =>
+            {
+                using var cut = PictureCut.FromPng(preview.Cutout, preview.KeptBackground);
+                return cut is null
+                    ? null
+                    : SheetComposer.Compose(
+                        cut,
+                        [.. preview.States.Keys],
+                        maxEdge,
+                        maximum,
+                        deployment.Value.Rules.MaxFileBytes);
+            },
+            cancellationToken);
         if (composed is null)
         {
-            return (null, "The animation sheet is too large. Make fewer frames.");
+            return (null, "The animation sheet is too large for this server. Choose a simpler picture.");
         }
 
         var pictureId = preview.PictureFileId;
@@ -288,6 +271,18 @@ public sealed class AnimatedLookService(
     #endregion
 
     #region Private Methods
+
+    private async Task<(int FramesPerState, int FrameEdge)> ReadLimits(
+        Guid spaceId,
+        CancellationToken cancellationToken)
+    {
+        await using var work = await scope.Begin(cancellationToken);
+        var limits = (
+            await policies.GetMaxLookFramesPerState(spaceId, cancellationToken),
+            await policies.GetMaxLookFrameEdgePixels(spaceId, cancellationToken));
+        await work.Commit(cancellationToken);
+        return limits;
+    }
 
     private async Task<BotChange> Save(
         Guid botId,
@@ -396,7 +391,7 @@ public sealed class AnimatedLookService(
                             state,
                             [.. frames.Frames.Select(bytes => new GeneratedLookFrame("image/png", Convert.ToBase64String(bytes)))],
                             frames.Milliseconds,
-                            frames.KeptBackground ? "This state has a background." : null);
+                            preview.KeptBackground ? KeptBackgroundNote : null);
                     }),
             ],
             [.. BotLookStates.Run.Where(state => !preview.States.ContainsKey(state))]);

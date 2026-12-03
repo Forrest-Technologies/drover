@@ -250,7 +250,7 @@ Notes on `files`:
   and a phone photo does not become a large stored file. PNG, JPEG and WebP are the only accepted formats. The upload,
   decode, and file-store read or write run with no tenant scope open.
 - A bot's animation sheet has `bot_id` set and the space-wide audience, and `avatar.sheet_file_id` names it. It is a
-  clean PNG laid out as a grid of frames, so every frame index lies inside the image. The server checks the sheet and
+  clean PNG laid out as a grid of frames, so every frame index lies inside the image. A sheet the server made is drawn from one cut-out picture, with no model call. The server checks the sheet and
   its description when the bot is saved: every run state is present, an optional expression state falls back to its run
   state, a frame lasts at least 40 ms, and the frame count and edge stay within the deployment and space rules.
 - At most one of `thread_id`, `project_id`, and `bot_id` is present. Removing a bot-owned picture row records the

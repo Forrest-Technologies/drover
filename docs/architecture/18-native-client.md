@@ -287,7 +287,7 @@ Every component of the retired web client has a control of the same name in `src
 | Control | Notes |
 | --- | --- |
 | `ArrowKeyZone` | Mark an item with `ArrowKeyZone.IsItem="True"`. Arrow keys, Home, End move among items |
-| `Avatar` | `BotName` (the web's `Name`; every element already has a `Name`), `Hue`, `Seed`, `Size`, `ImageUrl`, `SheetUrl`, `Sheet`, `State`. Drawn from `BotLook`, a picture, or the frames of a sprite sheet |
+| `Avatar` | `BotName` (the web's `Name`; every element already has a `Name`), `Hue`, `Seed`, `Size`, `Shape` (`Square` or `Circle`), `ImageUrl`, `SheetUrl`, `Sheet`, `State`. Drawn from `BotLook`, a picture, or the frames of a sprite sheet. An address is read through the app's `DroverApi` (`AvatarPictures`), never given to the image control, because only that client turns the placeholder host into the server and adds the sign-in |
 | `Badge` | `Text`, `Kind`, `Wraps` |
 | `Button` | `Kind`, and everything a platform button has: `Content`, `Command`, `Click`, `IsEnabled` (the web's `Disabled`) |
 | `CodeBlock` | `Code`, `CodeLanguage` (the web's `Language`; every element already has a `Language`) |
@@ -334,14 +334,16 @@ Native only, because the web does these in CSS:
 The Look card's `Animated` choice gives a bot a sprite sheet beside its picture. The person makes it from the
 picture or describes a character, then picks one of the picture options. The server makes one state at a time and
 the preview dialog shows every state's frames before `Use this animation` keeps the sheet; `Discard`, `Stop`, closing
-the dialog, or leaving the section keeps nothing. Each tile has `Play again` and `Make again`, and says
-`This state has a background.` when the server kept an opaque frame. A kept sheet is shown in the card at 96 px with
+the dialog, or leaving the section keeps nothing. Each tile has `Play again` and says
+`This picture has a background.` when the server kept the picture whole. A tile plays its state's own frames at their own frame times. A state that is drawn shows `Drawing the frames` while the server works. A kept sheet is shown in the card at 96 px with
 a closed `States` disclosure, `Replace animation` and `Remove animation`.
 
 `Avatar` plays the loop of its current state from the sheet. Each state has its own frames and timing; `Idle` plays
 once and holds its last frame, `Rest` holds one still frame, reduced motion shows one still frame per state, and
-below 24 px the avatar shows one still frame. The frame clock is in `AvatarCanvas.cs`, the file the interface rule
+below 24 px the avatar shows one still frame. The frame is chosen from the real time elapsed, so a slow redraw skips frames and does not slow the loop, and the player restarts only when the state or the sheet really changes. A sheet is drawn with no plate on a square clip, and `Shape` is `Square` by default. The frame clock is in `AvatarCanvas.cs`, the file the interface rule
 allows to move.
+
+Pictures are read once for the whole app. `AvatarPictures` shares a read already under way, bounds the bytes read, decodes on a worker thread within a pixel bound, and keeps the pictures within a count and a pixel total, dropping the least recently used (`PictureLedger`). A picture that cannot be read is not kept, so its avatar draws the seeded character and a later try reads it again.
 
 ### Rules a control follows
 
