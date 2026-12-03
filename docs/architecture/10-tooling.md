@@ -171,7 +171,7 @@ One tool per area. All are free for a public repository and either open source o
 | Security analysis | CodeQL, `security-extended` queries | Free on public repositories | Data-flow analysis the build analyzers do not do. Covers C# (supports `.slnx`), the JavaScript and TypeScript in the browser client and the scripts, the Python in `scripts`, and the workflow files. |
 | Dependency vulnerabilities | NuGet audit in the build, mode `all`, with lock files | Built in | Fails the build on a vulnerable direct or transitive package |
 | New dependencies in a pull request | Dependency review action | MIT, GitHub | Blocks a pull request that adds a vulnerable or disallowed-license package |
-| Dependency updates | Dependabot | GitHub | NuGet, actions, and the Docker base image |
+| Dependency updates | Dependabot | GitHub | NuGet, actions, and the Docker base image. Pull requests target `develop`; CodeQL's `init` and `analyze` come as one grouped update, since both must run the same version |
 | Secrets | GitHub push protection, plus the gitleaks command-line tool over history | MIT | Push protection stops a secret before it lands. The CLI covers history. The CLI is run directly because its official action requires a license key for organization accounts. |
 | Dockerfile | hadolint | GPL-3.0, used as a tool only, nothing linked or shipped | The standard Dockerfile linter |
 | Compose file | `docker compose config`, plus `ComposeFileTests` | n/a | See below |
