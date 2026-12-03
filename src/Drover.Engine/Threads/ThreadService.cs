@@ -494,12 +494,13 @@ public sealed class ThreadService(
 
         var effort = reasoningEffort?.Trim();
 
-        if (await models.FindOptionsProblem(
-                chosen is null ? bot.ModelConnectionId : connectionId,
-                chosen ?? bot.Model,
-                effort,
-                webSearch,
-                cancellationToken) is { } optionsProblem)
+        var (optionsProblem, written) = await models.CheckOptions(
+            chosen is null ? bot.ModelConnectionId : connectionId,
+            chosen ?? bot.Model,
+            effort,
+            webSearch,
+            cancellationToken);
+        if (optionsProblem is not null)
         {
             return new ModelChoice(null, optionsProblem);
         }
@@ -508,7 +509,7 @@ public sealed class ThreadService(
         thread.ModelConnectionId = chosen is not null && allConnections && modelConnectionId is not null
             ? connectionId
             : null;
-        thread.ReasoningEffort = effort;
+        thread.ReasoningEffort = written;
         thread.WebSearch = webSearch;
         return new ModelChoice(await DescribeModels(thread, bot, allConnections, cancellationToken));
     }

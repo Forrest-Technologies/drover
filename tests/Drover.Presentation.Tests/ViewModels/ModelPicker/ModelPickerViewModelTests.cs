@@ -304,7 +304,7 @@ public sealed class ModelPickerViewModelTests
     [Fact]
     public async Task Model_picker_choosing_a_model_without_options_closes_and_with_options_stays_open()
     {
-        var chosen = new List<ModelPickerChoice>();
+        List<ModelPickerChoice> chosen = [];
         var picker = Offered(Input(
             [
                 Option(Connection(1), "Sample connection 1", "sample-plain", "Sample plain model"),
@@ -361,7 +361,7 @@ public sealed class ModelPickerViewModelTests
     [Fact]
     public async Task Model_picker_choice_holds_model_connection_effort_and_web_search_together()
     {
-        var chosen = new List<ModelPickerChoice>();
+        List<ModelPickerChoice> chosen = [];
         var picker = Offered(new(
             [
                 Option(Connection(1), "Sample connection 1", "sample-a", "Sample model A", efforts: lowToHigh, web: true),
@@ -402,7 +402,7 @@ public sealed class ModelPickerViewModelTests
     [Fact]
     public async Task Model_picker_choice_follows_the_bot_while_the_conversation_follows_the_bot()
     {
-        var chosen = new List<ModelPickerChoice>();
+        List<ModelPickerChoice> chosen = [];
         var picker = Offered(new(
             [
                 Option(Connection(1), "Sample connection 1", "sample-a", "Sample model A", efforts: lowToHigh, web: true),
@@ -435,9 +435,9 @@ public sealed class ModelPickerViewModelTests
     [Fact]
     public async Task Model_picker_starring_a_model_adds_it_to_favorites_and_puts_it_back_when_saving_fails()
     {
-        var saved = new List<(Guid Connection, string Model, bool Favorite)>();
+        List<(Guid Connection, string Model, bool Favorite)> saved = [];
         var failing = false;
-        var notices = new List<(string Words, ToastKind Kind)>();
+        List<(string Words, ToastKind Kind)> notices = [];
         var picker = Offered(Input(Many(1, 3)));
         picker.SaveFavorite = (connection, model, favorite) =>
         {

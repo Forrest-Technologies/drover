@@ -591,6 +591,22 @@ public sealed class ConversationModelApiTests(PostgresServer postgres) : ServerT
     }
 
     [Fact]
+    public async Task Choosing_an_effort_in_another_casing_stores_the_models_own_word()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        await SeedModel(alice, bot.ModelConnectionId, "thinker", "Thinker", capabilities: thinkingModel);
+        var thread = await PostFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads", new CreateThreadRequest(null), HttpStatusCode.Created);
+        var path = $"{Space(alice.SpaceId)}/threads/{thread.Id}/model?allConnections=true";
+
+        var chosen = await PutFor<ConversationModelChoice>(client, path, new ChooseModelRequest("thinker", bot.ModelConnectionId, " HIGH "));
+
+        chosen.ReasoningEffort.Should().Be("high");
+        (await StoredOptions(alice, thread.Id)).ReasoningEffort.Should().Be("high", "the stored and sent word is the model's own, whatever case was typed");
+    }
+
+    [Fact]
     public async Task Choosing_an_effort_the_model_does_not_take_is_refused_with_a_sentence()
     {
         var alice = await SeedPerson("alice");

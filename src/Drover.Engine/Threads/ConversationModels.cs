@@ -248,10 +248,12 @@ public sealed class ConversationModels(
     }
 
     /// <summary>
-    /// Why the conversation may not ask <paramref name="model"/> for this reasoning effort and web search, in words for
-    /// the person who chose them, or null when it may. A model the catalog does not know takes neither.
+    /// Checks the effort and web search a conversation asks of a model. Returns the sentence for the first thing the
+    /// model cannot do, or null, and the effort as the model's own catalog writes it, so <c>HIGH</c> is stored as
+    /// <c>high</c>. A model the catalog does not know takes neither. A null effort or web search follows the bot and asks
+    /// nothing.
     /// </summary>
-    public async Task<string?> FindOptionsProblem(
+    public async Task<(string? Problem, string? ReasoningEffort)> CheckOptions(
         Guid connectionId,
         string model,
         string? reasoningEffort,
@@ -260,15 +262,16 @@ public sealed class ConversationModels(
     {
         if (reasoningEffort is null && webSearch is null)
         {
-            return null;
+            return (null, null);
         }
 
         var entry = await connections.FindCatalogEntry(connectionId, model, cancellationToken);
-        return ModelSettingsRules.FindProblem(
-            reasoningEffort,
-            webSearch,
-            entry?.DisplayName ?? model,
-            entry?.EffectiveCapabilities ?? new ModelCapabilities());
+        var can = entry?.EffectiveCapabilities ?? new ModelCapabilities();
+        var problem = ModelSettingsRules.FindProblem(reasoningEffort, webSearch, entry?.DisplayName ?? model, can);
+        var written = reasoningEffort is { Length: > 0 }
+            ? can.ReasoningEfforts.FirstOrDefault(level => string.Equals(level, reasoningEffort, StringComparison.OrdinalIgnoreCase)) ?? reasoningEffort
+            : reasoningEffort;
+        return (problem, written);
     }
 
     /// <summary>

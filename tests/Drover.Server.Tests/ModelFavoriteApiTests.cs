@@ -90,9 +90,15 @@ public sealed class ModelFavoriteApiTests(PostgresServer postgres) : ModelPicker
     public async Task Removing_a_connection_removes_its_favorites()
     {
         var alice = await SeedPerson("alice");
+        var bob = await SeedMember(alice.SpaceId, "bob", MembershipRole.Member);
         var asAlice = await SignIn(alice.Email, alice.Password);
+        var asBob = await SignIn(bob.Email, bob.Password);
         var connection = await CreateConnection(asAlice, alice.SpaceId, "Alpha", "alpha-one");
-        await asAlice.Put($"{Space(alice.SpaceId)}/model-favorites", new SetModelFavoriteRequest(connection.Id, "alpha-one", true));
+        var path = $"{Space(alice.SpaceId)}/model-favorites";
+        await asAlice.Put(path, new SetModelFavoriteRequest(connection.Id, "alpha-one", true));
+        await asBob.Put(path, new SetModelFavoriteRequest(connection.Id, "alpha-one", true));
+        (await StoredFavorites(alice.UserId, alice.SpaceId)).Should().Equal([(alice.UserId, "alpha-one")]);
+        (await StoredFavorites(bob.UserId, alice.SpaceId)).Should().Equal([(bob.UserId, "alpha-one")]);
 
         await InSpace((alice.UserId, alice.SpaceId), async services =>
         {
@@ -100,7 +106,8 @@ public sealed class ModelFavoriteApiTests(PostgresServer postgres) : ModelPicker
             db.ModelConnections.Remove(await db.ModelConnections.SingleAsync(row => row.Id == connection.Id, Token));
         });
 
-        (await StoredFavorites(alice.UserId, alice.SpaceId)).Should().BeEmpty();
+        (await StoredFavorites(alice.UserId, alice.SpaceId)).Should().BeEmpty("the first person's favorites went with the connection");
+        (await StoredFavorites(bob.UserId, alice.SpaceId)).Should().BeEmpty("so did the second person's");
     }
 
     #endregion
