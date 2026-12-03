@@ -385,7 +385,9 @@ public sealed class ChatEntry : ContentControl
 
     private bool HasAnyShown()
     {
-        UIElement[] parts = [words, unusableReply, sources, tools, files, suggestion];
+        // Only words further on in a bot's turn ask this. A suggested rule stands only under a person's words, and its
+        // card keeps itself visible while empty, so it is not counted here.
+        UIElement[] parts = [words, unusableReply, sources, tools, files];
         return hasFooter || parts.Any(part => part.Visibility is Visibility.Visible);
     }
 

@@ -102,9 +102,6 @@ public sealed class RuleSuggestionCard : Grid
         line.Body = settled;
         line.Visibility = Visibility.Collapsed;
         frame.Visibility = Visibility.Collapsed;
-
-        // Nothing until a suggestion is shown: a message counts what it shows, and an empty card is not something.
-        Visibility = Visibility.Collapsed;
         Children.Add(frame);
         Children.Add(line);
         Loaded += (_, _) =>
