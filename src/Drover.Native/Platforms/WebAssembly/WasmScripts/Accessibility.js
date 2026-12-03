@@ -210,20 +210,7 @@
         accessibility.managedOnScroll = reportLiveScroll;
     }
 
-    let layoutRefreshQueued = false;
     globalThis.droverAccessibility = {
-        // One refresh after a viewport resize, once pending layout notifications have reached the browser.
-        refreshAfterLayout() {
-            if (layoutRefreshQueued) {
-                return;
-            }
-
-            layoutRefreshQueued = true;
-            requestAnimationFrame(() => {
-                layoutRefreshQueued = false;
-                globalThis.droverAccessibility.refresh();
-            });
-        },
         refresh() {
             const accessibility = globalThis.Uno.UI.Runtime.Accessibility;
             wrapSemanticScroll(accessibility);

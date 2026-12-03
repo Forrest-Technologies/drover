@@ -685,12 +685,10 @@ details by event the same way, so a node or a control in its details keeps the f
 **The message list shows a page of the conversation, not all of it.** The newest messages are on the page and the
 rest are shown as the reader comes to them; nothing is cut from the conversation. See [Long lists](#long-lists).
 
-A short conversation fills the viewport and rests at its foot. When the composer changes height, the message
+A short conversation fills the viewport and rests at its foot. After the scroller changes size, the message
 floor's minimum height is updated after the scroller's layout pass, followed by a measure invalidation and layout
-flush so semantic message bounds follow the canvas before the next input. The reply smoke waits for stable
-message bounds and retries a semantic node with no bounds until its measurement timeout. The browser also
-refreshes its semantic tree from this settled layout on viewport resize, restoring the managed keyboard focus;
-Uno can otherwise keep coordinates from before a composer quote changed the available height.
+flush. The browser reply smoke waits for stable message bounds and retries a semantic node with no bounds until
+its measurement timeout. While a person types a multi-line message, the focused composer remains the same input.
 
 Message timestamps default to a 12-hour local clock for today's messages and calendar age for older messages.
 Appearance offers 24-hour clock and relative time as alternatives. The timestamp sits alongside short text or at

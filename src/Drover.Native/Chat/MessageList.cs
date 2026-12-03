@@ -99,8 +99,6 @@ public sealed class MessageList : Grid
 
     private bool atFoot = true;
 
-    private double viewportHeight;
-
     // Set while a suggested rule collapses, so the foot is not followed and the offset is put back after focus moves.
     private double? keptOffset;
 
@@ -150,8 +148,6 @@ public sealed class MessageList : Grid
         scroller.Content = floor;
         scroller.SizeChanged += (_, size) =>
         {
-            var heightChanged = viewportHeight > 0 && viewportHeight != size.NewSize.Height;
-            viewportHeight = size.NewSize.Height;
             // Resizing the floor during the scroller's arrange can leave its measured extent at the old height.
             // Apply the new minimum after that layout pass so the canvas and semantic scroll port agree.
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
@@ -159,14 +155,6 @@ public sealed class MessageList : Grid
                 floor.MinHeight = scroller.ActualHeight;
                 scroller.InvalidateMeasure();
                 scroller.UpdateLayout();
-#if __WASM__
-                // Rendering drains the layout notifications that can otherwise overwrite a refreshed tree
-                // with pre-resize coordinates. Keep only one refresh for all resizes before that frame.
-                if (heightChanged && IsLoaded && OperatingSystem.IsBrowser())
-                {
-                    Browser.RefreshAccessibilityAfterLayout();
-                }
-#endif
                 KeepFoot();
             });
         };
