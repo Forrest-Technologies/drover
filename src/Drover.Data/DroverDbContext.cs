@@ -36,6 +36,8 @@ public sealed class DroverDbContext : IdentityUserContext<User, Guid, UserClaim,
 
     public DbSet<BotPlan> BotPlans => Set<BotPlan>();
 
+    public DbSet<OutreachItem> Outreach => Set<OutreachItem>();
+
     public DbSet<BotRule> BotRules => Set<BotRule>();
 
     public DbSet<RuleSuggestion> RuleSuggestions => Set<RuleSuggestion>();

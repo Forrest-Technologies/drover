@@ -120,6 +120,12 @@ public sealed record ChatMessage(string Key, bool FromPerson, string Text, bool 
     /// </summary>
     public RuleSuggestionCardViewModel? Suggestion { get; init; }
 
+    /// <summary>
+    /// The quiet row under a message the bot wrote on its own: its "On its own" label and the chips. Null on every
+    /// other message. The same card is kept across redraws.
+    /// </summary>
+    public OutreachCardViewModel? Outreach { get; init; }
+
     #endregion
 }
 

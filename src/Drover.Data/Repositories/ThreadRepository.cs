@@ -358,7 +358,8 @@ public sealed class ThreadRepository(DroverDbContext db)
                 db.Runs.Any(run => run.Id == message.RunId && run.PrincipalUserId == userId && run.ParentRunId == null)
                 || (message.RunId == null
                     && message.AuthorBotId != null
-                    && db.Threads.Any(thread => thread.Id == message.ThreadId && thread.BotId != message.AuthorBotId)))
+                    && db.Threads.Any(thread => thread.Id == message.ThreadId && thread.BotId != message.AuthorBotId))
+                || message.Mark == MessageMark.Initiative)
             .Where(message => message.Position > (db.ThreadReads
                 .Where(read => read.ThreadId == message.ThreadId && read.AudienceUserId == userId)
                 .Select(read => (int?)read.SeenThroughPosition)

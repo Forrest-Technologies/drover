@@ -15,5 +15,7 @@ public static class PushKinds
 
     public const string SecretInputWaiting = "secret_input.waiting";
 
+    public const string Outreach = "outreach.message";
+
     #endregion
 }

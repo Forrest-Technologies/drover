@@ -387,6 +387,8 @@ public sealed class InitiativeService(
                 PausedUntil = stored.PausedUntil,
                 ChangeFeeds = stored.ChangeFeeds,
                 LastPassAt = stored.LastPassAt,
+                LastBriefAt = stored.LastBriefAt,
+                LastBriefSent = stored.LastBriefSent,
                 ActAfterUntrusted = stored.ActAfterUntrusted,
                 MutedTopics = stored.MutedTopics,
                 Kinds = stored.Kinds,

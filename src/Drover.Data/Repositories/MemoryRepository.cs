@@ -18,6 +18,12 @@ public sealed class MemoryRepository(DroverDbContext db)
 
     public void Add(MemoryNote note) => db.Memories.Add(note);
 
+    /// <summary>How many of the bot's notes about the person were written or changed since a moment.</summary>
+    public Task<int> CountUpdatedSince(Guid botId, Guid audienceUserId, DateTimeOffset since, CancellationToken cancellationToken) =>
+        db.Memories.AsNoTracking().CountAsync(
+            note => note.BotId == botId && note.AudienceUserId == audienceUserId && note.UpdatedAt >= since,
+            cancellationToken);
+
     public void Remove(MemoryNote note) => db.Memories.Remove(note);
 
     /// <summary>

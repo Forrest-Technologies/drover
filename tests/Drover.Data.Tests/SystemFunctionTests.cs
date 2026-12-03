@@ -11,7 +11,7 @@ public sealed class SystemFunctionTests(PostgresFixture postgres)
     #region Private Fields
 
     private static readonly string[] functionNames =
-        ["claim_runs", "find_user_for_sign_in", "memberships_for_user", "resolve_oauth_state", "tool_sign_ins_running_out", "model_sign_ins_due", "memory_forget_requests_due", "forget_tool_credentials", "clear_project_threads", "sandboxes_to_sweep", "queue_upload_deletion", "expired_uploads", "claim_pending_upload_deletions", "claim_due_schedules", "claim_due_initiative", "purge_expired", "health"];
+        ["claim_runs", "find_user_for_sign_in", "memberships_for_user", "resolve_oauth_state", "tool_sign_ins_running_out", "model_sign_ins_due", "memory_forget_requests_due", "forget_tool_credentials", "clear_project_threads", "sandboxes_to_sweep", "queue_upload_deletion", "expired_uploads", "claim_pending_upload_deletions", "claim_due_schedules", "claim_due_initiative", "claim_due_outreach", "purge_expired", "health"];
 
     #endregion
 
@@ -486,6 +486,7 @@ public sealed class SystemFunctionTests(PostgresFixture postgres)
             ("claim_pending_upload_deletions", "SELECT * FROM sys.claim_pending_upload_deletions(@limit)", 0, [("limit", 10)]),
             ("claim_due_schedules", "SELECT * FROM sys.claim_due_schedules(@now, @until, @limit)", 0, [("now", DateTime.UtcNow), ("until", DateTime.UtcNow.AddMinutes(5)), ("limit", 10)]),
             ("claim_due_initiative", "SELECT * FROM sys.claim_due_initiative(@now, @until, @limit)", 0, [("now", DateTime.UtcNow), ("until", DateTime.UtcNow.AddMinutes(5)), ("limit", 10)]),
+            ("claim_due_outreach", "SELECT * FROM sys.claim_due_outreach(@now, @until, @limit)", 0, [("now", DateTime.UtcNow), ("until", DateTime.UtcNow.AddMinutes(5)), ("limit", 10)]),
             ("purge_expired", "SELECT sys.purge_expired(@limit)", 0, [("limit", 10)]),
             ("health", "SELECT * FROM sys.health()", 1, []),
             ("applied_migration", "SELECT sys.applied_migration()", 1, []),
@@ -600,8 +601,8 @@ public sealed class SystemFunctionTests(PostgresFixture postgres)
             .. Columns("threads", "UPDATE", "project_id"),
             .. Columns("bot_schedules", "SELECT", "id space_id owner_user_id enabled next_run_at"),
             .. Columns("bot_schedules", "UPDATE", "next_run_at"),
-            .. Columns("bot_initiative", "SELECT", "space_id bot_id audience_user_id level paused_until next_check_at next_brief_at"),
-            .. Columns("bot_initiative", "UPDATE", "next_check_at next_brief_at"),
+            .. Columns("bot_initiative", "SELECT", "space_id bot_id audience_user_id level paused_until next_check_at next_brief_at next_outreach_at"),
+            .. Columns("bot_initiative", "UPDATE", "next_check_at next_brief_at next_outreach_at"),
             .. Columns("__EFMigrationsHistory", "SELECT", "migration_id"),
         ]);
     }

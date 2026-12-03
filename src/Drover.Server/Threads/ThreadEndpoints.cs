@@ -24,6 +24,12 @@ public static class ThreadEndpoints
             .WithSummary("The caller's own unarchived conversations across bots in this space, newest activity first.");
         threads.MapGet("/{threadId:guid}", GetThread).WithName("GetThread");
         threads.MapGet("/{threadId:guid}/messages", ListMessages).WithName("ListMessages");
+        threads.MapPut("/{threadId:guid}/messages/{messageId:guid}/outreach/feedback", GiveOutreachFeedback)
+            .WithName("GiveOutreachFeedback")
+            .WithSummary("Records whether a message a bot wrote on its own was useful or wanted less of, for the person it was written to. A null answer takes it back. The counts per kind are given to the bot's next planning pass.");
+        threads.MapPost("/{threadId:guid}/messages/{messageId:guid}/outreach/dismiss", DismissOutreach)
+            .WithName("DismissOutreach")
+            .WithSummary("Puts a message a bot wrote on its own down for the person it was written to: it is not raised again until its words change. With stopReminding its topic joins their muted topics for the bot.");
         threads.MapGet("/{threadId:guid}/summary", GetConversationSummary)
             .WithName("GetConversationSummary")
             .WithSummary("The server's running summary of a main thread. Text is null until one is written, and always for a side chat.");
@@ -213,10 +219,40 @@ public static class ThreadEndpoints
         };
     }
 
+    private static async Task<Results<Ok<OutreachResponse>, NotFound, ProblemHttpResult>> GiveOutreachFeedback(
+        Guid threadId,
+        Guid messageId,
+        OutreachFeedbackRequest request,
+        HttpContext context,
+        OutreachService outreach)
+    {
+        OutreachFeedback? feedback = null;
+
+        if (request.Feedback is not null && (feedback = Words.Read<OutreachFeedback>(request.Feedback)) is null)
+        {
+            return TypedResults.Problem(title: "The answer is useful or less_of_this.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        return await outreach.GiveFeedback(threadId, messageId, feedback, context.RequestAborted) is { } item
+            ? TypedResults.Ok(item.ToResponse())
+            : TypedResults.NotFound();
+    }
+
+    private static async Task<Results<Ok<OutreachResponse>, NotFound>> DismissOutreach(
+        Guid threadId,
+        Guid messageId,
+        OutreachDismissRequest request,
+        HttpContext context,
+        OutreachService outreach) =>
+        await outreach.Dismiss(threadId, messageId, request.StopReminding, context.RequestAborted) is { } item
+            ? TypedResults.Ok(item.ToResponse())
+            : TypedResults.NotFound();
+
     private static async Task<Results<Ok<List<MessageResponse>>, NotFound>> ListMessages(
         Guid threadId,
         HttpContext context,
-        ThreadService threads)
+        ThreadService threads,
+        OutreachService outreach)
     {
         if (await threads.ListMessages(threadId, context.RequestAborted) is not { } messages)
         {
@@ -229,6 +265,9 @@ public static class ThreadEndpoints
         var principals = await threads.ListRunPrincipals(messages, context.RequestAborted);
         var versions = await threads.ListVersions(threadId, context.RequestAborted);
         var reactions = await threads.ListReactions(messages, access.UserId, context.RequestAborted);
+        var outreached = await outreach.ListForMessages(
+            [.. messages.Where(message => message.Mark is not null).Select(message => message.Id)],
+            context.RequestAborted);
         return TypedResults.Ok(messages
             .Select(message => message.ToResponse(
                 message.ScheduleId is { } scheduleId ? crons.GetValueOrDefault(scheduleId) : null,
@@ -237,6 +276,7 @@ public static class ThreadEndpoints
             {
                 Suggestion = briefs.GetValueOrDefault(message.Id),
                 Reactions = reactions.GetValueOrDefault(message.Id) ?? [],
+                Outreach = outreached.TryGetValue(message.Id, out var said) ? said.ToResponse() : null,
             })
             .ToList());
     }

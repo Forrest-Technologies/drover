@@ -12,6 +12,9 @@ namespace Drover.Engine.Initiative;
 /// <item>Each row is then checked inside its own space's tenant scope, as its person, by <see cref="InitiativeChecks"/>.
 /// The feeds the person marked are read between its two transactions, with no model and no scope open. One row that
 /// fails does not stop the pass: its claim runs out after <see cref="ClaimFor"/> and it is due again then.</item>
+/// <item>The same pass posts what a person's bot was holding for its time (a message for later, a push that waited out quiet
+/// hours), claimed through <c>sys.claim_due_outreach</c> and posted in the person's own scope by
+/// <see cref="OutreachService"/>.</item>
 /// <item>Event triggers (a calendar change pushed to the server, a mail arriving) are not built here. They would call
 /// <see cref="Check"/> for the person the event is about, which is the same check and the same debounce.</item>
 /// </list>
@@ -23,6 +26,8 @@ public sealed class InitiativeRunner(
     IOptions<RunOptions> runOptions,
     RunEventHub hub,
     RunSignal signal,
+    PushNotifier push,
+    UserSignalHub signals,
     TimeProvider time,
     ILogger<InitiativeRunner> logger)
 {
@@ -55,6 +60,7 @@ public sealed class InitiativeRunner(
             return 0;
         }
 
+        await DeliverDue(cancellationToken);
         var started = 0;
 
         for (var claim = 0; claim < MaxClaimsPerPass; claim++)
@@ -119,6 +125,60 @@ public sealed class InitiativeRunner(
                 entry.BotId,
                 failure.GetType().Name);
             return false;
+        }
+    }
+
+    #endregion
+
+    #region Outreach
+
+    /// <summary>Posts what the people who are due have been holding, a claim at a time, like the loop over checks.</summary>
+    private async Task DeliverDue(CancellationToken cancellationToken)
+    {
+        for (var claim = 0; claim < MaxClaimsPerPass; claim++)
+        {
+            var now = time.GetUtcNow();
+            var due = await scopes.WithoutTenant(
+                services => services.GetRequiredService<OutreachRepository>().ClaimDue(now, ToDatabasePrecision(now + ClaimFor), MaxPerClaim, cancellationToken),
+                cancellationToken);
+
+            foreach (var entry in due)
+            {
+                await Deliver(entry, cancellationToken);
+            }
+
+            if (due.Count < MaxPerClaim)
+            {
+                break;
+            }
+        }
+    }
+
+    private async Task Deliver(DueOutreach entry, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var delivery = await scopes.For(entry.SpaceId, entry.AudienceUserId).Transact(
+                services => services.GetRequiredService<OutreachService>().DeliverDue(entry.BotId, entry.AudienceUserId, cancellationToken),
+                cancellationToken);
+
+            if (delivery?.ThreadId is { } thread)
+            {
+                signals.Publish(delivery.SpaceId, delivery.UserId, new UserSignal(UserSignalKinds.ThreadChanged, thread, null));
+            }
+
+            if (delivery is { Push: true, ThreadId: { } main })
+            {
+                push.Outreach(delivery.SpaceId, delivery.UserId, delivery.BotId, main);
+            }
+        }
+        catch (Exception failure) when (failure is not OperationCanceledException)
+        {
+            // One person does not end the pass; what they hold is due again when its claim runs out. Only the kind of failure.
+            logger.LogWarning(
+                "Posting what bot {BotId} held for a person failed; it is tried again when its claim runs out: {Failure}",
+                entry.BotId,
+                failure.GetType().Name);
         }
     }
 

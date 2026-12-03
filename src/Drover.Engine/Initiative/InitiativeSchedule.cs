@@ -33,6 +33,32 @@ public static class InitiativeSchedule
         throw new InvalidOperationException("A week always holds a weekday after now.");
     }
 
+    /// <summary>
+    /// When quiet hours end, if <paramref name="moment"/> falls inside them, and null when it does not. Quiet hours may
+    /// run across midnight (21:00 to 07:00), and are the person's own, in their time zone.
+    /// </summary>
+    public static DateTimeOffset? QuietEnd(InitiativeQuietHours quiet, TimeZoneInfo zone, DateTimeOffset moment)
+    {
+        if (quiet.Start == quiet.End)
+        {
+            return null;
+        }
+
+        var local = TimeZoneInfo.ConvertTime(moment, zone);
+        var time = TimeOnly.FromTimeSpan(local.TimeOfDay);
+        var wraps = quiet.Start > quiet.End;
+        var inside = wraps ? time >= quiet.Start || time < quiet.End : time >= quiet.Start && time < quiet.End;
+
+        if (!inside)
+        {
+            return null;
+        }
+
+        var endsTomorrow = wraps && time >= quiet.Start;
+        var date = DateOnly.FromDateTime(local.Date.AddDays(endsTomorrow ? 1 : 0));
+        return ToUtc(date.ToDateTime(quiet.End), zone);
+    }
+
     /// <summary>The start of the person's next day, in their time zone: when "pause for today" ends.</summary>
     public static DateTimeOffset NextMidnight(TimeZoneInfo zone, DateTimeOffset after)
     {

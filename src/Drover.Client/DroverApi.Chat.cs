@@ -286,6 +286,31 @@ public sealed partial class DroverApi
     public Task<RunSummary> RetryRun(Guid spaceId, Guid runId, CancellationToken cancellationToken = default) =>
         Post<RunSummary>($"{Space(spaceId)}/runs/{runId}/retry", null, cancellationToken);
 
+    /// <summary>Tells the server the person found a message the bot wrote on its own useful, or wanted less of that. A null answer takes it back.</summary>
+    public Task<OutreachResponse> GiveOutreachFeedback(
+        Guid spaceId,
+        Guid threadId,
+        Guid messageId,
+        string? feedback,
+        CancellationToken cancellationToken = default) =>
+        Send<OutreachResponse>(
+            HttpMethod.Put,
+            $"{Space(spaceId)}/threads/{threadId}/messages/{messageId}/outreach/feedback",
+            new OutreachFeedbackRequest(feedback),
+            cancellationToken);
+
+    /// <summary>Puts a message the bot wrote on its own down, and with <paramref name="stopReminding"/> mutes its topic.</summary>
+    public Task<OutreachResponse> DismissOutreach(
+        Guid spaceId,
+        Guid threadId,
+        Guid messageId,
+        bool stopReminding,
+        CancellationToken cancellationToken = default) =>
+        Post<OutreachResponse>(
+            $"{Space(spaceId)}/threads/{threadId}/messages/{messageId}/outreach/dismiss",
+            new OutreachDismissRequest(stopReminding),
+            cancellationToken);
+
     /// <summary>
     /// Answers a tool call that waits for approval (<see cref="ToolCallView.State"/> is awaiting_approval). The
     /// reason is told to the bot when the call is denied. Throws <see cref="DroverApiException"/> with 409 when the
