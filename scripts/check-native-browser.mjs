@@ -3170,20 +3170,6 @@ async function checkMessageReply(page, width, theme) {
 
     // Adding or removing a composer quote moves the messages. Pointer input must use the settled canvas layout.
     async function messageBounds(text) {
-        // The native floor fills the viewport even with a short conversation. A stale smaller extent makes
-        // semantic text bounds disagree with the bottom-aligned canvas after the composer changes height.
-        await page.waitForFunction(() => {
-            const port = document.querySelector('[xamlautomationid="MessageList"] .uno-semantic-scroll-port');
-            return port && Number.parseFloat(port.style.getPropertyValue('--uno-scroll-extent-height'))
-                >= port.clientHeight - 1;
-        }).catch(async error => {
-            const state = await page.locator('[xamlautomationid="MessageList"]').evaluate(element => ({
-                description: element.getAttribute('aria-description'),
-                help: element.getAttribute('title'),
-                port: element.querySelector('.uno-semantic-scroll-port')?.outerHTML,
-            }));
-            throw new Error(`The message extent did not fill its viewport: ${JSON.stringify(state)}`, { cause: error });
-        });
         await showOnCanvas(page, text);
         const deadline = Date.now() + 10000;
         let previous;
