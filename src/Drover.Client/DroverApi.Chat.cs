@@ -112,10 +112,21 @@ public sealed partial class DroverApi
         string? model,
         Guid? connectionId,
         CancellationToken cancellationToken = default) =>
+        ChooseConversationModelAcrossConnections(spaceId, threadId, new ChooseModelRequest(model, connectionId), cancellationToken);
+
+    /// <summary>
+    /// Makes the conversation answer as <paramref name="request"/> says: the model, its connection, the reasoning
+    /// effort and the web search together, never one without the others. Everything null goes back to the bot's own.
+    /// </summary>
+    public Task<ConversationModelChoice> ChooseConversationModelAcrossConnections(
+        Guid spaceId,
+        Guid threadId,
+        ChooseModelRequest request,
+        CancellationToken cancellationToken = default) =>
         Send<ConversationModelChoice>(
             HttpMethod.Put,
             $"{Space(spaceId)}/threads/{threadId}/model?allConnections=true",
-            new ChooseModelRequest(model, connectionId),
+            request,
             cancellationToken);
 
     /// <summary>

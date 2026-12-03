@@ -302,6 +302,65 @@ public sealed class BotEditorViewModelTests : ViewModelTest
     }
 
     [Fact]
+    public async Task Bot_editor_picker_sets_connection_model_and_effort_in_one_step()
+    {
+        Server.Answer("GET", $"{space}/model-connections", (ModelConnectionSummary[])[Connection, EyesConnection]);
+        Server.Answer("GET", $"{space}/model-connections/{eyesConnectionId}/models", (ModelCatalogResponse[])[CatalogModel("sample-eyes", toolCalling: true, vision: true), CatalogModel("sample-blind", toolCalling: true)]);
+        Server.Answer(
+            "GET",
+            $"{space}/models",
+            new ModelChoices(
+                [
+                    new("sample-large", "sample-large", connectionId, "Sample connection", ["low", "high"], true, "Sample provider"),
+                    new("sample-eyes", "sample-eyes", eyesConnectionId, "Eyes connection", ["low", "high"], true, "Sample provider"),
+                    new("sample-blind", "sample-blind", eyesConnectionId, "Eyes connection", ["low", "high"], true, "Sample provider"),
+                ],
+                []));
+        Server.Answer("PUT", $"{bot}/definition", Marshal);
+        var editor = await OpenEditor();
+        editor.Toggle(Model, true);
+        var part = editor.ModelPart;
+
+        await part.LoadPicker();
+        part.Picker.State.Should().Be(ModelPickerState.Ready);
+        part.Picker.Shown.Select(entry => entry.Label).Should().NotContain(["Use the bot's default", "Recent models"], "the bot has no default to fall back to");
+        part.Picker.Open();
+        part.Picker.Highlighted!.Model.Should().Be("sample-large", "the bot's own model is the current one");
+
+        var blind = part.Picker.Shown.Single(entry => entry.Model == "sample-blind");
+        (await part.Picker.ChooseEffort(blind, "high")).Should().BeTrue();
+
+        editor.Draft!.ModelConnectionId.Should().Be(eyesConnectionId);
+        editor.Draft.Model.Should().Be("sample-blind", "the chosen model is kept, not replaced by the connection's default sample-eyes");
+        editor.Draft.ReasoningEffort.Should().Be("high");
+        editor.Draft.WebSearch.Should().Be("off");
+        editor.Models!.Select(entry => entry.Model).Should().Equal("sample-eyes", "sample-blind");
+        part.ConnectionValue.Should().Be(eyesConnectionId.ToString());
+        part.Picker.Current.Should().Be(new ModelPickerChoice(eyesConnectionId, "sample-blind", "high", "off"));
+        await editor.Save();
+        Server.Sent("PUT", $"{bot}/definition").Should().ContainSingle().Which.Should()
+            .Contain($"\"modelConnectionId\":\"{eyesConnectionId}\"")
+            .And.Contain("\"model\":\"sample-blind\"")
+            .And.Contain("\"reasoningEffort\":\"high\"");
+    }
+
+    [Fact]
+    public async Task Bot_editor_picker_that_cannot_load_the_models_says_so_and_leaves_the_section_working()
+    {
+        Server.Answer("GET", $"{space}/models", HttpStatusCode.InternalServerError);
+        var editor = await OpenEditor();
+        editor.Toggle(Model, true);
+
+        await editor.ModelPart.LoadPicker();
+
+        editor.ModelPart.Picker.State.Should().Be(ModelPickerState.Failed);
+        editor.LoadProblem.Should().BeNull("the picker's failure is not the editor's");
+        editor.ModelPart.ChooseModel("sample-plain");
+        editor.Draft!.Model.Should().Be("sample-plain");
+        editor.ModelPart.Picker.Current.Model.Should().Be("sample-plain", "the picker follows the draft");
+    }
+
+    [Fact]
     public async Task An_unlisted_model_id_can_be_saved_when_the_connection_has_a_catalog()
     {
         Server.Answer("PUT", $"{bot}/definition", Marshal with { Model = "sample-custom" });

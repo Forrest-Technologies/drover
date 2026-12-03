@@ -108,6 +108,7 @@ public static class EngineServiceExtensions
         services.AddScoped<MessageReactionService>();
         services.AddScoped<ProjectService>();
         services.AddScoped<ConversationModels>();
+        services.AddScoped<ModelFavoriteService>();
         services.AddScoped<ConversationSearchService>();
         services.AddScoped<ConversationExporter>();
         services.AddScoped<PushService>();

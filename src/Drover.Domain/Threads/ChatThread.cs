@@ -59,5 +59,19 @@ public sealed class ChatThread : ISpaceOwned, IAudienceScoped
     /// </summary>
     public Guid? ModelConnectionId { get; set; }
 
+    /// <summary>
+    /// The reasoning effort this conversation asks for, over the bot's. Null follows the bot's setting. An empty string
+    /// means the model's own default, so no effort is sent. Any other value is one effort level, which the model that
+    /// answers must take: a run drops one it no longer takes. It applies to the bot's own model too, for this
+    /// conversation only; the bot's stored settings never change.
+    /// </summary>
+    public string? ReasoningEffort { get; set; }
+
+    /// <summary>
+    /// The built-in web search this conversation asks for, over the bot's: <c>off</c>, <c>automatic</c> or <c>on</c>.
+    /// Null follows the bot's setting. A run turns it off when the model that answers has no web search.
+    /// </summary>
+    public string? WebSearch { get; set; }
+
     #endregion
 }
