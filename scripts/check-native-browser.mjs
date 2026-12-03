@@ -3624,7 +3624,15 @@ async function checkApprovalKeepsPosition(page, width, theme) {
     const approves = page.getByRole('button', { name: 'Approve', exact: true });
     await approves.nth(2).waitFor({ state: 'attached', timeout: 20000 });
     const click = async button => {
-        let bounds = await button.boundingBox();
+        let bounds = null;
+        const deadline = Date.now() + 5000;
+        while (!bounds && Date.now() < deadline) {
+            bounds = await button.boundingBox().catch(() => null);
+            if (!bounds) {
+                await page.waitForTimeout(50);
+            }
+        }
+
         assert.ok(bounds, 'The approval button has pointer bounds.');
         for (let attempt = 0; attempt < 10; attempt++) {
             await page.waitForTimeout(100);
