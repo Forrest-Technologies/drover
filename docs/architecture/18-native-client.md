@@ -331,14 +331,47 @@ Native only, because the web does these in CSS:
 
 ### Animated looks
 
-The Look card's `Animated` choice gives a bot a sprite sheet beside its picture. The person makes it from the
-picture or describes a character, then picks one of the picture options. The server makes one state at a time and
-the preview dialog shows every state's frames before `Use this animation` keeps the sheet; `Discard`, `Stop`, closing
-the dialog, or leaving the section keeps nothing. Each tile has `Play again` and `Make again`, and says
-`This state has a background.` when the server kept an opaque frame. A kept sheet is shown in the card at 96 px with
-a closed `States` disclosure, `Replace animation` and `Remove animation`.
+The Look card has three choices, `Character`, `Picture` and `Animated`, in a segmented control that fills the card's
+width so all three are whole at 360 px. `Picture` takes an uploaded picture or, with an image model, options drawn
+from a description. `Animated` gives the bot a head that moves with its state.
 
-`Avatar` plays the loop of its current state from the sheet. Each state has its own frames and timing; `Idle` plays
+The server makes an animated look, as a job (`LookJobService`, `LookJobMaker`, and the in-process `LookJobRunner`
+that `LookJobWorker` hosts). The client starts it with `POST look/animation`, which answers at once, and reads
+`GET look/animation/job` every two seconds while the card is open. Leaving the page, closing the app, or opening the
+bot on another device changes nothing: the card shows the job as it stands whenever it is opened, with the step it
+is on and `Stop`. A space makes one look at a time, so a second job waits its turn.
+
+One look is one drawing. The server asks the image model for a single picture of the character in nine poses on a
+flat key colour (neutral, blink, speaking, thinking, focused, happy, sad, curious, sleepy), with the bot's picture
+as the reference when the look starts from a picture. Asking for every pose in one picture is what keeps the face,
+clothes and style the same; one request for each frame gives a different character each time. The server then takes
+the key colour out, cuts the nine poses apart, checks each against the neutral pose and replaces one that differs,
+brings them to one size and position, and builds all thirteen states from the poses with small moves (a nod, a
+shake, a bob, a tilt). Every look therefore has a clear background and one character.
+
+A model that cannot keep a reference picture (`BotLookModel.KeepsPicture` is false) is never asked to copy one: a
+look from a picture then moves that picture, cut out when its background is flat, and the card says so before it
+starts and on the result. A drawing whose poses cannot be used is asked for once more; after that a look from a
+picture moves the picture, and a look from a description fails with the reason.
+
+A finished look waits in the card with `Use this look` and `Discard` above every state playing. The bot is unchanged
+until `Use this look`, which the server applies itself, so it is not an unsaved change in the editor. A kept look is
+shown at 96 px with a closed `States` disclosure and `Remove animation`.
+
+The card at phone width, from the browser check's sample fixtures (the sample sheet is one flat colour): starting,
+the server at work, and a finished look waiting.
+
+| Starting | At work | Ready |
+| --- | --- | --- |
+| ![The Look card on a phone with Character, Picture and Animated all shown whole](../images/look/look-ready-360-dark.png) | ![The Look card saying which step the server is on, with Stop](../images/look/look-making-360-dark.png) | ![A finished look with Discard and Use this look above its states](../images/look/look-review-360-dark.png) |
+
+`Avatar` reads a picture or sheet through the app's own client (`AvatarPictures`), because the server checks who
+asks for a file and a device reaches the server only through that client; an image control given the address would
+never load it. A picture is read and decoded once, kept in a bounded `PictureShelf`, and shared by every head that
+shows it. A cut-out is drawn with nothing behind it; a picture with a background is a disc.
+
+`Avatar` plays the loop of its current state from the sheet. On a call the head shows `Talking` while the bot speaks;
+a sheet or a character without that state shows `Writing`. Each state has its own frames and timing; `Idle` plays
 once and holds its last frame, `Rest` holds one still frame, reduced motion shows one still frame per state, and
 below 24 px the avatar shows one still frame. The frame clock is in `AvatarCanvas.cs`, the file the interface rule
 allows to move.

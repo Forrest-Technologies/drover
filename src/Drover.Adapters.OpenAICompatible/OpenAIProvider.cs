@@ -76,12 +76,14 @@ public sealed class OpenAIProvider(IHttpClientFactory httpClients) : IModelClien
         CancellationToken cancellation) =>
         [.. (await ReadModelIds(connection, apiKey, cancellation)).Select(id => new ModelInfo(id, id, KnownImages.Mark(KnownVoices.Mark(permissive, id), id), []))];
 
+    public bool KeepsReference(string model) => ProtocolImageGenerator.EditsFromReference(model);
+
     public Task<ModelImageResult> Generate(
         ModelEndpoint connection,
         string? apiKey,
         ModelImageRequest request,
         CancellationToken cancellationToken) =>
-        new ProtocolImageGenerator(httpClients.CreateClient(HttpClientName))
+        new ProtocolImageGenerator(httpClients.CreateClient(HttpClientName)) { EditsPictures = true }
             .Generate(connection with { BaseAddress = BaseAddress }, apiKey, request, cancellationToken);
 
     public async Task<ConnectionTestResult> TestConnection(

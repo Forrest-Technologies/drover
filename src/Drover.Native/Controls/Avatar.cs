@@ -29,6 +29,12 @@ public sealed class Avatar : ContentControl
 
     private string? loadedSheetUrl;
 
+    private string? loadedImageUrl;
+
+    private string? readingImageUrl;
+
+    private string? readingSheetUrl;
+
     private AvatarSheetClock? sheetClock;
 
     private SpriteSheetPlayer? sheetPlayer;
@@ -36,6 +42,10 @@ public sealed class Avatar : ContentControl
     private int sheetColumns;
 
     private int sheetRows;
+
+    private bool sheetCutOut;
+
+    private bool pictureCutOut;
 
     #endregion
 
@@ -47,22 +57,9 @@ public sealed class Avatar : ContentControl
         Content = canvas;
         pictureFrame.Child = picture;
         Pill.Round(pictureFrame);
-        picture.ImageFailed += (_, _) =>
-        {
-            failedImageUrl = ImageUrl;
-            ImageUrl = null;
-        };
         sheetFrame.Child = sheetImage;
         sheetFrame.Clip = new RectangleGeometry { Rect = new Rect(0, 0, Tokens.Number("DvAvatar32"), Tokens.Number("DvAvatar32")) };
         sheetImage.RenderTransform = sheetShift;
-        sheetImage.ImageOpened += (_, _) => SizeSheet();
-        sheetImage.ImageFailed += (_, _) =>
-        {
-            failedSheetUrl = SheetUrl;
-            StopSheet();
-            Update();
-        };
-        Pill.Round(sheetFrame);
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
         Loaded += (_, _) => Update();
@@ -199,8 +196,8 @@ public sealed class Avatar : ContentControl
         StopSheet();
         if (BotLookState.CanShowPicture(ImageUrl, failedImageUrl) && ImageUrl is { } address)
         {
-            picture.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(address));
-            pictureFrame.Background = Tokens.Brush(this, "DvBg2");
+            ShowPicture(address);
+            pictureFrame.Background = pictureCutOut ? null : Tokens.Brush(this, "DvBg2");
             var ring = BotLookState.RingToken(State);
             pictureFrame.BorderBrush = ring is null ? null : Tokens.Brush(this, ring);
             pictureFrame.BorderThickness = State is AvatarState.Rest ? new(0) : new(2);
@@ -210,6 +207,7 @@ public sealed class Avatar : ContentControl
         }
 
         picture.Source = null;
+        loadedImageUrl = null;
         Content = canvas;
         canvas.Show(BotLook.From(Seed ?? BotLook.SeedFrom(BotName, Hue)), ((Hue % HueSteps) + HueSteps) % HueSteps, Size, State);
     }
@@ -220,12 +218,25 @@ public sealed class Avatar : ContentControl
         {
             sheetColumns = 0;
             sheetRows = 0;
-            loadedSheetUrl = SheetUrl;
-            sheetImage.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(address));
+            loadedSheetUrl = null;
+            sheetImage.Source = null;
+            if (AvatarPictures.Find(address) is { } read)
+            {
+                loadedSheetUrl = address;
+                sheetImage.Source = read.Source;
+                sheetCutOut = read.CutOut;
+            }
+            else if (!string.Equals(readingSheetUrl, address, StringComparison.Ordinal))
+            {
+                readingSheetUrl = address;
+                Read(address, sheet: true);
+            }
         }
 
+        // A cut-out head stands on whatever is behind it. A sheet with a background is a disc, as a picture is.
         sheetFrame.Width = sheetFrame.Height = Tokens.Number($"DvAvatar{Size}");
-        sheetFrame.Background = Tokens.Brush(this, "DvBg2");
+        sheetFrame.Background = sheetCutOut ? null : Tokens.Brush(this, "DvBg2");
+        sheetFrame.CornerRadius = new(sheetCutOut ? 0 : Tokens.Number($"DvAvatar{Size}") / 2);
         sheetFrame.Clip = new RectangleGeometry { Rect = new Rect(0, 0, Tokens.Number($"DvAvatar{Size}"), Tokens.Number($"DvAvatar{Size}")) };
         SizeSheet();
         sheetPlayer = new SpriteSheetPlayer(sheet);
@@ -256,9 +267,50 @@ public sealed class Avatar : ContentControl
         canvas.StopMoving();
     }
 
+    // The frame stays empty for the moment a picture is first read; a picture read before is shown at once.
+    private void ShowPicture(string address)
+    {
+        if (string.Equals(loadedImageUrl, address, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        picture.Source = null;
+        loadedImageUrl = null;
+        if (AvatarPictures.Find(address) is { } read)
+        {
+            loadedImageUrl = address;
+            picture.Source = read.Source;
+            pictureCutOut = read.CutOut;
+        }
+        else if (!string.Equals(readingImageUrl, address, StringComparison.Ordinal))
+        {
+            readingImageUrl = address;
+            Read(address, sheet: false);
+        }
+    }
+
+    // A picture that cannot be read leaves the character, as a picture that fails to load always has.
+    private async void Read(string address, bool sheet)
+    {
+        var read = await AvatarPictures.Read(address);
+        if (sheet)
+        {
+            readingSheetUrl = null;
+            failedSheetUrl = read is null && string.Equals(SheetUrl, address, StringComparison.Ordinal) ? address : failedSheetUrl;
+        }
+        else
+        {
+            readingImageUrl = null;
+            failedImageUrl = read is null && string.Equals(ImageUrl, address, StringComparison.Ordinal) ? address : failedImageUrl;
+        }
+
+        Update();
+    }
+
     private void SizeSheet()
     {
-        if (Sheet is not { } sheet || sheetImage.Source is not Microsoft.UI.Xaml.Media.Imaging.BitmapImage image)
+        if (Sheet is not { } sheet || sheetImage.Source is not Microsoft.UI.Xaml.Media.Imaging.BitmapSource image)
         {
             return;
         }

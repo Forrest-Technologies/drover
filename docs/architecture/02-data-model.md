@@ -63,6 +63,7 @@ Phase 0 creates one user and their personal space, through the same tables. Shar
 | `bots` | Space-owned | `id`, `parent_bot_id null`, `name`, `handle`, `handle_chosen`, `avatar jsonb`, `description_for_bots`, `instructions`, `model_connection_id`, `model`, `model_settings jsonb`, `memory_settings jsonb`, `sandbox_policy`, `sandbox_settings jsonb`, `status`, `suggest_rules`, `depth`, `build_limits jsonb`, `run_limits jsonb`, `created_by_user_id null`, `created_by_bot_id null` |
 | `bot_ancestors` | Space-owned | `ancestor_bot_id`, `descendant_bot_id`, `distance` |
 | `bot_sandbox_shares` | Space-owned | `bot_id`, `shared_with_bot_id` |
+| `look_jobs` | Space-owned | `id`, `bot_id` (unique with `space_id`), `started_by_user_id`, `status`, `step`, `description`, `source_file_id null`, `owns_source`, `model_connection_id null`, `model null`, `problem null`, `note null`, `sheet_file_id null`, `still_file_id null`, `sheet jsonb null`, `created_at`, `updated_at` |
 | `bot_schedules` | Space-owned | `bot_id`, `owner_user_id`, `cron`, `time_zone`, `prompt`, `thread_mode`, `enabled`, `next_run_at`, `last_run_id null`, `last_run_at null`, `last_outcome null` |
 | `tool_grants` | Space-owned | `bot_id`, `tool_id`, `effect`, `review_state`, `is_direct`, `granted_by_user_id null`, `granted_by_bot_id null` |
 | `bot_rules` | Space-owned | `id`, `bot_id`, `name`, `enabled`, `position`, `checkpoint`, `effect`, `conditions jsonb`, `created_by_user_id null`, `managing_bot_id null` |
@@ -256,6 +257,11 @@ Notes on `files`:
   clean PNG laid out as a grid of frames, so every frame index lies inside the image. The server checks the sheet and
   its description when the bot is saved: every run state is present, an optional expression state falls back to its run
   state, a frame lasts at least 40 ms, and the frame count and edge stay within the deployment and space rules.
+- `look_jobs` holds the one animated look the server is making, or has made and not yet had accepted, for a bot. The
+  row is the whole state of that work, so any client reads the same progress and nothing depends on a client staying
+  connected. The sheet and still picture a job made are ordinary bot look files that no bot names yet. Accepting the
+  job puts them in `bots.avatar` and deletes the row; discarding it, or starting another, deletes the row and those
+  files. A job left `Working` by a server that stopped is reported as failed the next time it is read.
 - At most one of `thread_id`, `project_id`, and `bot_id` is present. Removing a bot-owned picture row records the
   same durable deletion receipt as another upload. Its quota is released in the database transaction, and the blob is
   removed after commit.
