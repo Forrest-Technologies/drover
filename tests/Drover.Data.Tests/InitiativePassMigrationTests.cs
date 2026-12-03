@@ -10,7 +10,7 @@ public sealed class InitiativePassMigrationTests(PostgresFixture postgres)
 {
     #region Private Fields
 
-    private const string Before = "20261202200000_LiveSecretSubmissions";
+    private const string Before = "20261202200000_MessageReactions";
 
     private const string Migration = "20261203090000_InitiativePasses";
 

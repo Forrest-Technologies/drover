@@ -74,6 +74,7 @@ global using Drover.Domain.Projects;
 global using Drover.Domain.Push;
 global using Drover.Domain.Spaces;
 global using Drover.Domain.Tenancy;
+global using Drover.Domain.Threads;
 global using Drover.Domain.Tools;
 global using Drover.Domain.Voice;
 global using Drover.Engine;

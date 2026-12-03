@@ -51,6 +51,8 @@ See the [roadmap](#roadmap) for planned work.
 
 Pick a bot in the crew list to open its main conversation. A bot can hand work to a bot below it and wait for an answer. When the handoff ends, its asking bot, task, outcome, and bounded answer are kept as one compact note in the target bot's main conversation for the same person. That bot can use the note as quoted context in a later run, and the note reaches the memory provider with the next completed run in that chat. A client that does not know the part shows the note's plain text instead of an empty row. The asking card can open the target chat at the note, and both cards open the full handoff conversation. People who cannot read the asking conversation cannot read its note. Posting, editing, regenerating, switching versions, and retrying are disabled in the handoff conversation itself.
 
+The message API also accepts structured bot mentions. Mentioning another bot asks that bot to answer with recent conversation context, using its own grants. The person must be able to start a conversation with that bot; mentioning it gives neither bot more access. Its answer appears through the existing handoff card, and its own main conversation receives a handoff note. The original bot reads the answer as quoted reference data on its next turn. Composer suggestions and mention chips follow separately in #1237.
+
 If you grant the crew tools, a bot can list, create, edit, and remove bots below it, including picking any usable model and connection in the space and granting tools within its own effective grants. Creating a bot or granting gated tools always waits for a person's approval.
 
 Each run has a token cap. The hosted preset also limits a run to 50 model calls. Without a model-call limit, the run still stops after 200 calls that report no token use. Self-hosted operators can raise or remove that safeguard. Handoffs stop at five levels or when they reach their cost budget. The hosted preset caps a delegation tree at 50 runs. On your own server, you can raise these defaults. If a run or handoff hits a limit, the conversation card names the limit and shows the usage and cap. Editors can open that bot's Limits settings from the card.
@@ -275,7 +277,7 @@ The plan is in [docs/roadmap.md](docs/roadmap.md). Each piece of work is an issu
 
 Planned features include:
 
-- Emoji reactions in both directions, so a thumbs up or a check mark reaches the bot ([#361](https://github.com/Forrest-Technologies/droverhand/issues/361), [#730](https://github.com/Forrest-Technologies/droverhand/issues/730)).
+- Reactions that reach the bot as feedback, approve and cancel, and free emoji with a picker; the reaction bar, stored reactions, and the chips under a message are in ([#1275](https://github.com/Forrest-Technologies/droverhand/issues/1275), [#361](https://github.com/Forrest-Technologies/droverhand/issues/361), [#730](https://github.com/Forrest-Technologies/droverhand/issues/730)).
 - An output pane next to the conversation that keeps the draft or code a bot is working on in view ([#879](https://github.com/Forrest-Technologies/droverhand/issues/879)).
 - A tool server's answer as an interactive card in the conversation ([#510](https://github.com/Forrest-Technologies/droverhand/issues/510)).
 - Code and output that read the same everywhere they show: one block with copy, wrap, save and collapse, folding JSON, whole commands, and before and after as one difference ([design](docs/ux/pretty-display.md), [#595](https://github.com/Forrest-Technologies/droverhand/issues/595)).

@@ -942,6 +942,10 @@ public sealed class TalkViewModel(
                     }
                 });
             }
+            else if (signal.Kind is UserSignalKinds.MessageChanged && signal is { ThreadId: { } changedThread, MessageId: { } messageId })
+            {
+                await ShowMessageReactions(changedThread, messageId);
+            }
             else if (signal.ThreadId is { } threadId)
             {
                 Remember(await api.GetThread(SpaceId, threadId, cancellationToken));
@@ -987,6 +991,35 @@ public sealed class TalkViewModel(
         {
             logger.LogInformation(exception, "Side chat {ThreadId} disappeared while signals were disconnected", id);
             ui.Post(() => ForgetDeletedSideChat(id, bot.Id));
+        }
+    }
+
+    // A message's reactions changed on another screen of this person. Every open pane that shows that message reads
+    // its reactions again; nothing else in the conversation is read.
+    private async Task ShowMessageReactions(Guid threadId, Guid messageId)
+    {
+        ConversationViewModel?[] panes = [MainPane, SidePane, WorkPane];
+
+        foreach (var pane in panes)
+        {
+            if (pane is { ThreadId: var shown } && shown == threadId)
+            {
+                TaskCompletionSource read = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                ui.Post(() => _ = ReadReactions(pane, messageId, read));
+                await read.Task;
+            }
+        }
+    }
+
+    private static async Task ReadReactions(ConversationViewModel pane, Guid messageId, TaskCompletionSource done)
+    {
+        try
+        {
+            await pane.ReadReactions(messageId);
+        }
+        finally
+        {
+            done.SetResult();
         }
     }
 

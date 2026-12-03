@@ -52,7 +52,7 @@ CREATE POLICY space_isolation ON threads FOR ALL
 
 `FORCE` makes the policy apply to the table owner too. `USING` filters what can be read, updated, or deleted. `WITH CHECK` rejects inserting a row for another space or moving a row into one.
 
-Tables with an audience (`threads`, `messages`, `run_events`, `tool_calls`, `files`, `secrets`, `tool_connection_credentials`, `model_connection_credentials`, `oauth_flows`, `memories`, `rule_suggestions`) add a restrictive policy, which is combined with the first using AND. `sys.everyone()` returns the all-zero UUID.
+Tables with an audience (`threads`, `messages`, `message_reactions`, `run_events`, `tool_calls`, `files`, `secrets`, `tool_connection_credentials`, `model_connection_credentials`, `oauth_flows`, `memories`, `rule_suggestions`) add a restrictive policy, which is combined with the first using AND. `sys.everyone()` returns the all-zero UUID.
 
 ```sql
 CREATE POLICY audience ON threads AS RESTRICTIVE FOR ALL
@@ -81,8 +81,12 @@ sender cannot see is not found, and the message is refused; the stored excerpt s
 the message API. The part keeps the conversation id and its title at the time, so a later reader who cannot see the
 conversation sees the title and no link, and the conversation itself stays unreadable. A later run on a shared
 conversation gives its model no excerpt unless the run's own person can see the referenced conversation; the reference
-says only that the conversation is not available. A bot mention is resolved in the sender's space and never grants the
-mentioned bot anything.
+says only that the conversation is not available. A bot mention is resolved in the sender's space and checked with
+the same rule as starting a conversation with that bot, both when the message is sent and before the recipient starts.
+It is a request from the person, so the original bot needs no delegation grant. The recipient uses its own effective
+grants; no grant is copied or widened. Recent conversation context and the returned answer are quoted reference data,
+mark the reading run as tainted, and never become system instructions. The recipient's terminal handoff note remains
+private to the person who made the request, even when the original conversation is shared.
 
 | Action | Result |
 | --- | --- |
@@ -107,6 +111,7 @@ User-owned tables (`user_sessions`, `push_subscriptions`, `user_appearance`) use
 | `user_claims`, `user_logins`, `user_tokens` | The rest of the ASP.NET Core Identity tables, renamed. `IsolateByUser`: `user_id = sys.current_user_id()`. No passkey table until passkeys are offered (Phase 2). |
 
 | `audit_log` | Space match; `drover_app` has no `UPDATE` or `DELETE` privilege |
+| `message_reactions` | Space and audience match (`IsolateBySpace(audience: true)`), and the app role has `SELECT`, `INSERT`, and `DELETE` only. A reaction is added or removed, never rewritten. |
 | `files` | The space and audience policies. A project file is shared, so audience alone would let every member write it. Trigger `trg_files_project_insert / trg_files_project_update / trg_files_project_delete` allows a project-file insert, update, or delete only for an owner or admin, and on delete it returns the file's quota and inserts `pending_file_deletions`. |
 | `pending_file_deletions` | Space match (`IsolateBySpace`) with `UPDATE` limited to `(id, cleanup_claim_until)`. Trigger `trg_pending_file_deletions_access` restricts inserts, updates, and deletes to owners, admins, and `drover_system`, requires `storage_key` on insert to match `{space_id}/{id}`, and forbids modifying anything except `cleanup_claim_until`. |
 | `pending_upload_deletions` | Space and audience match (`IsolateBySpace(audience: true)`), no app `INSERT`, and `UPDATE` limited to `(id, cleanup_claim_until)`. Only the guarded delete trigger on the real `public.files` table inserts a receipt. Another trigger permits a self-update of `id` for the generic isolation control but rejects any actual identity change. The app may claim and delete only a receipt visible in its current space and audience. |
