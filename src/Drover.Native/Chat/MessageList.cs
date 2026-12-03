@@ -562,6 +562,7 @@ public sealed class MessageList : Grid
             Edit = list.OnEdit is null ? null : list.Edit,
             Delete = list.OnDelete is null ? null : list.Delete,
             ChangeText = list.OnChangeText is null ? null : list.ChangeText,
+            React = list.CanReact && list.OnReact is not null ? list.React : null,
             Answered = answered,
             FocusAnswer = focusAnswer,
             ShowMessage = ShowMoment,

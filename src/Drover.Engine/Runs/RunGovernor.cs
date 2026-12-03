@@ -306,6 +306,15 @@ public sealed class RunGovernor(
         }
     }
 
+    public Task<BotMentionContext> RunBotMentions(
+        IReadOnlyList<Message> messages,
+        CancellationToken cancellationToken) =>
+        children is null
+            ? Task.FromResult(new BotMentionContext(
+                ImmutableDictionary<Guid, IReadOnlyList<MessagePart>>.Empty,
+                ImmutableHashSet<Guid>.Empty))
+            : children.RunMentions(messages, cancellationToken);
+
     #endregion
 
     #region Gate

@@ -221,8 +221,10 @@ public static class Conversations
             Reasoning = fromPerson ? null : Reasoning(message),
             Model = fromPerson ? null : message.Model,
             Edited = message.Edited,
+            Withheld = message.Withheld,
             UnusableToolRequest = unusableToolRequest,
         };
+        shown = message.Reactions.Count == 0 ? shown : shown with { Reactions = message.Reactions };
         shown = files.Count == 0 ? shown : shown with { Files = files };
         shown = sources.Count == 0 ? shown : shown with { Sources = sources };
         return cards.Count == 0 ? shown : shown with { Tools = cards };

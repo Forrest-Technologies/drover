@@ -3405,6 +3405,86 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Drover.Domain.Threads.MessageReaction", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("AudienceUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("audience_user_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at")
+                    .HasDefaultValueSql("now()");
+
+                b.Property<string>("Key")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("key");
+
+                b.Property<Guid>("MessageId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("message_id");
+
+                b.Property<string>("Note")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("note");
+
+                b.Property<Guid?>("ReactorBotId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("reactor_bot_id");
+
+                b.Property<Guid?>("ReactorUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("reactor_user_id");
+
+                b.Property<string>("Reason")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("reason");
+
+                b.Property<Guid>("SpaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("space_id");
+
+                b.Property<Guid>("ThreadId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("thread_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_message_reactions");
+
+                b.HasIndex("ReactorUserId")
+                    .HasDatabaseName("ix_message_reactions_reactor_user_id");
+
+                b.HasIndex("SpaceId", "MessageId")
+                    .HasDatabaseName("ix_message_reactions_space_id_message_id");
+
+                b.HasIndex("SpaceId", "MessageId", "AudienceUserId")
+                    .HasDatabaseName("ix_message_reactions_space_id_message_id_audience_user_id");
+
+                b.HasIndex("SpaceId", "MessageId", "ReactorBotId", "Key")
+                    .IsUnique()
+                    .HasDatabaseName("ix_message_reactions_space_id_message_id_reactor_bot_id_key")
+                    .HasFilter("reactor_bot_id IS NOT NULL");
+
+                b.HasIndex("SpaceId", "MessageId", "ReactorUserId", "Key")
+                    .IsUnique()
+                    .HasDatabaseName("ix_message_reactions_space_id_message_id_reactor_user_id_key")
+                    .HasFilter("reactor_user_id IS NOT NULL");
+
+                b.ToTable("message_reactions", t =>
+                    {
+                        t.HasCheckConstraint("ck_message_reactions_reactor", "(reactor_user_id IS NULL) <> (reactor_bot_id IS NULL)");
+                    });
+            });
+
         modelBuilder.Entity("Drover.Domain.Threads.ThreadRead", b =>
             {
                 b.Property<Guid>("SpaceId")
@@ -4475,6 +4555,23 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("fk_messages_threads_space_id_thread_id_audience_user_id");
+            });
+
+        modelBuilder.Entity("Drover.Domain.Threads.MessageReaction", b =>
+            {
+                b.HasOne("Drover.Data.Identity.User", null)
+                    .WithMany()
+                    .HasForeignKey("ReactorUserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("fk_message_reactions_asp_net_users_reactor_user_id");
+
+                b.HasOne("Drover.Domain.Threads.Message", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "MessageId", "AudienceUserId")
+                    .HasPrincipalKey("SpaceId", "Id", "AudienceUserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_message_reactions_messages_message_id_audience_user_id");
             });
 
         modelBuilder.Entity("Drover.Domain.Tools.OAuthFlow", b =>

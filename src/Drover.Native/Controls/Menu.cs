@@ -22,7 +22,7 @@ public sealed class Menu : Grid
 
     private MenuItem? afterClose;
 
-    private Pressable? opener;
+    private FrameworkElement? opener;
 
     #endregion
 
@@ -41,7 +41,7 @@ public sealed class Menu : Grid
         Children.Add(trigger);
 
         flyout.Content = list;
-        flyout.Opened += (_, _) => FirstOpen()?.TakeFocus();
+        flyout.Opened += (_, _) => FirstFocus()?.TakeFocus();
         flyout.Closed += (_, _) =>
         {
             if (afterClose is { } item)
@@ -71,6 +71,9 @@ public sealed class Menu : Grid
     public static readonly DependencyProperty ShowTriggerLabelProperty =
         Dp.Register<Menu, bool>(nameof(ShowTriggerLabel), true, menu => menu.Describe());
 
+    public static readonly DependencyProperty HeaderProperty =
+        Dp.Register<Menu, UIElement?>(nameof(Header), null, menu => menu.Describe());
+
     public string Label
     {
         get => (string)GetValue(LabelProperty);
@@ -96,6 +99,16 @@ public sealed class Menu : Grid
         set => SetValue(ShowTriggerLabelProperty, value);
     }
 
+    /// <summary>
+    /// What stands at the top of the flyout, above the actions, with a line under it: the reaction bar. Without one the
+    /// menu is unchanged.
+    /// </summary>
+    public UIElement? Header
+    {
+        get => (UIElement?)GetValue(HeaderProperty);
+        set => SetValue(HeaderProperty, value);
+    }
+
     /// <summary>The actions, in the order shown.</summary>
     public System.Collections.ObjectModel.ObservableCollection<MenuItem> Items { get; } = [];
 
@@ -116,6 +129,18 @@ public sealed class Menu : Grid
     /// <summary>Puts the focus on the menu's button: where it belongs after something the menu opened has closed.</summary>
     public void ReturnFocusToTrigger() => trigger.TakeFocus();
 
+    /// <summary>Closes the list and puts the focus back where it was opened from.</summary>
+    public void Close()
+    {
+        if (!flyout.IsOpen)
+        {
+            return;
+        }
+
+        flyout.Hide();
+        DispatcherQueue.TryEnqueue(FocusOpener);
+    }
+
     #endregion
 
     #region Internal Methods
@@ -133,7 +158,7 @@ public sealed class Menu : Grid
 
     /// <summary>
     /// Opens the list where a right-click or a long press landed, in <paramref name="anchor"/>'s space, or at the
-    /// menu's button when there is no place (the keyboard). Closing it puts the focus back on the button.
+    /// menu's button when there is no place (the keyboard). Closing it puts the focus back where it was opened from.
     /// </summary>
     public void OpenAtPoint(FrameworkElement anchor, Windows.Foundation.Point? place)
     {
@@ -142,13 +167,15 @@ public sealed class Menu : Grid
             return;
         }
 
+        opener = anchor;
+
         if (place is not { } point)
         {
-            OpenAt(trigger);
+            StyleList(anchor);
+            flyout.ShowAt(trigger);
             return;
         }
 
-        opener = trigger;
         StyleList(anchor);
         flyout.ShowAt(anchor, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = point });
     }
@@ -183,6 +210,23 @@ public sealed class Menu : Grid
         AutomationProperties.SetName(list, Label);
 
         list.Children.Clear();
+
+        if (Header is { } header)
+        {
+            if (header is ReactionBar bar)
+            {
+                bar.MoveDown = FocusFirstOpen;
+            }
+
+            list.Children.Add(header);
+            list.Children.Add(new Border
+            {
+                Height = Tokens.Number("DvBorder"),
+                Background = Tokens.Brush(this, "DvLine"),
+                Margin = new(0, Tokens.Number("DvSpace1"), 0, Tokens.Number("DvSpace1")),
+            });
+        }
+
         foreach (var item in Items)
         {
             item.Click -= Choose;
@@ -209,16 +253,42 @@ public sealed class Menu : Grid
 
     private void Act(MenuItem item)
     {
-        (opener ?? trigger).TakeFocus();
+        FocusOpener();
         item.RaiseSelected();
     }
 
     private MenuItem? FirstOpen() => Items.FirstOrDefault(item => item.IsEnabled);
 
+    private Pressable? FirstFocus() => Header is ReactionBar bar ? bar.FirstItem() : FirstOpen();
+
+    private void FocusFirstOpen() => FirstOpen()?.TakeFocus();
+
+    private void FocusOpener()
+    {
+        if (opener is Pressable pressable)
+        {
+            pressable.TakeFocus();
+            return;
+        }
+
+        if (opener is Control control)
+        {
+            control.Focus(FocusState.Programmatic);
+        }
+    }
+
     private void Move(KeyRoutedEventArgs key)
     {
         MenuItem[] open = [.. Items.Where(item => item.IsEnabled)];
         var index = Array.FindIndex(open, item => item.FocusState is not FocusState.Unfocused);
+
+        if (key.Key is VirtualKey.Up && index == 0 && Header is ReactionBar bar)
+        {
+            key.Handled = true;
+            bar.FirstItem()?.TakeFocus();
+            return;
+        }
+
         var target = key.Key switch
         {
             _ when open.Length == 0 => null,

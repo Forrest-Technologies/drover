@@ -85,6 +85,17 @@ public interface IRunGovernor
     Task RuleOnArrivals(IReadOnlyList<Message> messages, CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>
+    /// Runs bots mentioned in messages entering this run and returns the quoted handoff references to add to each
+    /// message for this model turn. A repeated call returns the already completed handoff.
+    /// </summary>
+    Task<BotMentionContext> RunBotMentions(
+        IReadOnlyList<Message> messages,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(new BotMentionContext(
+            ImmutableDictionary<Guid, IReadOnlyList<MessagePart>>.Empty,
+            ImmutableHashSet<Guid>.Empty));
+
+    /// <summary>
     /// What the model is given for each of these attached files, by file id, read as the run's person. A picture the
     /// model reads is read each time; anything copied into the sandbox is copied once a run. A file left out of the
     /// answer is given to the model as a line saying it could not be opened.
