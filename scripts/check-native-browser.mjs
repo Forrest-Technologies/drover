@@ -2407,6 +2407,8 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
     const closeRetry = page.getByRole('button', { name: 'Close preview of sample-retry.png', exact: true });
     const previewBox = await showOnCanvas(page, previewRetry);
     assert.ok(previewBox, 'Preview sample-retry.png has an accessible box in the message list.');
+    await page.screenshot({ path: path.join(pictures, `preview-after-cancel-${width}-${theme}.png`) });
+    process.stdout.write(`preview after cancelled drag ${width} ${theme}: ${JSON.stringify(previewBox)}\n`);
     await page.mouse.click(previewBox.x + previewBox.width / 2, previewBox.y + previewBox.height / 2);
     await closeRetry.waitFor({ state: 'attached', timeout: 5000 }).catch(cause => {
         throw new Error('The message list did not open a file preview by mouse click after a cancelled drag.', { cause });
