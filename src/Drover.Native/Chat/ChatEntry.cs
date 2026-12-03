@@ -393,7 +393,9 @@ public sealed class ChatEntry : ContentControl
 
     private bool HasAnyShown()
     {
-        UIElement[] parts = [words, unusableReply, sources, tools, files, reactions, suggestion];
+        // Only words further on in a bot's turn ask this. A suggested rule stands only under a person's words, and its
+        // card keeps itself visible while empty, so it is not counted here.
+        UIElement[] parts = [words, unusableReply, sources, tools, files, reactions];
         return hasFooter || parts.Any(part => part.Visibility is Visibility.Visible);
     }
 
@@ -694,7 +696,7 @@ public sealed class ChatEntry : ContentControl
 
         words.Visibility = Shown(message.Text.Length > 0 && !unusable
             && !(editing is Editing.Text && !message.FromPerson));
-        reply.Visibility = Shown(words.Visibility is Visibility.Visible || message.At is not null);
+        reply.Visibility = Shown(words.Visibility is Visibility.Visible || ChatRows.TimeStandsAlone(message, shape));
         messageLine.Visibility = message.FromPerson ? bubble.Visibility : reply.Visibility;
         unusableReply.Visibility = Shown(unusable);
         if (unusable)

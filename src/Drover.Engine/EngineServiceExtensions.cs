@@ -118,6 +118,8 @@ public static class EngineServiceExtensions
         services.AddScoped<CardAnswers>();
         services.AddScoped<UsageService>();
         services.AddScoped<InitiativeService>();
+        services.AddScoped<InitiativeChecks>();
+        services.AddSingleton<InitiativeRunner>();
         services.AddScoped<ApprovalService>();
         services.AddScoped<SecretInputService>();
         services.AddScoped<FileAbilityReader>();

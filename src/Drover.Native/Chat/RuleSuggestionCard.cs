@@ -50,8 +50,6 @@ public sealed class RuleSuggestionCard : Grid
 
     private RuleSuggestionCardViewModel? model;
 
-    private bool showingButtons;
-
     #endregion
 
     #region Constructors
@@ -126,7 +124,6 @@ public sealed class RuleSuggestionCard : Grid
         model?.PropertyChanged -= OnChanged;
 
         model = next;
-        showingButtons = false;
 
         if (model is null)
         {
@@ -158,10 +155,33 @@ public sealed class RuleSuggestionCard : Grid
             return;
         }
 
-        // Reparenting a message can unload its card. A press must observe every phase of its own request.
-        model.PropertyChanged -= OnChanged;
-        model.PropertyChanged += OnChanged;
-        await act(model);
+        var pressed = model;
+        var list = Place();
+        list?.KeepThisPlace();
+        try
+        {
+            await act(pressed);
+        }
+        finally
+        {
+            // Unloading during the request can remove the change subscription. The pressed card still draws
+            // the answer, even when no further property change is coming.
+            if (ReferenceEquals(model, pressed))
+            {
+                Draw(announce: true);
+            }
+
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                UpdateLayout();
+                if (ReferenceEquals(model, pressed) && !pressed.ShowsButtons && Place() == list)
+                {
+                    line.TakeFocus();
+                }
+
+                list?.PutBack();
+            });
+        }
     }
 
     private void OnChanged(object? sender, PropertyChangedEventArgs change)
@@ -171,25 +191,7 @@ public sealed class RuleSuggestionCard : Grid
             return;
         }
 
-        var place = Place();
-        var settling = !model.ShowsButtons && showingButtons && place is not null;
-        var list = settling ? place : null;
-        list?.KeepThisPlace();
-        Draw(announce: place is not null);
-
-        if (!settling)
-        {
-            return;
-        }
-
-        // Android cannot focus the newly visible line until its native view has been laid out.
-        Pieces.FocusWhenShown(line, () =>
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-            {
-                UpdateLayout();
-                line.TakeFocus();
-                list?.PutBack();
-            }));
+        Draw(announce: Place() is not null);
     }
 
     private void Draw(bool announce)
@@ -235,8 +237,6 @@ public sealed class RuleSuggestionCard : Grid
             stopped.Text = stoppedLine ?? string.Empty;
             stopped.Visibility = Shown(stoppedLine is not null);
         }
-
-        showingButtons = buttons;
 
         if (announce && model.Announcement is not null)
         {

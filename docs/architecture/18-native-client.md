@@ -410,7 +410,7 @@ The ledger still names the tool and its outcome in words. Check the new icon in 
 | `ExchangedFiles` | `Bot`, `Version` | |
 | `MemoryPanel` | `State`, `BotName`, `Notes`, `NearlyFull`, `Problem`, `EditorHref`, `OnAdd`, `OnChange`; `FocusNote(id)` | `Remove`, `Retry` |
 | `MemoryRail` | `Bot`, `Version` | |
-| `InitiativeRail` | `Bot`, `Version`; compact settings and a game plan, opened by disclosure, that scrolls through a `ListWindow` with no earlier or later buttons. It lives on `BotInitiativePage` at `/bots/{BotId}/initiative` | `Add`, `Change`, `Remove`, `Retry` |
+| `InitiativeRail` | `Bot`, `Version`; compact settings and a game plan, opened by disclosure, that scrolls through a `ListWindow` with no earlier or later buttons. A switch pauses planning passes for today and shows when the pause ends. While tool reads are on, a switch for each read tool the bot may use marks it as a change feed. At the act level a choice says whether the pass asks first or goes ahead after it has read text from other people or the web. It lives on `BotInitiativePage` at `/bots/{BotId}/initiative` | `Add`, `Change`, `Remove`, `Retry`, `Pause` |
 | `SummaryPanel` | `Bot`, `Version` | |
 | `ScreenPanel` | `Bot`, `Takeover` | `HandedBack` |
 
@@ -418,7 +418,7 @@ The ledger still names the tool and its outcome in words. Check the new icon in 
 - **A card is drawn before it is first measured.** `ToolCallCard` and `DelegationCard` run their waiting draw in `MeasureOverride` (`Batch.DrawIfWaiting`), and show nothing of their frame until then, so a card appears with its title and state in the frame it first appears in. A question offers Approve and Deny only once it says who asks and what for (`ToolCallCardViewModel.SaysWhatIsAsked`).
 - **What a person is using is kept.** A piece keeps the elements a person may be in the middle of using (a button with the focus, a box they scrolled, a field they type in) and changes them in place. `Pieces.Detached` moves a kept element into a new drawing.
 - **An answered question hands over the focus.** The approval button keeps focus while the decision is sent. When the run records the decision, focus moves to the call's row or the closed ledger that contains it. A call outside the ledger moves focus to its own disclosure. The message list keeps the reader's scroll position as the answer and later events redraw the turn.
-- **A suggested rule collapses where it stands.** Yes or No replaces the card with one disclosure line, "Rule added" or "Rule not added". The message list keeps the scroll position, the focus moves to that line, and the new state is announced once.
+- **A suggested rule collapses where it stands.** Yes or No replaces the card with one disclosure line, "Rule added" or "Rule not added". The press holds the scroll position before disabling the buttons, redraws the answer even if reparenting removed its subscription, and hands focus to the line after layout without native focus scrolling. A cached waiting message cannot reverse the decision. The list stays at the held position rather than following its foot, and the new state is announced once.
 - **A panel makes its own view model** with `Pieces.Make<T>()`, as a screen does with `Make<T>()`.
 - **`ScreenPanel` hosts the sandbox screen.** It makes one `Bots.SandboxScreen` when the bot has a screen to show, keeps it while the sandbox's state is read again, and reads the state again when the screen says the sandbox changed. The gallery puts a labeled box in its place, because the screen's own view model would ask a real server.
 - **A line that takes the place of a button** is a `FocusLine`: it can be given the focus and is not a stop on the way through the page, as an element with a tab index of minus one is on the web.
@@ -716,7 +716,8 @@ rest are shown as the reader comes to them; nothing is cut from the conversation
 
 Message timestamps default to a 12-hour local clock for today's messages and calendar age for older messages.
 Appearance offers 24-hour clock and relative time as alternatives. The timestamp sits alongside short text or at
-the trailing edge of a wrapped message. When the reader scrolls away from the latest messages, a date pill in
+the trailing edge of a wrapped message. A step of a bot's turn that has no words of its own is a row of the turn's
+work ledger and shows no timestamp. When the reader scrolls away from the latest messages, a date pill in
 its own row shows the date of the first visible timed message.
 Hover over the timestamp, or press it, to see the full local date and time with its UTC offset.
 The conversation's live strip has its own row below the message list and counts elapsed time from the run event log. At the end it holds the final duration,

@@ -30,6 +30,13 @@ public sealed record PlanEntryBody(
     DateTimeOffset UpdatedAt);
 
 
+/// <summary>A read tool the person may mark as a change feed: a tool the bot may use that only reads.</summary>
+public sealed record FeedChoiceBody(Guid ToolId, string Name, string Connection, bool Selected);
+
+
+public sealed record PauseInitiativeRequest(bool Paused, string? TimeZone = null);
+
+
 public sealed record BotInitiativeResponse(
     bool BotAllowed,
     bool DeploymentAllowed,
@@ -47,7 +54,9 @@ public sealed record BotInitiativeResponse(
     IReadOnlyList<PlanEntryBody> Plan,
     DateTimeOffset? NextCheckAt = null,
     DateTimeOffset? NextBriefAt = null,
-    DateTimeOffset? PausedUntil = null);
+    DateTimeOffset? PausedUntil = null,
+    DateTimeOffset? LastPassAt = null,
+    IReadOnlyList<FeedChoiceBody>? ChangeFeeds = null);
 
 
 public sealed record UpdateInitiativeRequest(
@@ -59,7 +68,8 @@ public sealed record UpdateInitiativeRequest(
     string? ActAfterUntrusted,
     IReadOnlyList<string>? MutedTopics,
     InitiativeKindsBody? Kinds,
-    string? DreamApply);
+    string? DreamApply,
+    IReadOnlyList<Guid>? ChangeFeeds = null);
 
 
 public sealed record AddPlanEntryRequest(string List, string Text, DateTimeOffset? Due = null);

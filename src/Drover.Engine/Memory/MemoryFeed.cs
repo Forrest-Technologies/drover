@@ -278,7 +278,7 @@ public sealed class MemoryFeed(
         var thread = await services.GetRequiredService<ThreadRepository>().FindThread(run.ThreadId, cancellationToken);
 
         if (thread is null
-            || thread.Origin is ThreadOrigin.Delegation
+            || thread.Origin is ThreadOrigin.Delegation or ThreadOrigin.Initiative
             || run.Trigger is RunTrigger.Schedule && thread.Origin is ThreadOrigin.DailyReview
             || thread.AudienceUserId != run.PrincipalUserId)
         {

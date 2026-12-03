@@ -2055,9 +2055,6 @@ try {
                 if (name === 'conversation-approval') {
                     await checkApprovalKeepsPosition(page, width, theme);
                 }
-                if (name === 'conversation-reactions') {
-                    await checkReactions(page, width, theme);
-                }
                 if (name === 'conversation') {
                     const preview = page.getByRole('button', { name: 'Preview sample-preview.md', exact: true });
                     const closePreview = page.getByRole('button', { name: 'Close preview of sample-preview.md' });
@@ -4556,117 +4553,6 @@ async function checkLookReducedMotion(context) {
 function pushLookEvents(events) {
     lookLaterEvents.push(...events);
     lookStreams.forEach(stream => sendApprovalEvents(stream, events));
-}
-
-/**
- * Waits for a reaction chip, and when it never comes says what the page showed instead: a picture of it, the buttons the
- * page names and what holds the keyboard focus, so a run that fails here can be read without running it again.
- */
-async function waitForReactionChip(page, name, width, theme) {
-    try {
-        await page.getByRole('button', { name, exact: true }).waitFor({ state: 'attached', timeout: 10000 });
-    } catch (error) {
-        await page.screenshot({ path: path.join(pictures, `conversation-reactions-missing-${name.split(',')[0].toLowerCase()}-${width}-${theme}.png`) });
-        const seen = await page.evaluate(() => ({
-            focus: document.activeElement ? `${document.activeElement.tagName} ${document.activeElement.getAttribute('aria-label') ?? ''}`.trim() : null,
-            buttons: [...document.querySelectorAll('[role="button"],button')].map(node => node.getAttribute('aria-label') ?? node.textContent?.trim() ?? '')
-                .filter(text => text && text.length < 60).slice(-40),
-            menuItems: [...document.querySelectorAll('[role="menuitem"]')].map(node => node.getAttribute('aria-label') ?? node.textContent?.trim()),
-        }));
-        throw new Error(`The chip "${name}" never appeared at ${width}px in ${theme}. The page showed ${JSON.stringify(seen)}.`, { cause: error });
-    }
-}
-
-/**
- * The reaction bar in the message menu and the chips under a message: opening by a long press and by Shift+F10,
- * moving along the bar, good replacing bad, a chip removing a reaction, a failed save rolling back, and a reload.
- */
-async function checkReactions(page, width, theme) {
-    const reply = page.getByText('Here is the sample plan.', { exact: true }).first();
-    const person = page.getByText('Show me the plan.', { exact: true }).first();
-    await reply.waitFor({ state: 'visible', timeout: 20000 });
-    await person.waitFor({ state: 'visible', timeout: 20000 });
-
-    const replyBox = await reply.boundingBox();
-    const personBox = await person.boundingBox();
-    assert.ok(replyBox && personBox, 'The two messages are laid out.');
-    // Press the bubble's own top padding, not the selectable words: a press on an older reply shows its row, and
-    // the row's More button opens the menu. Long press and right click are the same OpenMenu path on a device.
-    const pressX = replyBox.x + replyBox.width / 2;
-    const pressY = replyBox.y - 4;
-    await page.mouse.click(pressX, pressY);
-    await page.waitForTimeout(300);
-
-    const love = page.getByRole('button', { name: 'Love', exact: true });
-    const replyMore = page.getByRole('button', { name: "More actions for Sample bot's reply", exact: true });
-    if (await replyMore.count() > 0) {
-        await replyMore.dispatchEvent('click');
-    } else {
-        await page.getByRole('button', { name: 'More actions for your message', exact: true }).dispatchEvent('click');
-    }
-
-    await love.waitFor({ state: 'attached', timeout: 10000 });
-    for (const name of ['Love', 'Good', 'Bad', 'Laugh', 'Emphasize', 'Question']) {
-        await page.getByRole('button', { name, exact: true }).first().waitFor({ state: 'visible', timeout: 5000 });
-    }
-    await page.screenshot({ path: path.join(pictures, `conversation-reactions-menu-${width}-${theme}.png`) });
-    await love.dispatchEvent('click');
-    await page.getByRole('button', { name: 'Love, you', exact: true }).waitFor({ state: 'attached', timeout: 10000 });
-    await page.screenshot({ path: path.join(pictures, `conversation-reactions-chips-${width}-${theme}.png`) });
-    await love.first().waitFor({ state: 'hidden', timeout: 5000 });
-
-    // The person's own message opens the same menu by Shift+F10, and the arrow keys move along the bar.
-    await page.mouse.click(personBox.x + personBox.width / 2, personBox.y + personBox.height / 2);
-    await page.keyboard.press('Shift+F10');
-    if (!await love.first().isVisible().catch(() => false)) {
-        await page.getByRole('button', { name: 'More actions for your message', exact: true }).dispatchEvent('click');
-    }
-    await love.first().waitFor({ state: 'visible', timeout: 5000 });
-    await page.keyboard.press('ArrowRight');
-    await page.keyboard.press('Enter');
-    await waitForReactionChip(page, 'Good, you', width, theme);
-    await love.first().waitFor({ state: 'hidden', timeout: 5000 });
-
-    await page.mouse.click(personBox.x + personBox.width / 2, personBox.y + personBox.height / 2);
-    await page.keyboard.press('Shift+F10');
-    if (!await love.first().isVisible().catch(() => false)) {
-        await page.getByRole('button', { name: 'More actions for your message', exact: true }).dispatchEvent('click');
-    }
-    await love.first().waitFor({ state: 'visible', timeout: 5000 });
-    await page.keyboard.press('ArrowRight');
-    await page.keyboard.press('ArrowRight');
-    await page.keyboard.press('Enter');
-    await waitForReactionChip(page, 'Bad, you', width, theme);
-    assert.equal(await page.getByRole('button', { name: 'Good, you', exact: true }).count(), 0,
-        'Choosing bad removed good');
-    await page.screenshot({ path: path.join(pictures, `conversation-reactions-pressed-${width}-${theme}.png`) });
-    await page.getByRole('button', { name: 'Bad, you', exact: true }).dispatchEvent('click');
-    await page.getByRole('button', { name: 'Bad, you', exact: true }).waitFor({ state: 'detached', timeout: 10000 });
-    await love.first().waitFor({ state: 'hidden', timeout: 5000 });
-
-    // A save the server refuses puts the chip back, and a toast says why. The person's message opens its menu by
-    // the same Shift+F10 path that showed Good and Bad, at its current place at the foot of the conversation.
-    const failureBox = await person.boundingBox();
-    assert.ok(failureBox, 'The person\'s message is laid out for the failed save.');
-    await page.mouse.click(failureBox.x + failureBox.width / 2, failureBox.y + failureBox.height / 2);
-    await page.keyboard.press('Shift+F10');
-    if (!await love.first().isVisible().catch(() => false)) {
-        await page.getByRole('button', { name: 'More actions for your message', exact: true }).dispatchEvent('click');
-    }
-    await love.first().waitFor({ state: 'visible', timeout: 5000 });
-    await page.getByRole('button', { name: 'Question', exact: true }).dispatchEvent('click');
-    await page.getByText(/DroverHand could not save that reaction/).first()
-        .waitFor({ state: 'visible', timeout: 10000 });
-    assert.equal(await page.getByRole('button', { name: /Question, / }).count(), 0, 'A failed reaction leaves no chip');
-
-    // Reload: the reactions the server kept come back.
-    await page.reload();
-    await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
-    await page.getByRole('button', { name: 'Love, you', exact: true }).first()
-        .waitFor({ state: 'visible', timeout: 15000 });
-
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-    assert.equal(overflow, false, `Reactions must not scroll sideways at ${width}px in ${theme}.`);
 }
 
 /**

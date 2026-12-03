@@ -80,6 +80,14 @@ public sealed record DeploymentPolicy
 
     public const int HostedMinScheduleIntervalMinutes = 15;
 
+    public const int SelfHostedInitiativeCheckMinutes = 15;
+
+    public const int HostedInitiativeCheckMinutes = 15;
+
+    public const int SelfHostedInitiativePassMinutes = 30;
+
+    public const int HostedInitiativePassMinutes = 30;
+
     public const int SelfHostedMaxSchedulesPerSpace = 1000;
 
     public const int HostedMaxSchedulesPerSpace = 100;
@@ -363,6 +371,19 @@ public sealed record DeploymentPolicy
     /// is saved.
     /// </summary>
     public int MinScheduleIntervalMinutes { get; init; } = SelfHostedMinScheduleIntervalMinutes;
+
+    /// <summary>
+    /// The minutes between two change checks of one person's initiative. A check reads the person's inputs in code with
+    /// no model, so it is cheap, and a shared server still keeps them apart. A shorter time than the preset is looser.
+    /// </summary>
+    public int InitiativeCheckMinutes { get; init; } = SelfHostedInitiativeCheckMinutes;
+
+    /// <summary>
+    /// The fewest minutes between two planning passes started by a change, for one person and bot. A pass is a model run
+    /// nobody asked for, so changes that come close together are answered by one. The person's brief time is not held
+    /// back by it. A shorter time than the preset is looser.
+    /// </summary>
+    public int InitiativePassMinutes { get; init; } = SelfHostedInitiativePassMinutes;
 
     /// <summary>The most schedules a space may hold, across all of its bots. Each is unattended work on the operator's server.</summary>
     public int MaxSchedulesPerSpace { get; init; } = SelfHostedMaxSchedulesPerSpace;
@@ -802,6 +823,16 @@ public sealed record DeploymentPolicy
             policy => policy.MinScheduleIntervalMinutes,
             HostedMinScheduleIntervalMinutes,
             Enforcement.Now("ScheduleService, when a schedule is added or changed")),
+        PolicyRule.Floor(
+            nameof(InitiativeCheckMinutes),
+            policy => policy.InitiativeCheckMinutes,
+            HostedInitiativeCheckMinutes,
+            Enforcement.Now("InitiativeChecks, which writes a person's next change check")),
+        PolicyRule.Floor(
+            nameof(InitiativePassMinutes),
+            policy => policy.InitiativePassMinutes,
+            HostedInitiativePassMinutes,
+            Enforcement.Now("InitiativeChecks, which holds back a pass started by a change")),
         PolicyRule.Limit(
             nameof(MaxSchedulesPerSpace),
             policy => policy.MaxSchedulesPerSpace,
