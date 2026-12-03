@@ -153,6 +153,7 @@ public sealed class MessageList : Grid
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             {
                 floor.MinHeight = scroller.ActualHeight;
+                scroller.InvalidateMeasure();
                 KeepFoot();
             });
         };
