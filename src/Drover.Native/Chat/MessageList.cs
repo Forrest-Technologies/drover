@@ -148,8 +148,13 @@ public sealed class MessageList : Grid
         scroller.Content = floor;
         scroller.SizeChanged += (_, _) =>
         {
-            floor.MinHeight = scroller.ActualHeight;
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, KeepFoot);
+            // Resizing the floor during the scroller's arrange can leave its measured extent at the old height.
+            // Apply the new minimum after that layout pass so the canvas and semantic scroll port agree.
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                floor.MinHeight = scroller.ActualHeight;
+                KeepFoot();
+            });
         };
         scroller.ViewChanged += (_, _) =>
         {

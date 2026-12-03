@@ -2626,8 +2626,17 @@ async function checkBotSectionState(page) {
 async function showOnCanvas(page, element, bottomInset = 40) {
     await element.waitFor({ state: 'attached', timeout: 12000 });
     const viewport = page.viewportSize();
-    for (let index = 0; index < 12; index++) {
+    const deadline = Date.now() + 12000;
+    let hadBounds = false;
+    while (Date.now() < deadline) {
         const box = await element.boundingBox();
+        if (!box) {
+            // A redraw may replace the semantic node between attachment and measurement. Resolve the locator
+            // on the next attempt rather than using a detached node or treating it as a point on the canvas.
+            await page.waitForTimeout(50);
+            continue;
+        }
+        hadBounds = true;
         const x = box.x + box.width / 2;
         const y = box.y + box.height / 2;
         if (x >= 0 && x <= viewport.width && y >= 48 && y <= viewport.height - bottomInset) {
@@ -2637,7 +2646,9 @@ async function showOnCanvas(page, element, bottomInset = 40) {
         await page.mouse.wheel(0, y > viewport.height - bottomInset ? 250 : -250);
         await page.waitForTimeout(400);
     }
-    throw new Error('Control did not scroll into view');
+    throw new Error(hadBounds
+        ? 'Control did not scroll into view within 12 seconds.'
+        : 'Control had no measurable bounds within 12 seconds; its semantic node stayed detached or hidden.');
 }
 
 async function checkBotSectionKeepsPosition(page, title, summary, body) {
@@ -3159,6 +3170,13 @@ async function checkMessageReply(page, width, theme) {
 
     // Adding or removing a composer quote moves the messages. Pointer input must use the settled canvas layout.
     async function messageBounds(text) {
+        // The native floor fills the viewport even with a short conversation. A stale smaller extent makes
+        // semantic text bounds disagree with the bottom-aligned canvas after the composer changes height.
+        await page.waitForFunction(() => {
+            const port = document.querySelector('[xamlautomationid="MessageList"] .uno-semantic-scroll-port');
+            return port && Number.parseFloat(port.style.getPropertyValue('--uno-scroll-extent-height'))
+                >= port.clientHeight - 1;
+        });
         await showOnCanvas(page, text);
         const deadline = Date.now() + 10000;
         let previous;

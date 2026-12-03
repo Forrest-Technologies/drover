@@ -685,6 +685,11 @@ details by event the same way, so a node or a control in its details keeps the f
 **The message list shows a page of the conversation, not all of it.** The newest messages are on the page and the
 rest are shown as the reader comes to them; nothing is cut from the conversation. See [Long lists](#long-lists).
 
+A short conversation fills the viewport and rests at its foot. When the composer changes height, the message
+floor's minimum height is updated after the scroller's layout pass, so its measured extent and the browser's
+semantic message bounds follow the canvas. The reply smoke checks this extent before pointer gestures and
+retries a semantic node with no bounds until its measurement timeout.
+
 Message timestamps default to a 12-hour local clock for today's messages and calendar age for older messages.
 Appearance offers 24-hour clock and relative time as alternatives. The timestamp sits alongside short text or at
 the trailing edge of a wrapped message. When the reader scrolls away from the latest messages, a date pill in
