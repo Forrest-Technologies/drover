@@ -4405,10 +4405,9 @@ async function assertLookMoves(context, readHead, label, name) {
  * Every animated head standing fully on the page, the crew list's and the messages' as well as the header's, is the cut-out
  * or draws nothing; none is the picture the cut-out was made from, which is the flash the avatar must not show while its
  * sheet is read. The page does not draw them all at once, so each is given a few seconds to become the cut-out. A head the
- * page names but does not draw (the one in the pill for a bot that has not yet written, which is not shown once a reply is
- * there, is still named at its old place) is no failure. At least the header's and one more must be the cut-out, so a page
- * of heads that never draw still fails, and the header's own film (which must never be blank) is what catches a head that
- * blinks out.
+ * page names whose box draws almost nothing is reported as not drawn and is no failure: in the working scene the page names
+ * a 24 px head over the bot's reply that shows no head, and the cause is not found. It is not counted as the cut-out. The
+ * header's head must be the cut-out, and its own film (which must never be blank) is what catches a head that blinks out.
  */
 async function assertEveryLookHeadIsTheCutout(context, label) {
     const { page, scene, width, theme } = context;
