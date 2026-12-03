@@ -705,6 +705,7 @@ Milestones 13 to 20 complete the product. Their issues are assigned and carry th
 - #365 feat: typing and working indicators and read state in shared conversations
 - #525 feat: sign in with a passkey
 - #526 feat: sign in to a model provider with a personal plan instead of a key
+- #1096 fix: stop the provider poll when a person cancels model sign-in
 - #714 feat: rooms, the lead bot's members as data on the lead, validated
 - #715 feat: rooms, the cap on bot turns between two messages of a person
 - #716 feat: rooms, member contributions in the lead's conversation, reusing the delegation checks

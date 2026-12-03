@@ -188,7 +188,7 @@ docker compose up --build
 
 The log prints a one-time setup code. Open [localhost:8080/setup](http://localhost:8080/setup), enter the code, create your account, and connect a model. Compose generates the database passwords and keeps them in Docker volumes.
 
-**Connect a model.** Pick a provider and paste its key, or sign in if it offers that option. For a server that supports the chat completions API, choose **Compatible endpoint** and enter the base address. The key is optional there. Select **Test connection** to check your settings. DroverHand stores the key encrypted and won't show it again.
+**Connect a model.** Pick a provider and paste its key, or sign in if it offers that option. If you sign in by code, Cancel stops the server from checking for approval. If approval is already being saved, check Models for the result. For a server that supports the chat completions API, choose **Compatible endpoint** and enter the base address. The key is optional there. Select **Test connection** to check your settings. DroverHand stores the key encrypted and won't show it again.
 
 **Connect a tool server.** In Tool connections (`/tools`), add the server's MCP address. Choose no authentication, a header, or a sign-in. Then grant its tools to a bot in the bot editor (`/bots`).
 
