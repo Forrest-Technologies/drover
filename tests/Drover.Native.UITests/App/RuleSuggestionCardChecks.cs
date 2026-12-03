@@ -63,7 +63,9 @@ internal sealed partial class ScreenChecks
         }
 
         var before = scroller.VerticalOffset;
+        var card = await Shown("RuleSuggestionCard");
         await Press("RuleSuggestionNo");
+        Require(IsFocused(card), "focus left the card while its answer was sent");
         var line = await Shown("RuleSuggestionLine");
         try
         {
