@@ -35,9 +35,11 @@ public sealed class DelegationCardViewModel : ObservableObject
         }
     }
 
-    public string Title => DelegationWords.Sentence(Item);
+    public string Title => Item.IsNote ? $"{Item.ParentName} asked" : DelegationWords.Sentence(Item);
 
-    public string State => DelegationWords.State(Item.Phase);
+    public string State => Item.IsNote && Item.Phase is DelegationPhase.Cancelled
+        ? "Stopped"
+        : DelegationWords.State(Item.Phase);
 
     public BadgeKind StateKind => DelegationWords.Kind(Item.Phase);
 
@@ -63,7 +65,7 @@ public sealed class DelegationCardViewModel : ObservableObject
 
     public string? LimitsLinkText => LimitsHref is not null ? AttentionWords.OpenLimitsLabel : null;
 
-    public string TaskTitle => $"What {Item.ChildName} was asked";
+    public string TaskTitle => Item.IsNote ? "Task" : $"What {Item.ChildName} was asked";
 
     /// <summary>Past the deepest level shown, the card says where the work is instead of nesting it.</summary>
     public string? ElsewhereLine =>
@@ -75,7 +77,11 @@ public sealed class DelegationCardViewModel : ObservableObject
 
     public string? Answer => !IsRefused && Item.Answer is { Length: > 0 } answer ? answer : null;
 
-    public string AnswerTitle => $"What {Item.ChildName} answered";
+    public string AnswerTitle => Item.IsNote ? "Answer" : $"What {Item.ChildName} answered";
+
+    public string? AnswerCutNote => Item.IsNote && Item.AnswerCut
+        ? "The rest of the answer is in the handoff conversation."
+        : null;
 
     /// <summary>
     /// True when the answer is a raw tool request, whole or cut off. The card then shows the message list's card in
@@ -85,7 +91,15 @@ public sealed class DelegationCardViewModel : ObservableObject
 
     public string? LinkHref => IsRefused ? null : Item.ChildHref;
 
-    public string LinkText => $"Open {Item.ChildName}'s side of this";
+    public string LinkText => Item.IsNote
+        ? "Open handoff conversation"
+        : $"Open {Item.ChildName}'s side of this";
+
+    public string? ChatHref => Item.ChatHref;
+
+    public string ChatLinkText => $"Open in {Item.ChildName}'s chat";
+
+    public string? ClosedTask => Item.IsNote ? Item.Task : null;
 
     /// <summary>The titles of the parts an open card holds, in order.</summary>
     public IReadOnlyList<string> PartTitles => IsRefused

@@ -10,6 +10,13 @@ namespace Drover.Server.Sandboxes;
 /// </summary>
 public static class SandboxEndpoints
 {
+    #region Constants
+
+    /// <summary>The largest body: a command of at most 4000 characters, every one escaped, with room to spare.</summary>
+    private const long MaxBodyBytes = 64 * 1024;
+
+    #endregion
+
     #region Public Methods
 
     public static IEndpointRouteBuilder MapSandboxEndpoints(this RouteGroupBuilder space)
@@ -28,6 +35,13 @@ public static class SandboxEndpoints
             .WithSummary("The sandbox's screen as a PNG, never stored. Use wake=false to capture only a running sandbox.");
         sandbox.MapPost("/input", Input).WithName("SendBotSandboxInput");
         sandbox.MapPost("/commands", RunCommand).WithName("RunBotSandboxCommand");
+        space.MapPost(
+                "/bots/{botId:guid}/sandbox/secret-input/card",
+                GetSecretInputCard)
+            .WithName("GetBotSandboxSecretInput");
+        space.MapPost("/bots/{botId:guid}/sandbox/secret-input", SendSecretInput)
+            .WithBodyLimit(MaxBodyBytes)
+            .WithName("SendBotSandboxSecretInput");
         return space;
     }
 
@@ -106,6 +120,35 @@ public static class SandboxEndpoints
         return Answer(await sandboxes.Run(access.SpaceId, access.UserId, botId, request.Command ?? string.Empty, context.RequestAborted), TypedResults.Ok);
     }
 
+    private static async Task<Results<Ok<SecretInputCard>, NotFound, ProblemHttpResult>> GetSecretInputCard(
+        Guid botId,
+        SecretInputCardRequest request,
+        HttpContext context,
+        SecretInputService secrets)
+    {
+        var access = context.GetSpaceAccess();
+        return Answer(
+            await secrets.Card(access.SpaceId, access.UserId, botId, request.ToolCallId, context.RequestAborted),
+            TypedResults.Ok);
+    }
+
+    private static async Task<Results<NoContent, NotFound, ProblemHttpResult>> SendSecretInput(
+        Guid botId,
+        JsonElement body,
+        HttpContext context,
+        SecretInputService secrets)
+    {
+        if (!TryReadSecretInput(body, out var request, out var problem))
+        {
+            return TypedResults.Problem(title: problem, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var access = context.GetSpaceAccess();
+        return Answer(
+            await secrets.Submit(access.SpaceId, access.UserId, botId, request, context.RequestAborted),
+            _ => TypedResults.NoContent());
+    }
+
     #endregion
 
     #region Private Methods
@@ -121,12 +164,49 @@ public static class SandboxEndpoints
             _ => TypedResults.Problem(title: result.Problem, statusCode: StatusCodes.Status409Conflict),
         };
 
-    #endregion
+    private static bool TryReadSecretInput(JsonElement body, out SecretInputRequest request, out string problem)
+    {
+        request = null!;
+        problem = string.Empty;
+        if (body.ValueKind is not JsonValueKind.Object)
+        {
+            problem = "The field body must be an object.";
+            return false;
+        }
 
-    #region Constants
+        if (!body.TryGetProperty("toolCallId", out var toolCall)
+            || toolCall.ValueKind is not JsonValueKind.String
+            || !toolCall.TryGetGuid(out var toolCallId))
+        {
+            problem = "The field toolCallId must be a call id.";
+            return false;
+        }
 
-    /// <summary>The largest body: a command of at most 4000 characters, every one escaped, with room to spare.</summary>
-    private const long MaxBodyBytes = 64 * 1024;
+        if (!body.TryGetProperty("value", out var value) || value.ValueKind is not JsonValueKind.String)
+        {
+            problem = "The field value is required and must be text.";
+            return false;
+        }
+
+        if (!body.TryGetProperty("x", out var xValue)
+            || xValue.ValueKind is not JsonValueKind.Number
+            || !xValue.TryGetInt32(out var x))
+        {
+            problem = "The field x must be a whole number.";
+            return false;
+        }
+
+        if (!body.TryGetProperty("y", out var yValue)
+            || yValue.ValueKind is not JsonValueKind.Number
+            || !yValue.TryGetInt32(out var y))
+        {
+            problem = "The field y must be a whole number.";
+            return false;
+        }
+
+        request = new SecretInputRequest(toolCallId, value.GetString() ?? string.Empty, x, y);
+        return true;
+    }
 
     #endregion
 }

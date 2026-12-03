@@ -18,7 +18,7 @@ public abstract class ModelProviderPresetTests(PostgresServer postgres) : Server
 
     #endregion
 
-    #region Helpers
+    #region API Fixtures
 
     protected async Task<ApiClient> SignedIn()
     {

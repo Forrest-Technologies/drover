@@ -141,6 +141,12 @@ internal sealed class BoundedPackageDownloader(HttpClient client, long limit)
 
     public bool IsDownloading { get; private set; }
 
+    /// <summary>
+    /// The full path of the one folder a package may be written to: the attempt directory of the download in
+    /// progress. A path the update library names anywhere else is refused before anything is created.
+    /// </summary>
+    public string? Folder { get; set; }
+
     /// <summary>The latest download's stop, which also decides whether a waiter saw it stop in time.</summary>
     public DownloadStop Stop { get; private set; } = DownloadStop.Completed();
 
@@ -242,8 +248,9 @@ internal sealed class BoundedPackageDownloader(HttpClient client, long limit)
         try
         {
             var address = uri ?? throw new InvalidDataException("The update has no download address.");
-            DownloadStarted?.Invoke(this, address.ToString(), path);
-            await Save(address, path, created, cancellation);
+            var target = UpdatePackageTrust.InFolder(path, Folder);
+            DownloadStarted?.Invoke(this, address.ToString(), target);
+            await Save(address, target, created, cancellation);
             return new(null, Cancelled: false);
         }
         catch (OperationCanceledException exception) when (cancellation.IsCancellationRequested)

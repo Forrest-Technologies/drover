@@ -5,7 +5,7 @@ namespace Drover.Presentation.ViewModels.Chat;
 /// what a return from somewhere else left in the query. Every part is optional; the start page has none.
 /// </summary>
 /// <param name="BotId">The bot being talked to. Without one, the crew's lead is.</param>
-/// <param name="Rail">What is open beside the main conversation: "summary", "memory", "screen", "files", "activity", or "side".</param>
+/// <param name="Rail">What is open beside the main conversation: "summary", "memory", "initiative", "screen", "files", "activity", or "side".</param>
 /// <param name="SideChat">The side chat that is open: its thread, or "new" for one its first message will make.</param>
 /// <param name="ActivityRunId">An earlier run of the main conversation, opened in the activity rail from its reply.</param>
 /// <param name="WorkBotId">The bot whose side of handed work is open beside the conversation.</param>

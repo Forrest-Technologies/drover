@@ -29,6 +29,9 @@ public sealed partial class ComposerViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanSend))]
     private bool sending;
 
+    [ObservableProperty]
+    private QuoteView? quote;
+
     private bool takesFiles;
 
     private bool dropping;
@@ -54,6 +57,19 @@ public sealed partial class ComposerViewModel : ObservableObject
 
     #endregion
 
+    #region Constructors
+
+    public ComposerViewModel()
+    {
+        Picker.Chosen = choice => OnPickerChosen?.Invoke(choice) ?? Task.CompletedTask;
+        Picker.RecentModels = () => [.. (RecentModels?.Invoke() ?? [])
+            .Where(option => option.ConnectionId is not null)
+            .Select(option => new ModelRef(option.ConnectionId!.Value, option.Value))];
+        Picker.PropertyChanged += (_, _) => OnPropertyChanged(nameof(ChipLabel));
+    }
+
+    #endregion
+
     #region Properties
 
     /// <summary>The most files taken from one choice, paste or drop. A person who hands over more is told.</summary>
@@ -73,6 +89,12 @@ public sealed partial class ComposerViewModel : ObservableObject
 
     /// <summary>The model and connection chosen for the conversation's next replies, or nulls for the bot's own.</summary>
     public Func<string?, Guid?, Task>? OnModelChosen { get; set; }
+
+    /// <summary>
+    /// The whole choice the model picker made: model, connection, reasoning effort and web search together, or
+    /// every member null for the bot's default.
+    /// </summary>
+    public Func<ModelPickerChoice, Task>? OnPickerChosen { get; set; }
 
     /// <summary>Stops the whole run, including work it handed to other bots.</summary>
     public Func<Task>? OnCancel { get; set; }
@@ -107,6 +129,15 @@ public sealed partial class ComposerViewModel : ObservableObject
 
     public Func<IReadOnlyList<ModelOption>>? RecentModels { get; set; }
 
+    /// <summary>The model picker, filled from what the server says the conversation may answer with.</summary>
+    public ModelPickerViewModel Picker { get; } = new();
+
+    /// <summary>Whether the person may add model connections, asked each time the picker is offered, which gives it its last line.</summary>
+    public Func<bool> CanAddModelConnections { get; set; } = () => false;
+
+    /// <summary>The model that answers, with the effort in effect when it takes one.</summary>
+    public string ChipLabel => Picker.ChipLabel;
+
     public static string ModelLabel => "Model for this conversation";
 
     /// <summary>The picker can change an offered model or reset a saved choice to the bot's default.</summary>
@@ -134,6 +165,32 @@ public sealed partial class ComposerViewModel : ObservableObject
     #endregion
 
     #region Public Methods
+
+    /// <summary>Quotes an earlier message and moves focus to the field without sending anything.</summary>
+    public void Reply(QuoteView source)
+    {
+        Quote = source;
+        Focus();
+    }
+
+    public void OpenConversation() => Quote = null;
+
+    public void RemoveQuote()
+    {
+        Quote = null;
+        Focus();
+    }
+
+    public bool Escape()
+    {
+        if (Text.Length > 0 || Quote is null)
+        {
+            return false;
+        }
+
+        RemoveQuote();
+        return true;
+    }
 
     /// <summary>Puts words in the message field for the person to read and change. Nothing is sent.</summary>
     public void Write(string words)
@@ -177,6 +234,7 @@ public sealed partial class ComposerViewModel : ObservableObject
             : ChosenModel == BotsOwnModel ? choice.BotModelName
             : ModelOptions.FirstOrDefault(option => IsChosen(option))?.Label ?? ChosenModel;
         OnPropertyChanged(nameof(ActiveModelName));
+        OfferPicker(choice);
     }
 
     /// <summary>The person picked a model. The conversation asks the server, which may refuse it.</summary>
@@ -305,6 +363,7 @@ public sealed partial class ComposerViewModel : ObservableObject
         }
 
         var message = Text.Trim();
+        var sentQuote = Quote;
         Text = string.Empty;
         if (OnSend is not { } send)
         {
@@ -315,6 +374,10 @@ public sealed partial class ComposerViewModel : ObservableObject
         try
         {
             delivered = await send(message);
+            if (delivered && ReferenceEquals(Quote, sentQuote))
+            {
+                Quote = null;
+            }
         }
         finally
         {
@@ -329,6 +392,33 @@ public sealed partial class ComposerViewModel : ObservableObject
     #endregion
 
     #region Private Methods
+
+    // The picker gets every model on every connection, the connections the person cannot use yet, and what the
+    // conversation and the bot each say about effort and web search. Nothing known shows the picker as failed.
+    private void OfferPicker(ConversationModelChoice? choice)
+    {
+        if (choice is null)
+        {
+            Picker.ShowFailed();
+            OnPropertyChanged(nameof(ChipLabel));
+            return;
+        }
+
+        var followsBot = choice.Chosen is null && choice.ReasoningEffort is null && choice.WebSearch is null;
+        var answering = choice.Chosen ?? choice.BotModel;
+        var connection = choice.Chosen is null ? choice.BotModelConnectionId : choice.ChosenConnectionId;
+        Picker.Offer(new(
+            choice.Models,
+            choice.Unavailable,
+            new(connection, answering, choice.ReasoningEffort, choice.WebSearch),
+            choice.Chosen is null ? choice.BotModelName : null,
+            choice.BotReasoningEffort,
+            choice.BotWebSearch,
+            OffersBotDefault: true,
+            FollowsBot: followsBot,
+            CanAddConnections: CanAddModelConnections()));
+        OnPropertyChanged(nameof(ChipLabel));
+    }
 
     private bool IsChosen(ModelOption option) =>
         option.Value == ChosenModel && option.ConnectionId == ChosenModelConnectionId;

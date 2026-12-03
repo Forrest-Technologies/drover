@@ -400,7 +400,16 @@ public sealed class Timeline : StackPanel
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         Grid.SetColumn(name, 1);
-        row.Children.Add(new Avatar { BotName = bot.Name, Hue = BotIdentity.Hue(bot.Id), Size = 24, State = HeadState(lane) });
+        row.Children.Add(new Avatar
+        {
+            BotName = bot.Name,
+            Hue = BotIdentity.Hue(bot.Id),
+            ImageUrl = bot.Picture,
+            SheetUrl = bot.SheetAddress,
+            Sheet = bot.Sheet,
+            Size = 24,
+            State = HeadState(lane),
+        });
         row.Children.Add(name);
         AutomationProperties.SetAccessibilityView(row, AccessibilityView.Raw);
 

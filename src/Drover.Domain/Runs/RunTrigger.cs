@@ -5,4 +5,5 @@ public enum RunTrigger
     Message,
     Schedule,
     Delegation,
+    Initiative,
 }

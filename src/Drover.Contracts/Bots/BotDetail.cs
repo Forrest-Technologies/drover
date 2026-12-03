@@ -26,10 +26,15 @@ public sealed record BotDetail(
     Guid? CreatedByBotId,
     bool HandleChosen = false,
     bool AcceptsBotRequests = true,
-    bool SuggestRules = true);
+    bool SuggestRules = true,
+    bool InitiativeAllowed = true);
 
-/// <summary>A bot's picture: an uploaded file, or a short symbol. With neither, the bot's drawn character is shown.</summary>
-public sealed record BotAvatarBody(string? Emoji, Guid? FileId);
+/// <summary>A bot's picture and animated sheet: a file, a short symbol, or neither. With neither, the bot's drawn character is shown.</summary>
+public sealed record BotAvatarBody(
+    string? Emoji,
+    Guid? FileId,
+    Guid? SheetFileId = null,
+    SpriteSheetBody? Sheet = null);
 
 /// <summary>Model options in provider-neutral names. A null leaves the choice to the model.</summary>
 public sealed record ModelSettingsBody(

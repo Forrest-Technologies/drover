@@ -224,7 +224,7 @@ public sealed class ScreenOpeningTests : ViewModelTest
 
     #endregion
 
-    #region Helpers
+    #region View Fixtures
 
     private sealed class RecordingLogger : ILogger
     {

@@ -112,10 +112,21 @@ public sealed partial class DroverApi
         string? model,
         Guid? connectionId,
         CancellationToken cancellationToken = default) =>
+        ChooseConversationModelAcrossConnections(spaceId, threadId, new ChooseModelRequest(model, connectionId), cancellationToken);
+
+    /// <summary>
+    /// Makes the conversation answer as <paramref name="request"/> says: the model, its connection, the reasoning
+    /// effort and the web search together, never one without the others. Everything null goes back to the bot's own.
+    /// </summary>
+    public Task<ConversationModelChoice> ChooseConversationModelAcrossConnections(
+        Guid spaceId,
+        Guid threadId,
+        ChooseModelRequest request,
+        CancellationToken cancellationToken = default) =>
         Send<ConversationModelChoice>(
             HttpMethod.Put,
             $"{Space(spaceId)}/threads/{threadId}/model?allConnections=true",
-            new ChooseModelRequest(model, connectionId),
+            request,
             cancellationToken);
 
     /// <summary>
@@ -173,10 +184,11 @@ public sealed partial class DroverApi
         string text,
         string? whenBusy = null,
         IReadOnlyList<Guid>? fileIds = null,
+        QuoteRequest? quote = null,
         CancellationToken cancellationToken = default) =>
         Post<SendMessageResponse>(
             $"{Space(spaceId)}/threads/{threadId}/messages",
-            new SendMessageRequest(text, whenBusy, fileIds is { Count: > 0 } ? fileIds : null),
+            new SendMessageRequest(text, whenBusy, fileIds is { Count: > 0 } ? fileIds : null, Quote: quote),
             cancellationToken);
 
     /// <summary>Sends a card's answer. The server writes the words from the stored card.</summary>
@@ -219,6 +231,29 @@ public sealed partial class DroverApi
     /// </summary>
     public Task<MessageResponse> ChangeMessage(Guid spaceId, Guid threadId, Guid messageId, string text, string? was, CancellationToken cancellationToken = default) =>
         Send<MessageResponse>(HttpMethod.Put, $"{Space(spaceId)}/threads/{threadId}/messages/{messageId}", new ChangeMessageRequest(text, was), cancellationToken);
+
+    /// <summary>
+    /// Adds the signed-in person's reaction with <paramref name="key"/> to a shown message, or leaves it as it is
+    /// when already there. Returns how each reaction key stands on the message now.
+    /// </summary>
+    public Task<List<ReactionSummary>> React(Guid spaceId, Guid threadId, Guid messageId, string key, CancellationToken cancellationToken = default) =>
+        Send<List<ReactionSummary>>(
+            HttpMethod.Put,
+            $"{Space(spaceId)}/threads/{threadId}/messages/{messageId}/reactions/{Uri.EscapeDataString(key)}",
+            null,
+            cancellationToken);
+
+    /// <summary>Removes the signed-in person's own reaction with <paramref name="key"/>, and returns what remains.</summary>
+    public Task<List<ReactionSummary>> Unreact(Guid spaceId, Guid threadId, Guid messageId, string key, CancellationToken cancellationToken = default) =>
+        Send<List<ReactionSummary>>(
+            HttpMethod.Delete,
+            $"{Space(spaceId)}/threads/{threadId}/messages/{messageId}/reactions/{Uri.EscapeDataString(key)}",
+            null,
+            cancellationToken);
+
+    /// <summary>How each reaction key stands on one message, and whether the signed-in person is one of them.</summary>
+    public Task<List<ReactionSummary>> ListReactions(Guid spaceId, Guid threadId, Guid messageId, CancellationToken cancellationToken = default) =>
+        Get<List<ReactionSummary>>($"{Space(spaceId)}/threads/{threadId}/messages/{messageId}/reactions", cancellationToken);
 
     /// <summary>
     /// Shows <paramref name="messageId"/>, one of the <see cref="MessageResponse.Versions"/> of its place, with what

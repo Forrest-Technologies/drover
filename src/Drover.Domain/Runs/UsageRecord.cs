@@ -12,14 +12,19 @@ public sealed class UsageRecord : ISpaceOwned
 
     public Guid SpaceId { get; set; }
 
-    public Guid RunId { get; set; }
+    public Guid? RunId { get; set; }
 
-    public Guid RootRunId { get; set; }
+    public Guid? RootRunId { get; set; }
 
     public Guid BotId { get; set; }
 
     /// <summary>The model connection that answered. Null for a rule check by a decision model, which is not one.</summary>
     public Guid? ModelConnectionId { get; set; }
+
+    /// <summary>
+    /// The person who requested a model call made outside a run, such as generating bot look options.
+    /// </summary>
+    public Guid? PrincipalUserId { get; set; }
 
     public required string Model { get; set; }
 

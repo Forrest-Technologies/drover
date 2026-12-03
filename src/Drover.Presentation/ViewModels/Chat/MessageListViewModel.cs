@@ -55,7 +55,15 @@ public sealed class MessageListViewModel : ObservableObject
 
     public string BotName { get; set; } = string.Empty;
 
+    public Guid BotId { get; set; }
+
     public int BotHue { get; set; }
+
+    public string? BotPicture { get; set; }
+
+    public string? BotSheetAddress { get; set; }
+
+    public SpriteSheetBody? BotSheet { get; set; }
 
     /// <summary>The bot that wrote the messages a person would have, on a bot's side of work handed to it.</summary>
     public string? Asker { get; set; }
@@ -93,6 +101,9 @@ public sealed class MessageListViewModel : ObservableObject
     /// <summary>True while a new version, or another version to show, is being asked for.</summary>
     public bool Changing { get; set; }
 
+    /// <summary>True when the screen may add or remove reactions, and so offers the bar and pressable chips.</summary>
+    public bool CanReact { get; set; } = true;
+
     /// <summary>Shows another version of a place in the conversation, by the id of that version.</summary>
     public Func<Guid, Task>? OnShowVersion { get; set; }
 
@@ -107,6 +118,9 @@ public sealed class MessageListViewModel : ObservableObject
 
     /// <summary>Rewrites the words of a message in place, by its id.</summary>
     public Func<Guid, string, Task>? OnChangeText { get; set; }
+
+    /// <summary>Toggles the person's reaction with a key on a message, by the message's id.</summary>
+    public Func<Guid, string, Task>? OnReact { get; set; }
 
     /// <summary>Something to know about the last reply that is not a failure, such as that it was stopped.</summary>
     public string? Notice { get; set; }
@@ -137,6 +151,8 @@ public sealed class MessageListViewModel : ObservableObject
 
     /// <summary>Sends a card answer as a person’s message and returns a refusal if it could not be sent.</summary>
     public Func<CardAnswer, Task<string?>>? SendCard { get; set; }
+
+    public Action<ChatMessage>? Reply { get; set; }
 
     /// <summary>Where a reply leads to the run that wrote it, as a timeline. Without it, replies lead nowhere.</summary>
     public Func<Guid, string>? RunAddress { get; set; }
@@ -248,6 +264,9 @@ public sealed class MessageListViewModel : ObservableObject
     /// <summary>Rewrites a message's words in place. While one change is being asked for, another does nothing.</summary>
     public Task ChangeText(Guid messageId, string text) =>
         Changing || string.IsNullOrWhiteSpace(text) ? Task.CompletedTask : OnChangeText?.Invoke(messageId, text.Trim()) ?? Task.CompletedTask;
+
+    /// <summary>Toggles the person's reaction with a key on a message. A reaction is never held back by another change.</summary>
+    public Task React(Guid messageId, string key) => OnReact?.Invoke(messageId, key) ?? Task.CompletedTask;
 
     /// <summary>The id a link to a message's moment names: <c>message-</c> and the message's id.</summary>
     public static string Anchor(Guid messageId) => MessageAnchors.Anchor(messageId);

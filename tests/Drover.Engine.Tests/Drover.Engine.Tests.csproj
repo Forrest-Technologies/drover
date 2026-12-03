@@ -15,6 +15,7 @@
     <ProjectReference Include="..\..\src\Drover.Engine\Drover.Engine.csproj" />
     <!-- The run engine is tested with the real agent runtime and the real vault, as the server composes them. -->
     <ProjectReference Include="..\..\src\Drover.Agents\Drover.Agents.csproj" />
+    <ProjectReference Include="..\..\src\Drover.Adapters.Anthropic\Drover.Adapters.Anthropic.csproj" />
     <ProjectReference Include="..\..\src\Drover.Adapters.DataProtection\Drover.Adapters.DataProtection.csproj" />
     <!-- The explicit live test drives a real run against E2B. -->
     <ProjectReference Include="..\..\src\Drover.Adapters.E2B\Drover.Adapters.E2B.csproj" />
@@ -35,6 +36,7 @@
     <Compile Include="..\Shared\ScriptedDecisionModel.cs" Link="Shared\ScriptedDecisionModel.cs" />
     <Compile Include="..\Shared\FakeModelSignIn.cs" Link="Shared\FakeModelSignIn.cs" />
     <Compile Include="..\Shared\FakeMemoryProvider.cs" Link="Shared\FakeMemoryProvider.cs" />
+    <Compile Include="..\Shared\FakePhoneCaller.cs" Link="Shared\FakePhoneCaller.cs" />
     <Compile Include="..\Shared\SampleThemes.cs" Link="Shared\SampleThemes.cs" />
   </ItemGroup>
 

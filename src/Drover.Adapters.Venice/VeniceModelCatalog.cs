@@ -37,7 +37,12 @@ internal static class VeniceModelCatalog
 
         return new ModelInfo(id, ReadString(spec, "name") ?? id, ToCapabilities(model, spec, capabilities), traits)
         {
-            Pricing = new ModelPricing { InputPerMillion = ReadPrice(spec, "input"), OutputPerMillion = ReadPrice(spec, "output") },
+            Pricing = new ModelPricing
+            {
+                InputPerMillion = ReadPrice(spec, "input"),
+                OutputPerMillion = ReadPrice(spec, "output"),
+                ImagePerGeneration = VeniceImageCatalog.ReadFlatUsd(model),
+            },
             Privacy = ReadPrivacy(ReadString(spec, "privacy"), Flag(capabilities, "supportsTeeAttestation")),
         };
     }

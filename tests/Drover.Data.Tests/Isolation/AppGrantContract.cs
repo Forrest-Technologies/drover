@@ -13,11 +13,12 @@ public sealed record AppGrantContract(
     {
         "audit_log" => new(true),
         "user_profiles" => new(false, AllowDelete: false),
+        "message_reactions" => new(false, []),
         "pending_file_deletions" => new(false, ["id", "cleanup_claim_until"]),
         "pending_upload_deletions" => new(false, ["id", "cleanup_claim_until"], AllowInsert: false),
         "threads" => new(false, ["id", "space_id", "audience_user_id", "bot_id", "project_id", "title", "origin",
             "last_activity_at", "archived_at", "is_main", "summary", "summary_through_position", "summary_updated_at",
-            "model", "model_connection_id"]),
+            "model", "model_connection_id", "reasoning_effort", "web_search"]),
         _ => new(false),
     };
 

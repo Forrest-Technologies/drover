@@ -52,7 +52,7 @@ The native apps start with an [Android sideload preview](https://github.com/Forr
 
 **Goal:** a complete product other people can share a space in.
 
-Shared spaces, a Docker sandbox, skill import, voice, more sign-in options, bots reachable from outside, data export, the Apple apps.
+Shared spaces, initiative and a private game plan for each person, a Docker sandbox, skill import, voice, more sign-in options, bots reachable from outside, data export, the Apple apps.
 
 ## How work is tracked
 

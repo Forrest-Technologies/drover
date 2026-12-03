@@ -130,7 +130,9 @@ public sealed class RunRepository(DroverDbContext db)
                 run.ThreadId,
                 run.Error,
                 Hidden = thread.ArchivedAt != null
-                    && (thread.Origin == ThreadOrigin.RoutineCheck || thread.Origin == ThreadOrigin.DailyReview),
+                    && (thread.Origin == ThreadOrigin.RoutineCheck
+                        || thread.Origin == ThreadOrigin.DailyReview
+                        || thread.Origin == ThreadOrigin.Initiative),
             })
             .ToListAsync(cancellationToken);
         return found.ToDictionary(

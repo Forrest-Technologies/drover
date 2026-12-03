@@ -50,6 +50,7 @@ public sealed partial class NativeInterfaceRuleTests
         ("Pages/Projects/ProjectPage.cs", "Projects save bar"),
         ("Pages/Models/ModelConnectionsPage.cs", "Models sheets"),
         ("Pages/Tools/ToolConnectionsPage.cs", "Tools sheets and dialogs"),
+        ("Pages/Tools/PhoneConnectionsPage.cs", "Phone provider sheets and dialogs"),
         ("Pages/Git/GitView.cs", "Git choose-bots sheet"),
         ("Pages/ImportForm.cs", "bot and extension import form"),
         ("Pages/Bots/BotEditorPage.xaml.cs", "bot editor save bar"),
@@ -58,6 +59,7 @@ public sealed partial class NativeInterfaceRuleTests
         ("Pages/Bots/Parts/RoutinesSectionView.cs", "bot editor routine form"),
         ("Pages/Bots/Parts/RoutineForm.cs", "bot editor routine form"),
         ("Pages/Bots/Parts/SandboxSectionView.cs", "bot editor sandbox form, #682"),
+        ("Pages/Bots/Parts/LookSectionView.cs", "bot look editor and crop dialog, #877"),
         ("Pages/Bots/BotSandboxPage.cs", "sandbox page run form"),
         ("Bots/SandboxScreen.cs", "sandbox screen run form, #682"),
         ("Chat/", "conversation pieces and composer, #682 and #735"),
@@ -77,6 +79,7 @@ public sealed partial class NativeInterfaceRuleTests
         ("Chat/MessageList.cs", "the page of a ListWindow: MessageListViewModel.Shown"),
         ("Chat/ConversationModelPicker.cs", "the page of a ListWindow: ModelPickerRows.Shown"),
         ("Chat/ChatEntry.cs", "one message's tool cards and files, and the work of one delegation"),
+        ("Chat/ReactionChips.cs", "the reactions one message has: at most the six reaction keys"),
         ("Chat/WorkLedger.cs", "the steps of one turn"),
         ("Chat/CardCall.cs", "the current ListWindow of quick replies"),
         ("Controls/ChoiceList.cs", "the current ListWindow of picker options"),
@@ -367,6 +370,26 @@ public sealed partial class NativeInterfaceRuleTests
             """;
 
         TouchHeight().Count(Sample).Should().Be(4);
+    }
+
+    [Fact]
+    public void The_suggestion_card_has_at_most_one_primary_button()
+    {
+        var source = Repository.NativeFiles(".cs").Single(file => file.Path == "Chat/RuleSuggestionCard.cs").Text;
+
+        PrimaryButton().Count(source).Should().Be(1);
+    }
+
+    [Fact]
+    public void The_suggestion_card_draws_its_sentence_as_plain_text()
+    {
+        var source = Repository.NativeFiles(".cs").Single(file => file.Path == "Chat/RuleSuggestionCard.cs").Text;
+
+        source.Should().Contain("TextBlock");
+        source.Should().NotContain("MarkdownView");
+        source.Should().NotContain("DvIon");
+        source.Should().NotContain("DvViolet");
+        source.Should().NotContain("new Icon");
     }
 
     [Fact]

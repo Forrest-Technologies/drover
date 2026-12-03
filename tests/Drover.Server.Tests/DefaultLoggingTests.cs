@@ -6,6 +6,12 @@ namespace Drover.Server.Tests;
 /// </summary>
 public sealed class DefaultLoggingTests(PostgresServer postgres) : ServerTestBase(postgres)
 {
+    #region Constants
+
+    internal const string CommandCategory = "Microsoft.EntityFrameworkCore.Database.Command";
+
+    #endregion
+
     #region Public Methods
 
     [Fact]
@@ -16,12 +22,6 @@ public sealed class DefaultLoggingTests(PostgresServer postgres) : ServerTestBas
         Logs.Entries.Should().NotBeEmpty();
         Logs.Entries.Should().NotContain(entry => entry.Category == CommandCategory && entry.Level < LogLevel.Warning);
     }
-
-    #endregion
-
-    #region Constants
-
-    internal const string CommandCategory = "Microsoft.EntityFrameworkCore.Database.Command";
 
     #endregion
 }

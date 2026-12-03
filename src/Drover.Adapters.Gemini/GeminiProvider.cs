@@ -11,7 +11,7 @@ namespace Drover.Adapters.Gemini;
 /// models think but not which levels each takes, so a thinking model offers <c>low</c> and <c>high</c>, which every
 /// level table on that page shares (decided 2026-11-26).
 /// </summary>
-public sealed class GeminiProvider(IHttpClientFactory httpClients) : IModelClientProvider, IRealtimeVoice
+public sealed class GeminiProvider(IHttpClientFactory httpClients) : IModelClientProvider, IModelImageGenerator, IRealtimeVoice
 {
     #region Private Fields
 
@@ -113,6 +113,16 @@ public sealed class GeminiProvider(IHttpClientFactory httpClients) : IModelClien
         return models;
     }
 
+    /// <summary>Every image model here reads pictures as well as words, so a reference picture is always kept.</summary>
+    public bool KeepsReference(string model) => true;
+
+    public Task<ModelImageResult> Generate(
+        ModelEndpoint connection,
+        string? apiKey,
+        ModelImageRequest request,
+        CancellationToken cancellationToken) =>
+        new GeminiImageGenerator(httpClients.CreateClient(HttpClientName)).Generate(apiKey, request, cancellationToken);
+
     public IReadOnlyList<VoiceOption> ListVoices(string model) => liveVoices;
 
     public async Task<IRealtimeVoiceSession> Open(
@@ -199,6 +209,8 @@ public sealed class GeminiProvider(IHttpClientFactory httpClients) : IModelClien
                 Reasoning = chat && thinks,
                 ReasoningEfforts = chat && thinks ? thinkingLevels : [],
                 RealtimeVoice = live,
+                ImageGeneration = chat && (id.Contains("-image", StringComparison.OrdinalIgnoreCase)
+                    || id.StartsWith("gemini-nano-banana-", StringComparison.OrdinalIgnoreCase)),
             }, chat ? [] : ["voice-only"]);
     }
 

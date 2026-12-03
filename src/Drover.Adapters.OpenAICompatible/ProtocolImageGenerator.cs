@@ -11,7 +11,21 @@ internal sealed class ProtocolImageGenerator(HttpClient client)
 
     #endregion
 
+    #region Properties
+
+    /// <summary>
+    /// Whether this endpoint has the picture editing route. Only then is a reference picture sent, and only for a
+    /// model that keeps one.
+    /// </summary>
+    public bool EditsPictures { get; init; }
+
+    #endregion
+
     #region Public Methods
+
+    /// <summary>The published image models that draw the character of a picture sent to the editing route.</summary>
+    public static bool EditsFromReference(string model) =>
+        model.StartsWith("gpt-image-", StringComparison.OrdinalIgnoreCase);
 
     public async Task<ModelImageResult> Generate(
         ModelEndpoint connection,
@@ -19,17 +33,11 @@ internal sealed class ProtocolImageGenerator(HttpClient client)
         ModelImageRequest generation,
         CancellationToken cancellationToken)
     {
+        var edit = EditsPictures && generation.Reference is not null && EditsFromReference(generation.Model);
         using var request = new HttpRequestMessage(
             HttpMethod.Post,
-            new Uri(WithTrailingSlash(connection.BaseAddress), "images/generations"));
-        request.Content = JsonContent.Create(new
-        {
-            prompt = generation.Prompt,
-            model = generation.Model,
-            n = 1,
-            size = generation.Size,
-            output_format = "png",
-        });
+            new Uri(WithTrailingSlash(connection.BaseAddress), edit ? "images/edits" : "images/generations"));
+        request.Content = edit ? EditBody(generation) : GenerationBody(generation);
 
         ProtocolKey.Apply(request, connection.BaseAddress, apiKey);
 
@@ -68,6 +76,68 @@ internal sealed class ProtocolImageGenerator(HttpClient client)
 
     #endregion
 
+    #region Request Bodies
+
+    private static JsonContent GenerationBody(ModelImageRequest generation)
+    {
+        var body = new JsonObject
+        {
+            ["prompt"] = generation.Prompt,
+            ["model"] = generation.Model,
+            ["n"] = 1,
+        };
+        if (generation.Model.StartsWith("grok-", StringComparison.OrdinalIgnoreCase))
+        {
+            body["response_format"] = "b64_json";
+            body["aspect_ratio"] = generation.Size switch
+            {
+                "1536x1024" => "3:2",
+                "1024x1536" => "2:3",
+                _ => "1:1",
+            };
+        }
+        else
+        {
+            body["size"] = generation.Size;
+            if (generation.Model.StartsWith("dall-e-", StringComparison.OrdinalIgnoreCase))
+            {
+                body["response_format"] = "b64_json";
+            }
+            else
+            {
+                body["output_format"] = "png";
+            }
+        }
+
+        return JsonContent.Create(body);
+    }
+
+    // The editing route takes a form, with the picture as a file. The exact model that offers it is asked to hold
+    // closely to the picture, which is what keeps a face the same face.
+    private static MultipartFormDataContent EditBody(ModelImageRequest generation)
+    {
+        var reference = generation.Reference!;
+        var picture = new ByteArrayContent(reference.Data.ToArray());
+        picture.Headers.ContentType = new MediaTypeHeaderValue(reference.MediaType);
+        var form = new MultipartFormDataContent
+        {
+            { new StringContent(generation.Model), "model" },
+            { new StringContent(generation.Prompt), "prompt" },
+            { new StringContent(generation.Size), "size" },
+            { new StringContent("1"), "n" },
+            { new StringContent("png"), "output_format" },
+            { picture, "image", "reference.png" },
+        };
+        if (string.Equals(generation.Model, "gpt-image-1", StringComparison.OrdinalIgnoreCase))
+        {
+            form.Add(new StringContent("high"), "input_fidelity");
+        }
+
+        return form;
+    }
+
+    #endregion
+
     #region Response Reading
 
     private static ModelImageResult Read(JsonElement root, ModelImageRequest request)
@@ -88,12 +158,14 @@ internal sealed class ProtocolImageGenerator(HttpClient client)
             throw ModelProviderException.FromLimit("image answer");
         }
 
-        if (!bytes.AsSpan().StartsWith(pngSignature))
+        var jpeg = request.Model.StartsWith("grok-", StringComparison.OrdinalIgnoreCase)
+            && bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
+        if (!jpeg && !bytes.AsSpan().StartsWith(pngSignature))
         {
             throw new FormatException("The image answer is not a PNG.");
         }
 
-        return new ModelImageResult(bytes, "image/png", request.Model)
+        return new ModelImageResult(bytes, jpeg ? "image/jpeg" : "image/png", request.Model)
         {
             Usage = ReadUsage(root),
         };

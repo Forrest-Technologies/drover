@@ -232,7 +232,7 @@ public sealed class ConversationSearchApiTests(PostgresServer postgres) : Server
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 

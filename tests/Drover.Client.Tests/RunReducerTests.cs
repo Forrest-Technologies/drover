@@ -177,6 +177,23 @@ public sealed class RunReducerTests
     }
 
     [Fact]
+    public void A_suggested_rule_is_remembered_once()
+    {
+        var log = Load(Approval);
+        var view = RunReducer.Apply(Start(log), log);
+        var suggestion = Guid.CreateVersion7();
+        var message = Guid.CreateVersion7();
+        var offered = new RuleSuggested(suggestion, message);
+
+        var once = RunReducer.Apply(view, After(view, RunEventTypes.RuleSuggested, offered));
+        var twice = RunReducer.Apply(once, After(once, RunEventTypes.RuleSuggested, offered));
+
+        once.OfferedRules.Should().Equal(offered);
+        twice.OfferedRules.Should().Equal(offered);
+        twice.LastSeq.Should().Be(once.LastSeq + 1);
+    }
+
+    [Fact]
     public void An_answered_approval_shows_as_approved_or_denied_until_the_call_ends()
     {
         var log = Load(Approval);

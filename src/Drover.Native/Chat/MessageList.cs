@@ -80,6 +80,9 @@ public sealed class MessageList : Grid
 
     private readonly SpokenWords spoken = new();
 
+    // One delegate for every refresh, so a message's parameters stay equal while nothing changed in them.
+    private readonly Action<Guid> focusAnswer;
+
     private Window? window;
 
     private MessageListViewModel? model;
@@ -95,6 +98,9 @@ public sealed class MessageList : Grid
     private ImmutableHashSet<Guid> answered = [];
 
     private bool atFoot = true;
+
+    // Set while a suggested rule collapses, so the foot is not followed and the offset is put back after focus moves.
+    private double? keptOffset;
 
     // A reply being written takes the reader to its top once, when it is long enough to start there, and then leaves
     // them where they are. Until then the page follows the foot, as the whole reply is in view. A reader who scrolls
@@ -117,6 +123,7 @@ public sealed class MessageList : Grid
 
     public MessageList()
     {
+        focusAnswer = callId => FocusAnswer(callId, null, showCard: true);
         AutomationProperties.SetAutomationId(scroller, "MessageList");
         BuildStart();
         BuildThinking();
@@ -146,6 +153,12 @@ public sealed class MessageList : Grid
         };
         scroller.ViewChanged += (_, _) =>
         {
+            if (keptOffset is { } held)
+            {
+                Restore(held);
+                return;
+            }
+
             atFoot = model is not { Later: > 0 } && scroller.VerticalOffset >= scroller.ScrollableHeight - Tokens.Number("DvFocusWidth");
             if (!atFoot)
             {
@@ -253,6 +266,30 @@ public sealed class MessageList : Grid
 
     /// <summary>Draws what the list has now, without waiting for its next turn. For when it is about to be shown.</summary>
     public void DrawNow() => Draw();
+
+    /// <summary>
+    /// Keeps the scroll offset while a suggested rule collapses, including after the collapsed line takes focus.
+    /// </summary>
+    internal void KeepThisPlace()
+    {
+        keptOffset = scroller.VerticalOffset;
+        atFoot = false;
+        replyKey = null;
+        scroller.BringIntoViewOnFocusChange = false;
+    }
+
+    /// <summary>Puts the scroll offset back after focus moves. The next send follows the foot again.</summary>
+    internal void PutBack()
+    {
+        if (keptOffset is not { } held)
+        {
+            return;
+        }
+
+        Restore(held);
+        keptOffset = null;
+        scroller.BringIntoViewOnFocusChange = true;
+    }
 
     #endregion
 
@@ -395,6 +432,9 @@ public sealed class MessageList : Grid
         start.Visibility = Shown(list.IsEmpty);
         startHead.BotName = thinkingHead.BotName = list.BotName;
         startHead.Hue = thinkingHead.Hue = list.BotHue;
+        startHead.ImageUrl = thinkingHead.ImageUrl = list.BotPicture;
+        startHead.SheetUrl = thinkingHead.SheetUrl = list.BotSheetAddress;
+        startHead.Sheet = thinkingHead.Sheet = list.BotSheet;
         startHint.Text = list.StartHint;
 
         // The messages stand between the hint that opens an empty conversation and what follows the newest of them.
@@ -515,6 +555,10 @@ public sealed class MessageList : Grid
 
         var now = new ChatEntryParameters(list.BotName, list.BotHue)
         {
+            BotId = list.BotId,
+            BotPicture = list.BotPicture,
+            BotSheetAddress = list.BotSheetAddress,
+            BotSheet = list.BotSheet,
             Asker = list.Asker,
             TimeFormat = display.MessageTimes,
             RunAddress = list.RunAddress,
@@ -531,7 +575,11 @@ public sealed class MessageList : Grid
             Edit = list.OnEdit is null ? null : list.Edit,
             Delete = list.OnDelete is null ? null : list.Delete,
             ChangeText = list.OnChangeText is null ? null : list.ChangeText,
+            React = list.CanReact && list.OnReact is not null ? list.React : null,
             Answered = answered,
+            FocusAnswer = focusAnswer,
+            ShowMessage = ShowMoment,
+            Reply = list.Reply,
         };
 
         return parameters = now == parameters ? parameters : now;
@@ -664,18 +712,26 @@ public sealed class MessageList : Grid
                 ? callId
                 : null;
 
-    private void FocusAnswer(Guid callId, Action? restoreReadingPosition)
+    private void FocusAnswer(Guid callId, Action? restoreReadingPosition, bool showCard = false)
     {
         column.UpdateLayout();
         foreach (var entry in column.Children.OfType<ChatEntry>())
         {
-            if (entry.FocusAnsweredCall(callId))
+            if (entry.FocusAnsweredCall(callId, showCard ? ShowCard : null))
             {
                 break;
             }
         }
 
         restoreReadingPosition?.Invoke();
+    }
+
+    private void ShowCard(FrameworkElement card)
+    {
+        atFoot = false;
+        column.UpdateLayout();
+        var offset = MomentViewport.Offset(Top(card), card.ActualHeight, scroller.ViewportHeight, scroller.ScrollableHeight);
+        scroller.ChangeView(null, offset, null, disableAnimation: true);
     }
 
     private static bool ContainsCall(IReadOnlyList<LedgerStep>? steps, Guid callId) =>
@@ -748,9 +804,25 @@ public sealed class MessageList : Grid
     private double Top(FrameworkElement entry) => entry.TransformToVisual(floor).TransformPoint(new(0, 0)).Y;
 
     // The column grew or shrank. A reader at the foot stays at the foot, until a reply being written reaches the top of
-    // the view; one who scrolled up stays where they are.
+    // the view; one who scrolled up stays where they are. A suggested rule that is collapsing keeps the offset instead.
+    private void Restore(double offset)
+    {
+        var top = Math.Max(0, Math.Min(offset, scroller.ScrollableHeight));
+
+        if (scroller.VerticalOffset - top is > 0.5 or < -0.5)
+        {
+            scroller.ChangeView(null, top, null, disableAnimation: true);
+        }
+    }
+
     private void KeepFoot()
     {
+        if (keptOffset is { } held)
+        {
+            Restore(held);
+            return;
+        }
+
         if (!atFoot)
         {
             return;

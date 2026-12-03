@@ -52,6 +52,7 @@ public static class EngineServiceExtensions
     {
         services.AddOptions<RunOptions>().Configure(options => configure?.Invoke(options));
         services.AddBuiltinTools();
+        services.AddPhoneTools();
         services.AddImageTools();
         services.AddSingleton<SandboxAvailability>();
         services.AddSingleton<SandboxControlService>();
@@ -70,6 +71,8 @@ public static class EngineServiceExtensions
         services.AddSingleton<SpaceDecisionModels>();
         services.AddSingleton<FindDecisionModel>(provider => provider.GetRequiredService<SpaceDecisionModels>().Find);
         services.AddScoped<DecisionConnectionService>();
+        services.AddScoped<PhoneConnectionService>();
+        services.AddScoped<PhoneCallService>();
         services.AddSingleton<RunDispatcher>();
         services.AddScoped<ToolCatalog>();
         services.AddScoped<ToolConnectionService>();
@@ -82,6 +85,12 @@ public static class EngineServiceExtensions
         services.AddScoped<AuditLog>();
         services.AddScoped<AllowAllService>();
         services.AddScoped<BotService>();
+        services.AddScoped<BotAvatarService>();
+        services.AddScoped<ImageModelLookup>();
+        services.AddScoped<BotLookGenerationService>();
+        services.AddSingleton<LookJobRunner>();
+        services.AddScoped<LookJobMaker>();
+        services.AddScoped<LookJobService>();
         services.AddScoped<ModelFallbackService>();
         services.AddScoped<BotFileService>();
         services.AddScoped<ExtensionService>();
@@ -97,17 +106,24 @@ public static class EngineServiceExtensions
         services.AddSingleton<GitSignIns>();
         services.AddSingleton<GitHostAccess>();
         services.AddScoped<ThreadService>();
+        services.AddScoped<MessageReactionService>();
         services.AddScoped<ProjectService>();
         services.AddScoped<ConversationModels>();
+        services.AddScoped<ModelFavoriteService>();
         services.AddScoped<ConversationSearchService>();
         services.AddScoped<ConversationExporter>();
         services.AddScoped<PushService>();
         services.AddScoped<AppearanceService>();
         services.AddScoped<ThreadLine>();
+        services.AddScoped<HandoffNotes>();
         services.AddScoped<RunService>();
         services.AddScoped<CardAnswers>();
         services.AddScoped<UsageService>();
+        services.AddScoped<InitiativeService>();
+        services.AddScoped<InitiativeChecks>();
+        services.AddSingleton<InitiativeRunner>();
         services.AddScoped<ApprovalService>();
+        services.AddScoped<SecretInputService>();
         services.AddScoped<FileAbilityReader>();
         services.AddSingleton<UploadCleanup>();
         services.AddSingleton<NativePictureCache>();

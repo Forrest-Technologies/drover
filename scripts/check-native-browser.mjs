@@ -83,7 +83,20 @@ const spaceId = '00000000-0000-7000-8000-0000000000b1';
 const previewApiRequests = [];
 const unsettledRequests = new Set();
 const botId = '0196f1a0-0000-7000-8000-000000000004';
+const sheetFileId = '0196f1a0-0000-7000-8000-0000000000c1';
+// How many times the client has read a bot's picture or sheet through its own requests.
+let lookPictureReads = 0;
+const lookPictureFileId = '0196f1a0-0000-7000-8000-0000000000c2';
+const sampleSheet = {
+    frameWidth: 16,
+    frameHeight: 16,
+    states: Object.fromEntries([
+        'Rest', 'Thinking', 'Writing', 'Tool', 'Waiting', 'Idle', 'Failed',
+        'Talking', 'Yes', 'No', 'Excited', 'Curious', 'Sorry',
+    ].map(state => [state, [{ frame: 0, milliseconds: 500 }]])),
+};
 const connectionId = '0196f1a0-0000-7000-8000-000000000003';
+const modelSignInAttemptId = '0196f1a0-0000-7000-8000-000000000073';
 const fastConnectionId = '0196f1a0-0000-7000-8000-000000000013';
 const largeConnectionId = '0196f1a0-0000-7000-8000-000000000023';
 const htmlFileId = '0196f1a0-0000-7000-8000-0000000000f1';
@@ -103,6 +116,11 @@ const providerKinds = [
         signIn: false,
     },
 ];
+const signInKind = {
+    kind: 'sample_plan_signin', displayName: 'Sample plan', keyRule: 'required', addressRule: 'fixed',
+    addressHint: null, keyHint: null, reportsCapabilities: false, namedProviders: [], signIn: true,
+    signInName: 'Sample', usagePage: 'https://auth.example.test/usage', personalPlan: true, signInReturn: null,
+};
 // A server with three kinds and nothing named, so the choice is a segmented control. The third kind is a sample: a
 // required address and an optional key, a kind the client has never heard of.
 const fewProviderKinds = [
@@ -127,6 +145,31 @@ const botDetail = {
     memorySettings: { compaction: 'off' }, sandboxPolicy: 'own',
     sandboxSettings: { network: 'off', allowedHosts: [] }, sandboxSharedWith: [], buildLimits: {}, runLimits: {},
 };
+const initiativePlan = Array.from({ length: 45 }, (_, index) => ({
+    id: `0196f1a0-0000-7000-8000-${String(index + 1).padStart(12, '0')}`,
+    list: 'goals',
+    text: `Sample goal ${index + 1}`,
+    due: null,
+    source: 'person',
+    sourceRef: null,
+    updatedAt: `2026-11-18T00:${String(index % 60).padStart(2, '0')}:00Z`,
+}));
+const initiative = {
+    botAllowed: true,
+    deploymentAllowed: true,
+    level: 'draft',
+    sources: ['conversations', 'notes', 'tool_reads'],
+    quietHours: { start: '21:00', end: '07:00', timeZone: 'UTC' },
+    briefTime: '08:00',
+    dailyBudget: { cost: null, tokens: null },
+    budgetSpent: false,
+    spend: { cost: 0, currency: 'USD', inputTokens: 120, outputTokens: 30, hasUnpricedCalls: false },
+    actAfterUntrusted: 'ask',
+    mutedTopics: [],
+    kinds: { morningBrief: true, headsUp: true, readyDraft: true },
+    dreamApply: 'review',
+    plan: initiativePlan,
+};
 const longBotInstructions = Array.from({ length: 45 }, (_, index) => `Sample instruction ${index + 1}.`).join('\n');
 const conversationModels = [
     { model: bot.model, name: 'Sample default', connectionId, provider: 'Sample connection' },
@@ -145,6 +188,35 @@ const messages = [{
     id: '0196f1a0-0000-7000-8000-000000000006', threadId: thread.id, position: 1, role: 'assistant',
     parts: [{ kind: 'text', text: 'Sample reply from the conversation history.' }], createdAt: thread.lastActivityAt,
 }];
+const reactionReplyId = '0196f1a0-0000-7000-8000-0000000000e1';
+const reactionPersonId = '0196f1a0-0000-7000-8000-0000000000e2';
+const reactionMessages = [
+    {
+        id: reactionReplyId, threadId: thread.id, position: 1, role: 'assistant',
+        parts: [{ kind: 'text', text: 'Here is the sample plan.' }], createdAt: thread.lastActivityAt,
+        runPrincipalUserId: person.userId, reactions: [],
+    },
+    {
+        id: reactionPersonId, threadId: thread.id, position: 2, role: 'user',
+        parts: [{ kind: 'text', text: 'Show me the plan.' }], createdAt: thread.lastActivityAt,
+        authorUserId: person.userId, reactions: [],
+    },
+];
+const reactionOrder = ['love', 'good', 'bad', 'laugh', 'emphasis', 'question'];
+const withReaction = (reactions, key) => {
+    const opposite = key === 'good' ? 'bad' : key === 'bad' ? 'good' : null;
+    const next = reactions.filter(reaction => reaction.key !== opposite && reaction.key !== key)
+        .map(reaction => ({ ...reaction }));
+    next.push({ key, count: 1, mine: true });
+    return next.sort((left, right) => reactionOrder.indexOf(left.key) - reactionOrder.indexOf(right.key));
+};
+const withoutReaction = (reactions, key) => {
+    const found = reactions.find(reaction => reaction.key === key);
+    if (!found || !found.mine) { return reactions; }
+    return found.count > 1
+        ? reactions.map(reaction => reaction.key === key ? { ...reaction, count: reaction.count - 1, mine: false } : reaction)
+        : reactions.filter(reaction => reaction.key !== key);
+};
 // A run the sample bot holds in progress once a message is sent, so the composer shows Stop. Its events never end.
 const heldRun = {
     id: '0196f1a0-0000-7000-8000-000000000009', threadId: thread.id, botId, rootRunId: '0196f1a0-0000-7000-8000-000000000009',
@@ -356,6 +428,20 @@ const editorTools = [
     editorTool('04', 'sample_update', 'Sample update', 'write', 'off', true),
 ];
 const cardFixture = JSON.parse(await fs.readFile(path.join(repository, 'tests/Drover.Presentation.Tests/Fixtures/agent-cards.messages.json'), 'utf8'));
+// Reopened answers keep their original choices; the interaction scenes expand their own card fixtures below.
+const quoteFixture = JSON.parse(await fs.readFile(path.join(repository,
+    'tests/Drover.Presentation.Tests/Fixtures/card-answer-quotes.messages.json'), 'utf8')).map(message => ({
+    ...message,
+    threadId: thread.id,
+    runPrincipalUserId: message.runPrincipalUserId ? person.userId : null,
+}));
+const replySources = [
+    { id: '0196f1a0-0000-7000-8000-000000000801', threadId: thread.id, position: 1, role: 'user',
+        authorUserId: person.userId, parts: [{ kind: 'text', text: 'Sample earlier question' }], createdAt: thread.lastActivityAt },
+    { id: '0196f1a0-0000-7000-8000-000000000802', threadId: thread.id, position: 2, role: 'assistant',
+        parts: [{ kind: 'text', text: 'Sample earlier answer' }], createdAt: thread.lastActivityAt },
+];
+let replyMessages = structuredClone(replySources);
 const pickerCall = cardFixture[0].parts[2].toolCallId;
 const quickReplyCall = cardFixture[0].parts[1].toolCallId;
 const formCall = cardFixture[0].parts[3].toolCallId;
@@ -418,10 +504,17 @@ const screens = [
     ['connect-model-few-kinds', '/setup/model', 'Connect a model'],
     ['connect-model-many-kinds', '/setup/model', 'Connect a model'],
     ['connect-model-kinds-failed', '/setup/model', 'Connect a model'],
+    ...['waiting', 'code', 'cancelled', 'already-finishing', 'expired', 'paste', 'paste-refused'].map(state => [
+        `model-sign-in-${state}`, '/setup/model', 'Connect a model',
+    ]),
     ['meet-bot-empty', '/setup/bot', 'Create your first bot'],
     ['bots', '/bots', 'Bots'],
     ['bot-editor', `/bots/${botId}`, 'Sample bot'],
+    ['bot-look-animated', `/bots/${botId}?section=look`, 'Sample bot'],
+    ['bot-look-making', `/bots/${botId}?section=look`, 'Sample bot'],
+    ['bot-look-review', `/bots/${botId}?section=look`, 'Sample bot'],
     ['bot-editor-limits', `/bots/${botId}?section=limits`, 'Sample bot'],
+    ['bot-initiative', `/bots/${botId}/initiative`, 'Initiative for Sample bot'],
     ['sentence-rule', `/bots/${botId}?section=rules`, 'Sample bot'],
     ['sentence-rule-preview', `/bots/${botId}?section=rules`, 'Sample bot'],
     ['sentence-rule-unread', `/bots/${botId}?section=rules`, 'Sample bot'],
@@ -432,6 +525,9 @@ const screens = [
     ['sentence-rule-no-model', `/bots/${botId}?section=rules`, 'Sample bot'],
     ['sentence-rule-off', `/bots/${botId}?section=rules`, 'Sample bot'],
     ['sentence-rule-reply', `/bots/${botId}?section=rules`, 'Sample bot'],
+    ...['ready', 'chooser', 'missing', 'blocked'].map(state => [
+        `bot-look-${state}`, `/bots/${botId}?section=look`, 'Sample bot',
+    ]),
     ['bot-editor-tools', `/bots/${botId}`, 'Sample bot'],
     ['bot-new', '/bots/new', 'New bot'],
     ['sandbox-terminal', `/bots/${botId}/sandbox?tab=terminal`, "Sample bot's sandbox"],
@@ -442,6 +538,9 @@ const screens = [
     ...Object.keys(displayCalls).map(name => [name, `/talk/${botId}`, 'Sample bot']),
     ['conversation-picker-answered-elsewhere', `/talk/${botId}`, 'Sample bot'],
     ['conversation-quick-replies', `/talk/${botId}`, 'Sample bot'],
+    ['conversation-reactions', `/talk/${botId}`, 'Sample bot'],
+    ['conversation-reply', `/talk/${botId}`, 'Sample bot'],
+    ['conversation-card-answer-quote', `/talk/${botId}`, 'Sample bot'],
     ['conversation-load-failed', `/talk/${botId}`, 'Sample bot'],
     ['share-empty', '/share', 'Share to DroverHand'],
     ['models', '/models', 'Model connections'],
@@ -453,6 +552,9 @@ const screens = [
     ['tools', '/tools', 'Tool connections'],
     ['tools-add', '/tools', 'Tool connections'],
     ['tools-review', '/tools', 'Tool connections'],
+    ['phone', '/tools/phone', 'Phone'],
+    ['phone-connected', '/tools/phone', 'Phone'],
+    ['phone-off', '/tools/phone', 'Phone'],
     ['usage-empty', '/usage', 'Usage'],
     ['usage', '/usage?period=30d', 'Usage'],
     ['extensions-empty', '/extensions', 'Extensions'],
@@ -502,6 +604,10 @@ try {
     for (const theme of ['dark', 'light']) {
         for (const width of [1280, 360]) {
             const context = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
+            await context.route('https://auth.example.test/**', route => route.fulfill({
+                contentType: 'text/html',
+                body: '<!DOCTYPE html><title>Sample sign-in</title>',
+            }));
             await context.addInitScript(theme => {
                 if (window === window.top) {
                     localStorage.setItem('drover.theme', theme);
@@ -586,6 +692,14 @@ try {
                     && message.text().includes('503 (Service Unavailable)')) {
                     // The read of the kinds fails on purpose, so the failed state can be checked.
                     return;
+                } else if (current === 'model-sign-in-already-finishing'
+                    && message.location().url.endsWith(`/model-connections/sign-in/${modelSignInAttemptId}`)
+                    && message.text().includes('409 (Conflict)')) {
+                    return;
+                } else if (current === 'model-sign-in-paste-refused'
+                    && message.location().url.endsWith(`/model-connections/sign-in/${modelSignInAttemptId}/finish`)
+                    && message.text().includes('400 (Bad Request)')) {
+                    return;
                 } else if (current === 'project-missing'
                     && message.location().url === `${origin}/api/spaces/${spaceId}/projects/${projectId}`
                     && message.text().includes('404 (Not Found)')) {
@@ -594,6 +708,11 @@ try {
                     && message.location().url === `${origin}/api/spaces/${spaceId}/threads/${thread.id}/messages`
                     && message.text().includes('500 (Internal Server Error)')) {
                     // The first read of this scene fails on purpose, so the retry state can be checked.
+                    return;
+                } else if (current === 'conversation-reactions'
+                    && /\/threads\/[^/]+\/messages\/[^/]+\/reactions\/question$/.test(message.location().url)
+                    && message.text().includes('500 (Internal Server Error)')) {
+                    // The reaction save fails on purpose, so the rollback and its toast can be checked.
                     return;
                 } else if (current === 'conversation-picker-answered-elsewhere'
                     && message.location().url === `${origin}/api/spaces/${spaceId}/threads/${thread.id}/messages`
@@ -605,11 +724,15 @@ try {
             let accountAppearance = { themeId: 'front-office', mode: theme, accent: 'theme' };
             let current;
             let cardAnsweredElsewhere = false;
+            let reactionState = new Map();
+            let reactionFailed = false;
             let heldRoute;
             let botCreates = 0;
             let acceptsBotRequests;
             let chosenConversationModel = null;
             let chosenConversationConnection = null;
+            let modelSignInCancels = 0;
+            let modelSignInFinishes = 0;
             // The files the conversation uploaded, in order, by name and bytes: each pasted or dropped file adds one.
             const uploadedFiles = [];
             let projectMoved = false;
@@ -693,7 +816,51 @@ try {
                     await route.fulfill({ status: 503, json: { title: 'Sample: the server is unavailable.', status: 503 } });
                     return;
                 }
-                else if (address === '/api/model-provider-kinds') { body = current === 'connect-model-few-kinds' ? fewProviderKinds : current === 'connect-model-many-kinds' ? manyProviderKinds : providerKinds; }
+                else if (address === '/api/model-provider-kinds') {
+                    body = current.startsWith('model-sign-in-') ? [signInKind]
+                        : current === 'connect-model-few-kinds' ? fewProviderKinds
+                            : current === 'connect-model-many-kinds' ? manyProviderKinds : providerKinds;
+                }
+                else if (address.endsWith('/model-connections/sign-in') && method === 'POST') {
+                    const wait = current === 'model-sign-in-waiting' ? 'return'
+                        : current.includes('paste') ? 'paste' : 'poll';
+                    body = {
+                        attemptId: modelSignInAttemptId,
+                        address: wait === 'poll' ? 'https://auth.example.test/device'
+                            : 'https://auth.example.test/authorize?state=sample',
+                        wait,
+                        code: wait === 'poll' ? 'WXYZ-1234' : null,
+                    };
+                }
+                else if (address.endsWith(`/model-connections/sign-in/${modelSignInAttemptId}/finish`)) {
+                    modelSignInFinishes++;
+                    await route.fulfill({
+                        status: 400,
+                        json: { title: 'The pasted code was refused.', status: 400 },
+                    });
+                    return;
+                }
+                else if (address.endsWith(`/model-connections/sign-in/${modelSignInAttemptId}`)
+                    && method === 'DELETE') {
+                    modelSignInCancels++;
+                    if (current === 'model-sign-in-already-finishing') {
+                        await route.fulfill({
+                            status: 409,
+                            json: {
+                                title: 'This sign-in already ended or is finishing. Check Models for the result.',
+                                status: 409,
+                            },
+                        });
+                    } else {
+                        await route.fulfill({ status: 204 });
+                    }
+                    return;
+                }
+                else if (address.endsWith(`/model-connections/sign-in/${modelSignInAttemptId}`)) {
+                    body = current === 'model-sign-in-expired'
+                        ? { status: 'expired', connection: null, problem: null }
+                        : { status: 'waiting', connection: null, problem: null };
+                }
                 else if (address === decisionPath) {
                     if (current === 'rule-checks-loading') { heldRoute = route; return; }
                     if (method === 'DELETE') {
@@ -733,11 +900,39 @@ try {
                 }
                 else if (address.endsWith('/bots')) { body = current === 'meet-bot-empty' ? [] : current === 'conversation-unusable-tool-request' ? [bot, helperBot] : [bot]; }
                 else if (address.endsWith(`/bots/${botId}`)) { body = bot; }
+                else if (address.endsWith(`/bots/${botId}/initiative`)) { body = initiative; }
+                else if (address.endsWith('/look/animation/job')) {
+                    // The server is making a look, has one ready to keep, or has none.
+                    const job = { id: '0196f1a0-0000-7000-8000-0000000000c3', startedAt: '2026-01-01T00:00:00Z' };
+                    if (current === 'bot-look-making') {
+                        body = { ...job, status: 'Working', step: 'Drawing' };
+                    } else if (current === 'bot-look-review') {
+                        body = { ...job, status: 'Ready', step: 'Building', sheetFileId, sheet: sampleSheet, pictureFileId: lookPictureFileId };
+                    } else {
+                        await route.fulfill({ status: 204 });
+                        return;
+                    }
+                }
+                else if (address.endsWith('/look/options')) {
+                    const hasImageModel = current !== 'bot-look-missing' && current !== 'bot-look-blocked';
+                    body = {
+                        generationAllowed: current !== 'bot-look-blocked', hasImageModel,
+                        maxOptions: 4, maxFileBytes: 25 * 1024 * 1024,
+                        imageModels: hasImageModel ? [
+                            { connectionId, model: 'sample-picture-one', displayName: 'Sample picture one', connectionName: 'Sample connection' },
+                            { connectionId, model: 'sample-picture-two', displayName: 'Sample picture two', connectionName: 'Sample connection' },
+                        ] : [],
+                        providers: [{ kind: 'venice', displayName: 'Venice' }],
+                    };
+                }
                 else if (address.endsWith(`/bots/${botId}/definition`)) {
                     if (method === 'PUT') {
                         acceptsBotRequests = route.request().postDataJSON().acceptsBotRequests;
                     }
                     body = { ...botDetail, acceptsBotRequests };
+                    if (current === 'bot-look-animated') {
+                        body.avatar = { fileId: lookPictureFileId, sheetFileId, sheet: sampleSheet };
+                    }
                     if (current === 'bot-editor-scroll-tools' || current === 'bot-editor-scroll-routines') {
                         body.instructions = longBotInstructions;
                     }
@@ -870,6 +1065,11 @@ try {
                     await route.fulfill({ contentType: 'text/event-stream', body: ': connected\n\n' });
                     return;
                 }
+                else if (address.endsWith(`/files/${sheetFileId}`) || address.endsWith(`/files/${lookPictureFileId}`)) {
+                    lookPictureReads++;
+                    await route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(samplePng, 'base64') });
+                    return;
+                }
                 else if (address.endsWith(`/files/${sampleFile.id}/native-preview`)) {
                     const attempt = ++previewRequests;
                     if (attempt === 1) {
@@ -949,6 +1149,22 @@ try {
                 }
                 else if (address.endsWith(`/threads/${thread.id}/messages`) && route.request().method() === 'POST') {
                     const sent = JSON.parse(route.request().postData() ?? '{}');
+                    if (current === 'conversation-reply') {
+                        const source = replyMessages.find(message => message.id === sent.quote?.messageId);
+                        assert(source && sent.quote.threadId === thread.id, 'A reply names its source in this conversation.');
+                        const author = source.role === 'user' ? person.displayName : bot.name;
+                        const message = {
+                            id: `0196f1a0-0000-7000-8000-${String(810 + replyMessages.length).padStart(12, '0')}`,
+                            threadId: thread.id, position: replyMessages.length + 1, role: 'user', authorUserId: person.userId,
+                            parts: [{ kind: 'quote', quotedMessageId: source.id, author,
+                                quotedAuthorUserId: source.authorUserId ?? null, text: source.parts[0].text },
+                            { kind: 'text', text: sent.text }], createdAt: thread.lastActivityAt,
+                        };
+                        replyMessages.push(message);
+                        await route.fulfill({ json: { message, run: heldRun } });
+                        return;
+                    }
+
                     if (current === 'conversation-picker-answered-elsewhere' && sent.answer) {
                         cardAnsweredElsewhere = true;
                         await route.fulfill({
@@ -1012,6 +1228,26 @@ try {
                     });
                     return;
                 }
+                else if (current === 'conversation-reactions' && /\/messages\/[0-9a-f-]+\/reactions(?:\/[a-z]+)?$/.test(address)) {
+                    const match = address.match(/\/messages\/([0-9a-f-]+)\/reactions(?:\/([a-z]+))?$/);
+                    const messageId = match[1];
+                    const key = match[2];
+                    if (method === 'GET') {
+                        body = reactionState.get(messageId) ?? [];
+                    } else if (method === 'PUT') {
+                        if (key === 'question' && !reactionFailed) {
+                            reactionFailed = true;
+                            await route.fulfill({ status: 500, json: { title: 'Sample: the server is unavailable.', status: 500 } });
+                            return;
+                        }
+
+                        reactionState.set(messageId, withReaction(reactionState.get(messageId) ?? [], key));
+                        body = reactionState.get(messageId);
+                    } else {
+                        reactionState.set(messageId, withoutReaction(reactionState.get(messageId) ?? [], key));
+                        body = reactionState.get(messageId);
+                    }
+                }
                 else if (address.endsWith('/messages') && route.request().method() === 'GET') {
                     if (current === 'conversation-load-failed' && ++conversationLoadRequests === 1) {
                         await route.fulfill({ status: 500, json: { title: 'Sample: the server is unavailable.', status: 500 } });
@@ -1019,7 +1255,9 @@ try {
                     }
 
                     const sideChat = address.endsWith(`/threads/${sideLinkThread.id}/messages`);
-                    body = current === 'conversation-picker' ? cardConversation(pickerCall)
+                    body = current === 'conversation-reply' ? replyMessages
+                        : current === 'conversation-card-answer-quote' ? quoteFixture
+                        : current === 'conversation-picker' ? cardConversation(pickerCall)
                         : current === 'conversation-form' ? cardConversation(formCall)
                         : Object.hasOwn(displayCalls, current)
                             ? cardConversation(displayCalls[current], current === 'conversation-unknown-card' ? unknownCard : null)
@@ -1054,7 +1292,10 @@ try {
                         : current === 'conversation-unusable-tool-request'
                             ? (unusableRegenerateRequests > 0 ? unusableMessages.slice(0, 3) : unusableMessages)
                             : current === 'conversation-search' ? searchMessages
-                                : current === 'conversation-approval' ? approvalMessages : messages;
+                                : current === 'conversation-approval' ? approvalMessages
+                                : current === 'conversation-reactions'
+                                    ? reactionMessages.map(message => ({ ...message, reactions: reactionState.get(message.id) ?? [] }))
+                                    : messages;
                 }
                 else if (address.endsWith('/messages')) { body = current === 'conversation-search' ? searchMessages : messages; }
                 else if (address.endsWith(`/bots/${botId}/files`)) { body = exchangedFiles; }
@@ -1176,6 +1417,22 @@ try {
                 else if (address.endsWith(`/usage/bots/${botId}/runs`)) { body = { botId, currency: 'usd', runs: [] }; }
                 else if (address.endsWith('/tool-connections')) { body = current === 'tools-empty' || current === 'tools-add' ? [] : [{ id: connectionId, name: 'Sample tools', slug: 'sample-tools', url: 'https://tools.example.test/mcp', authKind: 'header', trust: 'untrusted', protocolMode: 'automatic', status: 'ready', negotiatedProtocol: null, lastListedAt: null, lastError: null, signInScope: 'space', signIn: null }]; }
                 else if (address.endsWith(`/tool-connections/${connectionId}/tools`)) { body = current === 'tools-review' ? [{ id: botId, connectionId, name: 'sample', modelName: 'sample__sample', title: 'Sample tool', description: 'Sample changed description', sensitivity: 'read', state: 'available', lastSeenAt: '2026-11-18T00:00:00Z', needsReview: true, definitionHash: 'sample-current', reviewed: { title: 'Sample tool', description: 'Sample original description', inputSchema: '{}' } }] : []; }
+                // The phone app on the tool connections page reads this beside the tool servers, and its own screen
+                // reads it again. The tools a ready provider adds are the plain words the server would offer bots.
+                else if (address.endsWith('/phone-connections')) {
+                    const bland = {
+                        kind: 'bland', displayName: 'Bland', keyHint: 'Made in your Bland account, under API keys.',
+                        capabilities: ['calls'],
+                        tools: ['Place a phone call', 'Check a phone call', 'Read a call transcript'],
+                    };
+                    body = {
+                        connections: current === 'phone-connected'
+                            ? [{ ...bland, hasKey: true, status: 'ready', testedAt: '2026-11-28T14:05:00Z', lastError: null }]
+                            : [],
+                        kinds: [bland],
+                        phoneCallsAllowed: current !== 'phone-off',
+                    };
+                }
                 else if (address === `/api/spaces/${spaceId}/threads` && method === 'GET') {
                     body = projectMoved ? [{ ...projectOutsideThread, projectId }] : [projectOutsideThread];
                 }
@@ -1232,8 +1489,17 @@ try {
             for (const [name, address, title, heading = title] of activeScreens) {
                 current = name;
                 const titleBefore = await page.title();
+                if (name.startsWith('model-sign-in-')) {
+                    modelSignInCancels = 0;
+                    modelSignInFinishes = 0;
+                }
                 if (name === 'project' || name === 'project-member') { projectMoved = false; }
                 if (name === 'conversation-load-failed') { conversationLoadRequests = 0; }
+                if (name === 'conversation-reactions') {
+                    reactionState = new Map();
+                    reactionFailed = false;
+                }
+                if (name === 'conversation-reply') { replyMessages = structuredClone(replySources); }
                 if (name === 'conversation-approval') {
                     approvalDecisions = [];
                     approvalAnswerEvents = [];
@@ -1247,9 +1513,11 @@ try {
                 const target = address;
                 if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'rule-checks-member'
                     || name === 'rule-checks-off' || name === 'sentence-rule-no-model' || name === 'sentence-rule-off'
-                    || name === 'sentence-rule-reply'
+                    || name === 'sentence-rule-reply' || name.startsWith('bot-look-')
+                    || name.startsWith('model-sign-in-')
                     || name === 'conversation-load-failed'
                     || name === 'conversation-picker' || name === 'conversation-quick-replies'
+                    || name === 'conversation-reactions' || name === 'conversation-card-answer-quote' || name === 'conversation-reply'
                     || name === 'conversation-picker-answered-elsewhere' || name === 'conversation-approval' || name === 'conversation-form'
                     || Object.hasOwn(displayCalls, name)) {
                     // A fresh runtime, so the conversation reads from the start and meets the failed answer.
@@ -1285,6 +1553,61 @@ try {
                     assert(await serverTools.getByRole('radio', { name: 'Ask', exact: true }).isEnabled());
                     assert(await serverTools.getByRole('radio', { name: 'Allow', exact: true }).isEnabled());
                     await serverTools.scrollIntoViewIfNeeded();
+                }
+                if (name === 'bot-look-animated') {
+                    await page.getByRole('button', { name: 'Remove animation', exact: true }).waitFor({ state: 'attached' });
+                    await page.getByRole('button', { name: 'States', exact: true }).waitFor({ state: 'attached' });
+                }
+                if (name === 'bot-look-making') {
+                    await page.getByText('Drawing the poses. Step 2 of 4.', { exact: true }).waitFor({ state: 'attached' });
+                    await page.getByText('The server keeps working if you leave. Come back to this page to see the look.', { exact: true }).waitFor({ state: 'attached' });
+                    await page.getByRole('button', { name: 'Stop', exact: true }).waitFor({ state: 'attached' });
+                }
+                if (name === 'bot-look-review') {
+                    await page.getByRole('button', { name: 'Use this look', exact: true }).waitFor({ state: 'attached' });
+                    await page.getByRole('button', { name: 'Discard', exact: true }).waitFor({ state: 'attached' });
+                    await page.getByRole('button', { name: 'Play Talking again', exact: true }).waitFor({ state: 'attached' });
+                    // The heads are read through the client's own requests, then decoded and drawn.
+                    const headsDeadline = Date.now() + 5000;
+                    while (lookPictureReads === 0 && Date.now() < headsDeadline) {
+                        await new Promise(resolve => setTimeout(resolve, 50));
+                    }
+                    assert(lookPictureReads > 0, 'the client reads the sheet itself, as it must on a device');
+                    await new Promise(resolve => setTimeout(resolve, 500));
+                }
+                if (['bot-look-ready', 'bot-look-chooser', 'bot-look-missing', 'bot-look-blocked'].includes(name)) {
+                    try {
+                        await focusSettled(page);
+                        // Segmented controls have one tab stop, on the chosen option, and move with arrow keys.
+                        await page.getByRole('radio', { name: 'Character', exact: true }).press('ArrowRight');
+                        await page.getByRole('button', { name: 'Choose a picture', exact: true }).waitFor({ state: 'attached' });
+                        await page.getByRole('radio', { name: 'Picture', exact: true }).press('ArrowRight');
+                        if (name === 'bot-look-missing') {
+                            await page.getByRole('link', { name: 'Venice', exact: true }).waitFor({ state: 'attached' });
+                        } else if (name === 'bot-look-blocked') {
+                            await page.getByText('This server does not allow generating pictures.', { exact: true }).waitFor({ state: 'attached' });
+                        } else {
+                            await page.getByRole('textbox', { name: 'Description', exact: true }).waitFor({ state: 'attached' });
+                            await page.getByRole('button', { name: 'Animate from the description', exact: true }).waitFor({ state: 'attached' });
+                            // The three choices fit a phone: none of them is cut short.
+                            for (const choice of ['Character', 'Picture', 'Animated']) {
+                                const radio = page.getByRole('radio', { name: choice, exact: true });
+                                const box = await radio.boundingBox();
+                                assert(box && box.x >= 0 && box.x + box.width <= width + 0.5, `${choice} is on the screen at ${width} px`);
+                            }
+                            const madeWith = page.getByRole('button', { name: 'Made with Sample picture one', exact: true });
+                            await madeWith.waitFor({ state: 'attached' });
+                            if (name === 'bot-look-chooser') {
+                                await madeWith.press('Enter');
+                                await page.getByRole('combobox', { name: 'Model', exact: true }).waitFor({ state: 'attached' });
+                            }
+                        }
+                    } catch (cause) {
+                        await page.screenshot({ path: path.join(pictures, `${name}-failed-${width}-${theme}.png`) });
+                        await fs.writeFile(path.join(pictures, `${name}-failed-${width}-${theme}.txt`),
+                            await page.locator('body').ariaSnapshot());
+                        throw new Error(`${name}: ${errors.join('\n')}`, { cause });
+                    }
                 }
                 if (name === 'sandbox-terminal') {
                     await page.getByRole('textbox', { name: 'Shell command', exact: true }).waitFor({ state: 'attached' });
@@ -1334,6 +1657,54 @@ try {
                 if (name === 'conversation-approval') {
                     await page.getByRole('button', { name: 'Approve', exact: true }).first().waitFor({ state: 'attached', timeout: 20000 });
                 }
+                if (name.startsWith('model-sign-in-')) {
+                    await page.evaluate(() => { window.open = () => null; });
+                    await page.getByRole('button', { name: 'Continue with Sample', exact: true })
+                        .dispatchEvent('click');
+                    if (name === 'model-sign-in-waiting') {
+                        await waitForShown(page, 'Finish signing in in your browser.');
+                        await page.getByRole('link', { name: 'auth.example.test/authorize', exact: true })
+                            .waitFor({ state: 'visible', timeout: 10000 });
+                    } else if (name === 'model-sign-in-code') {
+                        await waitForShown(page, 'Enter this code at auth.example.test/device:');
+                        await page.getByRole('button', { name: 'Copy code', exact: true })
+                            .waitFor({ state: 'visible', timeout: 10000 });
+                    } else if (name === 'model-sign-in-cancelled' || name === 'model-sign-in-already-finishing') {
+                        await waitForShown(page, 'Enter this code at auth.example.test/device:');
+                        await page.getByRole('button', { name: 'Cancel', exact: true }).dispatchEvent('click');
+                        await waitForShown(page, name === 'model-sign-in-cancelled'
+                            ? 'Sign-in was cancelled.'
+                            : 'This sign-in already ended or is finishing. Check Models for the result.');
+                        assert.equal(modelSignInCancels, 1, 'Cancelling a code must send one DELETE request.');
+                    } else if (name === 'model-sign-in-expired') {
+                        await waitForShown(page, 'The code ran out.');
+                        await page.getByRole('button', { name: 'Get a new code', exact: true })
+                            .waitFor({ state: 'visible', timeout: 10000 });
+                    } else {
+                        await waitForShown(page, 'Sign in in your browser, then paste the code it shows.');
+                        await page.getByRole('link', { name: 'auth.example.test/authorize', exact: true })
+                            .waitFor({ state: 'visible', timeout: 10000 });
+                        if (name === 'model-sign-in-paste-refused') {
+                            const code = page.getByRole('textbox', { name: 'Code', exact: true });
+                            const sampleCode = 'sample-refused-code';
+                            const finishPath = `/api/spaces/${spaceId}/model-connections/sign-in/${modelSignInAttemptId}/finish`;
+                            const [finished] = await Promise.all([
+                                page.waitForResponse(response => response.request().method() === 'POST'
+                                    && new URL(response.url()).pathname === finishPath, { timeout: 10000 }),
+                                (async () => {
+                                    await code.focus();
+                                    await page.keyboard.type(sampleCode);
+                                    await page.keyboard.press('Enter');
+                                })(),
+                            ]);
+                            assert.equal(finished.request().postDataJSON()?.query, sampleCode);
+                            assert.equal(finished.status(), 400, 'The provider fixture must refuse the pasted code.');
+                            await waitForShown(page, 'That code did not work. Copy it again from the browser page.');
+                            assert.equal(modelSignInFinishes, 1,
+                                'Submitting a pasted code must send one finish request.');
+                        }
+                    }
+                }
                 if (name === 'share-empty') {
                     await page.getByText('Nothing is waiting to be shared. Share text or a file to DroverHand from another app.', { exact: true })
                         .waitFor({ state: 'attached' });
@@ -1354,6 +1725,18 @@ try {
                 if (name === 'tools-add') {
                     await page.getByRole('button', { name: 'Add a tool server', exact: true }).dispatchEvent('click');
                     await page.getByRole('heading', { name: 'Add a tool server', exact: true }).waitFor({ state: 'attached' });
+                }
+                if (name === 'phone') {
+                    await page.getByRole('heading', { name: 'No phone provider yet', exact: true }).waitFor({ state: 'attached' });
+                    await page.getByRole('button', { name: 'Connect a phone provider', exact: true }).waitFor({ state: 'attached' });
+                }
+                if (name === 'phone-connected') {
+                    await page.getByText('Bland', { exact: true }).waitFor({ state: 'attached' });
+                    await page.getByText('Place a phone call', { exact: true }).waitFor({ state: 'attached' });
+                    await page.getByRole('button', { name: 'More for Bland', exact: true }).waitFor({ state: 'attached' });
+                }
+                if (name === 'phone-off') {
+                    await page.getByText('Phone calls are turned off on this server.', { exact: true }).waitFor({ state: 'attached' });
                 }
                 if (name === 'extensions') {
                     await page.getByRole('heading', { name: 'Tool server: Sample helpdesk', exact: true })
@@ -1408,6 +1791,14 @@ try {
                 }
                 if (name === 'models') {
                     await checkRuleChecks(page, width, theme, finishDecisionTest);
+                }
+                if (name === 'bot-initiative') {
+                    await page.getByRole('heading', { name: 'Initiative for Sample bot', exact: true })
+                        .waitFor({ state: 'attached', timeout: 10000 });
+                    await page.getByRole('button', { name: 'See the game plan', exact: true }).dispatchEvent('click');
+                    await page.getByText('Sample goal 45', { exact: true }).waitFor({ state: 'attached', timeout: 10000 });
+                    assert.equal(await page.getByRole('button', { name: 'Show earlier entries', exact: true }).count(), 0);
+                    assert.equal(await page.getByRole('button', { name: 'Show later entries', exact: true }).count(), 0);
                 }
                 if (name === 'rule-checks-loading') {
                     await waitForShown(page, 'Loading rule checks.');
@@ -1562,6 +1953,12 @@ try {
                 if (name === 'conversation-picker' || name === 'conversation-quick-replies') {
                     await checkCardResponse(page, width, theme, name === 'conversation-picker');
                 }
+                if (name === 'conversation-reply') {
+                    await checkMessageReply(page, width, theme);
+                }
+                if (name === 'conversation-card-answer-quote') {
+                    await checkCardAnswerQuote(page, width);
+                }
                 if (name === 'conversation-form') {
                     await checkCardForm(page, width, theme);
                 }
@@ -1569,12 +1966,16 @@ try {
                     await checkCardDisplay(page, name, width, theme);
                 }
                 if (name === 'conversation-picker-answered-elsewhere') {
-                    const messagesPath = `/api/spaces/${spaceId}/threads/${thread.id}/messages`;
-                    const refreshed = page.waitForResponse(response => response.ok()
-                        && response.request().method() === 'GET' && new URL(response.url()).pathname === messagesPath);
-                    await page.getByRole('radio', { name: firstPickerChoice, exact: true }).press('Enter');
-                    await page.getByRole('button', { name: 'Send answer', exact: true }).press('Enter');
-                    await refreshed;
+                    const choice = page.getByRole('radio', { name: firstPickerChoice, exact: true });
+                    await focusWhenSettled(page, choice, firstPickerChoice);
+                    await page.keyboard.press('Enter');
+                    const send = page.getByRole('button', { name: 'Send answer', exact: true });
+                    await focusWhenSettled(page, send, 'Send answer');
+                    const posted = page.waitForRequest(request => request.method() === 'POST'
+                        && new URL(request.url()).pathname === `/api/spaces/${spaceId}/threads/${thread.id}/messages`);
+                    await page.keyboard.press('Enter');
+                    assert.deepEqual((await posted).postDataJSON().answer.choices, [0],
+                        'The answer names the first choice.');
                     await waitForShown(page, 'Answered on another device.');
                     await waitForShown(page, `You chose ${pickerCard.choices[1]}.`);
                 }
@@ -2484,10 +2885,16 @@ async function checkBotRequests(page, width, theme) {
     const accepts = page.getByLabel('Accept requests from other bots', { exact: true });
     await accepts.press('Space');
     const save = page.getByRole('button', { name: 'Save changes', exact: true });
-    await page.waitForFunction(() => {
-        const button = document.querySelector('[aria-label="Save changes"]');
-        return button && !button.disabled && button.getAttribute('aria-disabled') !== 'true';
-    });
+    const enabledAt = Date.now() + 15000;
+    let enabled = false;
+    while (Date.now() < enabledAt) {
+        if (await save.isEnabled()) {
+            enabled = true;
+            break;
+        }
+        await page.waitForTimeout(100);
+    }
+    assert(enabled, `The accept requests change did not make the bot editor dirty (checked: ${await accepts.getAttribute('aria-checked')}). ${errors.join('\n')}`);
     const [reply] = await Promise.all([
         page.waitForResponse(response => response.request().method() === 'PUT'
             && new URL(response.url()).pathname === `/api/spaces/${spaceId}/bots/${botId}/definition`),
@@ -2534,7 +2941,7 @@ async function checkLeavingWithEdits(page, address) {
         }
         await page.waitForTimeout(100);
     }
-    assert(enabled, 'The edit did not make the bot editor dirty.');
+    assert(enabled, `The edit did not make the bot editor dirty. ${errors.join('\n')}`);
 
     await page.goBack();
     await leavePrompt.waitFor({ state: 'attached', timeout: 15000 });
@@ -2622,6 +3029,21 @@ async function focusSettled(page) {
 
         return now - window.droverFocus.since >= 300;
     }, null, { polling: 50 });
+}
+
+// Focus lands a frame or two after a screen opens, and the list can move it again. A person acts once focus settles,
+// so a check does too: only the exact control that owns keyboard focus receives the key.
+async function focusWhenSettled(page, target, what) {
+    const deadline = Date.now() + 10000;
+    while (true) {
+        await target.focus();
+        await focusSettled(page);
+        if (await target.evaluate(element => element === document.activeElement)) {
+            return;
+        }
+
+        assert(Date.now() < deadline, `${what} did not keep keyboard focus.`);
+    }
 }
 
 async function openBeside(page, name) {
@@ -2919,9 +3341,11 @@ async function checkCardResponse(page, width, theme, picker) {
         const firstChoice = page.getByRole('radio', { name: firstPickerChoice, exact: true });
         await firstChoice.waitFor({ state: 'attached' });
         assert.ok(await page.getByRole('radio').count() <= 30, 'Only the first window of choices is drawn.');
-        await firstChoice.press('End');
         const otherChoice = page.getByRole('radio', { name: 'Something else', exact: true });
-        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Something else');
+        await firstChoice.press('End');
+        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Something else',
+            null, { timeout: 10000 });
+
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         assert.equal(await otherChoice.evaluate(option => option === document.activeElement), true, 'Focus stays on the newly drawn option.');
         assert.ok(await page.getByRole('radio').count() <= 30, 'The final window of choices is also bounded.');
@@ -2953,6 +3377,195 @@ async function checkCardResponse(page, width, theme, picker) {
     }
 }
 
+async function checkMessageReply(page, width, theme) {
+    const field = page.getByRole('textbox', { name: 'Message to Sample bot', exact: true });
+    const remove = page.getByRole('button', { name: 'Remove quote', exact: true });
+    const reply = page.getByRole('menuitem', { name: 'Reply', exact: true });
+
+    // Adding or removing a composer quote moves the messages. Pointer input must use the settled canvas layout.
+    async function messageBounds(text) {
+        await showOnCanvas(page, text);
+        const deadline = Date.now() + 10000;
+        let previous;
+        let since = Date.now();
+        while (true) {
+            // Uno can replace a semantic text node while revealing the message's actions. Resolve the locator
+            // again on each check so a detached node cannot keep the waiter alive after the layout has settled.
+            const rectangle = await text.boundingBox();
+            const bounds = JSON.stringify(rectangle);
+            if (!rectangle || previous !== bounds) {
+                previous = bounds;
+                since = Date.now();
+            }
+            if (rectangle && Date.now() - since >= 300) { return rectangle; }
+            assert(Date.now() < deadline, 'The message text did not keep a stable position.');
+            await page.waitForTimeout(50);
+        }
+    }
+
+    // Adding or removing a quote resizes the composer and moves the messages without arranging them again, so in a
+    // browser their accessible boxes stay where they were (see "Where a node stands" in 18-native-client.md) and a
+    // press at a box can miss its message. Opening a message's menu makes its icons, which builds that tree again
+    // from the layout as it is, so the menu is opened and closed from the keyboard before a pointer is aimed.
+    async function placeBoxes(message, name) {
+        await focusWhenSettled(page, message, name);
+        await page.keyboard.press('Shift+F10');
+        await reply.waitFor({ state: 'attached', timeout: 10000 });
+        await page.keyboard.press('Escape');
+        await reply.waitFor({ state: 'detached' });
+    }
+
+    for (const [index, source] of replySources.entries()) {
+        const author = source.role === 'user' ? 'You' : 'Sample bot';
+        const name = source.role === 'user' ? 'You said' : 'Sample bot said';
+        const message = page.getByRole('group', { name, exact: true }).filter({ hasText: source.parts[0].text });
+        const text = message.getByText(source.parts[0].text, { exact: true });
+        await focusWhenSettled(page, message, name);
+        await page.keyboard.press('Shift+F10');
+        await reply.waitFor({ state: 'attached', timeout: 10000 }).catch(async error => {
+            await page.screenshot({ path: path.join(pictures, `reply-menu-failed-${index}-${width}-${theme}.png`) });
+            const state = await page.evaluate(() => ({
+                focus: document.activeElement?.outerHTML,
+                menu: [...document.querySelectorAll('[role="menuitem"]')].map(item => item.getAttribute('aria-label') ?? item.textContent),
+            }));
+            throw new Error(`Shift+F10 did not offer Reply: ${JSON.stringify(state)}`, { cause: error });
+        });
+        await reply.press('Enter');
+        await remove.waitFor({ state: 'attached' });
+        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Message to Sample bot');
+        await page.screenshot({ path: path.join(pictures, `reply-draft-${index}-${width}-${theme}.png`) });
+        await focusWhenSettled(page, field, 'Message to Sample bot');
+        await page.keyboard.press('Escape');
+        await remove.waitFor({ state: 'detached' });
+
+        await placeBoxes(message, name);
+        const bounds = await messageBounds(text);
+        const x = bounds.x + bounds.width / 2;
+        const y = bounds.y + bounds.height / 2;
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        await page.waitForTimeout(900);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await cdp.detach();
+        await reply.waitFor({ state: 'attached', timeout: 10000 });
+        await reply.press('Enter');
+        await remove.waitFor({ state: 'attached' });
+        await focusWhenSettled(page, remove, 'Remove quote');
+        await page.keyboard.press('Enter');
+        await remove.waitFor({ state: 'detached' });
+
+        // The touch hold can leave selected text, and right-clicking a selection keeps the platform's text menu. A
+        // fresh page clears it without a press on the message, which would show its actions and move it again.
+        await page.reload();
+        await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+        await placeBoxes(message, name);
+        const visible = await messageBounds(text);
+        await page.mouse.click(visible.x + visible.width / 2, visible.y + visible.height / 2, { button: 'right' });
+        await reply.waitFor({ state: 'attached' }).catch(async error => {
+            await page.screenshot({ path: path.join(pictures, `reply-right-click-failed-${index}-${width}-${theme}.png`) });
+            const ancestors = await text.evaluate(element => {
+                const parents = [];
+                for (let node = element; node; node = node.parentElement) {
+                    const bounds = node.getBoundingClientRect();
+                    parents.push({
+                        id: node.id,
+                        type: node.getAttribute('elementtype'),
+                        style: node.getAttribute('style'),
+                        top: bounds.top,
+                        height: bounds.height,
+                        scrollTop: node.scrollTop,
+                        scrollHeight: node.scrollHeight,
+                    });
+                }
+                return { focus: document.activeElement?.outerHTML, parents };
+            });
+            throw new Error(`Right-click did not offer Reply: ${JSON.stringify({
+                pressed: visible, current: await text.boundingBox(), ancestors,
+            })}`, { cause: error });
+        });
+        await reply.press('Enter');
+        await remove.waitFor({ state: 'attached' });
+        const words = `Sample reply ${index + 1}`;
+        await focusWhenSettled(page, field, 'Message to Sample bot');
+        await field.pressSequentially(words);
+        assert.equal(await field.inputValue(), words);
+        const posted = page.waitForRequest(request => request.method() === 'POST'
+            && new URL(request.url()).pathname === `/api/spaces/${spaceId}/threads/${thread.id}/messages`);
+        await page.getByRole('button', { name: 'Send', exact: true }).press('Enter');
+        assert.deepEqual((await posted).postDataJSON().quote, { threadId: thread.id, messageId: source.id });
+        await remove.waitFor({ state: 'detached' });
+        const quote = page.getByRole('button', { name: `Show ${author}'s message: ${source.parts[0].text}`, exact: true });
+        await quote.waitFor({ state: 'attached' });
+        await page.screenshot({ path: path.join(pictures, `reply-sent-${index}-${width}-${theme}.png`) });
+        await focusWhenSettled(page, quote, 'The sent reply quote');
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(id => document.activeElement?.id === id, await message.getAttribute('id'))
+            .catch(async error => {
+                await page.screenshot({ path: path.join(pictures, `reply-source-failed-${index}-${width}-${theme}.png`) });
+                const state = await page.evaluate(() => ({
+                    focus: document.activeElement?.outerHTML,
+                    messages: [...document.querySelectorAll('[elementtype="ChatEntry"]')]
+                        .map(message => ({ id: message.id, name: message.getAttribute('aria-label') })),
+                }));
+                throw new Error(`The quote did not focus its source: ${JSON.stringify(state)}`, { cause: error });
+            });
+        const landed = await message.boundingBox();
+        assert(landed && landed.y >= 0 && landed.y + landed.height <= page.viewportSize().height);
+        await page.reload();
+        await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+        await quote.waitFor({ state: 'attached', timeout: 15000 });
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
+    }
+}
+
+async function checkCardAnswerQuote(page, width) {
+    const quickTitle = page.getByText('Next', { exact: true });
+    const quickAnswer = page.getByText('Continue', { exact: true });
+    const pickerTitle = pickerCard.title;
+    const pickerQuote = page.getByRole('button', { name: `Show the question: ${pickerTitle}`, exact: true });
+    const pickerAnswer = page.getByRole('group', { name: `Answer to ${pickerTitle}. You said`, exact: true })
+        .getByText('Returns', { exact: true });
+
+    await quickTitle.waitFor({ state: 'attached', timeout: 10000 });
+    await quickAnswer.waitFor({ state: 'attached', timeout: 10000 });
+    await pickerQuote.waitFor({ state: 'attached', timeout: 10000 });
+    await pickerAnswer.waitFor({ state: 'attached', timeout: 10000 });
+    assert.equal(await page.getByRole('button', { name: 'Show the question: Next', exact: true }).count(), 0,
+        'A quick-replies quote is plain text after the card is gone.');
+
+    for (const [title, answer] of [[quickTitle, quickAnswer], [pickerQuote, pickerAnswer]]) {
+        const titleBox = await title.boundingBox();
+        const answerBox = await answer.boundingBox();
+        assert(titleBox && answerBox, 'The quote and its answer must both have bounds.');
+        assert(titleBox.y + titleBox.height <= answerBox.y + 1, 'The question must stand above the answer bubble.');
+        assert(titleBox.x >= 0 && titleBox.x + titleBox.width <= width + 1,
+            'The quote must fit inside the conversation.');
+        assert(answerBox.x >= 0 && answerBox.x + answerBox.width <= width + 1,
+            'The answer must fit inside the conversation.');
+    }
+
+    await pickerQuote.press('Enter');
+    await page.waitForFunction(() =>
+        document.activeElement?.getAttribute('aria-label') === 'You chose Returns.',
+    null, { timeout: 10000 }).catch(async error => {
+        throw new Error(`The quote did not focus its answered card; focus is ${await page.evaluate(() =>
+            document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName)}.`, { cause: error });
+    });
+    const cardTitle = page.getByRole('heading', { name: pickerTitle, exact: true });
+    await cardTitle.waitFor({ state: 'attached', timeout: 10000 });
+    await page.waitForFunction(title => {
+        const heading = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"]')]
+            .find(node => (node.getAttribute('aria-label') ?? node.textContent) === title);
+        const bounds = heading?.getBoundingClientRect();
+        return bounds && bounds.height > 0 && bounds.top >= 0 && bounds.bottom <= window.innerHeight;
+    }, pickerTitle, { timeout: 10000 });
+    const bounds = await cardTitle.boundingBox();
+    assert(bounds && bounds.y >= 0 && bounds.y + bounds.height <= page.viewportSize().height,
+        `Pressing the quote brings the picker card into view: ${JSON.stringify(bounds)}.`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
+        'Card-answer quotes must not make the conversation scroll sideways.');
+}
+
 async function checkCardForm(page, width, theme) {
     const field = name => page.getByRole('textbox', { name, exact: true });
     const send = page.getByRole('button', { name: 'Send answer', exact: true });
@@ -2962,8 +3575,13 @@ async function checkCardForm(page, width, theme) {
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Day');
 
     async function enter(field, text) {
-        await field.focus();
+        await focusWhenSettled(page, field, await field.getAttribute('aria-label'));
         await page.keyboard.type(text);
+        const inputDeadline = Date.now() + 5000;
+        while (await field.inputValue() !== text) {
+            assert(Date.now() < inputDeadline, `${await field.getAttribute('aria-label')} did not retain "${text}".`);
+            await page.waitForTimeout(50);
+        }
     }
 
     await enter(day, '2026-12-12');
@@ -2993,6 +3611,7 @@ async function checkCardForm(page, width, theme) {
     const remarks = field('Remarks (optional)');
     await remarks.focus();
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Remarks (optional)');
+    await focusSettled(page);
     await page.keyboard.press('Enter');
     const answer = (await posted).postDataJSON().answer;
     assert.equal(answer.toolCallId, formCall);
@@ -3211,29 +3830,64 @@ async function checkApprovalKeepsPosition(page, width, theme) {
     const approves = page.getByRole('button', { name: 'Approve', exact: true });
     await approves.nth(2).waitFor({ state: 'attached', timeout: 20000 });
     const click = async button => {
-        const bounds = await button.boundingBox();
+        let bounds = await button.boundingBox();
         assert.ok(bounds, 'The approval button has pointer bounds.');
-        await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+        for (let attempt = 0; attempt < 10; attempt++) {
+            await page.waitForTimeout(100);
+            const next = await button.boundingBox().catch(() => null);
+            if (next && Math.abs(next.x - bounds.x) < 0.5 && Math.abs(next.y - bounds.y) < 0.5) {
+                bounds = next;
+                break;
+            }
+
+            bounds = next ?? bounds;
+        }
+
+        await page.screenshot({ path: path.join(pictures, `approval-before-pointer-${width}-${theme}.png`) });
+        process.stdout.write(`approval pointer ${width} ${theme}: ${JSON.stringify(bounds)}\n`);
+        await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, { delay: 100 });
     };
 
-    await approves.first().focus();
-    await page.waitForTimeout(600);
-    const scrollArea = await page.getByRole('region', { name: 'Conversation with Sample bot' }).boundingBox();
-    assert.ok(scrollArea, 'The conversation is laid out.');
+    // Pointer input scrolls the canvas itself. Focusing its semantic DOM button first can scroll the browser's
+    // accessibility layer independently, leaving its bounds out of step with the painted control.
+    const scrollArea = await approves.first().evaluate(button => {
+        const port = button.closest('.uno-semantic-scroll-port');
+        const bounds = port?.getBoundingClientRect();
+        return bounds ? { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height } : null;
+    });
+    assert.ok(scrollArea?.width > 0 && scrollArea?.height > 0,
+        `The conversation is laid out: ${JSON.stringify(scrollArea)}.`);
     const x = scrollArea.x + scrollArea.width / 2;
     const y = scrollArea.y + scrollArea.height / 2;
     await page.mouse.move(x, y);
-    for (let attempt = 0; attempt < 12; attempt++) {
-        const firstButton = await approves.first().boundingBox();
-        assert.ok(firstButton, 'The first approval is laid out.');
-        const distance = firstButton.y - (scrollArea.y + scrollArea.height * 0.6);
-        if (Math.abs(distance) <= 90) {
+    const buttonBox = () => approves.first().boundingBox().catch(() => null);
+    const inside = box => box
+        && box.y >= scrollArea.y - 1
+        && box.y + box.height <= scrollArea.y + scrollArea.height + 1;
+    const middle = scrollArea.y + scrollArea.height / 2;
+    let firstButton = await buttonBox();
+    for (let attempt = 0; attempt < 16; attempt++) {
+        if (!firstButton) {
+            await page.waitForTimeout(100);
+            firstButton = await buttonBox();
+            continue;
+        }
+
+        const distance = firstButton.y + firstButton.height / 2 - middle;
+        if (Math.abs(distance) <= 20) {
             break;
         }
 
         await page.mouse.wheel(0, Math.max(-260, Math.min(260, distance)));
         await page.waitForTimeout(350);
+        firstButton = await buttonBox();
     }
+    assert.ok(inside(firstButton),
+        `The first approval is inside the conversation: ${JSON.stringify({ firstButton, scrollArea })}.`);
+    // Leave room below the current offset before a waiting card shrinks into its answered row. At the foot,
+    // the new scroll range can clamp the old offset even when the reader's position is restored correctly.
+    await page.mouse.wheel(0, -scrollArea.height / 6);
+    await page.waitForTimeout(400);
     const anchor = await page.evaluate(() => {
         const inView = [...document.querySelectorAll('[role="group"]')].find(node => {
             const box = node.getBoundingClientRect();
@@ -3245,34 +3899,57 @@ async function checkApprovalKeepsPosition(page, width, theme) {
     });
     assert.ok(anchor, 'a message of the conversation is in view above the waiting requests.');
 
-    const visible = await approves.first().boundingBox();
-    assert.ok(visible && visible.y >= scrollArea.y && visible.y + visible.height <= scrollArea.y + scrollArea.height,
-        'The first approval is visible in the conversation.');
+    let visible = await buttonBox();
+    for (let attempt = 0; attempt < 10 && !inside(visible); attempt++) {
+        await page.waitForTimeout(100);
+        visible = await buttonBox();
+    }
+    assert.ok(inside(visible),
+        `The first approval is visible in the conversation: ${JSON.stringify({ visible, scrollArea })}.`);
 
+    const decisionRequest = () => page.waitForRequest(request => request.method() === 'POST'
+        && /\/tool-calls\/[^/]+\/decision$/.test(new URL(request.url()).pathname), { timeout: 5000 })
+        .catch(() => null);
     const decided = () => page.waitForResponse(response => response.request().method() === 'POST'
-        && /\/tool-calls\/[^/]+\/decision$/.test(new URL(response.url()).pathname)
-        && response.ok(), { timeout: 15000 });
+        && /\/tool-calls\/[^/]+\/decision$/.test(new URL(response.url()).pathname), { timeout: 15000 })
+        .catch(() => null);
 
     const answeredCard = command => page.getByRole('button', { name: new RegExp(command) });
     const first = decided();
+    const requested = decisionRequest();
     await click(approves.first());
-    await first;
+    assert.ok(await requested, 'The approval click sends a decision request.');
+    const firstResponse = await first;
+    assert.ok(firstResponse?.ok(), `The decision was answered with ${firstResponse?.status() ?? 'no response'}.`);
     await answeredCard('sample check 1').waitFor({ state: 'attached' });
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.includes('sample check 1'));
     assert.equal(await approves.count(), 2, 'the other two requests still wait below the answered one.');
 
+    // Focus and the queued reading-position restoration can reach the semantic tree on separate frames.
+    await page.waitForFunction(anchor => {
+        const top = document.getElementById(anchor.id)?.getBoundingClientRect().top;
+        return top !== undefined && Math.abs(top - anchor.top) <= 4;
+    }, anchor, { timeout: 5000 });
     const afterPointer = await page.evaluate(id => document.getElementById(id)?.getBoundingClientRect().top ?? null, anchor.id);
     assert.ok(afterPointer !== null, 'the message being read is still on the page after the card changed.');
     assert.ok(Math.abs(afterPointer - anchor.top) <= 4,
         `the message being read moved ${Math.abs(afterPointer - anchor.top)}px when the approval was sent.`);
 
     const second = decided();
+    const secondRequested = decisionRequest();
     await approves.first().press('Enter');
-    await second;
+    assert.ok(await secondRequested, 'The keyboard press sends a decision request.');
+    const secondResponse = await second;
+    assert.ok(secondResponse?.ok(), `The decision was answered with ${secondResponse?.status() ?? 'no response'}.`);
     await answeredCard('sample check 2').waitFor({ state: 'attached' });
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.includes('sample check 2'));
     assert.equal(await approves.count(), 1, 'one request is still waiting below the two answered ones.');
 
+    // Focus and the queued reading-position restoration can reach the semantic tree on separate frames.
+    await page.waitForFunction(anchor => {
+        const top = document.getElementById(anchor.id)?.getBoundingClientRect().top;
+        return top !== undefined && Math.abs(top - anchor.top) <= 4;
+    }, anchor, { timeout: 5000 });
     const afterKeyboard = await page.evaluate(id => document.getElementById(id)?.getBoundingClientRect().top ?? null, anchor.id);
     assert.ok(afterKeyboard !== null, 'the message being read is still on the page after the run events arrived.');
     assert.ok(Math.abs(afterKeyboard - anchor.top) <= 4,

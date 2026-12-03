@@ -95,9 +95,11 @@ public sealed class UsageApiTests(PostgresServer postgres) : ServerTestBase(post
         }
 
         var messages = await GetFor<List<MessageResponse>>(owner, $"{Space(spaceId)}/threads/{thread.Id}/messages");
+        var usage = await GetFor<RunUsageDetail>(owner, $"{Space(spaceId)}/runs/{runId}/usage");
 
         messages.Should().Contain(message => message.Role == "assistant" && message.RunId == runId && message.RunPrincipalUserId == session.UserId);
         messages.Where(message => message.RunId is null).Should().OnlyContain(message => message.RunPrincipalUserId == null);
+        usage.Own.Should().Be(new UsageFigure(null, 10, 5, LeavesOutUnpriced: true));
     }
 
     [Fact]
@@ -118,7 +120,7 @@ public sealed class UsageApiTests(PostgresServer postgres) : ServerTestBase(post
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 

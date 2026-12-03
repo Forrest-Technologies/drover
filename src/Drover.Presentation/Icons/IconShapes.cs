@@ -50,14 +50,23 @@ public static class IconShapes
             """<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>""",
         [IconName.Edit] =
             """<path d="m4 20 1-5L16 4l4 4L9 19z"/><path d="m14 6 4 4"/>""",
+        // Two exclamation marks, cut the way the set is cut.
+        [IconName.Emphasis] =
+            """<path d="M8 4v9"/><path d="M8 17h.01"/><path d="M16 4v9"/><path d="M16 17h.01"/>""",
         [IconName.Expand] =
             """<path d="M4 9V4h5"/><path d="M15 4h5v5"/><path d="M20 15v5h-5"/><path d="M9 20H4v-5"/>""",
         [IconName.ExternalLink] =
             """<path d="M14 4h6v6"/><path d="m20 4-9 9"/><path d="M18 14v4l-2 2H4V9l3-3h3"/>""",
         [IconName.File] =
             """<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5"/>""",
+        // A heart in straight lines: two upper lobes cut into a notch, and a point at the foot.
+        [IconName.Heart] =
+            """<path d="M12 21 4 13 3 8 6 4 9 4 12 7 15 4 18 4 21 8 20 13z"/>""",
         [IconName.Info] =
             """<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M12 11v6"/><path d="M12 7.5h.01"/>""",
+        // A cut face with closed-eye chevrons and an open mouth: a reaction, not a character.
+        [IconName.Laugh] =
+            """<path d="M8 3h8l4 4v10l-4 4H8l-4-4V7z"/><path d="m8 9 3 2-3 2"/><path d="m16 9-3 2 3 2"/><path d="M8 15h8l-2 3h-4z"/>""",
         [IconName.Memory] =
             """<path d="M6 3h12v18l-6-4-6 4z"/>""",
         [IconName.Microphone] =
@@ -87,6 +96,8 @@ public static class IconShapes
             """<path d="M5 12h14"/><path d="M12 5v14"/>""",
         [IconName.Project] =
             """<path d="M3 7l3-3h4l2 2h9v11l-3 3H3z"/>""",
+        [IconName.Question] =
+            """<path d="M7 7 9 4h6l2 2v4l-2 2h-3v3"/><path d="M12 18h.01"/>""",
         [IconName.Regenerate] =
             """<path d="M20 13v2l-4 4H8l-4-4V9l4-4h8l3 3"/><path d="M19 3v5h-5"/>""",
         [IconName.Remove] =
@@ -120,6 +131,10 @@ public static class IconShapes
             """<path d="M7 4h9l4 4v8l-4 4H7l-3-3V7z"/><path d="m8 12 3 3 5-6"/>""",
         [IconName.StateFailed] =
             """<path d="M7 4h9l4 4v8l-4 4H7l-3-3V7z"/><path d="m9 9 6 6m0-6-6 6"/>""",
+        [IconName.ThumbDown] =
+            """<path d="M7 13 11 21h2l1-1v-6h5l2-2-2-8-2-2H7z"/><path d="M3 2h4v11H3z"/>""",
+        [IconName.ThumbUp] =
+            """<path d="M7 11 11 3h2l1 1v6h5l2 2-2 8-2 2H7z"/><path d="M3 11h4v11H3z"/>""",
         [IconName.Warning] =
             """<path d="M12 3 22 20H2z"/><path d="M12 10v4"/><path d="M12 17h.01"/>""",
         [IconName.Wrap] =

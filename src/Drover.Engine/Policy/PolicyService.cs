@@ -7,6 +7,13 @@ namespace Drover.Engine.Policy;
 /// </summary>
 public sealed class PolicyService(IOptions<DeploymentPolicyOptions> options, AccountRepository accounts)
 {
+    #region Constants
+
+    /// <summary>The most days a retired sandbox is kept by default, before the sweep destroys it.</summary>
+    public const int DefaultSandboxRetentionDays = 7;
+
+    #endregion
+
     #region Properties
 
     public string Preset => options.Value.Preset;
@@ -34,6 +41,30 @@ public sealed class PolicyService(IOptions<DeploymentPolicyOptions> options, Acc
     /// <summary>The most bots the space may hold that have not been removed: the deployment's cap, or the space's own if lower.</summary>
     public int MaxBots(SpaceSettings space) =>
         space.MaxBots is { } own ? Math.Min(own, Deployment.MaxBotsPerSpace) : Deployment.MaxBotsPerSpace;
+
+    /// <summary>The most generated pictures one look request in the space may ask for.</summary>
+    public int MaxGeneratedLookOptions(SpaceSettings space) =>
+        Lower(space.MaxGeneratedLookOptions, Deployment.MaxGeneratedLookOptions);
+
+    /// <summary>The effective generated-look option limit, read from the space settings.</summary>
+    public async Task<int> GetMaxGeneratedLookOptions(Guid spaceId, CancellationToken cancellationToken) =>
+        MaxGeneratedLookOptions((await accounts.GetSpace(spaceId, cancellationToken))?.Settings ?? new SpaceSettings());
+
+    /// <summary>The most frames one state of an animated look may hold in the space.</summary>
+    public int MaxLookFramesPerState(SpaceSettings space) =>
+        Lower(space.MaxLookFramesPerState, Deployment.MaxLookFramesPerState);
+
+    /// <summary>The effective animated-look frame limit, read from the space settings.</summary>
+    public async Task<int> GetMaxLookFramesPerState(Guid spaceId, CancellationToken cancellationToken) =>
+        MaxLookFramesPerState((await accounts.GetSpace(spaceId, cancellationToken))?.Settings ?? new SpaceSettings());
+
+    /// <summary>The largest edge one animated-look frame may have in the space.</summary>
+    public int MaxLookFrameEdgePixels(SpaceSettings space) =>
+        Lower(space.MaxLookFrameEdgePixels, Deployment.MaxLookFrameEdgePixels);
+
+    /// <summary>The effective animated-look frame edge, read from the space settings.</summary>
+    public async Task<int> GetMaxLookFrameEdgePixels(Guid spaceId, CancellationToken cancellationToken) =>
+        MaxLookFrameEdgePixels((await accounts.GetSpace(spaceId, cancellationToken))?.Settings ?? new SpaceSettings());
 
     /// <summary>The budget of a run tree in the space: each deployment ceiling, or the space's own value if lower.</summary>
     public DelegationLimits Delegation(SpaceSettings space) =>
@@ -96,13 +127,6 @@ public sealed class PolicyService(IOptions<DeploymentPolicyOptions> options, Acc
     #region Private Methods
 
     private static int Lower(int? space, int deployment) => space is { } own ? Math.Min(own, deployment) : deployment;
-
-    #endregion
-
-    #region Constants
-
-    /// <summary>The most days a retired sandbox is kept by default, before the sweep destroys it.</summary>
-    public const int DefaultSandboxRetentionDays = 7;
 
     #endregion
 }

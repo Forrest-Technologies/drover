@@ -9,7 +9,7 @@ namespace Drover.Adapters.OpenAICompatible;
 /// returns id, object, created and owned_by) and https://developers.openai.com/api/reference/overview (the base
 /// address https://api.openai.com/v1 and the key as <c>Authorization: Bearer</c>).
 /// </summary>
-public sealed class OpenAIProvider(IHttpClientFactory httpClients) : IModelClientProvider, ISpeechToText, ITextToSpeech, IRealtimeVoice
+public sealed class OpenAIProvider(IHttpClientFactory httpClients) : IModelClientProvider, IModelImageGenerator, ISpeechToText, ITextToSpeech, IRealtimeVoice
 {
     #region Private Fields
 
@@ -74,7 +74,17 @@ public sealed class OpenAIProvider(IHttpClientFactory httpClients) : IModelClien
         ModelEndpoint connection,
         string? apiKey,
         CancellationToken cancellation) =>
-        [.. (await ReadModelIds(connection, apiKey, cancellation)).Select(id => new ModelInfo(id, id, KnownVoices.Mark(permissive, id), []))];
+        [.. (await ReadModelIds(connection, apiKey, cancellation)).Select(id => new ModelInfo(id, id, KnownImages.Mark(KnownVoices.Mark(permissive, id), id), []))];
+
+    public bool KeepsReference(string model) => ProtocolImageGenerator.EditsFromReference(model);
+
+    public Task<ModelImageResult> Generate(
+        ModelEndpoint connection,
+        string? apiKey,
+        ModelImageRequest request,
+        CancellationToken cancellationToken) =>
+        new ProtocolImageGenerator(httpClients.CreateClient(HttpClientName)) { EditsPictures = true }
+            .Generate(connection with { BaseAddress = BaseAddress }, apiKey, request, cancellationToken);
 
     public async Task<ConnectionTestResult> TestConnection(
         ModelEndpoint connection,

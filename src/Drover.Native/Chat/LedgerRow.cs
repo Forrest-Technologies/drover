@@ -124,6 +124,17 @@ internal sealed class LedgerRow : StackPanel
 
     public void TakeFocus() => toggle.TakeFocus();
 
+    public void OpenAndTakeFocus()
+    {
+        chosen = true;
+        if (!open)
+        {
+            SetOpen(true);
+        }
+
+        toggle.TakeFocus();
+    }
+
     /// <summary>
     /// Shows the step. A row opens only when the person opens it, or when they just answered the call in it: the
     /// answer's card was as tall as the open row, so the page keeps its height. It then stays as they left it.

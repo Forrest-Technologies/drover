@@ -104,6 +104,7 @@ A kind each person signs in to (the server marks it `SignIn`) is one more entry 
 | Waiting | "Finish signing in in your browser." | "Cancel" (`Quiet`) |
 | Done | "Signed in as {account}. Your bots can use your {Name} plan." (the person's own account) | none; "Continue" on the setup step |
 | Cancelled or refused | "Sign-in was cancelled." | "Continue with {Name}" |
+| Cancel pressed after approval started saving or the attempt ended | "This sign-in already ended or is finishing. Check Models for the result." | "Continue with {Name}" |
 | Plan use not allowed | the server's "ChatGPT signed you in but did not allow plan use. Try again and allow it." | "Continue with {Name}" |
 | Took over 10 minutes | "Sign-in took too long." | "Continue with {Name}" |
 | Listener could not start | "DroverHand could not listen for the sign-in on this device. Close other apps that are signing in and try again." | "Try again" |
@@ -267,3 +268,16 @@ Nothing else here is optional.
 - [ ] A member sees no menu, no `Edit what this model can do`, and a disabled `Runs on`.
 - [ ] On a server with one runtime, the bot editor's Model section is pixel-for-pixel what it is today.
 - [ ] All forms pass the screen checks at 360 px, dark and light.
+
+## Generating a bot picture
+
+The Look section's job is to choose how this bot looks. Generate chooses an available image model automatically.
+A single quiet line says `Made with {model}`. When several image models are available, pressing the line opens
+`Choose an image model`, with a field labeled `Model` that lists only image-capable choices and their connection
+names. Choosing one closes the dialog. The line is disabled while generation is running. A long model name is
+cut to the available width and keeps its full accessible name.
+
+Only when no connection can make pictures, the section says `Generating a picture needs a model that makes images.`
+and shows short provider links. Each opens Add connection with that provider selected. The links come from the
+server's offered image adapters, so a plan sign-in that cannot generate images is never suggested. When generation
+is disabled by policy, the existing sentence remains and there are no setup links or description field.

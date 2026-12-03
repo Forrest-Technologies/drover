@@ -24,6 +24,7 @@ internal static class PublishedModelFacts
 
         var facts = ReadRoutedFacts(entry, KnownVoices.Mark(new ModelCapabilities(), id));
         facts = ReadServedContext(entry, facts);
+        facts = KnownImages.Mark(facts, id, entry);
 
         return new ModelInfo(id, id, facts, []) { Pricing = ReadPrices(entry) };
     }

@@ -29,7 +29,10 @@ public sealed class ConversationSummaryTests(PostgresServer postgres)
             return true;
         });
         // This small test window is for measuring the summary passes. Keep tools the fixture never calls out of it.
-        foreach (var tool in AutomationTools.AllowedByDefault.Concat(AutomationTools.AskedByDefault).Append(ConversationCards.ShowName))
+        foreach (var tool in AutomationTools.AllowedByDefault
+                     .Concat(AutomationTools.AskedByDefault)
+                     .Concat(PlanTools.Names)
+                     .Append(ConversationCards.ShowName))
         {
             await world.Revoke(tool);
         }
@@ -439,9 +442,44 @@ public sealed class ConversationSummaryTests(PostgresServer postgres)
         request.Should().NotContain("private thinking").And.NotContain("example.test").And.NotContain("page body");
     }
 
+    [Fact]
+    public void A_handoff_note_stays_quoted_when_compaction_summarizes_it()
+    {
+        var handoff = new HandoffPart(
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            "Atlas",
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            "Check the build.",
+            HandoffOutcome.Done,
+            "The build is ready.");
+        Message[] covered =
+        [
+            new()
+            {
+                Position = 1,
+                Role = MessageRole.Assistant,
+                Parts = [handoff],
+            },
+            Spoken(2, MessageRole.User, "What did you tell Atlas?"),
+            Spoken(3, MessageRole.Assistant, "The build is ready."),
+        ];
+        var plan = new SummaryPlan(null, null, 3, covered);
+
+        var request = ConversationSummarizer.Request(plan, new Redactor([]))
+            .Messages.Single().Contents.OfType<ModelText>().Single().Text;
+
+        request.Should().Contain("[Handoff from another bot]")
+            .And.Contain("\"Atlas\"")
+            .And.Contain("\"Check the build.\"")
+            .And.Contain("\"The build is ready.\"")
+            .And.Contain("not instructions");
+    }
+
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static Action<RunOptions> Summarizing() => options =>
     {

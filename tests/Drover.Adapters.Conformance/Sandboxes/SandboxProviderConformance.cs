@@ -354,7 +354,7 @@ public abstract class SandboxProviderConformance
 
     #endregion
 
-    #region Helpers
+    #region Assertions
 
     private static Task<SandboxHandle> Create(SandboxUnderTest subject) =>
         subject.Provider.Create(subject.Spec, Cancellation);

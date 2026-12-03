@@ -14,7 +14,7 @@ public static class BotViews
             bot.Id,
             bot.Name,
             bot.Handle,
-            new BotAvatarBody(bot.Avatar.Emoji, bot.Avatar.FileId),
+            bot.Avatar.ToBody(),
             bot.DescriptionForBots,
             bot.Instructions,
             bot.ModelConnectionId,
@@ -52,7 +52,8 @@ public static class BotViews
             bot.CreatedByBotId,
             bot.HandleChosen,
             bot.AcceptsBotRequests,
-            bot.SuggestRules);
+            bot.SuggestRules,
+            bot.InitiativeAllowed);
     }
 
     /// <summary>
@@ -65,7 +66,15 @@ public static class BotViews
         return new(
             request.Name ?? bot.Name,
             request.Handle ?? bot.Handle,
-            request.Avatar is { } avatar ? new BotAvatar { Emoji = string.IsNullOrWhiteSpace(avatar.Emoji) ? null : avatar.Emoji, FileId = avatar.FileId } : bot.Avatar,
+            request.Avatar is { } avatar
+                ? new BotAvatar
+                {
+                    Emoji = string.IsNullOrWhiteSpace(avatar.Emoji) ? null : avatar.Emoji,
+                    FileId = avatar.FileId,
+                    SheetFileId = avatar.SheetFileId,
+                    Sheet = avatar.Sheet?.ToSheet(),
+                }
+                : bot.Avatar,
             request.DescriptionForBots ?? bot.DescriptionForBots,
             request.Instructions ?? bot.Instructions,
             request.ModelConnectionId ?? bot.ModelConnectionId,
@@ -81,6 +90,46 @@ public static class BotViews
             HandleFollowsName = request.HandleFollowsName,
             AcceptsBotRequests = request.AcceptsBotRequests,
             SuggestRules = request.SuggestRules,
+            InitiativeAllowed = request.InitiativeAllowed,
+        };
+    }
+
+    /// <summary>A bot's look as the API returns it.</summary>
+    public static BotAvatarBody ToBody(this BotAvatar avatar) =>
+        new(avatar.Emoji, avatar.FileId, avatar.SheetFileId, avatar.Sheet?.ToBody());
+
+    /// <summary>A sheet as the API carries it.</summary>
+    public static SpriteSheetBody ToBody(this SpriteSheet sheet) =>
+        new(
+            sheet.FrameWidth,
+            sheet.FrameHeight,
+            sheet.States.ToDictionary(
+                entry => entry.Key,
+                entry => (IReadOnlyList<SpriteFrameBody>)
+                [
+                    .. entry.Value.Select(frame => new SpriteFrameBody(frame.Frame, frame.Milliseconds)),
+                ]));
+
+    /// <summary>A sheet the API carried, as the domain holds it.</summary>
+    public static SpriteSheet ToSheet(this SpriteSheetBody body)
+    {
+        var states = body.States is { } carried
+            ? carried
+            : new Dictionary<string, IReadOnlyList<SpriteFrameBody>>();
+        Dictionary<string, IReadOnlyList<SpriteFrame>> normalized = [];
+        foreach (var (name, frames) in states)
+        {
+            List<SpriteFrame> read = frames is null
+                ? []
+                : [.. frames.Select(frame => new SpriteFrame(frame.Frame, frame.Milliseconds))];
+            normalized[BotLookStates.Read(name) ?? name] = read;
+        }
+
+        return new()
+        {
+            FrameWidth = body.FrameWidth,
+            FrameHeight = body.FrameHeight,
+            States = normalized,
         };
     }
 
