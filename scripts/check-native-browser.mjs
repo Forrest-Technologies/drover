@@ -3333,8 +3333,26 @@ async function checkMessageReply(page, width, theme) {
         await page.keyboard.press('Escape');
         await remove.waitFor({ state: 'detached' });
 
-        // The right-click comes before the touch hold, which can leave selected text: right-clicking a selection
-        // keeps the platform's text menu.
+        await placeBoxes(message, name);
+        const bounds = await messageBounds(text);
+        const x = bounds.x + bounds.width / 2;
+        const y = bounds.y + bounds.height / 2;
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        await page.waitForTimeout(900);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await cdp.detach();
+        await reply.waitFor({ state: 'attached', timeout: 10000 });
+        await reply.press('Enter');
+        await remove.waitFor({ state: 'attached' });
+        await focusWhenSettled(page, remove, 'Remove quote');
+        await page.keyboard.press('Enter');
+        await remove.waitFor({ state: 'detached' });
+
+        // The touch hold can leave selected text, and right-clicking a selection keeps the platform's text menu. A
+        // fresh page clears it without a press on the message, which would show its actions and move it again.
+        await page.reload();
+        await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
         await placeBoxes(message, name);
         const visible = await messageBounds(text);
         await page.mouse.click(visible.x + visible.width / 2, visible.y + visible.height / 2, { button: 'right' });
@@ -3360,22 +3378,6 @@ async function checkMessageReply(page, width, theme) {
                 pressed: visible, current: await text.boundingBox(), ancestors,
             })}`, { cause: error });
         });
-        await reply.press('Enter');
-        await remove.waitFor({ state: 'attached' });
-        await focusWhenSettled(page, remove, 'Remove quote');
-        await page.keyboard.press('Enter');
-        await remove.waitFor({ state: 'detached' });
-
-        await placeBoxes(message, name);
-        const bounds = await messageBounds(text);
-        const x = bounds.x + bounds.width / 2;
-        const y = bounds.y + bounds.height / 2;
-        const cdp = await page.context().newCDPSession(page);
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-        await page.waitForTimeout(900);
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-        await cdp.detach();
-        await reply.waitFor({ state: 'attached', timeout: 10000 });
         await reply.press('Enter');
         await remove.waitFor({ state: 'attached' });
         const words = `Sample reply ${index + 1}`;
