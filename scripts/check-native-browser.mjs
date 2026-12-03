@@ -3286,7 +3286,8 @@ async function checkMessageReply(page, width, theme) {
         await page.screenshot({ path: path.join(pictures, `reply-sent-${index}-${width}-${theme}.png`) });
         await focusWhenSettled(page, quote, 'The sent reply quote');
         await page.keyboard.press('Enter');
-        await page.waitForFunction(id => document.activeElement?.id === id, await message.getAttribute('id'))
+        const sourceId = await message.getAttribute('id');
+        await page.waitForFunction(id => document.activeElement?.id === id, sourceId)
             .catch(async error => {
                 await page.screenshot({ path: path.join(pictures, `reply-source-failed-${index}-${width}-${theme}.png`) });
                 const state = await page.evaluate(() => ({
@@ -3296,6 +3297,12 @@ async function checkMessageReply(page, width, theme) {
                 }));
                 throw new Error(`The quote did not focus its source: ${JSON.stringify(state)}`, { cause: error });
             });
+        await page.waitForFunction(id => {
+            const source = document.getElementById(id);
+            const bounds = source?.getBoundingClientRect();
+            return bounds && bounds.width > 0 && bounds.height > 0
+                && bounds.top >= 0 && bounds.bottom <= window.innerHeight;
+        }, sourceId, { timeout: 10000 });
         const landed = await message.boundingBox();
         assert(landed && landed.y >= 0 && landed.y + landed.height <= page.viewportSize().height);
         await page.reload();
