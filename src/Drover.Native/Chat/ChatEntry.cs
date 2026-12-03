@@ -688,7 +688,7 @@ public sealed class ChatEntry : ContentControl
 
         words.Visibility = Shown(message.Text.Length > 0 && !unusable
             && !(editing is Editing.Text && !message.FromPerson));
-        reply.Visibility = Shown(words.Visibility is Visibility.Visible || message.At is not null);
+        reply.Visibility = Shown(words.Visibility is Visibility.Visible || ChatRows.TimeStandsAlone(message, shape));
         messageLine.Visibility = message.FromPerson ? bubble.Visibility : reply.Visibility;
         unusableReply.Visibility = Shown(unusable);
         if (unusable)
