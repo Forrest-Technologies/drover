@@ -133,6 +133,10 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     // How many messages one page of the conversation holds at least: the newest when it opens, and each earlier one.
     private const int PageSize = 50;
 
+    // How many of the first messages read are tried, one after another, as the place to read again from when the one
+    // before has left the conversation. Past them, the newest page is read.
+    private const int PlacesToReadFrom = 3;
+
     #endregion
 
     #region Constructors
@@ -432,6 +436,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         hasEarlier = false;
         soughtMoment = null;
         thread = null;
+        List.ReadAgain();
         Composer.OpenConversation();
 
         // A new conversation has handed nothing out yet; the one shown before may have.
@@ -666,19 +671,20 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         return new(page, await ReadToolHistory(threadId, RunsToRead(page.Messages, ended), activeRunId, cancellationToken));
     }
 
-    // When the first message read has left the conversation since, the conversation is read again from its
-    // newest page.
+    // When the first message read has left the conversation since (deleted, edited, or in a version moved away
+    // from), it is read again from the next message read, so the reader keeps their place. Only when none of the
+    // first few is still there is the newest page read.
     private async Task<MessagePageResponse> ReadLoadedMessages(Guid threadId, CancellationToken cancellationToken = default)
     {
-        if (OldestId is { } oldest)
+        foreach (var place in stored.Where(message => message.Position is not null).Take(PlacesToReadFrom).Select(message => message.Id))
         {
             try
             {
-                return await api.ListMessagesFrom(SpaceId, threadId, oldest, cancellationToken);
+                return await api.ListMessagesFrom(SpaceId, threadId, place, cancellationToken);
             }
             catch (DroverApiException exception) when (exception.StatusCode is HttpStatusCode.NotFound)
             {
-                logger.LogInformation(exception, "The first message read of thread {ThreadId} has left it; reading its newest page", threadId);
+                logger.LogInformation(exception, "Message {MessageId} has left thread {ThreadId}; reading from the next one", place, threadId);
             }
         }
 
@@ -720,9 +726,10 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
             var page = await ReadPageBefore(shown, limit);
             var tools = await ReadToolHistory(shown.Id, RunsToRead(page.Messages, null), shown.ActiveRunId, left);
+            var had = stored.Count;
             (stored, hasEarlier) = (Joined(page.Messages, stored), page.HasEarlier);
             Take(tools);
-            return page.Messages.Count > 0;
+            return stored.Count > had;
         }
         catch (OperationCanceledException) when (left.IsCancellationRequested)
         {
@@ -807,9 +814,12 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         catch (OperationCanceledException) when (left.IsCancellationRequested)
         {
             logger.LogDebug("Stopped reading around a message of thread {ThreadId}", thread?.Id);
+            soughtMoment = null;
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
+            // Only a message the conversation does not show is not asked for again; a failed read may be tried again.
+            soughtMoment = null;
             logger.LogWarning(exception, "The messages around {MessageId} in thread {ThreadId} could not be read", moment, thread?.Id);
             toasts.Show($"The linked message could not be loaded. {Failures.Sentence(exception, "Check that the server is running.")}", ToastKind.Error);
         }

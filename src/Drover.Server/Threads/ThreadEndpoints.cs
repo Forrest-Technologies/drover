@@ -239,7 +239,8 @@ public static class ThreadEndpoints
         HttpContext context,
         ThreadService threads)
     {
-        if (new[] { before, from, around }.Count(cursor => cursor is not null) > 1)
+        Guid?[] cursors = [before, from, around];
+        if (cursors.Count(cursor => cursor is not null) > 1)
         {
             return TypedResults.Problem(title: "Ask for a page by one of before, from, and around.", statusCode: StatusCodes.Status400BadRequest);
         }

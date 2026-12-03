@@ -701,7 +701,9 @@ What it transfers and works out stays bounded however old the thread is:
 
 The cursor is always a message id, because a deletion renumbers every message after it (see
 [03-run-lifecycle.md](03-run-lifecycle.md#reading-a-conversation-a-page-at-a-time)). When the first message read has
-left the conversation, the server answers 404 and the newest page is read instead. What is read again replaces what had
+left the conversation (deleted, edited, or in a version moved away from), the server answers 404 and the read is tried
+from the next message read, up to three, so the reader keeps their place; only then is the newest page read instead. A
+link whose read fails for any other reason than 404 is tried again when it is followed again. What is read again replaces what had
 been read, from the first message on; a page put in front keeps a message once even if two reads hold it. Tool calls
 read are added to those already known (`ConversationViewModel.historyRuns` names the runs read).
 

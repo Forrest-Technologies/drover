@@ -301,6 +301,12 @@ public sealed class MessageListViewModel : ObservableObject
         return reading;
     }
 
+    /// <summary>
+    /// The conversation is read again from the start: a read of earlier messages that failed before no longer stops
+    /// scrolling from reading them.
+    /// </summary>
+    public void ReadAgain() => earlierStopped = false;
+
     /// <summary>Puts a step more of what was said after on the page, for a reader coming forward.</summary>
     public void ShowLater()
     {

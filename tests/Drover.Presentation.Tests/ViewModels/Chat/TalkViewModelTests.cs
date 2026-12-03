@@ -2952,7 +2952,37 @@ public sealed class TalkViewModelTests : WorkspaceTest
     }
 
     [Fact]
-    public async Task A_first_message_read_that_has_left_the_conversation_reads_its_newest_page_again()
+    public async Task A_first_message_read_that_has_left_the_conversation_is_read_again_from_the_next_one_so_the_place_is_kept()
+    {
+        var signals = Server.Stream($"{Space}/stream");
+        var all = Turns(100);
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", all);
+        await Go($"/talk/{botId}");
+        await Until(() => MainPane.Messages.Should().HaveCount(50));
+        while (MainPane.List.Earlier > 0)
+        {
+            await Do(() => MainPane.List.ShowEarlier());
+        }
+
+        await Do(() => MainPane.List.ShowEarlier());
+        await Until(() => MainPane.Messages.Should().HaveCount(100));
+
+        // The person's question at the top of what was read is deleted: every message after it moves up a place.
+        List<MessageResponse> spliced = [.. all.Take(100), .. all.Skip(101).Select(message => message with { Position = message.Position - 1 })];
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", spliced);
+        Main(Thread(null) with { LastActivityAt = DateTimeOffset.UnixEpoch.AddMinutes(1) });
+        await signals.Send(new UserSignal(UserSignalKinds.ThreadChanged, threadId, null));
+
+        await Until(() => MainPane.Messages.Should().HaveCount(99, "the rest of what was read is kept"));
+        MainPane.Messages[0].Text.Should().Be("Sample answer 51");
+        Server.Addresses.Should().Contain($"GET {Space}/threads/{threadId}/messages/page?from={all[100].Id}")
+            .And.Contain($"GET {Space}/threads/{threadId}/messages/page?from={all[101].Id}");
+        Server.Addresses.Count(address => address.EndsWith("/messages/page?limit=50", StringComparison.Ordinal))
+            .Should().Be(1, "the newest page is read only when the conversation opened");
+    }
+
+    [Fact]
+    public async Task When_none_of_the_first_messages_read_is_left_the_newest_page_is_read_again()
     {
         var signals = Server.Stream($"{Space}/stream");
         var all = Turns(100);
@@ -2960,15 +2990,41 @@ public sealed class TalkViewModelTests : WorkspaceTest
         await Go($"/talk/{botId}");
         await Until(() => MainPane.Messages.Should().HaveCount(50));
 
-        List<MessageResponse> spliced = [.. all.Take(150), .. all.Skip(152).Select(message => message with { Position = message.Position - 2 })];
+        List<MessageResponse> spliced = [.. all.Take(150), .. all.Skip(153).Select(message => message with { Position = message.Position - 3 })];
         Server.Answer("GET", $"{Space}/threads/{threadId}/messages", spliced);
         Main(Thread(null) with { LastActivityAt = DateTimeOffset.UnixEpoch.AddMinutes(1) });
         await signals.Send(new UserSignal(UserSignalKinds.ThreadChanged, threadId, null));
 
         await Until(() => MainPane.Messages.Select(message => message.Text).Should().NotContain("Sample question 76"));
         Server.Addresses.Where(address => address.Contains("/messages", StringComparison.Ordinal)).Skip(1).Should().Equal(
-            [$"GET {Space}/threads/{threadId}/messages/page?from={all[150].Id}", $"GET {Space}/threads/{threadId}/messages/page?limit=50"]);
-        MainPane.Messages[0].Text.Should().Be("Sample question 75");
+            [
+                $"GET {Space}/threads/{threadId}/messages/page?from={all[150].Id}",
+                $"GET {Space}/threads/{threadId}/messages/page?from={all[151].Id}",
+                $"GET {Space}/threads/{threadId}/messages/page?from={all[152].Id}",
+                $"GET {Space}/threads/{threadId}/messages/page?limit=50",
+            ]);
+        MainPane.Messages[0].Text.Should().Be("Sample question 74");
+    }
+
+    [Fact]
+    public async Task A_link_whose_read_failed_is_read_again_when_it_is_followed_again()
+    {
+        var all = Turns(100);
+        var old = all[5];
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", all);
+        await Go($"/talk/{botId}");
+        await Until(() => MainPane.Messages.Should().HaveCount(50));
+
+        Server.Unreachable = true;
+        await Go($"/talk/{botId}#message-{old.Id}");
+        await Until(() => Toasts.Toasts.Should().Contain(toast => toast.Message.StartsWith("The linked message could not be loaded.", StringComparison.Ordinal)));
+        Server.Unreachable = false;
+        await Go($"/talk/{botId}");
+        await Go($"/talk/{botId}#message-{old.Id}");
+
+        await Until(() => MainPane.Messages.Select(message => message.Key).Should().Contain(old.Id.ToString()));
+        Server.Addresses.Count(address => address.EndsWith($"around={old.Id}", StringComparison.Ordinal)).Should().BeGreaterThan(1, "a read that failed is asked again");
+        Server.Addresses.Count(address => address.EndsWith("/messages/page?limit=50", StringComparison.Ordinal)).Should().Be(1, "the conversation was not opened again");
     }
 
     [Fact]
