@@ -249,7 +249,9 @@ def seed_theme(mode):
     """Keep a theme choice in the app's settings before it starts. The fresh emulator uses a debuggable image."""
     identity = subprocess.run(["adb", "shell", "id"], text=True, capture_output=True)
     if identity.returncode != 0 or "uid=0(root)" not in identity.stdout:
-        subprocess.run(["adb", "root"], check=True)
+        # adbd closes this connection when it restarts as root, so adb can report "closed" for a restart that
+        # worked. Whether the shell is root is what decides, and wait_for_boot fails if it never becomes root.
+        subprocess.run(["adb", "root"])
         wait_for_boot(as_root=True)
     shell("am", "force-stop", PACKAGE)
     data = f"/data/user/0/{PACKAGE}"
