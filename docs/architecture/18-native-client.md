@@ -691,7 +691,8 @@ rest are shown as the reader comes to them; nothing is cut from the conversation
 
 Message timestamps default to a 12-hour local clock for today's messages and calendar age for older messages.
 Appearance offers 24-hour clock and relative time as alternatives. The timestamp sits alongside short text or at
-the trailing edge of a wrapped message. When the reader scrolls away from the latest messages, a date pill in
+the trailing edge of a wrapped message. A step of a bot's turn that has no words of its own is a row of the turn's
+work ledger and shows no timestamp. When the reader scrolls away from the latest messages, a date pill in
 its own row shows the date of the first visible timed message.
 Hover over the timestamp, or press it, to see the full local date and time with its UTC offset.
 The conversation's live strip has its own row below the message list and counts elapsed time from the run event log. At the end it holds the final duration,
@@ -751,6 +752,16 @@ The rules for a control that draws such a page, all of them in `MessageList`:
 
 The initiative game plan window is the one list with no earlier or later actions: it is one list that scrolls, as
 the owner asked (#1284). Its `InitiativeRail` reveals the next window at either end of the scroll.
+
+The model picker is the second list that grows in both directions (#1277). `ModelPickerViewModel`
+(`Drover.Presentation/ViewModels/ModelPicker`) holds the whole list of headers, models and unavailable connections and
+hands the control one `ListWindow` page of it: `Page` and `Step` of 40, `Most` of 200, fed in list order and opened on
+the highlighted row with `Reach`, since a fresh window stands at the end of its input. The view calls `ReachedStart()`
+and `ReachedEnd()` as the reader nears either edge, `JumpTo(sectionKey)` lands a section far down the list at once, and
+`ShowingFrom(rowKey)` says which section is in view. There is no "show more" row and no button for one. The keyboard
+moves (`MoveNext`, `NextSection`, `PageDown` and the others) extend the page at its edge, so the highlight never stops
+at a page boundary. It has no Uno or WinUI type, and is unit tested without a screen (`ModelPickerViewModelTests`).
+Its behavior and strings are in [the model picker spec](../ux/model-picker.md). The views are part of #1278.
 
 Every other list kept by `Keyed.Sync` is named in `NativeInterfaceRuleTests.keyedLists` with what keeps it short: a
 message's cards, a turn's steps, a run's moments. A new keyed list fails that test until it is listed with its

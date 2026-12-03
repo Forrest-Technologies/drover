@@ -80,6 +80,48 @@ public sealed class DroverApiTests : IDisposable
     }
 
     [Fact]
+    public async Task A_conversation_model_choice_sends_the_effort_and_web_search_and_keeps_an_empty_effort_apart_from_none()
+    {
+        var spaceId = Guid.NewGuid();
+        var threadId = Guid.NewGuid();
+        var connectionId = Guid.NewGuid();
+        var path = $"/api/spaces/{spaceId}/threads/{threadId}";
+        server.Answer("PUT", $"{path}/model", new ConversationModelChoice("sample-default", "Sample default", null, []));
+        var api = server.CreateApi();
+
+        await api.ChooseConversationModelAcrossConnections(spaceId, threadId, new("shared-model", connectionId, string.Empty, "automatic"), Xunit.TestContext.Current.CancellationToken);
+        await api.ChooseConversationModelAcrossConnections(spaceId, threadId, new("shared-model", connectionId), Xunit.TestContext.Current.CancellationToken);
+
+        var chosen = JsonElement.Parse(server.Requests[0].Body);
+        chosen.GetProperty("reasoningEffort").GetString().Should().BeEmpty("an empty effort is the model's own default");
+        chosen.GetProperty("webSearch").GetString().Should().Be("automatic");
+        var followed = JsonElement.Parse(server.Requests[1].Body);
+        followed.GetProperty("reasoningEffort").ValueKind.Should().Be(JsonValueKind.Null, "no effort follows the bot");
+        followed.GetProperty("webSearch").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task The_space_models_and_a_favorite_use_their_own_addresses()
+    {
+        var spaceId = Guid.NewGuid();
+        var connectionId = Guid.NewGuid();
+        var path = $"/api/spaces/{spaceId}";
+        server.Answer("GET", $"{path}/models", new ModelChoices([new("sample-model", "Sample model", connectionId, "Sample connection", ["low"], true, "Sample provider", true)], []));
+        server.Answer("PUT", $"{path}/model-favorites", HttpStatusCode.NoContent);
+        var api = server.CreateApi();
+
+        var choices = await api.ListSpaceModels(spaceId, Xunit.TestContext.Current.CancellationToken);
+        await api.SetModelFavorite(spaceId, connectionId, "sample-model", true, Xunit.TestContext.Current.CancellationToken);
+
+        choices.Models.Should().ContainSingle().Which.Should().Match<ConversationModelOption>(option => option.Favorite && option.WebSearch && option.ReasoningEfforts!.Single() == "low");
+        server.Addresses.Should().Equal($"GET {path}/models", $"PUT {path}/model-favorites");
+        var request = JsonElement.Parse(server.Requests.Last().Body);
+        request.GetProperty("connectionId").GetGuid().Should().Be(connectionId);
+        request.GetProperty("model").GetString().Should().Be("sample-model");
+        request.GetProperty("favorite").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Conversation_model_calls_request_all_connections_and_send_the_exact_connection()
     {
         var spaceId = Guid.NewGuid();
