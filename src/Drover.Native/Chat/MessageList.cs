@@ -160,34 +160,7 @@ public sealed class MessageList : Grid
             var heightChanged = viewportHeight > 0 && viewportHeight != size.NewSize.Height;
             viewportHeight = size.NewSize.Height;
             semanticRefreshPending |= heightChanged;
-
-            if (layoutUpdateQueued)
-            {
-                return;
-            }
-
-            layoutUpdateQueued = true;
-#endif
-#if __WASM__
-            // Resizing the floor during the scroller's arrange can leave its measured extent at the old height.
-            // Apply the new minimum after that layout pass so the canvas and semantic scroll port agree.
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-            {
-                floor.MinHeight = scroller.ActualHeight;
-                scroller.InvalidateMeasure();
-                column.InvalidateArrange();
-                scroller.InvalidateArrange();
-                scroller.UpdateLayout();
-                if (semanticRefreshPending)
-                {
-                    semanticRefreshPending = false;
-                    // Rebuild only message semantics after layout; the composer and page controls keep their nodes.
-                    SemanticTree.PutBack(scroller);
-                }
-
-                layoutUpdateQueued = false;
-                KeepFoot();
-            });
+            QueueLayoutUpdate();
 #else
             floor.MinHeight = scroller.ActualHeight;
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, KeepFoot);
@@ -876,6 +849,41 @@ public sealed class MessageList : Grid
 
         ToFoot();
     }
+
+#if __WASM__
+    private void QueueLayoutUpdate()
+    {
+        if (layoutUpdateQueued)
+        {
+            return;
+        }
+
+        layoutUpdateQueued = true;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            // Resizing the floor during the scroller's arrange can leave its measured extent at the old height.
+            // Apply the new minimum after that layout pass so the canvas and semantic scroll port agree.
+            floor.MinHeight = scroller.ActualHeight;
+            scroller.InvalidateMeasure();
+            column.InvalidateArrange();
+            scroller.InvalidateArrange();
+            scroller.UpdateLayout();
+            if (semanticRefreshPending)
+            {
+                semanticRefreshPending = false;
+                // Rebuild only message semantics after layout; the composer and page controls keep their nodes.
+                SemanticTree.PutBack(scroller);
+            }
+
+            layoutUpdateQueued = false;
+            KeepFoot();
+            if (semanticRefreshPending)
+            {
+                QueueLayoutUpdate();
+            }
+        });
+    }
+#endif
 
     private void ToFoot() => scroller.ChangeView(null, scroller.ScrollableHeight, null, disableAnimation: true);
 
