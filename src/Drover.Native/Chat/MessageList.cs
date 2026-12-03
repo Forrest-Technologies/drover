@@ -156,12 +156,10 @@ public sealed class MessageList : Grid
                 scroller.InvalidateMeasure();
                 scroller.UpdateLayout();
 #if DROVER_BROWSER
-                // Uno can retain pre-resize semantic coordinates even after the canvas layout has settled.
-                // Rebuild from that settled layout; the bridge restores the managed control's keyboard focus.
-                if (IsLoaded)
-                {
-                    Browser.RefreshAccessibility();
-                }
+                // Rendering drains the layout notifications that can otherwise overwrite a refreshed tree
+                // with pre-resize coordinates. Keep only one refresh for all resizes before that frame.
+                Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= RefreshBrowserSemantics;
+                Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += RefreshBrowserSemantics;
 #endif
                 KeepFoot();
             });
@@ -296,6 +294,17 @@ public sealed class MessageList : Grid
     #endregion
 
     #region Building
+
+#if DROVER_BROWSER
+    private void RefreshBrowserSemantics(object? sender, object args)
+    {
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= RefreshBrowserSemantics;
+        if (IsLoaded)
+        {
+            Browser.RefreshAccessibility();
+        }
+    }
+#endif
 
     private void BuildStart()
     {
