@@ -384,7 +384,7 @@ The ledger still names the tool and its outcome in words. Check the new icon in 
 | `ExchangedFiles` | `Bot`, `Version` | |
 | `MemoryPanel` | `State`, `BotName`, `Notes`, `NearlyFull`, `Problem`, `EditorHref`, `OnAdd`, `OnChange`; `FocusNote(id)` | `Remove`, `Retry` |
 | `MemoryRail` | `Bot`, `Version` | |
-| `InitiativeRail` | `Bot`, `Version`; compact settings and a game plan, opened by disclosure, that scrolls through a `ListWindow` with no earlier or later buttons. It lives on `BotInitiativePage` at `/bots/{BotId}/initiative` | `Add`, `Change`, `Remove`, `Retry` |
+| `InitiativeRail` | `Bot`, `Version`; compact settings and a game plan, opened by disclosure, that scrolls through a `ListWindow` with no earlier or later buttons. A switch pauses planning passes for today and shows when the pause ends. While tool reads are on, a switch for each read tool the bot may use marks it as a change feed. At the act level a choice says whether the pass asks first or goes ahead after it has read text from other people or the web. It lives on `BotInitiativePage` at `/bots/{BotId}/initiative` | `Add`, `Change`, `Remove`, `Retry`, `Pause` |
 | `SummaryPanel` | `Bot`, `Version` | |
 | `ScreenPanel` | `Bot`, `Takeover` | `HandedBack` |
 

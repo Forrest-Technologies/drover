@@ -16,6 +16,8 @@ public sealed class BotInitiativeMapping : IEntityTypeConfiguration<BotInitiativ
             "'{\"start\":\"21:00:00\",\"end\":\"07:00:00\",\"time_zone\":\"UTC\"}'::jsonb");
         builder.Property(setting => setting.BriefTime).HasDefaultValue(new TimeOnly(8, 0));
         builder.Property(setting => setting.DailyBudget).HasJsonRecord();
+        builder.Property(setting => setting.ChangeFeeds).HasJsonRecord("'[]'::jsonb");
+        builder.Property(setting => setting.Fingerprint).HasMaxLength(64);
         builder.HasEnumColumn(setting => setting.ActAfterUntrusted).HasDefaultValue(UntrustedAction.Ask);
         builder.Property(setting => setting.MutedTopics).HasJsonRecord("'[]'::jsonb");
         builder.Property(setting => setting.Kinds).HasJsonRecord(

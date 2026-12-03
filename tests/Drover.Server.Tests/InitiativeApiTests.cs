@@ -50,6 +50,29 @@ public sealed class InitiativeApiTests(PostgresServer postgres) : ServerTestBase
     }
 
     [Fact]
+    public async Task A_person_pauses_for_today_until_midnight_where_they_are_and_nobody_else_is_paused()
+    {
+        var alice = await SeedPerson("alice");
+        var admin = await SeedMember(alice.SpaceId, "admin", MembershipRole.Admin);
+        var asAlice = await SignIn(alice.Email, alice.Password);
+        var asAdmin = await SignIn(admin.Email, admin.Password);
+        var bot = await CreateBot(asAlice, alice.SpaceId);
+        var aliceApi = Api(asAlice);
+        var adminApi = Api(asAdmin);
+
+        var before = DateTimeOffset.UtcNow;
+        var paused = await aliceApi.PauseBotInitiative(alice.SpaceId, bot.Id, new(true, "Pacific/Auckland"), Token);
+        var adminView = await adminApi.GetBotInitiative(alice.SpaceId, bot.Id, "UTC", Token);
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Pacific/Auckland");
+        var resumed = await aliceApi.PauseBotInitiative(alice.SpaceId, bot.Id, new(false), Token);
+
+        paused.PausedUntil.Should().BeAfter(before).And.BeBefore(before + TimeSpan.FromHours(25));
+        TimeZoneInfo.ConvertTime(paused.PausedUntil!.Value, zone).TimeOfDay.Should().Be(TimeSpan.Zero);
+        adminView.PausedUntil.Should().BeNull("a pause is one person's own");
+        resumed.PausedUntil.Should().BeNull("the person can go on again whenever they like");
+    }
+
+    [Fact]
     public async Task A_person_adds_changes_and_removes_entries_but_another_admin_cannot_touch_them()
     {
         var alice = await SeedPerson("alice");

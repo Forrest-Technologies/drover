@@ -53,7 +53,8 @@ public sealed class RunSession(
     int stepsSoFar,
     IReadOnlyList<Guid> alreadyDelivered,
     RunSession? parent = null,
-    int unmeteredCallsSoFar = 0) : IAsyncDisposable
+    int unmeteredCallsSoFar = 0,
+    InitiativeGate? passGate = null) : IAsyncDisposable
 {
     #region Private Fields
 
@@ -132,6 +133,12 @@ public sealed class RunSession(
 
     public bool IsQuietRoutine => run.Trigger is RunTrigger.Schedule
         && thread.Origin is ThreadOrigin.RoutineCheck or ThreadOrigin.DailyReview;
+
+    /// <summary>
+    /// The run is a planning pass: nobody asked for it, nobody reads its conversation, and its tool filter is the gate of
+    /// the person's level.
+    /// </summary>
+    public bool IsInitiativePass => passGate is not null;
 
     public RunTenant Tenant => tenant;
 
@@ -414,7 +421,7 @@ public sealed class RunSession(
 
     // Quiet routines publish complete replies so the control response never streams into chat.
     public Task Delta(string kind, string text) =>
-        !IsQuietRoutine && lastStep is { } current ? writer.Delta(RunId, current.MessageId, kind, text) : Task.CompletedTask;
+        !IsQuietRoutine && !IsInitiativePass && lastStep is { } current ? writer.Delta(RunId, current.MessageId, kind, text) : Task.CompletedTask;
 
     /// <summary>
     /// Emits <c>message.completed</c> for the last model call's message, once it is in the thread. The runtime stores
@@ -491,10 +498,21 @@ public sealed class RunSession(
 
     /// <summary>
     /// What the bot may do with the tool right now: the grant, except that "allow" on a built-in tool that always asks
-    /// behaves as "ask", so it never runs on allow alone. What the run read changes nothing here: "allow" runs.
+    /// behaves as "ask", so it never runs on allow alone. What the run read changes nothing here, with one exception: a
+    /// planning pass also answers to its person's level (<see cref="InitiativeGate"/>), which depends on what it has read.
     /// </summary>
-    public GrantEffect EffectNow(RunTool tool, GrantEffect granted) =>
-        granted is GrantEffect.Allow && tool.Builtin is { AlwaysAsks: true } ? GrantEffect.Ask : granted;
+    public GrantEffect EffectNow(RunTool tool, GrantEffect granted)
+    {
+        var effect = granted is GrantEffect.Allow && tool.Builtin is { AlwaysAsks: true } ? GrantEffect.Ask : granted;
+        return passGate?.EffectFor(tool, effect, Tainted) ?? effect;
+    }
+
+    /// <summary>
+    /// True when a call of the tool in a planning pass may ask a person later in the run, although it does not now: after
+    /// the pass has read untrusted text, a call that would act asks first. Such a tool is held for approval at each call,
+    /// and <see cref="RunGovernor.ClearsWithoutAPerson"/> then lets it go on at once while the run has read nothing untrusted.
+    /// </summary>
+    public bool MayAskLater(RunTool tool) => passGate?.MayAskLater(tool) ?? false;
 
     /// <summary>
     /// Records that the run read untrusted text, on the row as well, so a later execution of the run still shows it.

@@ -520,6 +520,7 @@ public sealed class PasswordAndSessionTests(PostgresServer postgres) : ServerTes
         [
             "claim_runs",
             "claim_due_schedules",
+            "claim_due_initiative",
             "claim_pending_upload_deletions",
             "expired_uploads",
             "sandboxes_to_sweep",
