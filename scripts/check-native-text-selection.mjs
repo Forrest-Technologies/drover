@@ -44,21 +44,11 @@ function makeEnvironment(bridgeReady = true, semanticReady = true) {
     class HTMLTextAreaElement extends HTMLInputElement {
     }
 
-    const observers = [];
-
     class MutationObserver {
-        constructor(callback) {
-            this.callback = callback;
-            this.connected = false;
-            observers.push(this);
-        }
-
         disconnect() {
-            this.connected = false;
         }
 
         observe() {
-            this.connected = true;
         }
     }
 
@@ -139,7 +129,6 @@ function makeEnvironment(bridgeReady = true, semanticReady = true) {
         HTMLInputElement,
         HTMLTextAreaElement,
         MutationObserver,
-        setTimeout: () => 0,
         Uno: {
             UI: {
                 Runtime: runtime,
@@ -155,7 +144,6 @@ function makeEnvironment(bridgeReady = true, semanticReady = true) {
         bridge,
         document,
         elements,
-        observers,
         focus(element) {
             elements.set(element.id, element);
             document.activeElement = element;
@@ -437,75 +425,42 @@ const tests = [
     ['a node built anew gets the focus back when the old one took it away', () => {
         const environment = makeEnvironment();
         const host = environment.accessibilityHost();
-        environment.elements.set('uno-semantics-root', new environment.HTMLInputElement('uno-semantics-root'));
-        const old = new environment.HTMLInputElement('uno-semantics-7001');
-        environment.focus(old);
-        const id = host.focusedNode();
 
-        environment.document.activeElement = environment.document.body;
-        environment.elements.delete(id);
-        host.restoreFocus(id);
-        assert.equal(environment.document.activeElement, environment.document.body, 'No node yet, nothing to focus.');
-        assert.equal(environment.observers.at(-1).connected, true, 'It waits for the node.');
+        assert.equal(host.focusNode('uno-semantics-7001'), false, 'No node yet, nothing to focus.');
+        assert.equal(environment.document.activeElement, environment.document.body);
 
-        const rebuilt = new environment.HTMLInputElement(id);
+        const rebuilt = new environment.HTMLInputElement('uno-semantics-7001');
         let focused = null;
         rebuilt.focus = options => {
             focused = options;
             environment.document.activeElement = rebuilt;
         };
-        environment.elements.set(id, rebuilt);
-        environment.observers.at(-1).callback();
+        environment.elements.set('uno-semantics-7001', rebuilt);
 
+        assert.equal(host.focusNode('uno-semantics-7001'), true);
         assert.equal(environment.document.activeElement, rebuilt);
         assert.equal(focused.preventScroll, true, 'The page does not scroll to the node.');
-        assert.equal(environment.observers.at(-1).connected, false, 'It stops watching once the focus is back.');
     }],
     ['focus that went to another element is left there', () => {
         const environment = makeEnvironment();
         const host = environment.accessibilityHost();
-        environment.elements.set('uno-semantics-root', new environment.HTMLInputElement('uno-semantics-root'));
         const rebuilt = new environment.HTMLInputElement('uno-semantics-7001');
         rebuilt.focus = () => assert.fail('The rebuilt node must not take focus from another element.');
         environment.elements.set('uno-semantics-7001', rebuilt);
         const other = new environment.HTMLInputElement('uno-semantics-7002');
-
         environment.focus(other);
-        host.restoreFocus('uno-semantics-7001');
-        environment.observers.at(-1).callback();
 
+        assert.equal(host.focusNode('uno-semantics-7001'), true, 'Nothing is left to do.');
         assert.equal(environment.document.activeElement, other);
-        assert.equal(environment.observers.at(-1).connected, false);
     }],
-    ['a node that still holds the focus is not refocused, and is watched until it is replaced', () => {
+    ['a node that still holds the focus is not refocused, and is looked for again', () => {
         const environment = makeEnvironment();
         const host = environment.accessibilityHost();
-        environment.elements.set('uno-semantics-root', new environment.HTMLInputElement('uno-semantics-root'));
         const old = new environment.HTMLInputElement('uno-semantics-7001');
         old.focus = () => assert.fail('A node that holds the focus needs no focus call.');
         environment.focus(old);
 
-        host.restoreFocus('uno-semantics-7001');
-        assert.equal(environment.observers.at(-1).connected, true);
-
-        environment.document.activeElement = environment.document.body;
-        const rebuilt = new environment.HTMLInputElement('uno-semantics-7001');
-        rebuilt.focus = () => {
-            environment.document.activeElement = rebuilt;
-        };
-        environment.elements.set('uno-semantics-7001', rebuilt);
-        environment.observers.at(-1).callback();
-
-        assert.equal(environment.document.activeElement, rebuilt);
-    }],
-    ['restoring nothing does nothing', () => {
-        const environment = makeEnvironment();
-        const host = environment.accessibilityHost();
-        const before = environment.observers.length;
-
-        host.restoreFocus(null);
-
-        assert.equal(environment.observers.length, before);
+        assert.equal(host.focusNode('uno-semantics-7001'), false, 'The old node may still be taken out.');
     }],
     ['selection forwarding does not log text', () => {
         const environment = makeEnvironment();

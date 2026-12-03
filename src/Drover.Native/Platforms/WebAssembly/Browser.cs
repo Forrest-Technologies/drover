@@ -73,9 +73,12 @@ internal static partial class Browser
     [JSImport("globalThis.droverAccessibility.focusedNode")]
     public static partial string? FocusedNode();
 
-    /// <summary>Focuses the accessibility node with the id again once it exists, if the page's focus fell to the body.</summary>
-    [JSImport("globalThis.droverAccessibility.restoreFocus")]
-    public static partial void RestoreFocus(string? node);
+    /// <summary>
+    /// Focuses the accessibility node with the id when the page's focus is on the body. False while the node does not
+    /// exist yet, or an old node that holds the focus is still there.
+    /// </summary>
+    [JSImport("globalThis.droverAccessibility.focusNode")]
+    public static partial bool FocusNode(string node);
 
     [JSImport("globalThis.addEventListener")]
     public static partial void Listen(string eventName, [JSMarshalAs<JSType.Function>] Action handler);

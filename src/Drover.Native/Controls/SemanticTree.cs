@@ -17,13 +17,26 @@ namespace Drover.Native.Controls;
 /// The runtime takes a part's nodes out and puts them in anew, where they stand by then and without the mark, when
 /// the part's AccessibilityView changes. So the view is changed and changed back.
 /// <para>
-/// A node taken out takes the browser's focus with it, though XAML still holds the focus on the same element, so
-/// the node that held the focus is focused again once it is built anew. Its id carries the element's handle, which
-/// a rebuilt node keeps.
+/// A node taken out takes the browser's focus with it, though XAML still holds the focus on the same element. So
+/// the node that held the focus is focused again once it is built anew, unless the focus has gone elsewhere by
+/// then, to a menu for one. Its id carries the element's handle, which a rebuilt node keeps.
 /// </para>
 /// </summary>
 internal static class SemanticTree
 {
+#if __WASM__
+    #region Constants
+
+    // How often and how many times the node is looked for: the runtime builds it some time after the view changes.
+    private const int WaitMilliseconds = 50;
+
+    private const int Tries = 20;
+
+    #endregion
+#endif
+
+    #region Public Methods
+
     /// <summary>
     /// Has the browser's tree for assistive technology build the part's nodes again as they are now, and leaves the
     /// focus on the node that held it.
@@ -36,14 +49,69 @@ internal static class SemanticTree
         }
 
 #if __WASM__
-        var focused = Browser.FocusedNode();
+        var held = Holder(part);
 #endif
         var view = AutomationProperties.GetAccessibilityView(part);
         var other = view is AccessibilityView.Raw ? AccessibilityView.Content : AccessibilityView.Raw;
         AutomationProperties.SetAccessibilityView(part, other);
         AutomationProperties.SetAccessibilityView(part, view);
 #if __WASM__
-        Browser.RestoreFocus(focused);
+        if (held is { } stands)
+        {
+            FocusAgain(part, stands.Element, stands.Node);
+        }
 #endif
     }
+
+    #endregion
+
+#if __WASM__
+    #region Focus
+
+    // The element inside the part that holds the focus, and the id of its node, when the part's rebuild takes it out.
+    private static (UIElement Element, string Node)? Holder(UIElement part)
+    {
+        if (Browser.FocusedNode() is not { } node
+            || part.XamlRoot is not { } root
+            || FocusManager.GetFocusedElement(root) is not UIElement element)
+        {
+            return null;
+        }
+
+        for (DependencyObject? at = element; at is not null; at = VisualTreeHelper.GetParent(at))
+        {
+            if (ReferenceEquals(at, part))
+            {
+                return (element, node);
+            }
+        }
+
+        return null;
+    }
+
+    private static void FocusAgain(UIElement part, UIElement element, string node)
+    {
+        var timer = part.DispatcherQueue.CreateTimer();
+        var tries = 0;
+        timer.Interval = TimeSpan.FromMilliseconds(WaitMilliseconds);
+        timer.Tick += (_, _) =>
+        {
+            tries++;
+            if (tries >= Tries || Settled(element, node))
+            {
+                timer.Stop();
+            }
+        };
+        timer.Start();
+    }
+
+    // True once nothing is left to do: the node holds the focus again, or XAML's focus has moved off the element,
+    // as a menu that opened since takes it.
+    private static bool Settled(UIElement element, string node) =>
+        element.XamlRoot is not { } root
+            || (FocusManager.GetFocusedElement(root) is { } now && !ReferenceEquals(now, element))
+            || Browser.FocusNode(node);
+
+    #endregion
+#endif
 }
