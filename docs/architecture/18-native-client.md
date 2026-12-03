@@ -687,9 +687,10 @@ rest are shown as the reader comes to them; nothing is cut from the conversation
 
 A short conversation fills the viewport and rests at its foot. In the browser, after the scroller changes size,
 the message floor's minimum height is updated after the scroller's layout pass, followed by measure and arrange
-invalidation on the scroller and message column, then a layout flush so message bounds follow the canvas without
-rebuilding the semantic tree. The browser reply smoke waits for stable message bounds and retries a semantic node
-with no bounds until its measurement timeout. While a person types a multi-line message, the focused composer
+invalidation on the scroller and message column, then a layout flush. After the viewport height changes, one
+deferred refresh of the message list's semantic subtree makes its bounds follow the settled canvas without
+rebuilding the page's semantic tree. The browser reply smoke waits for stable message bounds and retries a semantic
+node with no bounds until its measurement timeout. While a person types a multi-line message, the focused composer
 remains the same input.
 
 Message timestamps default to a 12-hour local clock for today's messages and calendar age for older messages.

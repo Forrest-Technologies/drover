@@ -99,6 +99,12 @@ public sealed class MessageList : Grid
 
     private bool atFoot = true;
 
+#if __WASM__
+    private double viewportHeight;
+
+    private bool semanticRefreshQueued;
+#endif
+
     // Set while a suggested rule collapses, so the foot is not followed and the offset is put back after focus moves.
     private double? keptOffset;
 
@@ -149,6 +155,10 @@ public sealed class MessageList : Grid
         scroller.SizeChanged += (_, size) =>
         {
 #if __WASM__
+            var heightChanged = viewportHeight > 0 && viewportHeight != size.NewSize.Height;
+            viewportHeight = size.NewSize.Height;
+#endif
+#if __WASM__
             // Resizing the floor during the scroller's arrange can leave its measured extent at the old height.
             // Apply the new minimum after that layout pass so the canvas and semantic scroll port agree.
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
@@ -158,6 +168,11 @@ public sealed class MessageList : Grid
                 column.InvalidateArrange();
                 scroller.InvalidateArrange();
                 scroller.UpdateLayout();
+                if (heightChanged)
+                {
+                    QueueSemanticRefresh();
+                }
+
                 KeepFoot();
             });
 #else
@@ -848,6 +863,23 @@ public sealed class MessageList : Grid
 
         ToFoot();
     }
+
+#if __WASM__
+    private void QueueSemanticRefresh()
+    {
+        if (semanticRefreshQueued)
+        {
+            return;
+        }
+
+        semanticRefreshQueued = true;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            semanticRefreshQueued = false;
+            SemanticTree.PutBack(scroller);
+        });
+    }
+#endif
 
     private void ToFoot() => scroller.ChangeView(null, scroller.ScrollableHeight, null, disableAnimation: true);
 
