@@ -380,6 +380,11 @@ public sealed partial class RunExecutor
         public Task<ChildRunReport> Execute(ChildRun child, CancellationToken cancellationToken) =>
             executor.ExecuteChild(parent, child.RunId, serverStopping, cancellationToken);
 
+        public Task<BotMentionContext> RunMentions(
+            IReadOnlyList<Message> messages,
+            CancellationToken cancellationToken) =>
+            executor.RunMentions(parent, messages, serverStopping, cancellationToken);
+
         /// <summary>The parent's call, as the model named it, that began the child run.</summary>
         public (string CallId, RunTool Tool) CallOf(ChildRun child) =>
             calls.TryGetValue(child.RunId, out var call) ? call : throw new InvalidOperationException($"Child run {child.RunId} was not begun by run {parent.RunId}.");

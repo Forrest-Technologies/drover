@@ -171,3 +171,15 @@ public sealed class ThreadReadSeeder : PlainSeeder<ThreadRead>
         ["seen_at"] = DateTimeOffset.UtcNow,
     };
 }
+
+public sealed class MessageReactionSeeder : PlainSeeder<MessageReaction>
+{
+    protected override Dictionary<string, object?> Columns(SeedRow seed) => new()
+    {
+        ["id"] = Guid.CreateVersion7(),
+        ["thread_id"] = seed.ParentOf("messages", "threads"),
+        ["message_id"] = seed.Parent("messages"),
+        ["reactor_user_id"] = seed.Placement.User,
+        ["key"] = seed.Placement.Audience == Audience.Everyone ? "bad" : "good",
+    };
+}

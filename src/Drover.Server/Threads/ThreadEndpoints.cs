@@ -73,6 +73,15 @@ public static class ThreadEndpoints
         space.MapPut("/threads/{threadId:guid}/messages/{messageId:guid}", ChangeMessage)
             .WithName("ChangeMessage")
             .WithSummary("Rewrites the words of a reply written for the caller, in place: no new version, no new run. An unsent message of theirs may be rewritten too; a sent one is edited and sent again.");
+        space.MapGet("/threads/{threadId:guid}/messages/{messageId:guid}/reactions", ListReactions)
+            .WithName("ListReactions")
+            .WithSummary("How each reaction key stands on one message: its count, and whether the caller is one of them.");
+        space.MapPut("/threads/{threadId:guid}/messages/{messageId:guid}/reactions/{key}", AddReaction)
+            .WithName("AddReaction")
+            .WithSummary("Adds the caller's reaction to a shown message, or leaves it as it is when already there, and returns the message's reactions. Good and bad exclude each other.");
+        space.MapDelete("/threads/{threadId:guid}/messages/{messageId:guid}/reactions/{key}", RemoveReaction)
+            .WithName("RemoveReaction")
+            .WithSummary("Removes the caller's own reaction from a shown message, or leaves it as it is when already gone, and returns the message's reactions.");
         space.MapPut("/threads/{threadId:guid}/seen", MarkThreadSeen)
             .WithName("MarkThreadSeen")
             .WithSummary("Marks the thread seen by the caller as far as its newest message, on every screen of theirs.");
@@ -217,6 +226,7 @@ public static class ThreadEndpoints
         var crons = await threads.ListScheduleCrons(messages, context.RequestAborted);
         var principals = await threads.ListRunPrincipals(messages, context.RequestAborted);
         var versions = await threads.ListVersions(threadId, context.RequestAborted);
+        var reactions = await threads.ListReactions(messages, access.UserId, context.RequestAborted);
         return TypedResults.Ok(messages
             .Select(message => message.ToResponse(
                 message.ScheduleId is { } scheduleId ? crons.GetValueOrDefault(scheduleId) : null,
@@ -224,6 +234,7 @@ public static class ThreadEndpoints
                 versions.GetValueOrDefault(message.Id)) with
             {
                 Suggestion = briefs.GetValueOrDefault(message.Id),
+                Reactions = reactions.GetValueOrDefault(message.Id) ?? [],
             })
             .ToList());
     }
@@ -293,6 +304,47 @@ public static class ThreadEndpoints
         return change.Outcome is MessageChangeOutcome.Done
             ? TypedResults.Ok(change.Message!.ToResponse())
             : ChangeRefused<MessageResponse>(change);
+    }
+
+    private static async Task<Results<Ok<List<ReactionSummary>>, NotFound, ProblemHttpResult>> ListReactions(
+        Guid threadId,
+        Guid messageId,
+        HttpContext context,
+        MessageReactionService reactions) =>
+        await reactions.List(threadId, messageId, context.GetSpaceAccess().UserId, context.RequestAborted) is { } found
+            ? TypedResults.Ok(found.ToList())
+            : TypedResults.NotFound();
+
+    private static async Task<Results<Ok<List<ReactionSummary>>, NotFound, ProblemHttpResult>> AddReaction(
+        Guid threadId,
+        Guid messageId,
+        string key,
+        HttpContext context,
+        MessageReactionService reactions)
+    {
+        if (!ReactionKey.IsAccepted(key))
+        {
+            return UnknownReactionKey();
+        }
+
+        return ReactionAnswer(
+            await reactions.Add(threadId, messageId, key, context.GetSpaceAccess().UserId, context.RequestAborted));
+    }
+
+    private static async Task<Results<Ok<List<ReactionSummary>>, NotFound, ProblemHttpResult>> RemoveReaction(
+        Guid threadId,
+        Guid messageId,
+        string key,
+        HttpContext context,
+        MessageReactionService reactions)
+    {
+        if (!ReactionKey.IsAccepted(key))
+        {
+            return UnknownReactionKey();
+        }
+
+        return ReactionAnswer(
+            await reactions.Remove(threadId, messageId, key, context.GetSpaceAccess().UserId, context.RequestAborted));
     }
 
     private static async Task<Results<NoContent, NotFound, ProblemHttpResult>> ShowVersion(
@@ -480,6 +532,20 @@ public static class ThreadEndpoints
                 statusCode: StatusCodes.Status409Conflict),
             _ => TypedResults.Problem(title: change.Detail, statusCode: StatusCodes.Status400BadRequest),
         };
+
+    private static Results<Ok<List<ReactionSummary>>, NotFound, ProblemHttpResult> ReactionAnswer(ReactionChange change) =>
+        change.Outcome switch
+        {
+            ReactionOutcome.Done => TypedResults.Ok(change.Reactions.ToList()),
+            ReactionOutcome.NotFound => TypedResults.NotFound(),
+            _ => TypedResults.Problem(
+                title: "This message cannot take a reaction now.",
+                statusCode: StatusCodes.Status409Conflict),
+        };
+
+    private static ProblemHttpResult UnknownReactionKey() => TypedResults.Problem(
+        title: $"A reaction key is one of: {string.Join(", ", ReactionKey.All)}.",
+        statusCode: StatusCodes.Status400BadRequest);
 
     #endregion
 }
