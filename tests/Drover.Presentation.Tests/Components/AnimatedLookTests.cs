@@ -254,5 +254,34 @@ public sealed class AnimatedLookTests
         player.Plays(sheet with { States = new Dictionary<string, IReadOnlyList<SpriteFrameBody>>() }).Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData(0, 10, 48, 0, 0)]
+    [InlineData(1, 10, 48, -48, 0)]
+    [InlineData(9, 10, 48, -432, 0)]
+    [InlineData(10, 10, 48, 0, -48)]
+    [InlineData(25, 10, 96, -480, -192)]
+    public void A_frame_is_shown_by_laying_the_sheet_out_at_its_place(int frame, int columns, double edge, double left, double top)
+    {
+        var origin = SpriteSheetPlayer.SheetOrigin(frame, columns, edge);
+
+        origin.Left.Should().Be(left);
+        origin.Top.Should().Be(top);
+    }
+
+    [Fact]
+    public void Every_frame_of_every_state_lies_inside_the_sheet_laid_out_for_it()
+    {
+        const int Columns = 10;
+        var frames = sheet.States.Values.SelectMany(state => state.Select(frame => frame.Frame)).Distinct().ToList();
+
+        foreach (var frame in frames)
+        {
+            var origin = SpriteSheetPlayer.SheetOrigin(frame, Columns, 48);
+
+            origin.Left.Should().BeLessThanOrEqualTo(0).And.BeGreaterThan(-Columns * 48);
+            origin.Top.Should().BeLessThanOrEqualTo(0);
+        }
+    }
+
     #endregion
 }

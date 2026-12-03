@@ -83,6 +83,16 @@ public sealed class SpriteSheetPlayer(SpriteSheetBody sheet)
             && sheet.States.Count == other.States.Count
             && sheet.States.All(pair => other.States.TryGetValue(pair.Key, out var frames) && pair.Value.SequenceEqual(frames)));
 
+    /// <summary>
+    /// Where the whole sheet sits so that one frame is in the frame's square: the sheet is laid out at the frame's
+    /// edge times its columns and rows, and moved up and to the left by the frame's place in it.
+    /// </summary>
+    public static (double Left, double Top) SheetOrigin(int frame, int columns, double edge)
+    {
+        var across = Math.Max(1, columns);
+        return (-(frame % across) * edge, -(frame / across) * edge);
+    }
+
     /// <summary>Moves on by one clock step. True when the frame changed.</summary>
     public bool Advance(TimeSpan delta)
     {

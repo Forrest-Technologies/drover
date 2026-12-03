@@ -22,9 +22,12 @@ public sealed class Avatar : ContentControl
 
     private readonly Border sheetFrame = new();
 
-    private readonly Image sheetImage = new() { Stretch = Stretch.Fill };
+    // The whole sheet as one picture, laid on a canvas at the place of the frame shown. A canvas gives its child the
+    // size it asks for, so the part of the sheet outside the frame is not cut away by the layout, which a transform on
+    // a child larger than its slot was (every frame but the first was drawn blank).
+    private readonly Canvas sheetStrip = new();
 
-    private readonly TranslateTransform sheetShift = new();
+    private readonly Image sheetImage = new() { Stretch = Stretch.Fill };
 
     private string? failedImageUrl;
 
@@ -60,8 +63,8 @@ public sealed class Avatar : ContentControl
         Content = canvas;
         pictureFrame.Child = picture;
         Pill.Round(pictureFrame);
-        sheetFrame.Child = sheetImage;
-        sheetImage.RenderTransform = sheetShift;
+        sheetStrip.Children.Add(sheetImage);
+        sheetFrame.Child = sheetStrip;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
         Loaded += (_, _) => Update();
@@ -425,8 +428,9 @@ public sealed class Avatar : ContentControl
         }
 
         var edge = Tokens.Number($"DvAvatar{Size}");
-        sheetShift.X = -(frame.Frame % sheetColumns) * edge;
-        sheetShift.Y = -(frame.Frame / sheetColumns) * edge;
+        var (left, top) = SpriteSheetPlayer.SheetOrigin(frame.Frame, sheetColumns, edge);
+        Canvas.SetLeft(sheetImage, left);
+        Canvas.SetTop(sheetImage, top);
     }
 
     private void StopSheet()
