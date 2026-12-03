@@ -215,7 +215,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
         await Until(() => failed.Messages.Should().HaveCount(2));
         failed.Composer.Disabled.Should().BeFalse();
         MainPane.Should().BeSameAs(failed);
-        Server.Sent("GET", $"{Space}/threads/{threadId}/messages").Should().HaveCount(2);
+        Server.Sent("GET", $"{Space}/threads/{threadId}/messages/page").Should().HaveCount(2);
     }
 
     [Fact]
@@ -342,12 +342,13 @@ public sealed class TalkViewModelTests : WorkspaceTest
     public async Task A_second_remote_change_during_the_first_read_is_read_after_it()
     {
         var signals = Server.Stream($"{Space}/stream");
+        MessageResponse[] opened = [Said("user", "Sample question"), Said("assistant", "Sample answer")];
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", opened);
         await Go($"/talk/{botId}");
         await Until(() => MainPane.Messages.Should().HaveCount(2));
         MessageResponse[] first =
         [
-            Said("user", "Sample question"),
-            Said("assistant", "Sample answer"),
+            .. opened,
             Said("user", "First remote reply"),
         ];
         MessageResponse[] second =
@@ -360,13 +361,13 @@ public sealed class TalkViewModelTests : WorkspaceTest
         Main(Thread(null) with { LastActivityAt = DateTimeOffset.UnixEpoch.AddMinutes(1) });
 
         await signals.Send(new UserSignal(UserSignalKinds.ThreadChanged, threadId, null));
-        await Until(() => Server.Sent("GET", $"{Space}/threads/{threadId}/messages").Should().HaveCount(2));
+        await Until(() => Server.Sent("GET", $"{Space}/threads/{threadId}/messages/page").Should().HaveCount(2));
         Main(Thread(null) with { LastActivityAt = DateTimeOffset.UnixEpoch.AddMinutes(2) });
         await signals.Send(new UserSignal(UserSignalKinds.ThreadChanged, threadId, null));
         reading.SetResult();
 
         await Until(() => MainPane.Messages.Select(message => message.Text).Should().Contain("Second remote reply"));
-        Server.Sent("GET", $"{Space}/threads/{threadId}/messages").Should().HaveCount(3);
+        Server.Sent("GET", $"{Space}/threads/{threadId}/messages/page").Should().HaveCount(3);
     }
 
     [Fact]
@@ -375,12 +376,12 @@ public sealed class TalkViewModelTests : WorkspaceTest
         var signals = Server.Stream($"{Space}/stream");
         await Go($"/talk/{botId}");
         await Until(() => MainPane.Messages.Should().HaveCount(2));
-        var reads = Server.Sent("GET", $"{Space}/threads/{threadId}/messages").Count();
+        var reads = Server.Sent("GET", $"{Space}/threads/{threadId}/messages/page").Count();
 
         await signals.Send(new UserSignal(UserSignalKinds.ThreadSeen, threadId, null));
         await Until(() => Server.Sent("GET", $"{Space}/threads/{threadId}").Should().NotBeEmpty());
 
-        Server.Sent("GET", $"{Space}/threads/{threadId}/messages").Should().HaveCount(reads);
+        Server.Sent("GET", $"{Space}/threads/{threadId}/messages/page").Should().HaveCount(reads);
     }
 
     [Fact]
@@ -396,7 +397,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
         var reading = Server.Hold("GET", $"{Space}/threads/{threadId}/messages");
         Main(Thread(null) with { LastActivityAt = DateTimeOffset.UnixEpoch.AddMinutes(1) });
         await signals.Send(new UserSignal(UserSignalKinds.ThreadChanged, threadId, null));
-        await Until(() => Server.Sent("GET", $"{Space}/threads/{threadId}/messages").Should().HaveCount(2));
+        await Until(() => Server.Sent("GET", $"{Space}/threads/{threadId}/messages/page").Should().HaveCount(2));
         var sent = Said("user", "Local reply");
         Server.Answer("POST", $"{Space}/threads/{threadId}/messages", new SendMessageResponse(sent, Run("queued")),
             HttpStatusCode.Accepted);
@@ -436,7 +437,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
         var reading = Server.Hold("GET", $"{Space}/threads/{threadId}/messages");
         Main(Thread(null) with { LastActivityAt = DateTimeOffset.UnixEpoch.AddMinutes(1) });
         await signals.Send(new UserSignal(UserSignalKinds.ThreadChanged, threadId, null));
-        await Until(() => Server.Sent("GET", $"{Space}/threads/{threadId}/messages").Should().HaveCount(2));
+        await Until(() => Server.Sent("GET", $"{Space}/threads/{threadId}/messages/page").Should().HaveCount(2));
         var switching = Ui.Run(() => MainPane.List.ShowVersion(first.Id));
 
         reading.SetResult();
@@ -495,14 +496,14 @@ public sealed class TalkViewModelTests : WorkspaceTest
         };
 
         await Go($"/talk/{botId}");
-        await Until(() => Server.Sent("GET", $"{Space}/threads/{threadId}/messages").Should().ContainSingle());
+        await Until(() => Server.Sent("GET", $"{Space}/threads/{threadId}/messages/page").Should().ContainSingle());
         messages.SetResult();
         sandbox.SetResult();
 
         await Until(() => MainPane.Messages.Should().HaveCount(2));
         made.Should().ContainSingle("the screen changes several times while it opens, and keeps the one conversation");
         Server.Sent("PUT", $"{Space}/bots/{botId}/main-thread").Should().ContainSingle();
-        Server.Sent("GET", $"{Space}/threads/{threadId}/messages").Should().ContainSingle();
+        Server.Sent("GET", $"{Space}/threads/{threadId}/messages/page").Should().ContainSingle();
     }
 
     [Fact]
@@ -536,7 +537,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
         };
 
         await Go($"/talk/{botId}");
-        await Until(() => Server.Sent("GET", $"{Space}/threads/{threadId}/messages").Should().ContainSingle());
+        await Until(() => Server.Sent("GET", $"{Space}/threads/{threadId}/messages/page").Should().ContainSingle());
         MainPane.Loading.Should().BeTrue();
         MainPane.List.IsEmpty.Should().BeFalse("nothing is known to be said or not while the conversation is read");
         messages.SetResult();
@@ -615,7 +616,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
         failed.LoadFailed.Should().BeFalse();
         failed.Composer.Disabled.Should().BeFalse();
         MainPane.Should().BeSameAs(failed, "the conversation stays, it is read again");
-        Server.Sent("GET", $"{Space}/threads/{threadId}/messages").Should().HaveCount(2);
+        Server.Sent("GET", $"{Space}/threads/{threadId}/messages/page").Should().HaveCount(2);
     }
 
     [Fact]
@@ -646,7 +647,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
 
         var held = Server.Hold("GET", $"{Space}/threads/{threadId}/messages");
         var retry = Ui.Run(() => MainPane.Reload());
-        await Until(() => Server.Sent("GET", $"{Space}/threads/{threadId}/messages").Should().HaveCount(2));
+        await Until(() => Server.Sent("GET", $"{Space}/threads/{threadId}/messages/page").Should().HaveCount(2));
         await Until(() => MainPane.Loading.Should().BeTrue());
 
         await Do(() =>
@@ -655,7 +656,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
             return Task.CompletedTask;
         });
 
-        Server.Sent("GET", $"{Space}/threads/{threadId}/messages").Should().HaveCount(2, "a second press while loading asks nothing");
+        Server.Sent("GET", $"{Space}/threads/{threadId}/messages/page").Should().HaveCount(2, "a second press while loading asks nothing");
         held.SetResult();
         await retry;
     }
@@ -1550,7 +1551,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
         await Until(() => SidePane.Messages.Should().ContainSingle());
         SidePane.LoadFailed.Should().BeFalse();
         SidePane.Composer.Disabled.Should().BeFalse();
-        Server.Sent("GET", $"{Space}/threads/{sideId}/messages").Should().HaveCount(2);
+        Server.Sent("GET", $"{Space}/threads/{sideId}/messages/page").Should().HaveCount(2);
 
         var gone = Guid.Parse("0196f1a0-0000-7000-8000-0000000000e2");
         Server.Answer("GET", $"{Space}/threads/{gone}", HttpStatusCode.NotFound);
@@ -1560,7 +1561,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
         var gonePane = Talk.SidePane!;
         gonePane.LoadFailed.Should().BeFalse();
         gonePane.MissingNotice.Title.Should().Be("Side chat not found");
-        Server.Sent("GET", $"{Space}/threads/{gone}/messages").Should().BeEmpty("a side chat that is gone is not read");
+        Server.Sent("GET", $"{Space}/threads/{gone}/messages/page").Should().BeEmpty("a side chat that is gone is not read");
     }
 
     [Fact]
@@ -1571,7 +1572,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
         await Go($"/talk/{botId}/side/{sideId}");
 
         await Until(() => SidePane.Missing.Should().BeTrue());
-        Server.Sent("GET", $"{Space}/threads/{sideId}/messages").Should().BeEmpty();
+        Server.Sent("GET", $"{Space}/threads/{sideId}/messages/page").Should().BeEmpty();
     }
 
     [Fact]
@@ -1596,7 +1597,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
         await Until(() => SidePane.Messages.Single().Text.Should().Be("First sample words"));
         Talk.SideTitle.Should().Be("First sample words");
         SidePane.Should().BeSameAs(written, "the conversation on screen is kept, not made again");
-        Server.Sent("GET", $"{Space}/threads/{sideId}/messages").Should().BeEmpty("the conversation on screen is kept, not loaded again");
+        Server.Sent("GET", $"{Space}/threads/{sideId}/messages/page").Should().BeEmpty("the conversation on screen is kept, not loaded again");
         focused.Should().BeGreaterThan(0, "the cursor goes back to the message field after the address changed");
     }
 
@@ -2216,7 +2217,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
     {
         var messages = Server.Hold("GET", $"{Space}/threads/{threadId}/messages");
         await Go($"/talk/{botId}");
-        await Until(() => Server.Sent("GET", $"{Space}/threads/{threadId}/messages").Should().ContainSingle());
+        await Until(() => Server.Sent("GET", $"{Space}/threads/{threadId}/messages/page").Should().ContainSingle());
         MainPane.AcceptsFiles.Should().BeFalse("it is still being read");
         MainPane.Composer.TakesFiles.Should().BeFalse("Attach is not offered while nothing would take the files");
 
@@ -2265,7 +2266,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
         var messages = Server.Hold("GET", $"{Space}/threads/{threadId}/messages");
         AttachmentsAllowed();
         await Go($"/talk/{botId}");
-        await Until(() => Server.Sent("GET", $"{Space}/threads/{threadId}/messages").Should().ContainSingle());
+        await Until(() => Server.Sent("GET", $"{Space}/threads/{threadId}/messages/page").Should().ContainSingle());
 
         await Attach(() => MainPane, new SamplePickedFile("notes.txt", "one"));
 
@@ -2858,7 +2859,8 @@ public sealed class TalkViewModelTests : WorkspaceTest
     [Fact]
     public async Task Show_earlier_messages_reads_the_page_before_once_every_message_read_is_on_the_page()
     {
-        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", Turns(100));
+        var all = Turns(100);
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", all);
         await Go($"/talk/{botId}");
         await Until(() => MainPane.Messages.Should().NotBeEmpty());
 
@@ -2871,7 +2873,7 @@ public sealed class TalkViewModelTests : WorkspaceTest
         await Do(() => MainPane.List.ShowEarlier());
 
         await Until(() => MainPane.Messages.Select(message => message.Text).Should().Contain("Sample question 51"));
-        Server.Addresses.Should().Contain($"GET {Space}/threads/{threadId}/messages/page?before=151&limit=50");
+        Server.Addresses.Should().Contain($"GET {Space}/threads/{threadId}/messages/page?before={all[150].Id}&limit=50");
         Server.Addresses.Should().Contain($"GET {Space}/threads/{threadId}/tool-events?runs={string.Join(',', Enumerable.Range(51, 25).Select(RunOf))}");
         await Until(() => MainPane.List.Earlier.Should().BeGreaterThan(0, "a step of what arrived is shown as the reader goes back"));
         MainPane.List.Shown[0].Text.Should().NotBe("Sample question 76");
@@ -2879,10 +2881,10 @@ public sealed class TalkViewModelTests : WorkspaceTest
     }
 
     [Fact]
-    public async Task A_link_to_a_message_older_than_the_newest_page_reads_back_until_it_lands()
+    public async Task A_link_to_a_message_older_than_the_newest_page_reads_from_its_turn_in_one_request()
     {
         var all = Turns(100);
-        var old = all[4];
+        var old = all[5];
         Server.Answer("GET", $"{Space}/threads/{threadId}/messages", all);
 
         await Go($"/talk/{botId}#message-{old.Id}");
@@ -2891,21 +2893,122 @@ public sealed class TalkViewModelTests : WorkspaceTest
             .Which.Key.Should().Be(old.Id.ToString()));
         (await Ui.Read(MainPane.List.TakeMoment)).Should().Be(old.Id);
         MainPane.List.Shown.Should().Contain(message => message.Key == old.Id.ToString());
-        Server.Addresses.Should().Contain($"GET {Space}/threads/{threadId}/messages/page?before=151&limit={ConversationPages.MostMessages}");
-        MainPane.List.MoreBefore.Should().BeFalse("the first page has been read");
+        Server.Addresses.Where(address => address.Contains("/messages", StringComparison.Ordinal)).Should().Equal(
+            [$"GET {Space}/threads/{threadId}/messages/page?limit=50", $"GET {Space}/threads/{threadId}/messages/page?around={old.Id}"],
+            "the newest page, then the conversation from the linked message's turn on");
+        MainPane.Messages.Select(message => message.Text).Should().Contain("Sample question 3").And.Contain("Sample answer 100")
+            .And.NotContain("Sample answer 2");
+        MainPane.Messages.Select(message => message.Key).Should().OnlyHaveUniqueItems();
+        MainPane.List.MoreBefore.Should().BeTrue("the turns before the linked one are still on the server");
+    }
+
+    [Fact]
+    public async Task A_link_to_a_message_the_conversation_does_not_show_is_asked_for_once()
+    {
+        var signals = Server.Stream($"{Space}/stream");
+        var all = Turns(100);
+        var shelved = Guid.CreateVersion7();
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", all);
+
+        await Go($"/talk/{botId}#message-{shelved}");
+        await Until(() => Server.Addresses.Should().Contain($"GET {Space}/threads/{threadId}/messages/page?around={shelved}"));
+        Main(Thread(null) with { LastActivityAt = DateTimeOffset.UnixEpoch.AddMinutes(1) });
+        await signals.Send(new UserSignal(UserSignalKinds.ThreadChanged, threadId, null));
+        await Until(() => Server.Addresses.Should().Contain($"GET {Space}/threads/{threadId}/messages/page?from={all[150].Id}"));
+
+        Server.Addresses.Should().ContainSingle(address => address.Contains("around=", StringComparison.Ordinal), "a miss is not asked again");
+        Server.Addresses.Should().NotContain(address => address.Contains("before=", StringComparison.Ordinal), "nothing pages back looking for it");
+        MainPane.Messages.Should().HaveCount(50, "what was read stays the newest page");
+    }
+
+    [Fact]
+    public async Task A_deletion_before_what_was_read_moves_positions_and_reading_again_still_starts_at_the_first_message_read()
+    {
+        var signals = Server.Stream($"{Space}/stream");
+        var all = Turns(100);
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", all);
+        await Go($"/talk/{botId}");
+        await Until(() => MainPane.Messages.Should().HaveCount(50));
+
+        // Someone deletes the tenth turn: every message after it moves up two places.
+        List<MessageResponse> spliced = [.. all.Take(18), .. all.Skip(20).Select(message => message with { Position = message.Position - 2 })];
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", spliced);
+        Main(Thread(null) with { LastActivityAt = DateTimeOffset.UnixEpoch.AddMinutes(1) });
+        await signals.Send(new UserSignal(UserSignalKinds.ThreadChanged, threadId, null));
+        await Until(() => Server.Addresses.Should().Contain($"GET {Space}/threads/{threadId}/messages/page?from={all[150].Id}"));
+        await Until(() => MainPane.Messages.Should().HaveCount(50, "no message read is dropped"));
+        MainPane.Messages[0].Text.Should().Be("Sample question 76");
+
+        while (MainPane.List.Earlier > 0)
+        {
+            await Do(() => MainPane.List.ShowEarlier());
+        }
+
+        await Do(() => MainPane.List.ShowEarlier());
+        await Until(() => MainPane.Messages.Should().HaveCount(100));
+        Server.Addresses.Should().Contain($"GET {Space}/threads/{threadId}/messages/page?before={all[150].Id}&limit=50");
+        MainPane.Messages.Select(message => message.Key).Should().OnlyHaveUniqueItems();
+        MainPane.Messages[0].Text.Should().Be("Sample question 51");
+    }
+
+    [Fact]
+    public async Task A_first_message_read_that_has_left_the_conversation_reads_its_newest_page_again()
+    {
+        var signals = Server.Stream($"{Space}/stream");
+        var all = Turns(100);
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", all);
+        await Go($"/talk/{botId}");
+        await Until(() => MainPane.Messages.Should().HaveCount(50));
+
+        List<MessageResponse> spliced = [.. all.Take(150), .. all.Skip(152).Select(message => message with { Position = message.Position - 2 })];
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", spliced);
+        Main(Thread(null) with { LastActivityAt = DateTimeOffset.UnixEpoch.AddMinutes(1) });
+        await signals.Send(new UserSignal(UserSignalKinds.ThreadChanged, threadId, null));
+
+        await Until(() => MainPane.Messages.Select(message => message.Text).Should().NotContain("Sample question 76"));
+        Server.Addresses.Where(address => address.Contains("/messages", StringComparison.Ordinal)).Skip(1).Should().Equal(
+            [$"GET {Space}/threads/{threadId}/messages/page?from={all[150].Id}", $"GET {Space}/threads/{threadId}/messages/page?limit=50"]);
+        MainPane.Messages[0].Text.Should().Be("Sample question 75");
+    }
+
+    [Fact]
+    public async Task Earlier_messages_that_cannot_be_read_are_not_read_again_by_scrolling_until_the_person_asks()
+    {
+        var all = Turns(100);
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", all);
+        await Go($"/talk/{botId}");
+        await Until(() => MainPane.Messages.Should().HaveCount(50));
+        while (MainPane.List.Earlier > 0)
+        {
+            await Do(() => MainPane.List.ShowEarlier());
+        }
+
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages/page", HttpStatusCode.InternalServerError);
+        await Do(() => MainPane.List.ReachEarlier());
+        var failed = Server.Addresses.Count(address => address.Contains("before=", StringComparison.Ordinal));
+
+        MainPane.List.CanReachEarlier.Should().BeFalse("scrolling stops reading once a read failed");
+        MainPane.List.HasEarlier.Should().BeTrue("the action above the page still stands");
+        await Do(() => MainPane.List.ReachEarlier());
+        Server.Addresses.Count(address => address.Contains("before=", StringComparison.Ordinal)).Should().Be(failed, "scrolling asks nothing");
+
+        await Do(() => MainPane.List.ShowEarlier());
+        Server.Addresses.Count(address => address.Contains("before=", StringComparison.Ordinal)).Should().Be(failed + 1, "the person's own ask tries again");
+        failed.Should().Be(1);
     }
 
     [Fact]
     public async Task A_run_that_ends_reads_again_only_what_was_read_and_the_tool_calls_of_its_own_run()
     {
+        var all = Turns(100);
         var events = RunStarts();
-        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", Turns(100));
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", all);
         Server.Answer("GET", $"{Space}/threads/{threadId}/tool-events", Array.Empty<RunEventResponse>());
         await Go($"/talk/{botId}");
         await Until(() => MainPane.Messages.Should().NotBeEmpty());
         await Send(() => MainPane, "Another sample question");
         var reply = Said("assistant", "Second sample answer") with { Id = replyId, Position = 202, RunId = runId };
-        List<MessageResponse> answered = [.. Turns(100), Said("user", "Another sample question") with { Position = 201 }, reply];
+        List<MessageResponse> answered = [.. all, Said("user", "Another sample question") with { Position = 201 }, reply];
         Server.Answer("GET", $"{Space}/threads/{threadId}/messages", answered);
         Server.Answer("GET", $"{Space}/threads/{threadId}", Thread(null));
         var read = Server.Addresses.Count;
@@ -2919,10 +3022,34 @@ public sealed class TalkViewModelTests : WorkspaceTest
         await Until(() => Server.Addresses.Skip(read).Should().Contain($"GET {Space}/threads/{threadId}/tool-events?runs={runId}"));
         var after = Server.Addresses.Skip(read).ToList();
         after.Where(address => address.Contains("/messages", StringComparison.Ordinal))
-            .Should().Equal([$"GET {Space}/threads/{threadId}/messages/page?from=151"], "the range already read, from its first message");
+            .Should().Equal([$"GET {Space}/threads/{threadId}/messages/page?from={all[150].Id}"], "the range already read, from its first message");
         after.Where(address => address.Contains("/tool-events", StringComparison.Ordinal))
             .Should().Equal([$"GET {Space}/threads/{threadId}/tool-events?runs={runId}"], "only the run that ended is new");
         MainPane.Messages.Select(message => message.Text).Should().Contain("Second sample answer").And.Contain("Sample question 76");
+    }
+
+    [Fact]
+    public async Task A_run_working_when_the_conversation_opened_has_its_tool_calls_read_once_a_change_shows_it_ended()
+    {
+        var signals = Server.Stream($"{Space}/stream");
+        var all = Turns(100);
+        var working = all[^1].RunId!.Value;
+
+        // The run's own events cannot be followed here, so a change to the thread is how its end is learnt.
+        Main(Thread(working));
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", all);
+        Server.Answer("GET", $"{Space}/threads/{threadId}/tool-events", Array.Empty<RunEventResponse>());
+        await Go($"/talk/{botId}");
+        await Until(() => MainPane.Messages.Should().HaveCount(50));
+        Server.Addresses.Should().ContainSingle(address => address.Contains("/tool-events", StringComparison.Ordinal))
+            .Which.Should().Be($"GET {Space}/threads/{threadId}/tool-events?runs={string.Join(',', Enumerable.Range(76, 24).Select(RunOf))}",
+                "the run still working is left to its own view");
+
+        Main(Thread(null) with { LastActivityAt = DateTimeOffset.UnixEpoch.AddMinutes(1) });
+        await signals.Send(new UserSignal(UserSignalKinds.ThreadChanged, threadId, null));
+
+        await Until(() => Server.Addresses.Should().Contain($"GET {Space}/threads/{threadId}/tool-events?runs={working}"));
+        Server.Addresses.Count(address => address.Contains("/tool-events", StringComparison.Ordinal)).Should().Be(2);
     }
 
     [Fact]

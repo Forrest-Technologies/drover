@@ -154,7 +154,7 @@ public sealed class ReactionTests : WorkspaceTest
 
         await Until(() => Chat(MainPane, replyId).Reactions.Should().Equal(new ReactionSummary("laugh", 2, false)));
         Server.Sent("GET", reactions).Should().ContainSingle("only that message's reactions are read");
-        Server.Sent("GET", $"{Space}/threads/{threadId}/messages").Should().ContainSingle("the conversation is not read again");
+        Server.Sent("GET", $"{Space}/threads/{threadId}/messages/page").Should().ContainSingle("the conversation is not read again");
     }
 
     [Fact]

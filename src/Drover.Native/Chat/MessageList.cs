@@ -639,9 +639,9 @@ public sealed class MessageList : Grid
             return;
         }
 
-        if (list.HasEarlier && scroller.VerticalOffset < scroller.ViewportHeight && !HasFocus(earlier))
+        if (list.CanReachEarlier && scroller.VerticalOffset < scroller.ViewportHeight && !HasFocus(earlier))
         {
-            _ = list.ShowEarlier();
+            _ = list.ReachEarlier();
         }
         else if (list.Later > 0 && scroller.VerticalOffset > scroller.ScrollableHeight - scroller.ViewportHeight && !HasFocus(newest))
         {
@@ -654,7 +654,7 @@ public sealed class MessageList : Grid
     // After a draw is laid out, the page may still end too near the reader: one step did not fill a view.
     private void QueueExtend()
     {
-        if (extendQueued || model is not { } list || (!list.HasEarlier && list.Later == 0))
+        if (extendQueued || model is not { } list || (!list.CanReachEarlier && list.Later == 0))
         {
             return;
         }

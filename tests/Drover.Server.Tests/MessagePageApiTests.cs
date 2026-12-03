@@ -3,7 +3,8 @@ namespace Drover.Server.Tests;
 /// <summary>
 /// Reading a long conversation a page at a time, over real PostgreSQL: a page starts where a turn starts, the
 /// pending messages come with the newest page and a refresh of the loaded range, each page says whether more comes
-/// before it, and the tool events of only the runs asked for. The whole reads are unchanged.
+/// before it, a cursor is a message id that survives a deletion before it, and the tool events of only the runs
+/// asked for. The whole reads are unchanged.
 /// </summary>
 public sealed class MessagePageApiTests(PostgresServer postgres) : ServerTestBase(postgres)
 {
@@ -47,10 +48,10 @@ public sealed class MessagePageApiTests(PostgresServer postgres) : ServerTestBas
     [Fact]
     public async Task An_earlier_page_has_no_pending_messages_and_the_first_page_says_nothing_comes_before_it()
     {
-        var (client, spaceId, threadId, _) = await SeedConversation();
+        var (client, spaceId, threadId, seeded) = await SeedConversation();
 
-        var middle = await Page(client, spaceId, threadId, "before=6&limit=1");
-        var first = await Page(client, spaceId, threadId, "before=4&limit=50");
+        var middle = await Page(client, spaceId, threadId, $"before={seeded.At(6)}&limit=1");
+        var first = await Page(client, spaceId, threadId, $"before={seeded.At(4)}&limit=50");
 
         middle.Messages.Select(Words).Should().Equal("4", "5");
         middle.HasEarlier.Should().BeTrue();
@@ -60,17 +61,54 @@ public sealed class MessagePageApiTests(PostgresServer postgres) : ServerTestBas
     }
 
     [Fact]
-    public async Task A_page_from_a_position_holds_everything_after_it_with_the_pending_messages()
+    public async Task A_page_from_a_message_holds_everything_after_it_with_the_pending_messages()
     {
-        var (client, spaceId, threadId, _) = await SeedConversation();
+        var (client, spaceId, threadId, seeded) = await SeedConversation();
 
-        var fromSix = await Page(client, spaceId, threadId, "from=6");
-        var fromStart = await Page(client, spaceId, threadId, "from=1");
+        var fromSix = await Page(client, spaceId, threadId, $"from={seeded.At(6)}");
+        var fromStart = await Page(client, spaceId, threadId, $"from={seeded.At(1)}");
 
         fromSix.Messages.Select(Words).Should().Equal("6", "7", "8", "9", "10", "11", "Pending 1", "Pending 2");
         fromSix.HasEarlier.Should().BeTrue();
         fromStart.Messages.Should().HaveCount(13);
         fromStart.HasEarlier.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_page_around_a_message_starts_at_its_turn_and_one_the_conversation_does_not_show_is_not_found()
+    {
+        var (client, spaceId, threadId, seeded) = await SeedConversation();
+
+        var aroundEight = await Page(client, spaceId, threadId, $"around={seeded.At(8)}");
+        var aroundOpening = await Page(client, spaceId, threadId, $"around={seeded.At(6)}");
+
+        aroundEight.Messages.Select(Words).Should().Equal("6", "7", "8", "9", "10", "11", "Pending 1", "Pending 2");
+        aroundEight.HasEarlier.Should().BeTrue();
+        aroundOpening.Messages.Select(Words).Should().Equal(aroundEight.Messages.Select(Words));
+        (await client.Get($"{PagePath(spaceId, threadId)}?around={seeded.ElevenVersions[0]}")).StatusCode
+            .Should().Be(HttpStatusCode.NotFound, "a version that was left is not in the conversation shown");
+        (await client.Get($"{PagePath(spaceId, threadId)}?around={Guid.CreateVersion7()}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task A_deletion_before_a_cursor_moves_positions_and_the_cursor_still_names_the_same_message()
+    {
+        var (client, spaceId, threadId, seeded) = await SeedConversation();
+        var newest = await Page(client, spaceId, threadId, "limit=3");
+        var oldest = newest.Messages[0];
+
+        var deleted = await client.Delete($"{Space(spaceId)}/threads/{threadId}/messages/{seeded.At(1)}");
+        var again = await Page(client, spaceId, threadId, $"from={oldest.Id}");
+        var before = await Page(client, spaceId, threadId, $"before={oldest.Id}&limit=50");
+
+        deleted.StatusCode.Should().Be(HttpStatusCode.OK, await deleted.Content.ReadAsStringAsync(Token));
+        again.Messages.Select(Words).Should().Equal(newest.Messages.Select(Words), "the range read is read again whole");
+        again.Messages[0].Position.Should().Be(oldest.Position - 1, "every message after the deleted one moved up a place");
+        before.Messages.Select(Words).Should().Equal("2", "3", "4", "5");
+        before.Messages.Select(message => message.Id).Should().NotIntersectWith(again.Messages.Select(message => message.Id));
+        (await client.Get($"{PagePath(spaceId, threadId)}?from={seeded.At(1)}")).StatusCode
+            .Should().Be(HttpStatusCode.NotFound, "a deleted message is no cursor");
+        (await client.Get($"{PagePath(spaceId, threadId)}?before={seeded.At(1)}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]
@@ -85,7 +123,9 @@ public sealed class MessagePageApiTests(PostgresServer postgres) : ServerTestBas
 
         whole.Select(Words).Should().Equal("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "Pending 1", "Pending 2");
         whole[10].Versions.Should().Equal(seeded.ElevenVersions);
-        (await client.Get($"{PagePath(spaceId, threadId)}?before=6&from=2")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await client.Get($"{PagePath(spaceId, threadId)}?before={seeded.At(6)}&from={seeded.At(2)}")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await client.Get($"{PagePath(spaceId, threadId)}?from={seeded.At(6)}&around={seeded.At(2)}")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await client.Get($"{PagePath(spaceId, threadId)}?from=6")).StatusCode.Should().Be(HttpStatusCode.BadRequest, "a cursor is a message id");
         (await client.Get($"{PagePath(spaceId, threadId)}?limit=0")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await client.Get(PagePath(spaceId, Guid.CreateVersion7()))).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await asOutsider.Get(PagePath(spaceId, threadId))).StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -106,6 +146,35 @@ public sealed class MessagePageApiTests(PostgresServer postgres) : ServerTestBas
         page.Messages.Should().HaveCount(ConversationPages.MostMessages);
         page.Messages[0].Position.Should().Be(31);
         page.HasEarlier.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_turn_longer_than_the_server_reaches_back_is_cut()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var bot = await CreateBot(client, alice.SpaceId);
+        var main = await OpenMain(client, alice.SpaceId, bot.Id);
+        var seeded = await SeedMessages(
+            alice.SpaceId,
+            alice.UserId,
+            bot.Id,
+            main.Id,
+            [MessageRole.User, .. Enumerable.Repeat(MessageRole.Assistant, ConversationPages.MostMessages + 29)],
+            shelvedAt: null,
+            pending: 0);
+        var last = ConversationPages.MostMessages + 30;
+
+        var newest = await Page(client, alice.SpaceId, main.Id, "limit=50");
+        var before = await Page(client, alice.SpaceId, main.Id, $"before={seeded.At(last)}&limit=50");
+        var around = await Page(client, alice.SpaceId, main.Id, $"around={seeded.At(last)}");
+
+        newest.Messages.Should().HaveCount(ConversationPages.MostMessages, "the bot's long stretch has no person's message to start at");
+        newest.Messages[0].Position.Should().Be(31);
+        newest.HasEarlier.Should().BeTrue();
+        before.Messages.Select(message => message.Position).Should().Equal(Enumerable.Range(30, ConversationPages.MostMessages).Select(position => (int?)position));
+        around.Messages[0].Position.Should().Be(31);
+        around.HasEarlier.Should().BeTrue();
     }
 
     #endregion
@@ -134,12 +203,17 @@ public sealed class MessagePageApiTests(PostgresServer postgres) : ServerTestBas
         var onlySecond = await GetFor<List<RunEventResponse>>(client, $"{path}?runs={second}");
         var both = await GetFor<List<RunEventResponse>>(client, $"{path}?runs={second},{first}");
         var elsewhere = await GetFor<List<RunEventResponse>>(client, $"{Space(alice.SpaceId)}/threads/{other.Id}/tool-events?runs={first}");
+        var handedDown = await SeedHandedDownCall(alice.SpaceId, alice.UserId, first, other.Id);
+        var firstTree = await GetFor<List<RunEventResponse>>(client, $"{path}?runs={first}");
+        var secondTree = await GetFor<List<RunEventResponse>>(client, $"{path}?runs={second}");
 
         all.Select(found => found.RunId).Distinct().Should().Equal(first, second);
         onlySecond.Should().NotBeEmpty();
         onlySecond.Should().OnlyContain(found => found.RunId == second);
         both.Should().BeEquivalentTo(all, options => options.WithStrictOrdering(), "the runs come oldest first however they were named");
         elsewhere.Should().BeEmpty("a run of another thread is not this thread's");
+        firstTree.Select(found => found.RunId).Distinct().Should().Equal([first, handedDown], "a root run comes with the work it handed down");
+        secondTree.Should().NotContain(found => found.RunId == handedDown);
         (await client.Get($"{path}?runs=not-a-run")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await client.Get($"{path}?runs={tooMany}")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
@@ -182,6 +256,7 @@ public sealed class MessagePageApiTests(PostgresServer postgres) : ServerTestBas
         var started = DateTimeOffset.UtcNow.AddMinutes(-30);
         Guid? parentId = null;
         List<Guid> versions = [];
+        List<Guid> shown = [];
 
         Message Placed(int position, string words, DateTimeOffset at) => new()
         {
@@ -210,6 +285,7 @@ public sealed class MessagePageApiTests(PostgresServer postgres) : ServerTestBas
 
             var message = Placed(position, $"{position}", started.AddSeconds(position + 2));
             db.Messages.Add(message);
+            shown.Add(message.Id);
             if (position == shelvedAt)
             {
                 versions.Add(message.Id);
@@ -234,7 +310,48 @@ public sealed class MessagePageApiTests(PostgresServer postgres) : ServerTestBas
         }
 
         await work.Commit(Token);
-        return new(versions);
+        return new(versions, shown);
+    }
+
+    // A run the first run handed work to, in another thread, with one tool call in its log.
+    private async Task<Guid> SeedHandedDownCall(Guid spaceId, Guid userId, Guid rootRunId, Guid childThreadId)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantContext>().Set(spaceId, userId);
+        await using var work = await scope.ServiceProvider.GetRequiredService<TenantScope>().Begin(Token);
+        var db = scope.ServiceProvider.GetRequiredService<DroverDbContext>();
+        var root = await db.Runs.AsNoTracking().SingleAsync(run => run.Id == rootRunId, Token);
+        var call = await db.RunEvents.AsNoTracking()
+            .Where(stored => stored.RunId == rootRunId && stored.Type == RunEventTypes.ToolRequested)
+            .FirstAsync(Token);
+        var lastSeq = await db.RunEvents.Where(stored => stored.RootRunId == rootRunId).MaxAsync(stored => stored.Seq, Token);
+        var child = new Run
+        {
+            SpaceId = spaceId,
+            ThreadId = childThreadId,
+            BotId = root.BotId,
+            PrincipalUserId = root.PrincipalUserId,
+            Trigger = root.Trigger,
+            ParentRunId = rootRunId,
+            RootRunId = rootRunId,
+            Depth = 1,
+            Status = RunStatus.Completed,
+        };
+        db.Runs.Add(child);
+        db.RunEvents.Add(new RunEvent
+        {
+            SpaceId = spaceId,
+            RootRunId = rootRunId,
+            Seq = lastSeq + 1,
+            CreatedAt = DateTimeOffset.UtcNow,
+            RunId = child.Id,
+            ThreadId = childThreadId,
+            AudienceUserId = call.AudienceUserId,
+            Type = RunEventTypes.ToolRequested,
+            Data = call.Data,
+        });
+        await work.Commit(Token);
+        return child.Id;
     }
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
@@ -307,7 +424,11 @@ public sealed class MessagePageApiTests(PostgresServer postgres) : ServerTestBas
 
     #region Nested Types
 
-    private sealed record Seeded(IReadOnlyList<Guid> ElevenVersions);
+    private sealed record Seeded(IReadOnlyList<Guid> ElevenVersions, IReadOnlyList<Guid> Shown)
+    {
+        // The id of the message shown at the position.
+        public Guid At(int position) => Shown[position - 1];
+    }
 
     #endregion
 }

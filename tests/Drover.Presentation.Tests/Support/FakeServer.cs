@@ -150,15 +150,8 @@ public sealed class FakeServer : HttpMessageHandler
         return live;
     }
 
-    /// <summary>
-    /// The bodies of the requests sent to the address. A thread's messages count the pages of them read, which their
-    /// answer answers.
-    /// </summary>
     public IEnumerable<string> Sent(string method, string path) =>
-        Requests
-            .Where(request => request.Method == method
-                && (request.Path == path || (path.EndsWith("/messages", StringComparison.Ordinal) && request.Path == $"{path}/page")))
-            .Select(request => request.Body);
+        Requests.Where(request => request.Method == method && request.Path == path).Select(request => request.Body);
 
     /// <summary>
     /// A client whose every request lands here. It comes from the client factory, as every client in Drover
@@ -223,6 +216,19 @@ public sealed class FakeServer : HttpMessageHandler
 
     #region Conversation Pages
 
+    // The person's message that opens the turn the index stands in, never more than the server reaches back from the
+    // end of the page.
+    private static int TurnStart(List<MessageResponse> placed, int index, int end)
+    {
+        var floor = Math.Max(0, end - ConversationPages.MostMessages);
+        while (index > floor && index < placed.Count && placed[index].Role != "user")
+        {
+            index--;
+        }
+
+        return index;
+    }
+
     // A thread's messages answer its pages too, cut as the server cuts them, so a test says what a conversation holds
     // once and the screen may read it whole or a page at a time.
     private static async Task<HttpResponseMessage> PageOf(HttpResponseMessage whole, Uri address, CancellationToken cancellationToken)
@@ -233,31 +239,24 @@ public sealed class FakeServer : HttpMessageHandler
         }
 
         var messages = await whole.Content.ReadFromJsonAsync<List<MessageResponse>>(json, cancellationToken) ?? [];
-        var query = System.Web.HttpUtility.ParseQueryString(address.Query);
-        int? Read(string name) => int.TryParse(query[name], CultureInfo.InvariantCulture, out var value) ? value : null;
-        var (before, from, limit) = (Read("before"), Read("from"), Read("limit") ?? 50);
+        var query = HttpUtility.ParseQueryString(address.Query);
+        Guid? Cursor(string name) => Guid.TryParse(query[name], out var id) ? id : null;
+        var (before, from, around) = (Cursor("before"), Cursor("from"), Cursor("around"));
+        var limit = int.TryParse(query["limit"], CultureInfo.InvariantCulture, out var asked) ? asked : 50;
         List<MessageResponse> placed = [.. messages.Where(message => message.Position is not null)];
         List<MessageResponse> pending = [.. messages.Where(message => message.Position is null)];
-        List<MessageResponse> page;
-
-        if (from is { } start)
+        var cursor = (before ?? from ?? around) is { } named ? placed.FindIndex(message => message.Id == named) : placed.Count;
+        if (cursor < 0)
         {
-            page = [.. placed.Where(message => message.Position >= start), .. pending];
-        }
-        else
-        {
-            List<MessageResponse> candidates = [.. placed.Where(message => before is null || message.Position < before)];
-            var first = Math.Max(0, candidates.Count - Math.Min(limit, ConversationPages.MostMessages));
-            while (first > 0 && candidates[first].Role != "user")
-            {
-                first--;
-            }
-
-            page = [.. candidates.Skip(first), .. before is null ? pending : []];
+            return new(HttpStatusCode.NotFound);
         }
 
-        var oldest = page.FirstOrDefault(message => message.Position is not null)?.Position ?? from;
-        var earlier = oldest is { } edge && placed.Any(message => message.Position < edge);
+        var first = from is not null ? cursor
+            : around is not null ? TurnStart(placed, cursor, cursor + 1)
+            : TurnStart(placed, Math.Max(0, cursor - Math.Min(limit, ConversationPages.MostMessages)), cursor);
+        var end = before is null ? placed.Count : cursor;
+        List<MessageResponse> page = [.. placed.Skip(first).Take(end - first), .. before is null ? pending : []];
+        var earlier = first > 0;
         return new(HttpStatusCode.OK) { Content = JsonContent.Create(new MessagePageResponse(page, earlier), options: json) };
     }
 

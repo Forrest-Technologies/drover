@@ -28,7 +28,7 @@ public static class ThreadEndpoints
         threads.MapGet("/{threadId:guid}/messages", ListMessages).WithName("ListMessages");
         threads.MapGet("/{threadId:guid}/messages/page", ListMessagePage)
             .WithName("ListMessagePage")
-            .WithSummary("One page of the conversation, oldest first: the newest page, or the one before the position in before, at least limit messages and widened back to the person's message that opens its first turn. With from, the conversation from that position on. The newest page and a from page end with the pending messages.");
+            .WithSummary("One page of the conversation, oldest first. Cursors are message ids. The newest page, or the one before the message in before: at least limit messages, widened back to the person's message that opens its first turn, never more than 200 messages back. With from, the conversation from that message on; with around, from the turn that message stands in on. A page that reaches the end ends with the pending messages. 404 when a cursor names no message of the conversation shown.");
         threads.MapGet("/{threadId:guid}/summary", GetConversationSummary)
             .WithName("GetConversationSummary")
             .WithSummary("The server's running summary of a main thread. Text is null until one is written, and always for a side chat.");
@@ -232,15 +232,16 @@ public static class ThreadEndpoints
 
     private static async Task<Results<Ok<MessagePageResponse>, NotFound, ProblemHttpResult>> ListMessagePage(
         Guid threadId,
-        int? before,
-        int? from,
+        Guid? before,
+        Guid? from,
+        Guid? around,
         int? limit,
         HttpContext context,
         ThreadService threads)
     {
-        if (before is not null && from is not null)
+        if (new[] { before, from, around }.Count(cursor => cursor is not null) > 1)
         {
-            return TypedResults.Problem(title: "Ask for a page before a position or from one, not both.", statusCode: StatusCodes.Status400BadRequest);
+            return TypedResults.Problem(title: "Ask for a page by one of before, from, and around.", statusCode: StatusCodes.Status400BadRequest);
         }
 
         if (limit is < 1)
@@ -248,7 +249,7 @@ public static class ThreadEndpoints
             return TypedResults.Problem(title: "limit is at least 1.", statusCode: StatusCodes.Status400BadRequest);
         }
 
-        var page = await threads.ListMessagePage(threadId, before, from, limit ?? DefaultMessagePage, context.RequestAborted);
+        var page = await threads.ListMessagePage(threadId, before, from, around, limit ?? DefaultMessagePage, context.RequestAborted);
         if (page is null)
         {
             return TypedResults.NotFound();

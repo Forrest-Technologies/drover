@@ -69,6 +69,9 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     // first one read.
     private bool hasEarlier;
 
+    // The message a link last asked to be read around, so a link to one the conversation does not show is asked once.
+    private Guid? soughtMoment;
+
     // The conversation as last worked out, and what it was worked out from, so asking again with nothing changed
     // costs nothing.
     private BuildInputs? builtFrom;
@@ -308,8 +311,9 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
     private bool Busy => Working && run?.Status is not "waiting";
 
-    // The position of the first message read; the conversation is read again from there.
-    private int? OldestPosition => stored.Select(message => message.Position).FirstOrDefault(position => position is not null);
+    // The first message read; the conversation is read again from there. An id, never a position: deleting a
+    // message moves every message after it up a place, and an id still names the same message.
+    private Guid? OldestId => stored.FirstOrDefault(message => message.Position is not null)?.Id;
 
     private bool CanEditBot => session.Space?.Role is "owner" or "admin";
 
@@ -426,6 +430,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         history = [];
         historyRuns = [];
         hasEarlier = false;
+        soughtMoment = null;
         thread = null;
         Composer.OpenConversation();
 
@@ -611,7 +616,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         Guid? activeRunId,
         CancellationToken cancellationToken)
     {
-        if (runIds.Count == 0)
+        List<Guid> ended = [.. runIds.Where(runId => runId != activeRunId)];
+        if (ended.Count == 0)
         {
             return new([], []);
         }
@@ -619,12 +625,12 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         try
         {
             List<RunEventResponse> events = [];
-            foreach (var some in runIds.Chunk(ConversationPages.MostToolEventRuns))
+            foreach (var some in ended.Chunk(ConversationPages.MostToolEventRuns))
             {
                 events.AddRange(await api.ListToolEvents(SpaceId, threadId, some, cancellationToken));
             }
 
-            return new(ToolHistory.From(events, activeRunId), [.. runIds.Where(runId => runId != activeRunId)]);
+            return new(ToolHistory.From(events, activeRunId), [.. ended]);
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
@@ -660,10 +666,24 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         return new(page, await ReadToolHistory(threadId, RunsToRead(page.Messages, ended), activeRunId, cancellationToken));
     }
 
-    private Task<MessagePageResponse> ReadLoadedMessages(Guid threadId, CancellationToken cancellationToken = default) =>
-        OldestPosition is { } oldest
-            ? api.ListMessagesFrom(SpaceId, threadId, oldest, cancellationToken)
-            : api.ListMessagePage(SpaceId, threadId, null, PageSize, cancellationToken);
+    // When the first message read has left the conversation since, the conversation is read again from its
+    // newest page.
+    private async Task<MessagePageResponse> ReadLoadedMessages(Guid threadId, CancellationToken cancellationToken = default)
+    {
+        if (OldestId is { } oldest)
+        {
+            try
+            {
+                return await api.ListMessagesFrom(SpaceId, threadId, oldest, cancellationToken);
+            }
+            catch (DroverApiException exception) when (exception.StatusCode is HttpStatusCode.NotFound)
+            {
+                logger.LogInformation(exception, "The first message read of thread {ThreadId} has left it; reading its newest page", threadId);
+            }
+        }
+
+        return await api.ListMessagePage(SpaceId, threadId, null, PageSize, cancellationToken);
+    }
 
     // What was read takes the place of what had been read; the tool calls read are added to those already known.
     private void Take(PageRead read)
@@ -693,14 +713,14 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
         try
         {
-            if (thread is not { } shown || !hasEarlier || gone || OldestPosition is not { } oldest)
+            if (thread is not { } shown || !hasEarlier || gone || OldestId is null)
             {
                 return false;
             }
 
-            var page = await api.ListMessagePage(SpaceId, shown.Id, oldest, limit, left);
+            var page = await ReadPageBefore(shown, limit);
             var tools = await ReadToolHistory(shown.Id, RunsToRead(page.Messages, null), shown.ActiveRunId, left);
-            (stored, hasEarlier) = ([.. page.Messages, .. stored], page.HasEarlier);
+            (stored, hasEarlier) = (Joined(page.Messages, stored), page.HasEarlier);
             Take(tools);
             return page.Messages.Count > 0;
         }
@@ -721,15 +741,93 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         }
     }
 
-    // A link to a message the pages read so far do not hold reads further back, a page at a time, until they hold it
-    // or nothing is left before them.
+    // The page before the first message read. When that message has left the conversation since, what was read is
+    // read again first, so the page before is asked of a message still in it.
+    private async Task<MessagePageResponse> ReadPageBefore(ThreadSummary shown, int limit)
+    {
+        try
+        {
+            return await api.ListMessagePage(SpaceId, shown.Id, OldestId, limit, left);
+        }
+        catch (DroverApiException exception) when (exception.StatusCode is HttpStatusCode.NotFound)
+        {
+            logger.LogInformation(exception, "The first message read of thread {ThreadId} has left it; reading it again", shown.Id);
+            Take(await ReadLoaded(shown.Id, shown.ActiveRunId, null, left));
+            return hasEarlier && OldestId is { } oldest
+                ? await api.ListMessagePage(SpaceId, shown.Id, oldest, limit, left)
+                : new([], hasEarlier);
+        }
+    }
+
+    // Earlier messages put in front of later ones. A message in both is kept once, as the later read has it.
+    private static IReadOnlyList<MessageResponse> Joined(IReadOnlyList<MessageResponse> earlier, IReadOnlyList<MessageResponse> later)
+    {
+        var laterIds = later.Select(message => message.Id).ToHashSet();
+        return [.. earlier.Where(message => !laterIds.Contains(message.Id)), .. later];
+    }
+
+    // A link to a message the pages read so far do not hold reads the conversation from the turn it stands in on, in
+    // one request. Each link is asked once: a message the conversation does not show is not asked for again.
     private async Task ReachMoment()
     {
-        while (parameters.Moment is { } moment && !ReadOnly && hasEarlier && stored.All(message => message.Id != moment)
-            && await LoadEarlier(ConversationPages.MostMessages))
+        if (parameters.Moment is not { } moment || moment == soughtMoment || ReadOnly || thread is null
+            || stored.Any(message => message.Id == moment))
         {
+            return;
+        }
+
+        soughtMoment = moment;
+        try
+        {
+            await timelineGate.WaitAsync(left);
+        }
+        catch (OperationCanceledException) when (left.IsCancellationRequested)
+        {
+            logger.LogDebug("Stopped waiting to read around a message of thread {ThreadId}", thread?.Id);
+            return;
+        }
+
+        try
+        {
+            if (thread is not { } shown || gone || stored.Any(message => message.Id == moment))
+            {
+                return;
+            }
+
+            var page = await api.ListMessagesAround(SpaceId, shown.Id, moment, left);
+            var tools = await ReadToolHistory(shown.Id, RunsToRead(page.Messages, null), shown.ActiveRunId, left);
+            (stored, hasEarlier) = Reached(page);
+            Take(tools);
             Changed();
         }
+        catch (DroverApiException exception) when (exception.StatusCode is HttpStatusCode.NotFound)
+        {
+            logger.LogInformation(exception, "Message {MessageId} is not in the conversation thread {ThreadId} shows", moment, thread?.Id);
+        }
+        catch (OperationCanceledException) when (left.IsCancellationRequested)
+        {
+            logger.LogDebug("Stopped reading around a message of thread {ThreadId}", thread?.Id);
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(exception, "The messages around {MessageId} in thread {ThreadId} could not be read", moment, thread?.Id);
+            toasts.Show($"The linked message could not be loaded. {Failures.Sentence(exception, "Check that the server is running.")}", ToastKind.Error);
+        }
+        finally
+        {
+            timelineGate.Release();
+        }
+    }
+
+    // The conversation read from a linked message's turn on, which runs to its end, joined to what was read so it
+    // stays one stretch without a gap: what was read before the page stays in front of it.
+    private (IReadOnlyList<MessageResponse> Stored, bool HasEarlier) Reached(MessagePageResponse page)
+    {
+        var ids = page.Messages.Select(message => message.Id).ToHashSet();
+        List<MessageResponse> before = [.. stored.TakeWhile(message => !ids.Contains(message.Id))];
+        return before.Count == 0 || before.Count == stored.Count
+            ? (page.Messages, page.HasEarlier)
+            : ([.. before, .. page.Messages], hasEarlier);
     }
 
     // Choosing a model is a quiet option: when what it may choose cannot be read, the conversation reads and answers

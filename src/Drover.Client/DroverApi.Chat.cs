@@ -132,24 +132,35 @@ public sealed partial class DroverApi
 
     /// <summary>
     /// One page of the conversation, oldest first: the newest one, with the messages still pending, or the one
-    /// before the position <paramref name="before"/>. It holds at least <paramref name="limit"/> messages, up to what
-    /// the server allows, and starts where a turn starts.
+    /// before the message <paramref name="before"/>. It holds at least <paramref name="limit"/> messages, up to what
+    /// the server allows, and starts where a turn starts. Not found when <paramref name="before"/> has left the
+    /// conversation.
     /// </summary>
     public Task<MessagePageResponse> ListMessagePage(
         Guid spaceId,
         Guid threadId,
-        int? before,
+        Guid? before,
         int limit,
         CancellationToken cancellationToken = default) =>
         Get<MessagePageResponse>(
-            before is { } position
-                ? $"{Space(spaceId)}/threads/{threadId}/messages/page?before={position}&limit={limit}"
+            before is { } beforeId
+                ? $"{Space(spaceId)}/threads/{threadId}/messages/page?before={beforeId}&limit={limit}"
                 : $"{Space(spaceId)}/threads/{threadId}/messages/page?limit={limit}",
             cancellationToken);
 
-    /// <summary>The conversation from the position <paramref name="from"/> on, with the messages still pending.</summary>
-    public Task<MessagePageResponse> ListMessagesFrom(Guid spaceId, Guid threadId, int from, CancellationToken cancellationToken = default) =>
+    /// <summary>
+    /// The conversation from the message <paramref name="from"/> on, with the messages still pending. Not found when
+    /// that message has left the conversation.
+    /// </summary>
+    public Task<MessagePageResponse> ListMessagesFrom(Guid spaceId, Guid threadId, Guid from, CancellationToken cancellationToken = default) =>
         Get<MessagePageResponse>($"{Space(spaceId)}/threads/{threadId}/messages/page?from={from}", cancellationToken);
+
+    /// <summary>
+    /// The conversation from the turn the message <paramref name="around"/> stands in on, with the messages still
+    /// pending. Not found when that message is not in the conversation shown.
+    /// </summary>
+    public Task<MessagePageResponse> ListMessagesAround(Guid spaceId, Guid threadId, Guid around, CancellationToken cancellationToken = default) =>
+        Get<MessagePageResponse>($"{Space(spaceId)}/threads/{threadId}/messages/page?around={around}", cancellationToken);
 
     /// <summary>
     /// The tool events of the thread's runs, each run's oldest first, already redacted. Feed them to

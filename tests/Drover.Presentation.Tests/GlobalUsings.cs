@@ -21,6 +21,7 @@ global using System.Text.RegularExpressions;
 global using System.Threading;
 global using System.Threading.Channels;
 global using System.Threading.Tasks;
+global using System.Web;
 global using System.Xml.Linq;
 global using AwesomeAssertions;
 global using Drover.Adapters.OpenAICompatible;

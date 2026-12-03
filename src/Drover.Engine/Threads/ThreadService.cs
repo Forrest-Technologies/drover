@@ -364,15 +364,19 @@ public sealed class ThreadService(
             : [.. await messages.ListMessages(threadId, cancellationToken), .. await messages.ListPendingMessages(threadId, cancellationToken)];
 
     /// <summary>
-    /// One page of the thread's messages, or null when the caller may not see the thread. With
-    /// <paramref name="from"/>, the conversation from that position on; otherwise at least <paramref name="limit"/>
-    /// messages before <paramref name="before"/>, from the person's message that opens the first turn among them, so
-    /// a turn is never cut. The newest page, and a page from a position, end with the messages still pending.
+    /// One page of the thread's messages, or null when the caller may not see the thread or the message a cursor names
+    /// is not in the conversation shown. The cursors are message ids, never positions: a deletion renumbers every
+    /// message after it, and an id still names the same message. With <paramref name="from"/>, the conversation from
+    /// that message on; with <paramref name="around"/>, from the turn that message stands in on; otherwise at least
+    /// <paramref name="limit"/> messages before <paramref name="before"/>, from the person's message that opens the
+    /// first turn among them. A page reaches back at most <see cref="ConversationPages.MostMessages"/> messages for its
+    /// turn. Every page that reaches the end of the conversation ends with the messages still pending.
     /// </summary>
     public async Task<MessagePage?> ListMessagePage(
         Guid threadId,
-        int? before,
-        int? from,
+        Guid? before,
+        Guid? from,
+        Guid? around,
         int limit,
         CancellationToken cancellationToken)
     {
@@ -381,12 +385,20 @@ public sealed class ThreadService(
             return null;
         }
 
-        var page = from is { } start
-            ? await messages.ListFrom(threadId, start, cancellationToken)
-            : await messages.ListPage(threadId, before, Math.Clamp(limit, 1, ConversationPages.MostMessages), cancellationToken);
-        return before is null
-            ? page with { Messages = [.. page.Messages, .. await messages.ListPendingMessages(threadId, cancellationToken)] }
-            : page;
+        var page = (from, around) switch
+        {
+            ({ } fromId, _) => await messages.ListFrom(threadId, fromId, cancellationToken),
+            (_, { } aroundId) => await messages.ListAround(threadId, aroundId, ConversationPages.MostMessages, cancellationToken),
+            _ => await messages.ListPage(
+                threadId,
+                before,
+                Math.Clamp(limit, 1, ConversationPages.MostMessages),
+                ConversationPages.MostMessages,
+                cancellationToken),
+        };
+        return page is null || before is not null
+            ? page
+            : page with { Messages = [.. page.Messages, .. await messages.ListPendingMessages(threadId, cancellationToken)] };
     }
 
     /// <summary>
