@@ -157,6 +157,7 @@ public sealed class MessageList : Grid
                 column.InvalidateArrange();
                 scroller.InvalidateArrange();
                 scroller.UpdateLayout();
+                SemanticTree.PutBack(scroller);
                 KeepFoot();
             });
         };
