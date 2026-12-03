@@ -190,7 +190,7 @@ public sealed class ThreadService(
         CancellationToken cancellationToken,
         Guid? projectId = null)
     {
-        if (await bots.FindBot(botId, cancellationToken) is not { Status: BotStatus.Active })
+        if (await bots.FindMessageableBot(botId, cancellationToken) is null)
         {
             return null;
         }

@@ -97,8 +97,8 @@ public sealed partial class RunService
 
     private async Task<ReferenceResolution> ResolveMentionedBot(Guid botId, CancellationToken cancellationToken)
     {
-        var bot = await bots.FindBot(botId, cancellationToken);
-        return bot is { Status: BotStatus.Active }
+        var bot = await bots.FindMessageableBot(botId, cancellationToken);
+        return bot is not null
             ? new ReferenceResolution(new BotMentionPart(bot.Id, bot.Name), null)
             : new ReferenceResolution(null, "You cannot mention a bot you cannot message.");
     }

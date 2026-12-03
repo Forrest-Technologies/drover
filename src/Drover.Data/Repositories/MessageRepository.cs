@@ -47,6 +47,63 @@ public sealed class MessageRepository(DroverDbContext db)
         return latest;
     }
 
+    /// <summary>
+    /// The user and assistant messages before <paramref name="before"/>, oldest first. A pending message follows all
+    /// placed messages and is ordered against other pending messages by the same keys as
+    /// <see cref="ListPendingMessages"/>.
+    /// </summary>
+    public async Task<IReadOnlyList<Message>> ListMessagesBefore(
+        Guid threadId,
+        Message before,
+        int count,
+        CancellationToken cancellationToken)
+    {
+        var placed = db.Messages
+            .AsNoTracking()
+            .Where(message => message.ThreadId == threadId
+                && message.Position != null
+                && message.ShelvedAt == null
+                && !message.Withheld
+                && (message.Role == MessageRole.User || message.Role == MessageRole.Assistant));
+
+        if (before.Position is { } position)
+        {
+            var latest = await placed
+                .Where(message => message.Position < position)
+                .OrderByDescending(message => message.Position)
+                .Take(count)
+                .ToListAsync(cancellationToken);
+            latest.Reverse();
+            return latest;
+        }
+
+        var priorPlaced = await placed
+            .OrderByDescending(message => message.Position)
+            .Take(count)
+            .ToListAsync(cancellationToken);
+        priorPlaced.Reverse();
+        var pendingCandidates = await db.Messages
+            .AsNoTracking()
+            .Where(message => message.ThreadId == threadId
+                && message.Position == null
+                && message.ShelvedAt == null
+                && !message.Withheld
+                && (message.Role == MessageRole.User || message.Role == MessageRole.Assistant)
+                && message.CreatedAt <= before.CreatedAt
+                && message.Id != before.Id)
+            .OrderByDescending(message => message.CreatedAt)
+            .ThenByDescending(message => message.Id)
+            .Take(count + 1)
+            .ToListAsync(cancellationToken);
+        var priorPending = pendingCandidates
+            .Where(message =>
+                message.CreatedAt < before.CreatedAt
+                || message.CreatedAt == before.CreatedAt && message.Id.CompareTo(before.Id) < 0)
+            .OrderBy(message => message.CreatedAt)
+            .ThenBy(message => message.Id);
+        return [.. priorPlaced.Concat(priorPending).TakeLast(count)];
+    }
+
     /// <summary>Recent private conversation text for a scheduled review, excluding routine messages and replies.</summary>
     public async Task<IReadOnlyList<Message>> ListLatestReviewMessages(
         Guid threadId,
