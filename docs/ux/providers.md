@@ -104,6 +104,7 @@ A kind each person signs in to (the server marks it `SignIn`) is one more entry 
 | Waiting | "Finish signing in in your browser." | "Cancel" (`Quiet`) |
 | Done | "Signed in as {account}. Your bots can use your {Name} plan." (the person's own account) | none; "Continue" on the setup step |
 | Cancelled or refused | "Sign-in was cancelled." | "Continue with {Name}" |
+| Cancel pressed after approval started saving or the attempt ended | "This sign-in already ended or is finishing. Check Models for the result." | "Continue with {Name}" |
 | Plan use not allowed | the server's "ChatGPT signed you in but did not allow plan use. Try again and allow it." | "Continue with {Name}" |
 | Took over 10 minutes | "Sign-in took too long." | "Continue with {Name}" |
 | Listener could not start | "DroverHand could not listen for the sign-in on this device. Close other apps that are signing in and try again." | "Try again" |
