@@ -3223,7 +3223,17 @@ async function checkMessageReply(page, width, theme) {
         await page.screenshot({ path: path.join(pictures, `reply-draft-${index}-${width}-${theme}.png`) });
         await focusWhenSettled(page, field, 'Message to Sample bot');
         await page.keyboard.press('Escape');
-        await remove.waitFor({ state: 'detached' });
+        await remove.waitFor({ state: 'detached' }).catch(async cause => {
+            await page.screenshot({ path: path.join(pictures, `reply-escape-failed-${index}-${width}-${theme}.png`) });
+            const state = await page.evaluate(() => ({
+                focus: document.activeElement?.outerHTML,
+                composer: [...document.querySelectorAll('[aria-label="Message to Sample bot"]')]
+                    .map(element => ({ id: element.id, value: element.value })),
+                quote: [...document.querySelectorAll('[aria-label="Remove quote"]')]
+                    .map(element => ({ id: element.id, display: getComputedStyle(element).display })),
+            }));
+            throw new Error(`Escape did not remove the reply quote: ${JSON.stringify(state)}`, { cause });
+        });
 
         const bounds = await messageBounds(text);
         const x = bounds.x + bounds.width / 2;
