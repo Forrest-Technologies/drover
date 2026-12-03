@@ -4559,6 +4559,25 @@ function pushLookEvents(events) {
 }
 
 /**
+ * Waits for a reaction chip, and when it never comes says what the page showed instead: a picture of it, the buttons the
+ * page names and what holds the keyboard focus, so a run that fails here can be read without running it again.
+ */
+async function waitForReactionChip(page, name, width, theme) {
+    try {
+        await page.getByRole('button', { name, exact: true }).waitFor({ state: 'attached', timeout: 10000 });
+    } catch (error) {
+        await page.screenshot({ path: path.join(pictures, `conversation-reactions-missing-${name.split(',')[0].toLowerCase()}-${width}-${theme}.png`) });
+        const seen = await page.evaluate(() => ({
+            focus: document.activeElement ? `${document.activeElement.tagName} ${document.activeElement.getAttribute('aria-label') ?? ''}`.trim() : null,
+            buttons: [...document.querySelectorAll('[role="button"],button')].map(node => node.getAttribute('aria-label') ?? node.textContent?.trim() ?? '')
+                .filter(text => text && text.length < 60).slice(-40),
+            menuItems: [...document.querySelectorAll('[role="menuitem"]')].map(node => node.getAttribute('aria-label') ?? node.textContent?.trim()),
+        }));
+        throw new Error(`The chip "${name}" never appeared at ${width}px in ${theme}. The page showed ${JSON.stringify(seen)}.`, { cause: error });
+    }
+}
+
+/**
  * The reaction bar in the message menu and the chips under a message: opening by a long press and by Shift+F10,
  * moving along the bar, good replacing bad, a chip removing a reaction, a failed save rolling back, and a reload.
  */
@@ -4605,7 +4624,7 @@ async function checkReactions(page, width, theme) {
     await love.first().waitFor({ state: 'visible', timeout: 5000 });
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('Enter');
-    await page.getByRole('button', { name: 'Good, you', exact: true }).waitFor({ state: 'attached', timeout: 10000 });
+    await waitForReactionChip(page, 'Good, you', width, theme);
     await love.first().waitFor({ state: 'hidden', timeout: 5000 });
 
     await page.mouse.click(personBox.x + personBox.width / 2, personBox.y + personBox.height / 2);
@@ -4617,7 +4636,7 @@ async function checkReactions(page, width, theme) {
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('Enter');
-    await page.getByRole('button', { name: 'Bad, you', exact: true }).waitFor({ state: 'attached', timeout: 10000 });
+    await waitForReactionChip(page, 'Bad, you', width, theme);
     assert.equal(await page.getByRole('button', { name: 'Good, you', exact: true }).count(), 0,
         'Choosing bad removed good');
     await page.screenshot({ path: path.join(pictures, `conversation-reactions-pressed-${width}-${theme}.png`) });
