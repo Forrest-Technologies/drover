@@ -420,6 +420,7 @@ jobs:
       - name: Check browser text selection routing
         run: node --test scripts/check-native-text-selection.mjs
       - name: Publish browser, warnings are errors
+        id: publish
         run: dotnet publish src/Drover.Native -f net11.0-browserwasm -p:DroverNativeTargetFrameworks=net11.0-browserwasm -c Release -warnaserror -o artifacts/native
       - name: Check native dependency licenses
         env:
@@ -428,13 +429,32 @@ jobs:
           dotnet tool restore
           dotnet tool run nuget-license -- -i Drover.Native.slnx -t -a licenses/allowed.json -mapping licenses/url-mappings.json -override licenses/allowed-exceptions.json -err
       - name: Prepare the browser-test runtime
+        id: runtime
         run: |
           dotnet build tests/Drover.Presentation.Tests -c Release -warnaserror
           pwsh tests/Drover.Presentation.Tests/bin/Release/net11.0/playwright.ps1 install --with-deps chromium
+      - name: Make the animated look fixture from a synthetic portrait
+        # Runs the server's own cut-out, puppet and sheet composer on a drawn portrait, and writes the result for the
+        # animated look scenes below. Only the fixture test runs (it does nothing unless DROVER_LOOK_FIXTURE_OUT is set).
+        # It must not hold up the scenes after it, so a failure here shows on this step and again, with the reason, when the
+        # look scenes find no fixture.
+        id: look-fixture
+        continue-on-error: true
+        env:
+          DROVER_LOOK_FIXTURE_OUT: ${{ runner.temp }}/look-fixture
+        run: dotnet test --project tests/Drover.Engine.Tests -c Release -- --filter-class 'Drover.Engine.Tests.Bots.AnimatedLookFixtureTests'
       - name: Exercise the trimmed publish under the server CSP
         run: node scripts/check-native-browser.mjs artifacts/native/wwwroot
       - name: Record a message, read a reply aloud and hold a scripted call with Chromium's fake microphone
         run: node scripts/check-native-voice.mjs artifacts/native/wwwroot artifacts/native-voice
+      - name: Exercise the animated look scenes
+        # A run of its own, so the scenes above, which stop at the first failure, cannot keep it from running, and it
+        # cannot hide their result: it only runs when the publish and the browser runtime are there to use.
+        id: look-scenes
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' && steps.runtime.outcome == 'success' }}
+        env:
+          DROVER_LOOK_FIXTURE_DIR: ${{ runner.temp }}/look-fixture
+        run: node scripts/check-native-browser.mjs artifacts/native/wwwroot --look-only artifacts/look-screenshots
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: browser-screens
         if: always()
@@ -449,12 +469,20 @@ jobs:
           name: browser-voice-screens
           path: artifacts/native-voice
           if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: look-screens
+        if: always()
+        with:
+          name: look-screenshots
+          path: artifacts/look-screenshots
+          if-no-files-found: error
 
       - name: Link browser screenshots
-        if: always() && (steps.browser-screens.outputs.artifact-url != '' || steps.browser-voice-screens.outputs.artifact-url != '')
+        if: always() && (steps.browser-screens.outputs.artifact-url != '' || steps.browser-voice-screens.outputs.artifact-url != '' || steps.look-screens.outputs.artifact-url != '')
         env:
           BROWSER_URL: ${{ steps.browser-screens.outputs.artifact-url }}
           VOICE_URL: ${{ steps.browser-voice-screens.outputs.artifact-url }}
+          LOOK_URL: ${{ steps.look-screens.outputs.artifact-url }}
         run: |
           {
             printf '### Screenshots\n\n'
@@ -463,6 +491,9 @@ jobs:
             fi
             if [[ -n "$VOICE_URL" ]]; then
               printf -- '- [Browser voice and call checks](%s)\n' "$VOICE_URL"
+            fi
+            if [[ -n "$LOOK_URL" ]]; then
+              printf -- '- [Animated look: the fixture, its sheet and the scenes](%s)\n' "$LOOK_URL"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 

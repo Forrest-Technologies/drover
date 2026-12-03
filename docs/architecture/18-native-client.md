@@ -343,6 +343,22 @@ once and holds its last frame, `Rest` holds one still frame, reduced motion show
 below 24 px the avatar shows one still frame. The frame is chosen from the real time elapsed, so a slow redraw skips frames and does not slow the loop, and the player restarts only when the state or the sheet really changes. A sheet is drawn with no plate on a square clip, and `Shape` is `Square` by default. The frame clock is in `AvatarCanvas.cs`, the file the interface rule
 allows to move.
 
+**Checks.** The animated look is seen in a run of the browser check of its own: `node scripts/check-native-browser.mjs
+artifacts/native/wwwroot --look-only [folder]`. It is a separate run so that the other scenes, which stop at the first
+failure, cannot keep it from running or its pictures from being kept, and it hides none of their results. It shows the
+finished look from a fixture, not the 16 px sample the other scenes use: a synthetic portrait made in
+`tests/Drover.Engine.Tests/Bots` (never shipped), run through the real cut-out, puppet and sheet composer at the largest
+self-hosted edge. `AnimatedLookFixtureTests` writes the fixture to the folder named by `DROVER_LOOK_FIXTURE_OUT` and does
+nothing when that is not set; the check reads the folder named by `DROVER_LOOK_FIXTURE_DIR` and, without it, skips the
+look scenes with a message. Four scenes run at 1280 and 360 px in both themes: `look-editor-sheet` (the 96 px head with
+`States` open), `look-conversation-working` (the head thinking, then writing), `look-conversation-waiting` (waiting for
+approval) and `look-conversation-reduced-motion` (reduced motion asked for at startup). Each measures the head from
+pictures of the page: the share of the box that is drawn (unlike the page, and with skin tones), that the four corners of a
+plate-less head match the page beside them, that at least three different pictures are taken of a head at work and exactly
+one of a head with reduced motion, and that the head's accessible name says the state. The pictures, the measurements
+(`look-measurements.json`), the portrait, its cut-out, the sheet and its contact strip are the `look-screenshots` artifact
+of the `browser` job.
+
 Pictures are read once for the whole app. `AvatarPictures` shares a read already under way, bounds the bytes read, decodes on a worker thread within a pixel bound, and keeps the pictures within a count and a pixel total, dropping the least recently used (`PictureLedger`). A picture that cannot be read is not kept, so its avatar draws the seeded character and a later try reads it again.
 
 ### Rules a control follows

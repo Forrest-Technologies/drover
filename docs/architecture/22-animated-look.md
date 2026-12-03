@@ -55,3 +55,30 @@ The cut-out has alpha and no plate, so dark and light work with no change. The `
 | Failed | The last reply failed and is still the last word, until 10 minutes after that run ended, and then Idle. |
 
 Between a run and Idle the head is at Rest. `BotLookDriver` decides this from the facts of the conversation and a `TimeProvider`, so it is checked without a clock or a window. The conversation workspace, a chat entry, the timeline lanes and the crew rows use it. The conversation workspace starts a timer for the moment Idle is due. A chat entry, a timeline lane and a crew row have only the facts they were drawn with, so they change to Idle at their next redraw, not on a timer. A failure whose end is not known stays Failed.
+
+## Seeing it
+
+A look is judged by eye as well as by tests, so CI makes a finished one and shows it. The fixture is a drawn portrait
+(`PortraitHead` and its parts in `tests/Drover.Engine.Tests/Bots`: shaded skin, ears, neck and collar, hair with strands and
+a sheen, eyes with irises and catchlights, brows, nose, lips, on a backdrop with grain), encoded as a JPEG at quality 78 and
+decoded again, so the pipeline reads real compression noise. It is a test tool and is never shipped. It goes through
+`PictureCutout`, `LookPuppet` and `SheetComposer` at the largest edge the default self-hosted rules allow (256 px, the
+largest edge the composer offers that fits the file bound). The drawing is seeded, so the same bytes come out every time.
+
+`AnimatedLookFixtureTests` has a test that does nothing unless `DROVER_LOOK_FIXTURE_OUT` names a folder. With it set the
+folder receives `headshot.jpg`, `cutout.png`, `sheet.png`, `sheet.json` (the body the API returns, camelCase) and `strip.png`
+(the contact strip of every state). Another test, always on, checks that the portrait is drawn the same every time and that
+the cut-out keeps the head and drops the backdrop.
+
+The browser check shows that fixture in the four look scenes of `scripts/check-native-browser.mjs --look-only` (see
+"Animated looks" in `18-native-client.md` for the scenes and what each measures). The `browser` job in
+`.github/workflows/native.yml` makes the fixture with the fixture test, runs the look scenes as a step of their own, and
+uploads the `look-screenshots` artifact: the scene pictures, the frames the check took, the measurements and the fixture's
+own files. The fixture step needs the Engine test project, so it builds that project and starts its Postgres container,
+which the whole project shares as an assembly fixture; that is the cost of running the real pipeline.
+
+One limit of the cut-out shows in these pictures. `PictureCutout` grows the backdrop from the border by colour distance, so
+a backdrop with a strong vignette (a light centre falling to a dark edge) or soft glows inside the frame leaves a ragged halo
+or patches of backdrop around the head. The fixture's backdrop is a mild fade for that reason; a photograph with a strong
+vignette would show the halo, and the preview's `This picture has a background.` note is the person's cue to try another
+picture.

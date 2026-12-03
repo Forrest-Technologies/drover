@@ -555,7 +555,7 @@ public sealed class AnimatedLookImageTests
     private static int Brightness(SKColor colour) => colour.Red + colour.Green + colour.Blue;
 
     /// <summary>Every state's frames in a row, one row to a state, on a mid grey so the alpha shows.</summary>
-    private static byte[] ContactStrip(PictureCut cut, int edge)
+    internal static byte[] ContactStrip(PictureCut cut, int edge)
     {
         var head = SheetComposer.HeadFor(cut);
         var cell = edge / 2;

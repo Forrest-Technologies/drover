@@ -5,16 +5,35 @@
 // With DROVER_LIVE_ORIGIN set to a running Drover server, it instead captures each scene of the JSON file
 // DROVER_LIVE_SCENES against that server's real data, signed in as DROVER_LIVE_EMAIL / DROVER_LIVE_PASSWORD when given:
 // <scene>-<width>-<theme>.png under the folder in argv[2]. See captureLive at the end of this file.
+//
+// With --look-only (after the published folder, and an optional folder for the pictures, default artifacts/look-screenshots)
+// it runs only the animated look scenes, in a run of its own so the other scenes cannot hold them up: the editor with the
+// finished sheet, a conversation at work, one waiting for approval, and one with reduced motion. They need the fixture
+// that tests/Drover.Engine.Tests/Bots/AnimatedLookFixtureTests writes (headshot.jpg, sheet.png, sheet.json, and
+// cutout.png and strip.png to show with them) when DROVER_LOOK_FIXTURE_OUT names a folder; give that folder here as
+// DROVER_LOOK_FIXTURE_DIR. Without DROVER_LOOK_FIXTURE_DIR the look scenes are skipped with a message and the run ends
+// well. With it set and the files missing, they fail. The other scenes keep the 16 pixel sample sheet and never read it.
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const published = path.resolve(process.argv[2] ?? 'artifacts/native/wwwroot');
-const pictures = path.resolve(process.argv[3] ?? 'artifacts/native-smoke');
+const lookOnly = process.argv.includes('--look-only');
+const positional = process.argv.slice(2).filter(argument => !argument.startsWith('--'));
+const published = path.resolve(positional[0] ?? 'artifacts/native/wwwroot');
+const pictures = path.resolve(positional[1] ?? (lookOnly ? 'artifacts/look-screenshots' : 'artifacts/native-smoke'));
+const lookFixtureDirectory = process.env.DROVER_LOOK_FIXTURE_DIR;
+if (lookOnly && !lookFixtureDirectory) {
+    process.stdout.write('Skipping the animated look scenes: DROVER_LOOK_FIXTURE_DIR is not set. Run the gated test '
+        + 'Drover.Engine.Tests.Bots.AnimatedLookFixtureTests with DROVER_LOOK_FIXTURE_OUT=<folder>, then set '
+        + 'DROVER_LOOK_FIXTURE_DIR to that folder.\n');
+    process.exit(0);
+}
+// The finished animated look the look scenes show, made by the server's own pipeline from a synthetic portrait.
+const lookFixture = lookOnly ? await readLookFixture(path.resolve(lookFixtureDirectory)) : null;
 const webRoot = published;
 const { chromium } = await import(process.env.DROVER_PLAYWRIGHT ?? path.join(repository, 'tests/Drover.Presentation.Tests/bin/Release/net11.0/.playwright/package/index.mjs'));
 if (process.env.DROVER_LIVE_ORIGIN) {
@@ -39,6 +58,15 @@ const server = http.createServer(async (request, response) => {
         sendApprovalEvents(response, [...approvalInitialEvents, ...approvalAnswerEvents].filter(event => event.seq > after));
         approvalStreams.add(response);
         response.on('close', () => approvalStreams.delete(response));
+        return;
+    }
+    if (pathname === `/api/spaces/${spaceId}/runs/${lookRunId}/events`) {
+        response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+        response.flushHeaders();
+        const after = Number(request.headers['last-event-id'] ?? 0);
+        sendApprovalEvents(response, [...lookInitialEvents, ...lookLaterEvents].filter(event => event.seq > after));
+        lookStreams.add(response);
+        response.on('close', () => lookStreams.delete(response));
         return;
     }
     const relative = pathname.replace(/^\//, '');
@@ -93,6 +121,8 @@ const sampleSheet = {
         'Talking', 'Yes', 'No', 'Excited', 'Curious', 'Sorry',
     ].map(state => [state, [{ frame: 0, milliseconds: 500 }]])),
 };
+// The look scenes show the finished animated look from the fixture. Every other scene keeps the 16 pixel sample above.
+const lookAvatar = lookFixture ? { fileId: lookPictureFileId, sheetFileId, sheet: lookFixture.sheet } : null;
 const connectionId = '0196f1a0-0000-7000-8000-000000000003';
 const modelSignInAttemptId = '0196f1a0-0000-7000-8000-000000000073';
 const fastConnectionId = '0196f1a0-0000-7000-8000-000000000013';
@@ -364,6 +394,39 @@ const sendApprovalEvents = (response, events) => {
         response.write(`id: ${event.seq}\ndata: ${JSON.stringify(event)}\n\n`);
     }
 };
+// A conversation with a run in flight, for the look scenes: the person's question, and a reply that arrives as events.
+// The scene sends the bot's words after the reasoning, so its head is seen thinking and then writing.
+const lookRunId = '0196f1a0-0000-7000-8000-000000000051';
+const lookReplyId = '0196f1a0-0000-7000-8000-000000000052';
+const lookMessages = [{
+    id: '0196f1a0-0000-7000-8000-000000000053', threadId: thread.id, position: 1, role: 'user',
+    authorUserId: person.userId, parts: [{ kind: 'text', text: 'Please draft a short note for tomorrow.' }],
+    createdAt: thread.lastActivityAt,
+}];
+const lookRun = { ...heldRun, id: lookRunId, rootRunId: lookRunId, status: 'running', lastEventSeq: 3 };
+const lookEvent = (seq, type, data) => ({
+    seq, runId: lookRunId, type, data: JSON.stringify(data), createdAt: '2026-11-18T00:00:01Z',
+});
+const lookInitialEvents = [
+    lookEvent(1, 'run.started', { status: 'running', reason: null, error: null, attempt: 1, usage: null }),
+    lookEvent(2, 'step.started', { step: 1, messageId: lookReplyId }),
+    lookEvent(3, 'message.delta', {
+        kind: 'reasoning', text: 'Choosing what the note should open with. ', messageId: lookReplyId, partIndex: 0,
+    }),
+];
+let lookLaterEvents = [];
+const lookStreams = new Set();
+// What the look scenes measured, written beside their pictures, and the scenes that failed. A failed scene does not stop
+// the others, so the pictures of every scene that could be taken are kept; the run fails at the end.
+const lookReport = [];
+const lookFailures = [];
+// Thresholds sit well below what the fixture gives (a drawn share of about 0.25 to 0.35 and a skin share of about 0.12 at 24
+// to 96 px, on both themes), so only a head that is missing, a flat disc or a picture with its backdrop fail them.
+const lookDrawnShare = 0.12;
+const lookSkinShare = 0.03;
+const lookCornerTolerance = 8;
+const lookFilmMilliseconds = 1200;
+const lookFilmLimit = 8000;
 
 const usage = {
     botId, botName: bot.name, model: bot.model, own: { cost: 1.23, inputTokens: 120, outputTokens: 45 }, children: [],
@@ -567,9 +630,20 @@ const nativeProjectScreens = [
 const errors = [];
 try {
     await fs.mkdir(pictures, { recursive: true });
+    if (lookFixture) {
+        // The fixture is part of what a person looks at: the portrait, its cut-out, the sheet, and the sheet's frames.
+        await Promise.all([
+            fs.writeFile(path.join(pictures, 'headshot.jpg'), lookFixture.headshot),
+            fs.writeFile(path.join(pictures, 'cutout.png'), lookFixture.cutout),
+            fs.writeFile(path.join(pictures, 'sheet.png'), lookFixture.sheetPng),
+            fs.writeFile(path.join(pictures, 'sheet.json'), lookFixture.sheetJson),
+            fs.writeFile(path.join(pictures, 'strip.png'), lookFixture.strip),
+        ]);
+    }
     for (const theme of ['dark', 'light']) {
         for (const width of [1280, 360]) {
-            const context = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
+            // The look scenes choose their own motion setting for each page they open, so they start with no preference.
+            const context = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: lookOnly ? 'no-preference' : 'reduce', serviceWorkers: 'block' });
             await context.route('https://auth.example.test/**', route => route.fulfill({
                 contentType: 'text/html',
                 body: '<!DOCTYPE html><title>Sample sign-in</title>',
@@ -684,6 +758,8 @@ try {
             // The account already keeps the look this device runs, as a second device would find it.
             let accountAppearance = { themeId: 'front-office', mode: theme, accent: 'theme' };
             let current;
+            // The bot as the look scenes show it: with the finished animated look, where the others have none.
+            const lookBot = () => lookAvatar && current?.startsWith('look-') ? { ...bot, avatar: lookAvatar } : bot;
             let cardAnsweredElsewhere = false;
             let heldRoute;
             let botCreates = 0;
@@ -857,8 +933,8 @@ try {
                     await route.fulfill({ status: 201, json: bot });
                     return;
                 }
-                else if (address.endsWith('/bots')) { body = current === 'meet-bot-empty' ? [] : current === 'conversation-unusable-tool-request' ? [bot, helperBot] : [bot]; }
-                else if (address.endsWith(`/bots/${botId}`)) { body = bot; }
+                else if (address.endsWith('/bots')) { body = current === 'meet-bot-empty' ? [] : current === 'conversation-unusable-tool-request' ? [bot, helperBot] : [lookBot()]; }
+                else if (address.endsWith(`/bots/${botId}`)) { body = lookBot(); }
                 else if (address.endsWith(`/bots/${botId}/initiative`)) { body = initiative; }
                 else if (address.endsWith('/look/options')) {
                     const hasImageModel = current !== 'bot-look-missing' && current !== 'bot-look-blocked';
@@ -879,6 +955,9 @@ try {
                     body = { ...botDetail, acceptsBotRequests };
                     if (current === 'bot-look-animated') {
                         body.avatar = { fileId: lookPictureFileId, sheetFileId, sheet: sampleSheet };
+                    }
+                    if (current === 'look-editor-sheet') {
+                        body.avatar = lookAvatar;
                     }
                     if (current === 'bot-editor-scroll-tools' || current === 'bot-editor-scroll-routines') {
                         body.instructions = longBotInstructions;
@@ -937,7 +1016,11 @@ try {
                 }
                 else if (address.endsWith(`/threads/${sideLinkThread.id}`)) { body = sideLinkThread; }
                 else if (address.endsWith('/main-thread') || address.endsWith(`/threads/${thread.id}`)) {
-                    body = current === 'conversation-approval' ? { ...thread, activeRunId: approvalRunId } : thread;
+                    body = current === 'conversation-approval' || current === 'look-conversation-waiting'
+                        ? { ...thread, activeRunId: approvalRunId }
+                        : current === 'look-conversation-working' || current === 'look-conversation-reduced-motion'
+                            ? { ...thread, activeRunId: lookRunId }
+                            : thread;
                 }
                 else if ([thread.id, sideLinkThread.id].some(id => address === `/api/spaces/${spaceId}/threads/${id}/models`)
                     && method === 'GET') {
@@ -1013,6 +1096,15 @@ try {
                     return;
                 }
                 else if (address.endsWith(`/files/${sheetFileId}`) || address.endsWith(`/files/${lookPictureFileId}`)) {
+                    if (lookFixture && current?.startsWith('look-')) {
+                        const sheetRequested = address.endsWith(`/files/${sheetFileId}`);
+                        await route.fulfill({
+                            status: 200,
+                            contentType: sheetRequested ? 'image/png' : 'image/jpeg',
+                            body: sheetRequested ? lookFixture.sheetPng : lookFixture.headshot,
+                        });
+                        return;
+                    }
                     await route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(samplePng, 'base64') });
                     return;
                 }
@@ -1143,6 +1235,11 @@ try {
                     await route.fulfill({ contentType: 'text/event-stream', body: `id: 1\ndata: ${JSON.stringify(started)}\n\n` });
                     return;
                 }
+                else if (address.endsWith(`/runs/${lookRunId}`)) { body = lookRun; }
+                else if (address.endsWith(`/runs/${lookRunId}/events`)) {
+                    await route.continue();
+                    return;
+                }
                 else if (address.endsWith(`/runs/${approvalRunId}`)) { body = approvalRun; }
                 else if (address.endsWith(`/runs/${approvalRunId}/events`)) {
                     await route.continue();
@@ -1218,7 +1315,9 @@ try {
                         : current === 'conversation-unusable-tool-request'
                             ? (unusableRegenerateRequests > 0 ? unusableMessages.slice(0, 3) : unusableMessages)
                             : current === 'conversation-search' ? searchMessages
-                                : current === 'conversation-approval' ? approvalMessages : messages;
+                                : current === 'conversation-approval' || current === 'look-conversation-waiting' ? approvalMessages
+                                    : current === 'look-conversation-working' || current === 'look-conversation-reduced-motion' ? lookMessages
+                                        : messages;
                 }
                 else if (address.endsWith('/messages')) { body = current === 'conversation-search' ? searchMessages : messages; }
                 else if (address.endsWith(`/bots/${botId}/files`)) { body = exchangedFiles; }
@@ -1395,6 +1494,12 @@ try {
                 else { await route.fulfill({ status: 404, body: '' }); return; }
                 await route.fulfill({ json: body });
             });
+            if (lookOnly) {
+                await checkLookScenes(page, width, theme, name => { current = name; });
+                progress(`look scenes ${width} ${theme}`);
+                await context.close();
+                continue;
+            }
             current = 'bot-editor-scroll-tools';
             const visibleTools = page.getByRole('group', { name: 'Every tool in Built in for Sample bot', exact: true });
             await checkBotSectionKeepsPosition(page, 'Tools', 'Tools, 1 allowed · 1 ask first', visibleTools);
@@ -2194,8 +2299,16 @@ try {
             await context.close();
         }
     }
+    if (lookOnly) {
+        assert.equal(lookFailures.length, 0,
+            `${lookFailures.length} animated look scene(s) failed:\n${lookFailures.join('\n\n')}`);
+        process.stdout.write(`Animated look scenes: ${lookReport.length} measurements, pictures in ${pictures}\n`);
+    }
     assert.equal(errors.length, 0, errors.join('\n'));
 } finally {
+    if (lookOnly) {
+        await fs.writeFile(path.join(pictures, 'look-measurements.json'), `${JSON.stringify(lookReport, null, 2)}\n`).catch(() => { });
+    }
     progress('closing the browser');
     await browser.close();
     await new Promise(resolve => server.close(resolve));
@@ -3856,6 +3969,372 @@ async function checkApprovalKeepsPosition(page, width, theme) {
     approvalStreams.forEach(stream => stream.end());
     process.stdout.write(`approval position ${width} ${theme}: passed\n`);
     progress(`approval position ${width} ${theme}`);
+}
+
+/**
+ * Reads what AnimatedLookFixtureTests wrote: the portrait, its cut-out, the sheet and the body that describes the sheet,
+ * and the contact strip of its frames. A folder that is named but incomplete is a failure, not a skip.
+ */
+async function readLookFixture(directory) {
+    const read = async name => {
+        try {
+            return await fs.readFile(path.join(directory, name));
+        } catch (cause) {
+            throw new Error(`The animated look fixture has no ${name} in ${directory}. Run the Drover.Engine.Tests test `
+                + `AnimatedLookFixtureTests with DROVER_LOOK_FIXTURE_OUT=${directory} first.`, { cause });
+        }
+    };
+    const sheetJson = await read('sheet.json');
+    const sheet = JSON.parse(sheetJson.toString('utf8'));
+    assert.ok(sheet.frameWidth > 0 && Object.keys(sheet.states ?? {}).length > 0,
+        `The fixture's sheet.json describes frames of ${sheet.frameWidth} px and ${Object.keys(sheet.states ?? {}).length} states.`);
+    return {
+        sheet,
+        sheetJson,
+        sheetPng: await read('sheet.png'),
+        headshot: await read('headshot.jpg'),
+        cutout: await read('cutout.png'),
+        strip: await read('strip.png'),
+    };
+}
+
+// The animated look scenes. Each opens the app afresh (so the motion setting is read at startup, as it is for a person),
+// waits by polling for what the scene is about, then measures the head from pictures of the page: what share of the box is
+// drawn, whether the cut-out is clear at the corners, whether the frames change, and what the head's accessible name says.
+// Their thresholds are declared with the look fixtures above the browser run, which is where the scenes are called from.
+async function checkLookScenes(page, width, theme, select) {
+    const analyser = await page.context().newPage();
+    const scenes = [
+        ['look-editor-sheet', checkLookEditor],
+        ['look-conversation-working', checkLookWorking],
+        ['look-conversation-waiting', checkLookWaiting],
+        ['look-conversation-reduced-motion', checkLookReducedMotion],
+    ];
+    try {
+        for (const [scene, run] of scenes) {
+            select(scene);
+            lookLaterEvents = [];
+            approvalAnswerEvents = [];
+            approvalDecisions = [];
+            try {
+                await run({ page, analyser, width, theme, scene });
+                process.stdout.write(`${scene} ${width} ${theme}: passed\n`);
+            } catch (error) {
+                lookFailures.push(`${scene} at ${width}px in ${theme}: ${error?.message ?? error}`);
+                process.stdout.write(`${scene} ${width} ${theme}: FAILED, ${String(error?.message ?? error).split('\n')[0]}\n`);
+                await page.screenshot({ path: path.join(pictures, `${scene}-failed-${width}-${theme}.png`) }).catch(() => { });
+            } finally {
+                lookStreams.forEach(stream => stream.end());
+                approvalStreams.forEach(stream => stream.end());
+            }
+            progress(`${scene} ${width} ${theme}`);
+        }
+    } finally {
+        await analyser.close();
+    }
+}
+
+async function openLookScene({ page, scene }, address, motion) {
+    await page.emulateMedia({ reducedMotion: motion });
+    await page.goto(`${origin}${address}`);
+    await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+    await page.getByRole('heading', { name: 'Sample bot', exact: true }).first().waitFor({ state: 'attached', timeout: 30000 });
+    progress(`${scene} opened`);
+}
+
+/** Calls read until accept likes what it returns, then returns that; on timeout the last thing read is in the message. */
+async function pollLook(page, what, read, accept, timeout = 30000) {
+    const deadline = Date.now() + timeout;
+    let last;
+    for (;;) {
+        try {
+            last = await read();
+            if (accept(last)) {
+                return last;
+            }
+        } catch (error) {
+            last = `${error?.message ?? error}`;
+        }
+
+        if (Date.now() >= deadline) {
+            throw new Error(`Waited ${timeout / 1000} s for ${what}, and last saw ${JSON.stringify(last)}.`);
+        }
+
+        await page.waitForTimeout(100);
+    }
+}
+
+/** Every animated head the page names, top to bottom, with where it stands. */
+async function readLookHeads(page) {
+    const heads = await page.evaluate(() => [...document.querySelectorAll('[aria-label*="animated look"]')].map(node => {
+        const box = node.getBoundingClientRect();
+        return { name: node.getAttribute('aria-label'), x: box.x, y: box.y, width: box.width, height: box.height };
+    }).filter(head => head.width > 0 && head.height > 0));
+    return heads.sort((one, other) => one.y - other.y || one.x - other.x);
+}
+
+/** The head in the conversation's header: the topmost one, which must stand near the top of the page. */
+function headerHead(heads) {
+    return heads.find(head => head.y < 140 && head.width >= 40 && head.width <= 56);
+}
+
+function headStates(heads) {
+    return heads.map(head => head.name);
+}
+
+/**
+ * The head's box, measured from a picture of the page with a few pixels around it. The picture is decoded in a separate,
+ * blank page with createImageBitmap and a canvas, so no dependency is needed and the app's own page is left alone.
+ */
+async function measureLookHead({ page, analyser }, head) {
+    const margin = 4;
+    const viewport = page.viewportSize();
+    const box = { x: Math.round(head.x), y: Math.round(head.y), width: Math.round(head.width), height: Math.round(head.height) };
+    const clip = {
+        x: Math.max(0, box.x - margin),
+        y: Math.max(0, box.y - margin),
+    };
+    clip.width = Math.min(viewport.width, box.x + box.width + margin) - clip.x;
+    clip.height = Math.min(viewport.height, box.y + box.height + margin) - clip.y;
+    const picture = await page.screenshot({ clip });
+    return analyser.evaluate(analyseHeadPicture, {
+        base64: picture.toString('base64'),
+        inner: { x: box.x - clip.x, y: box.y - clip.y, width: box.width, height: box.height },
+    });
+}
+
+// Runs in the blank analyser page, so it uses nothing from this file.
+async function analyseHeadPicture({ base64, inner }) {
+    const bytes = Uint8Array.from(atob(base64), character => character.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(bitmap, 0, 0);
+    const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+    const left = inner.x;
+    const top = inner.y;
+    const right = inner.x + inner.width - 1;
+    const bottom = inner.y + inner.height - 1;
+    if (left < 3 || top < 3 || right + 3 >= bitmap.width || bottom + 3 >= bitmap.height) {
+        throw new Error(`The head stands too close to the edge of the page to compare it with the page beside it: ${JSON.stringify({ inner, picture: [bitmap.width, bitmap.height] })}.`);
+    }
+
+    const at = (x, y) => {
+        const index = ((y * bitmap.width) + x) * 4;
+        return [data[index], data[index + 1], data[index + 2]];
+    };
+    const spread = (one, other) => Math.max(Math.abs(one[0] - other[0]), Math.abs(one[1] - other[1]), Math.abs(one[2] - other[2]));
+    // The page beside the box, diagonally outside each corner, and the box's own corner pixels.
+    const outside = [at(left - 2, top - 2), at(right + 2, top - 2), at(left - 2, bottom + 2), at(right + 2, bottom + 2)];
+    const inside = [at(left, top), at(right, top), at(left, bottom), at(right, bottom)];
+    const page = [0, 1, 2].map(channel => Math.round(outside.reduce((sum, pixel) => sum + pixel[channel], 0) / outside.length));
+    let drawn = 0;
+    let skin = 0;
+    for (let y = top; y <= bottom; y++) {
+        for (let x = left; x <= right; x++) {
+            const [red, green, blue] = at(x, y);
+            if (spread([red, green, blue], page) > 24) {
+                drawn++;
+            }
+
+            const high = Math.max(red, green, blue);
+            const low = Math.min(red, green, blue);
+            if (red > 95 && green > 40 && blue > 20 && high - low > 15 && Math.abs(red - green) > 15 && red > green && red > blue) {
+                skin++;
+            }
+        }
+    }
+
+    const pixels = inner.width * inner.height;
+    return {
+        drawn: drawn / pixels,
+        skin: skin / pixels,
+        corners: inside.map((pixel, index) => spread(pixel, outside[index])),
+        page,
+    };
+}
+
+function percent(share) {
+    return `${(share * 100).toFixed(1)}%`;
+}
+
+/** Measures the head until it has been drawn (the picture loads after the page does), then asserts what was measured. */
+async function assertLookHeadDrawn(context, readHead, label, { clear }) {
+    const { scene, width, theme } = context;
+    let measured;
+    await pollLook(context.page, `${label} to be drawn with skin tones`, async () => {
+        const head = await readHead();
+        measured = { head, ...await measureLookHead(context, head) };
+        return measured;
+    }, found => found.drawn >= lookDrawnShare && found.skin >= lookSkinShare, 30000).catch(error => {
+        throw new Error(`${label} was not drawn: its box differs from the page in ${percent(measured?.drawn ?? 0)} of its pixels `
+            + `(at least ${percent(lookDrawnShare)} expected) and has skin tones in ${percent(measured?.skin ?? 0)} `
+            + `(at least ${percent(lookSkinShare)} expected). ${error.message}`);
+    });
+    if (clear) {
+        assert.ok(measured.corners.every(spread => spread <= lookCornerTolerance),
+            `${label} is not cut out: its four corners differ from the page just outside by ${JSON.stringify(measured.corners)} levels `
+            + `(at most ${lookCornerTolerance} expected), so a backdrop is showing.`);
+    }
+
+    lookReport.push({ scene, width, theme, label, head: measured.head, drawn: measured.drawn, skin: measured.skin, corners: measured.corners });
+    return measured;
+}
+
+/**
+ * Pictures of the head's box taken about every 70 ms for at least 1.2 s. With moving set it goes on, up to 8 s, until three
+ * different pictures have been seen; without it, it takes the whole 1.2 s. The first few different pictures are kept.
+ */
+async function filmLookHead(page, head, moving) {
+    const clip = { x: Math.round(head.x), y: Math.round(head.y), width: Math.round(head.width), height: Math.round(head.height) };
+    const seen = new Map();
+    const started = Date.now();
+    let captures = 0;
+    for (;;) {
+        const picture = await page.screenshot({ clip });
+        captures++;
+        const hash = createHash('sha1').update(picture).digest('hex');
+        if (!seen.has(hash)) {
+            seen.set(hash, picture);
+        }
+
+        const elapsed = Date.now() - started;
+        if (elapsed >= lookFilmMilliseconds && (!moving || seen.size >= 3)) {
+            break;
+        }
+
+        if (elapsed >= lookFilmLimit) {
+            break;
+        }
+
+        await page.waitForTimeout(70);
+    }
+
+    return { captures, distinct: seen.size, milliseconds: Date.now() - started, pictures: [...seen.values()] };
+}
+
+async function saveLookFilm({ scene, width, theme }, name, film) {
+    for (const [index, picture] of film.pictures.slice(0, 4).entries()) {
+        await fs.writeFile(path.join(pictures, `${scene}-${name}-frame-${index + 1}-${width}-${theme}.png`), picture);
+    }
+}
+
+async function assertLookMoves(context, readHead, label, name) {
+    const film = await filmLookHead(context.page, await readHead(), true);
+    await saveLookFilm(context, name, film);
+    lookReport.push({ scene: context.scene, width: context.width, theme: context.theme, label: `${label} frames`, captures: film.captures, distinct: film.distinct, milliseconds: film.milliseconds });
+    assert.ok(film.distinct >= 3,
+        `${label} should change over time, but ${film.captures} pictures taken over ${film.milliseconds} ms showed only ${film.distinct} different `
+        + `(at least 3 expected).`);
+}
+
+async function lookScreenshot({ page, scene, width, theme }, name = '') {
+    await page.screenshot({ path: path.join(pictures, `${scene}${name}-${width}-${theme}.png`) });
+}
+
+// Reads the header head until its accessible name ends with the state's words.
+function headerNamed(context, suffix) {
+    return pollLook(context.page, `the header head's name to end with "${suffix}"`,
+        async () => headerHead(await readLookHeads(context.page)),
+        head => head?.name.endsWith(suffix));
+}
+
+async function checkLookEditor(context) {
+    const { page } = context;
+    await openLookScene(context, `/bots/${botId}?section=look`, 'no-preference');
+    const states = page.getByRole('button', { name: 'States', exact: true });
+    await states.waitFor({ state: 'attached', timeout: 30000 });
+    await states.dispatchEvent('click');
+    await page.getByRole('button', { name: 'Play again', exact: true }).first().waitFor({ state: 'attached', timeout: 15000 });
+    // The big head in the editor is the one 96 px wide. It may sit below the first screen, so the page is scrolled to it.
+    const readBig = async () => {
+        for (let attempt = 0; attempt < 12; attempt++) {
+            const heads = await readLookHeads(page);
+            const big = heads.find(head => head.width >= 90);
+            if (!big) {
+                throw new Error(`no head 96 px wide among ${JSON.stringify(headStates(heads))}`);
+            }
+
+            if (big.y >= 0 && big.y + big.height <= page.viewportSize().height) {
+                return big;
+            }
+
+            await page.mouse.move(page.viewportSize().width / 2, page.viewportSize().height / 2);
+            await page.mouse.wheel(0, big.y < 0 ? -200 : 200);
+            await page.waitForTimeout(150);
+        }
+
+        throw new Error('the 96 px head could not be scrolled into view');
+    };
+    await assertLookHeadDrawn(context, readBig, 'The 96 px head in the editor', { clear: true });
+    const heads = await readLookHeads(page);
+    lookReport.push({ scene: context.scene, width: context.width, theme: context.theme, label: 'heads named on the page', names: headStates(heads) });
+    await lookScreenshot(context);
+}
+
+async function checkLookWorking(context) {
+    const { page } = context;
+    await openLookScene(context, `/talk/${botId}`, 'no-preference');
+    const header = async () => headerHead(await readLookHeads(page));
+    await headerNamed(context, ', thinking');
+    await assertLookHeadDrawn(context, header, 'The header head while thinking', { clear: true });
+    await assertLookMoves(context, header, 'The header head while thinking', 'thinking');
+    const thinkingHeads = await readLookHeads(page);
+    lookReport.push({ scene: context.scene, width: context.width, theme: context.theme, label: 'heads named while thinking', names: headStates(thinkingHeads) });
+    assert.ok(thinkingHeads.some(head => head !== headerHead(thinkingHeads) && head.name.endsWith(', thinking')),
+        `The bot's reply should show a thinking head too, but the heads are named ${JSON.stringify(headStates(thinkingHeads))}.`);
+    await lookScreenshot(context, '-thinking');
+
+    pushLookEvents([lookEvent(4, 'message.delta', {
+        kind: 'text', text: 'Here is a short note for tomorrow. ', messageId: lookReplyId, partIndex: 1,
+    })]);
+    await headerNamed(context, ', writing');
+    await assertLookHeadDrawn(context, header, 'The header head while writing', { clear: true });
+    await assertLookMoves(context, header, 'The header head while writing', 'writing');
+    const writingHeads = await readLookHeads(page);
+    lookReport.push({ scene: context.scene, width: context.width, theme: context.theme, label: 'heads named while writing', names: headStates(writingHeads) });
+    assert.ok(writingHeads.some(head => head !== headerHead(writingHeads) && head.name.endsWith(', writing')),
+        `The bot's reply should show a writing head too, but the heads are named ${JSON.stringify(headStates(writingHeads))}.`);
+    await lookScreenshot(context, '-writing');
+}
+
+async function checkLookWaiting(context) {
+    const { page } = context;
+    await openLookScene(context, `/talk/${botId}`, 'no-preference');
+    const header = async () => headerHead(await readLookHeads(page));
+    await headerNamed(context, ', waiting');
+    await assertLookHeadDrawn(context, header, 'The header head while waiting for approval', { clear: true });
+    await assertLookMoves(context, header, 'The header head while waiting for approval', 'waiting');
+    await page.getByRole('button', { name: 'Approve', exact: true }).first().waitFor({ state: 'attached', timeout: 20000 });
+    lookReport.push({ scene: context.scene, width: context.width, theme: context.theme, label: 'heads named while waiting', names: headStates(await readLookHeads(page)) });
+    await lookScreenshot(context);
+}
+
+async function checkLookReducedMotion(context) {
+    const { page } = context;
+    await openLookScene(context, `/talk/${botId}`, 'reduce');
+    assert.ok(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches),
+        'The page should be asked for reduced motion.');
+    const header = async () => headerHead(await readLookHeads(page));
+    // The state is still told in words, by the head's name, though the head no longer moves.
+    await headerNamed(context, ', thinking');
+    await assertLookHeadDrawn(context, header, 'The header head with reduced motion', { clear: true });
+    const film = await filmLookHead(page, await header(), false);
+    await saveLookFilm(context, 'still', film);
+    lookReport.push({ scene: context.scene, width: context.width, theme: context.theme, label: 'header head frames', captures: film.captures, distinct: film.distinct, milliseconds: film.milliseconds });
+    assert.ok(film.captures >= 5 && film.milliseconds >= lookFilmMilliseconds,
+        `The still head was only pictured ${film.captures} times over ${film.milliseconds} ms.`);
+    assert.equal(film.distinct, 1,
+        `With reduced motion the header head should hold one still frame, but ${film.captures} pictures over ${film.milliseconds} ms `
+        + `showed ${film.distinct} different.`);
+    await lookScreenshot(context);
+}
+
+function pushLookEvents(events) {
+    lookLaterEvents.push(...events);
+    lookStreams.forEach(stream => sendApprovalEvents(stream, events));
 }
 
 /**
