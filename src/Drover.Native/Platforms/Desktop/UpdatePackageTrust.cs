@@ -39,6 +39,8 @@ internal static class UpdatePackageTrust
 
     public const string StaleProblem = "This signed feed is older than one this installation has already verified.";
 
+    public const string PathProblem = "The update download named a file outside its own folder, so it was refused.";
+
     public const string LinkProblem = "The downloaded update is a link, so DroverHand does not read it.";
 
     public const string TimeoutProblem = "The update download took too long and did not stop cleanly.";
@@ -242,6 +244,26 @@ internal static class UpdatePackageTrust
     /// </summary>
     public static Microsoft.Win32.SafeHandles.SafeFileHandle CreatePackage(string path) =>
         File.OpenHandle(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, FileOptions.Asynchronous);
+
+    /// <summary>
+    /// The full path of <paramref name="path"/> when it names a file directly inside <paramref name="folder"/>. A
+    /// package path that leaves the folder, or a download with no folder, is refused, so a file name taken from the
+    /// update feed can never write outside the attempt directory.
+    /// </summary>
+    public static string InFolder(string path, string? folder)
+    {
+        var full = global::System.IO.Path.GetFullPath(path);
+        var parent = global::System.IO.Path.GetDirectoryName(full);
+
+        return folder is not null
+            && string.Equals(
+                parent,
+                global::System.IO.Path.TrimEndingDirectorySeparator(global::System.IO.Path.GetFullPath(folder)),
+                StringComparison.Ordinal)
+            && global::System.IO.Path.GetFileName(full).Length > 0
+            ? full
+            : throw new InvalidDataException(PathProblem);
+    }
 
     /// <summary>True when <paramref name="path"/> names a symbolic link or reparse point, even a broken one.</summary>
     public static bool IsLinkOrReparsePoint(string path)
@@ -566,6 +588,7 @@ internal static class UpdatePackageTrust
         var attempt = global::System.IO.Path.GetFullPath(PrepareAttemptDirectory(downloadRoot));
         activeAttempts[attempt] = 0;
         updater.TmpDownloadFilePath = attempt;
+        downloader?.Folder = attempt;
 
         // The update library's verdict on this attempt. Callbacks for any other attempt are ignored.
         var verdict = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
