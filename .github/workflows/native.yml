@@ -2,6 +2,10 @@ name: Native clients
 
 on:
   pull_request:
+    # Documentation alone cannot change a native build. These checks are not required, so skipping is safe.
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
   push:
     branches: [main, develop]
 

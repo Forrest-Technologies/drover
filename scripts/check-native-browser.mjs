@@ -94,6 +94,7 @@ const sampleSheet = {
     ].map(state => [state, [{ frame: 0, milliseconds: 500 }]])),
 };
 const connectionId = '0196f1a0-0000-7000-8000-000000000003';
+const modelSignInAttemptId = '0196f1a0-0000-7000-8000-000000000073';
 const fastConnectionId = '0196f1a0-0000-7000-8000-000000000013';
 const largeConnectionId = '0196f1a0-0000-7000-8000-000000000023';
 const htmlFileId = '0196f1a0-0000-7000-8000-0000000000f1';
@@ -113,6 +114,11 @@ const providerKinds = [
         signIn: false,
     },
 ];
+const signInKind = {
+    kind: 'sample_plan_signin', displayName: 'Sample plan', keyRule: 'required', addressRule: 'fixed',
+    addressHint: null, keyHint: null, reportsCapabilities: false, namedProviders: [], signIn: true,
+    signInName: 'Sample', usagePage: 'https://auth.example.test/usage', personalPlan: true, signInReturn: null,
+};
 // A server with three kinds and nothing named, so the choice is a segmented control. The third kind is a sample: a
 // required address and an optional key, a kind the client has never heard of.
 const fewProviderKinds = [
@@ -467,6 +473,9 @@ const screens = [
     ['connect-model-few-kinds', '/setup/model', 'Connect a model'],
     ['connect-model-many-kinds', '/setup/model', 'Connect a model'],
     ['connect-model-kinds-failed', '/setup/model', 'Connect a model'],
+    ...['waiting', 'code', 'cancelled', 'already-finishing', 'expired', 'paste', 'paste-refused'].map(state => [
+        `model-sign-in-${state}`, '/setup/model', 'Connect a model',
+    ]),
     ['meet-bot-empty', '/setup/bot', 'Create your first bot'],
     ['bots', '/bots', 'Bots'],
     ['bot-editor', `/bots/${botId}`, 'Sample bot'],
@@ -561,6 +570,10 @@ try {
     for (const theme of ['dark', 'light']) {
         for (const width of [1280, 360]) {
             const context = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
+            await context.route('https://auth.example.test/**', route => route.fulfill({
+                contentType: 'text/html',
+                body: '<!DOCTYPE html><title>Sample sign-in</title>',
+            }));
             await context.addInitScript(theme => {
                 if (window === window.top) {
                     localStorage.setItem('drover.theme', theme);
@@ -645,6 +658,14 @@ try {
                     && message.text().includes('503 (Service Unavailable)')) {
                     // The read of the kinds fails on purpose, so the failed state can be checked.
                     return;
+                } else if (current === 'model-sign-in-already-finishing'
+                    && message.location().url.endsWith(`/model-connections/sign-in/${modelSignInAttemptId}`)
+                    && message.text().includes('409 (Conflict)')) {
+                    return;
+                } else if (current === 'model-sign-in-paste-refused'
+                    && message.location().url.endsWith(`/model-connections/sign-in/${modelSignInAttemptId}/finish`)
+                    && message.text().includes('400 (Bad Request)')) {
+                    return;
                 } else if (current === 'project-missing'
                     && message.location().url === `${origin}/api/spaces/${spaceId}/projects/${projectId}`
                     && message.text().includes('404 (Not Found)')) {
@@ -669,6 +690,8 @@ try {
             let acceptsBotRequests;
             let chosenConversationModel = null;
             let chosenConversationConnection = null;
+            let modelSignInCancels = 0;
+            let modelSignInFinishes = 0;
             // The files the conversation uploaded, in order, by name and bytes: each pasted or dropped file adds one.
             const uploadedFiles = [];
             let projectMoved = false;
@@ -752,7 +775,51 @@ try {
                     await route.fulfill({ status: 503, json: { title: 'Sample: the server is unavailable.', status: 503 } });
                     return;
                 }
-                else if (address === '/api/model-provider-kinds') { body = current === 'connect-model-few-kinds' ? fewProviderKinds : current === 'connect-model-many-kinds' ? manyProviderKinds : providerKinds; }
+                else if (address === '/api/model-provider-kinds') {
+                    body = current.startsWith('model-sign-in-') ? [signInKind]
+                        : current === 'connect-model-few-kinds' ? fewProviderKinds
+                            : current === 'connect-model-many-kinds' ? manyProviderKinds : providerKinds;
+                }
+                else if (address.endsWith('/model-connections/sign-in') && method === 'POST') {
+                    const wait = current === 'model-sign-in-waiting' ? 'return'
+                        : current.includes('paste') ? 'paste' : 'poll';
+                    body = {
+                        attemptId: modelSignInAttemptId,
+                        address: wait === 'poll' ? 'https://auth.example.test/device'
+                            : 'https://auth.example.test/authorize?state=sample',
+                        wait,
+                        code: wait === 'poll' ? 'WXYZ-1234' : null,
+                    };
+                }
+                else if (address.endsWith(`/model-connections/sign-in/${modelSignInAttemptId}/finish`)) {
+                    modelSignInFinishes++;
+                    await route.fulfill({
+                        status: 400,
+                        json: { title: 'The pasted code was refused.', status: 400 },
+                    });
+                    return;
+                }
+                else if (address.endsWith(`/model-connections/sign-in/${modelSignInAttemptId}`)
+                    && method === 'DELETE') {
+                    modelSignInCancels++;
+                    if (current === 'model-sign-in-already-finishing') {
+                        await route.fulfill({
+                            status: 409,
+                            json: {
+                                title: 'This sign-in already ended or is finishing. Check Models for the result.',
+                                status: 409,
+                            },
+                        });
+                    } else {
+                        await route.fulfill({ status: 204 });
+                    }
+                    return;
+                }
+                else if (address.endsWith(`/model-connections/sign-in/${modelSignInAttemptId}`)) {
+                    body = current === 'model-sign-in-expired'
+                        ? { status: 'expired', connection: null, problem: null }
+                        : { status: 'waiting', connection: null, problem: null };
+                }
                 else if (address === decisionPath) {
                     if (current === 'rule-checks-loading') { heldRoute = route; return; }
                     if (method === 'DELETE') {
@@ -1345,6 +1412,10 @@ try {
             for (const [name, address, title, heading = title] of activeScreens) {
                 current = name;
                 const titleBefore = await page.title();
+                if (name.startsWith('model-sign-in-')) {
+                    modelSignInCancels = 0;
+                    modelSignInFinishes = 0;
+                }
                 if (name === 'project' || name === 'project-member') { projectMoved = false; }
                 if (name === 'conversation-load-failed') { conversationLoadRequests = 0; }
                 if (name === 'conversation-reply') { replyMessages = structuredClone(replySources); }
@@ -1362,6 +1433,7 @@ try {
                 if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'rule-checks-member'
                     || name === 'rule-checks-off' || name === 'sentence-rule-no-model' || name === 'sentence-rule-off'
                     || name === 'sentence-rule-reply' || name.startsWith('bot-look-')
+                    || name.startsWith('model-sign-in-')
                     || name === 'conversation-load-failed'
                     || name === 'conversation-picker' || name === 'conversation-quick-replies'
                     || name === 'conversation-card-answer-quote' || name === 'conversation-reply'
@@ -1479,6 +1551,54 @@ try {
                 }
                 if (name === 'conversation-approval') {
                     await page.getByRole('button', { name: 'Approve', exact: true }).first().waitFor({ state: 'attached', timeout: 20000 });
+                }
+                if (name.startsWith('model-sign-in-')) {
+                    await page.evaluate(() => { window.open = () => null; });
+                    await page.getByRole('button', { name: 'Continue with Sample', exact: true })
+                        .dispatchEvent('click');
+                    if (name === 'model-sign-in-waiting') {
+                        await waitForShown(page, 'Finish signing in in your browser.');
+                        await page.getByRole('link', { name: 'auth.example.test/authorize', exact: true })
+                            .waitFor({ state: 'visible', timeout: 10000 });
+                    } else if (name === 'model-sign-in-code') {
+                        await waitForShown(page, 'Enter this code at auth.example.test/device:');
+                        await page.getByRole('button', { name: 'Copy code', exact: true })
+                            .waitFor({ state: 'visible', timeout: 10000 });
+                    } else if (name === 'model-sign-in-cancelled' || name === 'model-sign-in-already-finishing') {
+                        await waitForShown(page, 'Enter this code at auth.example.test/device:');
+                        await page.getByRole('button', { name: 'Cancel', exact: true }).dispatchEvent('click');
+                        await waitForShown(page, name === 'model-sign-in-cancelled'
+                            ? 'Sign-in was cancelled.'
+                            : 'This sign-in already ended or is finishing. Check Models for the result.');
+                        assert.equal(modelSignInCancels, 1, 'Cancelling a code must send one DELETE request.');
+                    } else if (name === 'model-sign-in-expired') {
+                        await waitForShown(page, 'The code ran out.');
+                        await page.getByRole('button', { name: 'Get a new code', exact: true })
+                            .waitFor({ state: 'visible', timeout: 10000 });
+                    } else {
+                        await waitForShown(page, 'Sign in in your browser, then paste the code it shows.');
+                        await page.getByRole('link', { name: 'auth.example.test/authorize', exact: true })
+                            .waitFor({ state: 'visible', timeout: 10000 });
+                        if (name === 'model-sign-in-paste-refused') {
+                            const code = page.getByRole('textbox', { name: 'Code', exact: true });
+                            const sampleCode = 'sample-refused-code';
+                            const finishPath = `/api/spaces/${spaceId}/model-connections/sign-in/${modelSignInAttemptId}/finish`;
+                            const [finished] = await Promise.all([
+                                page.waitForResponse(response => response.request().method() === 'POST'
+                                    && new URL(response.url()).pathname === finishPath, { timeout: 10000 }),
+                                (async () => {
+                                    await code.focus();
+                                    await page.keyboard.type(sampleCode);
+                                    await page.keyboard.press('Enter');
+                                })(),
+                            ]);
+                            assert.equal(finished.request().postDataJSON()?.query, sampleCode);
+                            assert.equal(finished.status(), 400, 'The provider fixture must refuse the pasted code.');
+                            await waitForShown(page, 'That code did not work. Copy it again from the browser page.');
+                            assert.equal(modelSignInFinishes, 1,
+                                'Submitting a pasted code must send one finish request.');
+                        }
+                    }
                 }
                 if (name === 'share-empty') {
                     await page.getByText('Nothing is waiting to be shared. Share text or a file to DroverHand from another app.', { exact: true })
@@ -3218,6 +3338,18 @@ async function checkMessageReply(page, width, theme) {
         }
     }
 
+    // Adding or removing a quote resizes the composer and moves the messages without arranging them again, so in a
+    // browser their accessible boxes stay where they were (see "Where a node stands" in 18-native-client.md) and a
+    // press at a box can miss its message. Opening a message's menu makes its icons, which builds that tree again
+    // from the layout as it is, so the menu is opened and closed from the keyboard before a pointer is aimed.
+    async function placeBoxes(message, name) {
+        await focusWhenSettled(page, message, name);
+        await page.keyboard.press('Shift+F10');
+        await reply.waitFor({ state: 'attached', timeout: 10000 });
+        await page.keyboard.press('Escape');
+        await reply.waitFor({ state: 'detached' });
+    }
+
     for (const [index, source] of replySources.entries()) {
         const author = source.role === 'user' ? 'You' : 'Sample bot';
         const name = source.role === 'user' ? 'You said' : 'Sample bot said';
@@ -3241,6 +3373,7 @@ async function checkMessageReply(page, width, theme) {
         await page.keyboard.press('Escape');
         await remove.waitFor({ state: 'detached' });
 
+        await placeBoxes(message, name);
         const bounds = await messageBounds(text);
         const x = bounds.x + bounds.width / 2;
         const y = bounds.y + bounds.height / 2;
@@ -3256,10 +3389,11 @@ async function checkMessageReply(page, width, theme) {
         await page.keyboard.press('Enter');
         await remove.waitFor({ state: 'detached' });
 
-        // The touch hold can leave selected text. A fresh click clears that selection before testing the
-        // message menu; right-clicking an existing selection intentionally keeps the platform's text menu.
-        const selected = await messageBounds(text);
-        await page.mouse.click(selected.x + selected.width / 2, selected.y + selected.height / 2);
+        // The touch hold can leave selected text, and right-clicking a selection keeps the platform's text menu. A
+        // fresh page clears it without a press on the message, which would show its actions and move it again.
+        await page.reload();
+        await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+        await placeBoxes(message, name);
         const visible = await messageBounds(text);
         await page.mouse.click(visible.x + visible.width / 2, visible.y + visible.height / 2, { button: 'right' });
         await reply.waitFor({ state: 'attached' }).catch(async error => {
