@@ -2836,6 +2836,110 @@ public sealed class TalkViewModelTests : WorkspaceTest
 
     #endregion
 
+    #region A Long Conversation
+
+    [Fact]
+    public async Task Opening_a_long_conversation_reads_its_newest_page_and_the_tool_calls_of_those_runs_only()
+    {
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", Turns(100));
+
+        await Go($"/talk/{botId}");
+
+        await Until(() => MainPane.Messages.Select(message => message.Text).Should().Contain("Sample answer 100"));
+        MainPane.Messages.Select(message => message.Text).Should().Contain("Sample question 76").And.NotContain("Sample answer 75");
+        Server.Addresses.Should().ContainSingle(address => address.Contains("/messages", StringComparison.Ordinal))
+            .Which.Should().Be($"GET {Space}/threads/{threadId}/messages/page?limit=50");
+        Server.Addresses.Should().ContainSingle(address => address.Contains("/tool-events", StringComparison.Ordinal))
+            .Which.Should().Be($"GET {Space}/threads/{threadId}/tool-events?runs={string.Join(',', Enumerable.Range(76, 25).Select(RunOf))}");
+        MainPane.List.MoreBefore.Should().BeTrue();
+        MainPane.List.HasEarlier.Should().BeTrue("the action above the page stands while the server holds more");
+    }
+
+    [Fact]
+    public async Task Show_earlier_messages_reads_the_page_before_once_every_message_read_is_on_the_page()
+    {
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", Turns(100));
+        await Go($"/talk/{botId}");
+        await Until(() => MainPane.Messages.Should().NotBeEmpty());
+
+        while (MainPane.List.Earlier > 0)
+        {
+            await Do(() => MainPane.List.ShowEarlier());
+        }
+
+        Server.Addresses.Should().NotContain(address => address.Contains("before=", StringComparison.Ordinal), "what was read is shown first");
+        await Do(() => MainPane.List.ShowEarlier());
+
+        await Until(() => MainPane.Messages.Select(message => message.Text).Should().Contain("Sample question 51"));
+        Server.Addresses.Should().Contain($"GET {Space}/threads/{threadId}/messages/page?before=151&limit=50");
+        Server.Addresses.Should().Contain($"GET {Space}/threads/{threadId}/tool-events?runs={string.Join(',', Enumerable.Range(51, 25).Select(RunOf))}");
+        await Until(() => MainPane.List.Earlier.Should().BeGreaterThan(0, "a step of what arrived is shown as the reader goes back"));
+        MainPane.List.Shown[0].Text.Should().NotBe("Sample question 76");
+        MainPane.Messages.Select(message => message.Text).Should().NotContain("Sample answer 50");
+    }
+
+    [Fact]
+    public async Task A_link_to_a_message_older_than_the_newest_page_reads_back_until_it_lands()
+    {
+        var all = Turns(100);
+        var old = all[4];
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", all);
+
+        await Go($"/talk/{botId}#message-{old.Id}");
+
+        await Until(() => MainPane.List.Messages.Where(MainPane.List.IsMoment).Should().ContainSingle()
+            .Which.Key.Should().Be(old.Id.ToString()));
+        (await Ui.Read(MainPane.List.TakeMoment)).Should().Be(old.Id);
+        MainPane.List.Shown.Should().Contain(message => message.Key == old.Id.ToString());
+        Server.Addresses.Should().Contain($"GET {Space}/threads/{threadId}/messages/page?before=151&limit={ConversationPages.MostMessages}");
+        MainPane.List.MoreBefore.Should().BeFalse("the first page has been read");
+    }
+
+    [Fact]
+    public async Task A_run_that_ends_reads_again_only_what_was_read_and_the_tool_calls_of_its_own_run()
+    {
+        var events = RunStarts();
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", Turns(100));
+        Server.Answer("GET", $"{Space}/threads/{threadId}/tool-events", Array.Empty<RunEventResponse>());
+        await Go($"/talk/{botId}");
+        await Until(() => MainPane.Messages.Should().NotBeEmpty());
+        await Send(() => MainPane, "Another sample question");
+        var reply = Said("assistant", "Second sample answer") with { Id = replyId, Position = 202, RunId = runId };
+        List<MessageResponse> answered = [.. Turns(100), Said("user", "Another sample question") with { Position = 201 }, reply];
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", answered);
+        Server.Answer("GET", $"{Space}/threads/{threadId}", Thread(null));
+        var read = Server.Addresses.Count;
+
+        await events.Send(Event(1, RunEventTypes.RunStarted, new RunStatusChanged("running", null, null, 1, null)));
+        await events.Send(Event(2, RunEventTypes.MessageCompleted, new MessageCompleted(reply)));
+        await events.Send(Event(3, RunEventTypes.RunCompleted, new RunStatusChanged("completed", null, null, 1, null)));
+        await events.End();
+
+        await Until(() => MainPane.Composer.ShowsSend.Should().BeTrue());
+        await Until(() => Server.Addresses.Skip(read).Should().Contain($"GET {Space}/threads/{threadId}/tool-events?runs={runId}"));
+        var after = Server.Addresses.Skip(read).ToList();
+        after.Where(address => address.Contains("/messages", StringComparison.Ordinal))
+            .Should().Equal([$"GET {Space}/threads/{threadId}/messages/page?from=151"], "the range already read, from its first message");
+        after.Where(address => address.Contains("/tool-events", StringComparison.Ordinal))
+            .Should().Equal([$"GET {Space}/threads/{threadId}/tool-events?runs={runId}"], "only the run that ended is new");
+        MainPane.Messages.Select(message => message.Text).Should().Contain("Second sample answer").And.Contain("Sample question 76");
+    }
+
+    [Fact]
+    public async Task A_conversation_nothing_changed_in_is_not_worked_out_again()
+    {
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", Turns(3));
+        await Go($"/talk/{botId}");
+        await Until(() => MainPane.Messages.Should().HaveCount(6));
+        var shown = MainPane.Messages;
+
+        await Do(() => MainPane.List.Retry());
+
+        MainPane.Messages.Should().BeSameAs(shown, "the last build is kept while nothing it reads has changed");
+    }
+
+    #endregion
+
     #region Private Methods
 
     private static ConversationModelChoice Models(string? chosen) =>
@@ -2853,6 +2957,18 @@ public sealed class TalkViewModelTests : WorkspaceTest
 
     private static MessageResponse Said(string role, string text) =>
         new(Guid.CreateVersion7(), threadId, 0, role, null, [new("text") { Text = text }], DateTimeOffset.UnixEpoch);
+
+    // A conversation of turns, a person's question and the bot's answer by a run of its own, in their places.
+    private static List<MessageResponse> Turns(int count) =>
+    [
+        .. Enumerable.Range(1, count).SelectMany(turn => new[]
+        {
+            Said("user", $"Sample question {turn}") with { Position = (turn * 2) - 1 },
+            Said("assistant", $"Sample answer {turn}") with { Position = turn * 2, RunId = RunOf(turn) },
+        }),
+    ];
+
+    private static Guid RunOf(int turn) => Guid.Parse(string.Create(CultureInfo.InvariantCulture, $"0196f1a0-0000-7000-8001-{turn:x12}"));
 
     private static RunSummary Run(string status) =>
         new(runId, threadId, botId, runId, status, null, null, 1, 0, new(0, 0, 0, 0), null, null);

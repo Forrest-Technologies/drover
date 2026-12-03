@@ -12,6 +12,8 @@ public static class ThreadEndpoints
 
     private const long SearchBodyLimit = 4 * 1024;
 
+    private const int DefaultMessagePage = 50;
+
     #endregion
 
     #region Public Methods
@@ -24,12 +26,15 @@ public static class ThreadEndpoints
             .WithSummary("The caller's own unarchived conversations across bots in this space, newest activity first.");
         threads.MapGet("/{threadId:guid}", GetThread).WithName("GetThread");
         threads.MapGet("/{threadId:guid}/messages", ListMessages).WithName("ListMessages");
+        threads.MapGet("/{threadId:guid}/messages/page", ListMessagePage)
+            .WithName("ListMessagePage")
+            .WithSummary("One page of the conversation, oldest first: the newest page, or the one before the position in before, at least limit messages and widened back to the person's message that opens its first turn. With from, the conversation from that position on. The newest page and a from page end with the pending messages.");
         threads.MapGet("/{threadId:guid}/summary", GetConversationSummary)
             .WithName("GetConversationSummary")
             .WithSummary("The server's running summary of a main thread. Text is null until one is written, and always for a side chat.");
         threads.MapGet("/{threadId:guid}/tool-events", ListToolEvents)
             .WithName("ListToolEvents")
-            .WithSummary("The tool events of the thread's runs, as their logs hold them, already redacted, so a client can show past tool calls as it showed them live.");
+            .WithSummary("The tool events of the thread's runs, as their logs hold them, already redacted, so a client can show past tool calls as it showed them live. With runs, a comma-separated list of root run ids, only those runs and the work they handed down.");
         threads.MapGet("/{threadId:guid}/models", GetModels)
             .WithName("GetConversationModels")
             .WithSummary("The models the conversation may answer with: the bot's own, the one chosen in its place, and every model it may choose.");
@@ -221,30 +226,58 @@ public static class ThreadEndpoints
             return TypedResults.NotFound();
         }
 
-        var access = context.GetSpaceAccess();
-        var briefs = await threads.SuggestionBriefs(messages, access.UserId, context.RequestAborted);
-        var crons = await threads.ListScheduleCrons(messages, context.RequestAborted);
-        var principals = await threads.ListRunPrincipals(messages, context.RequestAborted);
         var versions = await threads.ListVersions(threadId, context.RequestAborted);
-        var reactions = await threads.ListReactions(messages, access.UserId, context.RequestAborted);
-        return TypedResults.Ok(messages
-            .Select(message => message.ToResponse(
-                message.ScheduleId is { } scheduleId ? crons.GetValueOrDefault(scheduleId) : null,
-                message.RunId is { } runId && principals.TryGetValue(runId, out var principal) ? principal : null,
-                versions.GetValueOrDefault(message.Id)) with
-            {
-                Suggestion = briefs.GetValueOrDefault(message.Id),
-                Reactions = reactions.GetValueOrDefault(message.Id) ?? [],
-            })
-            .ToList());
+        return TypedResults.Ok(await Responses(messages, versions, context, threads));
     }
 
-    private static async Task<Results<Ok<List<RunEventResponse>>, NotFound>> ListToolEvents(
+    private static async Task<Results<Ok<MessagePageResponse>, NotFound, ProblemHttpResult>> ListMessagePage(
         Guid threadId,
+        int? before,
+        int? from,
+        int? limit,
         HttpContext context,
         ThreadService threads)
     {
-        var events = await threads.ListToolEvents(threadId, context.RequestAborted);
+        if (before is not null && from is not null)
+        {
+            return TypedResults.Problem(title: "Ask for a page before a position or from one, not both.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        if (limit is < 1)
+        {
+            return TypedResults.Problem(title: "limit is at least 1.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var page = await threads.ListMessagePage(threadId, before, from, limit ?? DefaultMessagePage, context.RequestAborted);
+        if (page is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var versions = await threads.ListVersions(threadId, page.Messages, context.RequestAborted);
+        return TypedResults.Ok(new MessagePageResponse(await Responses(page.Messages, versions, context, threads), page.HasEarlier));
+    }
+
+    private static async Task<Results<Ok<List<RunEventResponse>>, NotFound, ProblemHttpResult>> ListToolEvents(
+        Guid threadId,
+        string? runs,
+        HttpContext context,
+        ThreadService threads)
+    {
+        List<Guid>? rootRunIds = null;
+        if (runs is not null)
+        {
+            var named = runs.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            rootRunIds = [.. named.Select(id => Guid.TryParse(id, out var parsed) ? parsed : Guid.Empty).Distinct()];
+            if (rootRunIds.Contains(Guid.Empty) || rootRunIds.Count > ConversationPages.MostToolEventRuns)
+            {
+                return TypedResults.Problem(
+                    title: $"runs is a comma-separated list of at most {ConversationPages.MostToolEventRuns} run ids.",
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+        }
+
+        var events = await threads.ListToolEvents(threadId, rootRunIds, context.RequestAborted);
         return events is null
             ? TypedResults.NotFound()
             : TypedResults.Ok(events.Select(stored => stored.ToResponse()).ToList());
@@ -474,6 +507,36 @@ public static class ThreadEndpoints
         return TypedResults.Accepted(
             $"/api/spaces/{access.SpaceId}/runs/{post.Run!.Id}",
             new SendMessageResponse(message, post.Run.ToSummary()));
+    }
+
+    #endregion
+
+    #region Message Responses
+
+    // What the reader sees of each message: the suggestion it carries for them, the schedule that sent it, whom its
+    // run acts for, its versions, and its reactions, each read for these messages alone.
+    private static async Task<List<MessageResponse>> Responses(
+        IReadOnlyList<Message> messages,
+        IReadOnlyDictionary<Guid, IReadOnlyList<Guid>> versions,
+        HttpContext context,
+        ThreadService threads)
+    {
+        var access = context.GetSpaceAccess();
+        var briefs = await threads.SuggestionBriefs(messages, access.UserId, context.RequestAborted);
+        var crons = await threads.ListScheduleCrons(messages, context.RequestAborted);
+        var principals = await threads.ListRunPrincipals(messages, context.RequestAborted);
+        var reactions = await threads.ListReactions(messages, access.UserId, context.RequestAborted);
+        return
+        [
+            .. messages.Select(message => message.ToResponse(
+                message.ScheduleId is { } scheduleId ? crons.GetValueOrDefault(scheduleId) : null,
+                message.RunId is { } runId && principals.TryGetValue(runId, out var principal) ? principal : null,
+                versions.GetValueOrDefault(message.Id)) with
+            {
+                Suggestion = briefs.GetValueOrDefault(message.Id),
+                Reactions = reactions.GetValueOrDefault(message.Id) ?? [],
+            }),
+        ];
     }
 
     #endregion

@@ -28,6 +28,12 @@ public sealed class MessageListViewModel : ObservableObject
 
     private IReadOnlyList<ChatMessage>? windowOf;
 
+    // Earlier messages asked of the server, while they are on their way.
+    private Task? loadingEarlier;
+
+    // The first message before earlier ones were asked for: once others stand before it, a step of them is shown.
+    private string? earlierThan;
+
     #endregion
 
     #region Properties
@@ -41,8 +47,20 @@ public sealed class MessageListViewModel : ObservableObject
     /// </summary>
     public IReadOnlyList<ChatMessage> Shown => Window().Shown;
 
-    /// <summary>How many messages come before the ones on the page.</summary>
+    /// <summary>How many messages of <see cref="Messages"/> come before the ones on the page.</summary>
     public int Earlier => Window().Earlier;
+
+    /// <summary>
+    /// True while the server holds messages before the first of <see cref="Messages"/>: the conversation is read a
+    /// page at a time, and going back past what was read reads the page before it.
+    /// </summary>
+    public bool MoreBefore { get; set; }
+
+    /// <summary>Messages come before the page, read or still on the server: the action above the page stands.</summary>
+    public bool HasEarlier => Earlier > 0 || MoreBefore;
+
+    /// <summary>Reads the page of the conversation before the messages read, and puts it in <see cref="Messages"/>.</summary>
+    public Func<Task>? OnLoadEarlier { get; set; }
 
     /// <summary>How many messages come after the ones on the page. None while the page ends with the newest.</summary>
     public int Later => Window().Later;
@@ -227,13 +245,25 @@ public sealed class MessageListViewModel : ObservableObject
         NewestRequested?.Invoke();
     }
 
-    /// <summary>Puts a step more of what was said before on the page, for a reader going back.</summary>
-    public void ShowEarlier()
+    /// <summary>
+    /// Puts a step more of what was said before on the page, for a reader going back. When every message read is on
+    /// the page and the server holds more, the page before is read first; asking again while it is on its way waits
+    /// for the same read.
+    /// </summary>
+    public Task ShowEarlier()
     {
         if (Window().ShowEarlier())
         {
             OnPropertyChanged(string.Empty);
+            return Task.CompletedTask;
         }
+
+        if (!MoreBefore || OnLoadEarlier is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        return loadingEarlier ??= LoadEarlier();
     }
 
     /// <summary>Puts a step more of what was said after on the page, for a reader coming forward.</summary>
@@ -368,9 +398,33 @@ public sealed class MessageListViewModel : ObservableObject
         {
             windowOf = Messages;
             window.Show(Messages);
+            StepIntoEarlier();
         }
 
         return window;
+    }
+
+    private async Task LoadEarlier()
+    {
+        earlierThan = Messages.Count > 0 ? Messages[0].Key : null;
+        try
+        {
+            await OnLoadEarlier!();
+        }
+        finally
+        {
+            loadingEarlier = null;
+        }
+    }
+
+    // The messages read from the page before arrived in front of the page: the reader going back is shown a step of them.
+    private void StepIntoEarlier()
+    {
+        if (earlierThan is { } first && Messages.Count > 0 && Messages[0].Key != first)
+        {
+            earlierThan = null;
+            window.ShowEarlier();
+        }
     }
 
     #endregion

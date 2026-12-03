@@ -131,11 +131,45 @@ public sealed partial class DroverApi
         Get<List<MessageResponse>>($"{Space(spaceId)}/threads/{threadId}/messages", cancellationToken);
 
     /// <summary>
+    /// One page of the conversation, oldest first: the newest one, with the messages still pending, or the one
+    /// before the position <paramref name="before"/>. It holds at least <paramref name="limit"/> messages, up to what
+    /// the server allows, and starts where a turn starts.
+    /// </summary>
+    public Task<MessagePageResponse> ListMessagePage(
+        Guid spaceId,
+        Guid threadId,
+        int? before,
+        int limit,
+        CancellationToken cancellationToken = default) =>
+        Get<MessagePageResponse>(
+            before is { } position
+                ? $"{Space(spaceId)}/threads/{threadId}/messages/page?before={position}&limit={limit}"
+                : $"{Space(spaceId)}/threads/{threadId}/messages/page?limit={limit}",
+            cancellationToken);
+
+    /// <summary>The conversation from the position <paramref name="from"/> on, with the messages still pending.</summary>
+    public Task<MessagePageResponse> ListMessagesFrom(Guid spaceId, Guid threadId, int from, CancellationToken cancellationToken = default) =>
+        Get<MessagePageResponse>($"{Space(spaceId)}/threads/{threadId}/messages/page?from={from}", cancellationToken);
+
+    /// <summary>
     /// The tool events of the thread's runs, each run's oldest first, already redacted. Feed them to
     /// <see cref="ToolHistory.From"/> to show past tool calls as they were shown live.
     /// </summary>
     public Task<List<RunEventResponse>> ListToolEvents(Guid spaceId, Guid threadId, CancellationToken cancellationToken = default) =>
         Get<List<RunEventResponse>>($"{Space(spaceId)}/threads/{threadId}/tool-events", cancellationToken);
+
+    /// <summary>
+    /// <see cref="ListToolEvents(Guid, Guid, CancellationToken)"/> for the root runs named alone, and the work they
+    /// handed down. At most <see cref="ConversationPages.MostToolEventRuns"/> runs are named in one request.
+    /// </summary>
+    public Task<List<RunEventResponse>> ListToolEvents(
+        Guid spaceId,
+        Guid threadId,
+        IReadOnlyCollection<Guid> rootRunIds,
+        CancellationToken cancellationToken = default) =>
+        Get<List<RunEventResponse>>(
+            $"{Space(spaceId)}/threads/{threadId}/tool-events?runs={string.Join(',', rootRunIds)}",
+            cancellationToken);
 
     /// <summary>
     /// The conversation as a file to keep, exactly as the server wrote it: <see cref="ExportFormats.Markdown"/> to

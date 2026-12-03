@@ -701,7 +701,7 @@ try {
                     && message.text().includes('404 (Not Found)')) {
                     return;
                 } else if (current === 'conversation-load-failed'
-                    && message.location().url === `${origin}/api/spaces/${spaceId}/threads/${thread.id}/messages`
+                    && message.location().url.startsWith(`${origin}/api/spaces/${spaceId}/threads/${thread.id}/messages/page?`)
                     && message.text().includes('500 (Internal Server Error)')) {
                     // The first read of this scene fails on purpose, so the retry state can be checked.
                     return;
@@ -768,9 +768,12 @@ try {
             let finishOlderSideChatRead;
             const olderSideChatReadGate = new Promise(resolve => { finishOlderSideChatRead = resolve; });
             await page.route('**/api/**', async route => {
-                const address = new URL(route.request().url()).pathname;
-                let body;
                 const method = route.request().method();
+                // A page of a conversation is the conversation's messages, all on one page.
+                const requested = new URL(route.request().url()).pathname;
+                const pagedMessages = method === 'GET' && requested.endsWith('/messages/page');
+                const address = pagedMessages ? requested.slice(0, -'/page'.length) : requested;
+                let body;
                 if (address.includes('/rules')) {
                     rulesSeen.push(`${method} ${address}`);
                 }
@@ -1453,7 +1456,7 @@ try {
                 // The themes a space's extensions offer, read when a person signs in and when the appearance choices open.
                 else if (address.endsWith('/themes')) { body = []; }
                 else { await route.fulfill({ status: 404, body: '' }); return; }
-                await route.fulfill({ json: body });
+                await route.fulfill({ json: pagedMessages ? { messages: body, hasEarlier: false } : body });
             });
             current = 'bot-editor-scroll-tools';
             const visibleTools = page.getByRole('group', { name: 'Every tool in Built in for Sample bot', exact: true });
@@ -1865,7 +1868,7 @@ try {
                 await page.screenshot({ path: path.join(pictures, `${name}-${width}-${theme}.png`) });
                 if (name === 'conversation-load-failed') {
                     const reread = page.waitForResponse(reply => reply.request().method() === 'GET'
-                        && new URL(reply.url()).pathname === `/api/spaces/${spaceId}/threads/${thread.id}/messages`
+                        && new URL(reply.url()).pathname === `/api/spaces/${spaceId}/threads/${thread.id}/messages/page`
                         && reply.status() === 200);
                     // Enter on a wide window, Space on a phone: both keys take the one action.
                     await page.getByRole('button', { name: 'Try again', exact: true }).press(width === 360 ? 'Space' : 'Enter');

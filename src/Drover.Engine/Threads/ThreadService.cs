@@ -364,6 +364,32 @@ public sealed class ThreadService(
             : [.. await messages.ListMessages(threadId, cancellationToken), .. await messages.ListPendingMessages(threadId, cancellationToken)];
 
     /// <summary>
+    /// One page of the thread's messages, or null when the caller may not see the thread. With
+    /// <paramref name="from"/>, the conversation from that position on; otherwise at least <paramref name="limit"/>
+    /// messages before <paramref name="before"/>, from the person's message that opens the first turn among them, so
+    /// a turn is never cut. The newest page, and a page from a position, end with the messages still pending.
+    /// </summary>
+    public async Task<MessagePage?> ListMessagePage(
+        Guid threadId,
+        int? before,
+        int? from,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        if (await threads.FindThread(threadId, cancellationToken) is null)
+        {
+            return null;
+        }
+
+        var page = from is { } start
+            ? await messages.ListFrom(threadId, start, cancellationToken)
+            : await messages.ListPage(threadId, before, Math.Clamp(limit, 1, ConversationPages.MostMessages), cancellationToken);
+        return before is null
+            ? page with { Messages = [.. page.Messages, .. await messages.ListPendingMessages(threadId, cancellationToken)] }
+            : page;
+    }
+
+    /// <summary>
     /// The people a thread can reach: its owner for a private thread, every member of the space for a shared one.
     /// Runs in the tenant scope the caller opened.
     /// </summary>
@@ -409,6 +435,13 @@ public sealed class ThreadService(
     public Task<IReadOnlyDictionary<Guid, IReadOnlyList<Guid>>> ListVersions(Guid threadId, CancellationToken cancellationToken) =>
         messages.ListVersions(threadId, cancellationToken);
 
+    /// <summary>The versions of each place one of <paramref name="shown"/> stands in that has more than one.</summary>
+    public Task<IReadOnlyDictionary<Guid, IReadOnlyList<Guid>>> ListVersions(
+        Guid threadId,
+        IReadOnlyList<Message> shown,
+        CancellationToken cancellationToken) =>
+        messages.ListVersions(threadId, [.. shown.Where(message => message.Position is not null)], cancellationToken);
+
     /// <summary>The person each run that wrote one of the messages acts for, by run.</summary>
     public async Task<Dictionary<Guid, Guid>> ListRunPrincipals(IReadOnlyList<Message> sent, CancellationToken cancellationToken) =>
         sent.Any(message => message.RunId is not null)
@@ -433,17 +466,32 @@ public sealed class ThreadService(
     /// exactly the same people read both. A thread a delegation made has no root run: its runs are children, and what
     /// they did and handed further down is listed the same way, from them.
     /// </summary>
-    public async Task<IReadOnlyList<RunEvent>?> ListToolEvents(Guid threadId, CancellationToken cancellationToken) =>
+    /// <param name="threadId">The thread.</param>
+    /// <param name="rootRunIds">
+    /// Only these root runs and what they handed down; ids that are not the thread's root runs are passed over. Null
+    /// for every run. A thread a delegation made has no root run and is always listed whole.
+    /// </param>
+    /// <param name="cancellationToken">Stops the read.</param>
+    public async Task<IReadOnlyList<RunEvent>?> ListToolEvents(
+        Guid threadId,
+        IReadOnlyCollection<Guid>? rootRunIds,
+        CancellationToken cancellationToken) =>
         await threads.FindThread(threadId, cancellationToken) switch
         {
             null => null,
             { Origin: ThreadOrigin.Delegation } => await events.ListEventsBelowThread(threadId, toolEventTypes, delegatedEventTypes, cancellationToken),
             _ => await events.ListEventsOfTrees(
-                await runs.ListRootRunIds(threadId, cancellationToken),
+                rootRunIds is null
+                    ? await runs.ListRootRunIds(threadId, cancellationToken)
+                    : await runs.ListRootRunIds(threadId, rootRunIds, cancellationToken),
                 toolEventTypes,
                 delegatedEventTypes,
                 cancellationToken),
         };
+
+    /// <summary>Every run's tool events, as <see cref="ListToolEvents(Guid, IReadOnlyCollection{Guid}?, CancellationToken)"/> lists them.</summary>
+    public Task<IReadOnlyList<RunEvent>?> ListToolEvents(Guid threadId, CancellationToken cancellationToken) =>
+        ListToolEvents(threadId, null, cancellationToken);
 
     /// <summary>
     /// The thread's running summary, or null when the caller may not see the thread. A side chat has none, and a main

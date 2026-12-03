@@ -615,8 +615,8 @@ technology (`Tokens in: 100 on its own`), and the drawn column names and phone l
 
 Opening reads what does not depend on something else at the same time: the model connections and the bots, then
 every bot's threads; the conversation starts loading as soon as the bots are known, beside the question of whether the
-bot has a screen; a conversation's messages and its tool calls are read together; and the conversation is shown before
-the server is told it was seen. Until the conversation has been read the screen says it is loading, never that nothing
+bot has a screen; a conversation's newest page is read beside the models it may answer with, then the tool calls of
+that page's runs; and the conversation is shown before the server is told it was seen. Until the conversation has been read the screen says it is loading, never that nothing
 was said. If the read fails, the screen says so in place of the messages and offers "Try again"; it says nothing into
 which a person can write until the read succeeds.
 
@@ -687,6 +687,23 @@ details by event the same way, so a node or a control in its details keeps the f
 
 **The message list shows a page of the conversation, not all of it.** The newest messages are on the page and the
 rest are shown as the reader comes to them; nothing is cut from the conversation. See [Long lists](#long-lists).
+
+**The conversation is read a page at a time, too.** A bot's main conversation is one thread that grows for as long as
+the bot is used, so `ConversationViewModel` never reads all of it ([03-run-lifecycle.md](03-run-lifecycle.md#reading-a-conversation-a-page-at-a-time)).
+What it transfers and works out stays bounded however old the thread is:
+
+| When | What is read |
+| --- | --- |
+| The conversation opens | The newest page (`messages/page?limit=50`), and the tool events of the runs its messages name (`tool-events?runs=`) |
+| A signal says the thread changed, a run being watched ends, a version is shown, a message is edited, asked for again, deleted, put back, or changed, a card's answer is checked, or a reply offers a rule | What was read, again: `messages/page?from=` the position of the first message read. Tool events only for runs the page names that have not been read, and for the run that just ended |
+| "Show earlier messages" with every message read already on the page, or the reader scrolling there | The page before the first message read (`before=`), put in front of it, and its runs' tool events. The action stands while the server says more comes before (`MessageListViewModel.MoreBefore`) |
+| A link to a message that has not been read | Pages of up to 200 back from the first message read, until the message is among them or nothing is left |
+
+What is read again replaces what had been read, from the first message on; tool calls read are added to those already
+known (`ConversationViewModel.historyRuns` names the runs read). The conversation is worked out once for each change of
+what it is made from (`ConversationViewModel.Build` keeps the last one), so telling the screen around it about a waiting
+takeover costs nothing more. A bot's side of handed work is one task and is still read whole. The activity panel reads
+the main conversation whole to find a run's tool results; search lands on any message through the same moment link.
 
 Message timestamps default to a 12-hour local clock for today's messages and calendar age for older messages.
 Appearance offers 24-hour clock and relative time as alternatives. The timestamp sits alongside short text or at

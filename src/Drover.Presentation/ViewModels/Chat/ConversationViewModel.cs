@@ -62,6 +62,19 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
     private ImmutableDictionary<Guid, ToolCallView> history = [];
 
+    // The root runs whose tool events are in the history, so a refresh asks only for the runs it has not read.
+    private ImmutableHashSet<Guid> historyRuns = [];
+
+    // The conversation is read a page at a time, newest first: true while the server holds messages before the
+    // first one read.
+    private bool hasEarlier;
+
+    // The conversation as last worked out, and what it was worked out from, so asking again with nothing changed
+    // costs nothing.
+    private BuildInputs? builtFrom;
+
+    private IReadOnlyList<ChatMessage> built = [];
+
     private ThreadSummary? thread;
 
     private RunView? run;
@@ -112,6 +125,13 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
     #endregion
 
+    #region Constants
+
+    // How many messages one page of the conversation holds at least: the newest when it opens, and each earlier one.
+    private const int PageSize = 50;
+
+    #endregion
+
     #region Constructors
 
     public ConversationViewModel(
@@ -140,6 +160,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         Composer.OnRemoveFile = id => Rendered(RemoveFile(id));
         Composer.OnModelChosen = (model, connectionId) => Rendered(ChooseModel(model, connectionId));
         List.OnRetry = () => Rendered(Retry());
+        List.OnLoadEarlier = () => Rendered(LoadEarlier(PageSize));
         List.OnShowVersion = messageId => Rendered(ShowVersion(messageId));
         List.OnRegenerate = replyId => Rendered(Regenerate(replyId));
         List.OnEdit = (messageId, text) => Rendered(Edit(messageId, text));
@@ -287,6 +308,9 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
     private bool Busy => Working && run?.Status is not "waiting";
 
+    // The position of the first message read; the conversation is read again from there.
+    private int? OldestPosition => stored.Select(message => message.Position).FirstOrDefault(position => position is not null);
+
     private bool CanEditBot => session.Space?.Role is "owner" or "admin";
 
     // Who reads what a reply used, by the same rule the server answers with.
@@ -400,6 +424,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         loadProblem = null;
         stored = [];
         history = [];
+        historyRuns = [];
+        hasEarlier = false;
         thread = null;
         Composer.OpenConversation();
 
@@ -425,6 +451,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
                 return;
             }
 
+            // A bot's side of handed work is one task and what was done for it, so it is read whole.
             if (ReadOnly)
             {
                 stored = await api.ListMessages(SpaceId, thread.Id);
@@ -432,13 +459,12 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            // The messages, the tool calls they made, and the models it may answer with are read together; none
-            // needs another.
-            var said = api.ListMessages(SpaceId, thread.Id);
-            var tools = LoadToolHistory(thread.Id, thread.ActiveRunId);
+            // The newest page with the tool calls its runs made, and the models it may answer with, are read
+            // together; neither needs the other.
+            var said = ReadNewest(thread.Id, thread.ActiveRunId);
             var models = LoadModels(thread.Id);
-            await Task.WhenAll(said, tools, models);
-            (stored, history) = (await said, await tools);
+            await Task.WhenAll(said, models);
+            Take(await said);
             Composer.ShowModels(await models);
 
             if (!Main)
@@ -486,6 +512,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         }
 
         await TakeReportedChanges();
+        await ReachMoment();
     }
 
     // A signal says to fetch again, never what changed. Revisions coalesce repeated signals while one read is in
@@ -513,10 +540,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
                 }
 
                 var latest = await api.GetThread(SpaceId, thread!.Id, left);
-                var said = api.ListMessages(SpaceId, latest.Id, left);
-                var historyRead = LoadToolHistory(latest.Id, latest.ActiveRunId, left);
-                await Task.WhenAll(said, historyRead);
-                (stored, history, thread, seenThreadRevision) = (await said, await historyRead, latest, revision);
+                Take(await ReadLoaded(latest.Id, latest.ActiveRunId, null, left));
+                (thread, seenThreadRevision) = (latest, revision);
                 ClearSupersededRun();
 
                 if (latest.ActiveRunId is { } runId && run?.RunId != runId)
@@ -564,8 +589,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         && !changing && run is not { IsActive: true };
 
     // Past tool calls are shown as their runs' logs left them. Without the log the conversation still reads: each call
-    // is then shown as the stored messages tell it.
-    private async Task<ImmutableDictionary<Guid, ToolCallView>> LoadToolHistory(Guid threadId, Guid? activeRunId, CancellationToken cancellationToken = default)
+    // is then shown as the stored messages tell it. Handed work is one run and its log is read whole.
+    private async Task<ImmutableDictionary<Guid, ToolCallView>> LoadWholeToolHistory(Guid threadId, Guid? activeRunId, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -575,6 +600,135 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         {
             logger.LogWarning(exception, "The tool history of thread {ThreadId} could not be loaded", threadId);
             return [];
+        }
+    }
+
+    // The tool calls of the runs named, as their logs left them, and the runs read. A run still working is watched,
+    // so its calls are left to its own view, and it is read again once it has ended.
+    private async Task<ToolHistoryPiece> ReadToolHistory(
+        Guid threadId,
+        List<Guid> runIds,
+        Guid? activeRunId,
+        CancellationToken cancellationToken)
+    {
+        if (runIds.Count == 0)
+        {
+            return new([], []);
+        }
+
+        try
+        {
+            List<RunEventResponse> events = [];
+            foreach (var some in runIds.Chunk(ConversationPages.MostToolEventRuns))
+            {
+                events.AddRange(await api.ListToolEvents(SpaceId, threadId, some, cancellationToken));
+            }
+
+            return new(ToolHistory.From(events, activeRunId), [.. runIds.Where(runId => runId != activeRunId)]);
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(exception, "The tool history of thread {ThreadId} could not be loaded", threadId);
+            return new([], []);
+        }
+    }
+
+    // The runs of these messages whose logs have not been read, and the run that has just ended.
+    private List<Guid> RunsToRead(IReadOnlyList<MessageResponse> messages, Guid? ended)
+    {
+        List<Guid> runIds = [.. messages.Select(message => message.RunId).OfType<Guid>().Distinct().Where(runId => !historyRuns.Contains(runId))];
+        if (ended is { } endedId && !runIds.Contains(endedId))
+        {
+            runIds.Add(endedId);
+        }
+
+        return runIds;
+    }
+
+    // The newest page of the conversation, with the tool calls of its runs.
+    private async Task<PageRead> ReadNewest(Guid threadId, Guid? activeRunId, CancellationToken cancellationToken = default)
+    {
+        var page = await api.ListMessagePage(SpaceId, threadId, null, PageSize, cancellationToken);
+        return new(page, await ReadToolHistory(threadId, RunsToRead(page.Messages, null), activeRunId, cancellationToken));
+    }
+
+    // What has been read of the conversation, again: from its first message on, so a change anywhere in it is seen
+    // and what came after is added, with the tool calls of runs not read yet and of the run that just ended.
+    private async Task<PageRead> ReadLoaded(Guid threadId, Guid? activeRunId, Guid? ended, CancellationToken cancellationToken)
+    {
+        var page = await ReadLoadedMessages(threadId, cancellationToken);
+        return new(page, await ReadToolHistory(threadId, RunsToRead(page.Messages, ended), activeRunId, cancellationToken));
+    }
+
+    private Task<MessagePageResponse> ReadLoadedMessages(Guid threadId, CancellationToken cancellationToken = default) =>
+        OldestPosition is { } oldest
+            ? api.ListMessagesFrom(SpaceId, threadId, oldest, cancellationToken)
+            : api.ListMessagePage(SpaceId, threadId, null, PageSize, cancellationToken);
+
+    // What was read takes the place of what had been read; the tool calls read are added to those already known.
+    private void Take(PageRead read)
+    {
+        (stored, hasEarlier) = (read.Page.Messages, read.Page.HasEarlier);
+        Take(read.History);
+    }
+
+    private void Take(ToolHistoryPiece piece)
+    {
+        history = history.SetItems(piece.Calls);
+        historyRuns = historyRuns.Union(piece.Runs);
+    }
+
+    // The page before the first message read, put in front of it. False when nothing more was read.
+    private async Task<bool> LoadEarlier(int limit)
+    {
+        try
+        {
+            await timelineGate.WaitAsync(left);
+        }
+        catch (OperationCanceledException) when (left.IsCancellationRequested)
+        {
+            logger.LogDebug("Stopped waiting to read earlier messages of thread {ThreadId}", thread?.Id);
+            return false;
+        }
+
+        try
+        {
+            if (thread is not { } shown || !hasEarlier || gone || OldestPosition is not { } oldest)
+            {
+                return false;
+            }
+
+            var page = await api.ListMessagePage(SpaceId, shown.Id, oldest, limit, left);
+            var tools = await ReadToolHistory(shown.Id, RunsToRead(page.Messages, null), shown.ActiveRunId, left);
+            (stored, hasEarlier) = ([.. page.Messages, .. stored], page.HasEarlier);
+            Take(tools);
+            return page.Messages.Count > 0;
+        }
+        catch (OperationCanceledException) when (left.IsCancellationRequested)
+        {
+            logger.LogDebug("Stopped reading earlier messages of thread {ThreadId}", thread?.Id);
+            return false;
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(exception, "Earlier messages of thread {ThreadId} could not be read", thread?.Id);
+            toasts.Show($"Earlier messages could not be loaded. {Failures.Sentence(exception, "Check that the server is running.")}", ToastKind.Error);
+            return false;
+        }
+        finally
+        {
+            timelineGate.Release();
+        }
+    }
+
+    // A link to a message the pages read so far do not hold reads further back, a page at a time, until they hold it
+    // or nothing is left before them.
+    private async Task ReachMoment()
+    {
+        while (parameters.Moment is { } moment && !ReadOnly && hasEarlier && stored.All(message => message.Id != moment)
+            && await LoadEarlier(ConversationPages.MostMessages))
+        {
+            Changed();
         }
     }
 
@@ -771,7 +925,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     {
         try
         {
-            stored = await api.ListMessages(SpaceId, threadId, left);
+            var page = await ReadLoadedMessages(threadId, left);
+            (stored, hasEarlier) = (page.Messages, page.HasEarlier);
             Changed();
         }
         catch (OperationCanceledException) when (left.IsCancellationRequested)
@@ -1009,7 +1164,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
             await timelineGate.WaitAsync(left);
             enteredTimeline = true;
             var started = await ask(thread);
-            stored = await api.ListMessages(SpaceId, thread.Id);
+            var page = await ReadLoadedMessages(thread.Id);
+            (stored, hasEarlier) = (page.Messages, page.HasEarlier);
             thread = thread with
             {
                 ActiveRunId = started.Run.Id,
@@ -1114,10 +1270,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
             await timelineGate.WaitAsync(left);
             enteredTimeline = true;
             answer = await ask(thread);
-            var said = api.ListMessages(SpaceId, thread.Id);
-            var tools = LoadToolHistory(thread.Id, null);
-            await Task.WhenAll(said, tools);
-            (stored, history, run) = (await said, await tools, run is { IsActive: true } ? run : null);
+            Take(await ReadLoaded(thread.Id, null, null, CancellationToken.None));
+            run = run is { IsActive: true } ? run : null;
         }
         catch (OperationCanceledException) when (left.IsCancellationRequested)
         {
@@ -1159,10 +1313,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
             await timelineGate.WaitAsync(left);
             enteredTimeline = true;
             await api.ShowMessageVersion(SpaceId, thread.Id, messageId);
-            var said = api.ListMessages(SpaceId, thread.Id);
-            var tools = LoadToolHistory(thread.Id, null);
-            await Task.WhenAll(said, tools);
-            (stored, history, run) = (await said, await tools, run is { IsActive: true } ? run : null);
+            Take(await ReadLoaded(thread.Id, null, null, CancellationToken.None));
+            run = run is { IsActive: true } ? run : null;
         }
         catch (OperationCanceledException) when (left.IsCancellationRequested)
         {
@@ -1484,11 +1636,11 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
             handedRunTiming = child is { FinishedAt: { } end }
                 ? new(child.Id, child.Status, child.StartedAt, end)
                 : null;
-            history = await LoadToolHistory(threadId, null);
+            history = await LoadWholeToolHistory(threadId, null);
             return;
         }
 
-        history = await LoadToolHistory(threadId, child.Id);
+        history = await LoadWholeToolHistory(threadId, child.Id);
         run = RunView.Start(child.Id);
         watch = new();
         _ = FollowUntilDone(threadId, child.RootRunId, child.Id, watch.Token);
@@ -1526,7 +1678,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
             }
 
             stored = await api.ListMessages(SpaceId, threadId, cancellationToken);
-            history = await LoadToolHistory(threadId, null, cancellationToken);
+            history = await LoadWholeToolHistory(threadId, null, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -1587,7 +1739,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
             await timelineGate.WaitAsync(cancellationToken);
             try
             {
-                stored = await api.ListMessages(SpaceId, threadId, cancellationToken);
+                Take(await ReadLoaded(threadId, null, runId, cancellationToken));
                 (run, problem, notice) = (view, null, view.Notice());
 
                 // A message sent just as the run ended is answered by a run of its own, which is followed next.
@@ -1726,7 +1878,20 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         }
     }
 
+    // Worked out again only when something it reads has changed: each run event redraws the conversation, and
+    // ReportBusy asks for it between those draws.
     private IReadOnlyList<ChatMessage> Build()
+    {
+        var inputs = new BuildInputs(stored, run, history, parameters, thread, session.Current, session.Space, loading, loadProblem, sending, changing);
+        if (builtFrom?.Matches(inputs) is not true)
+        {
+            (built, builtFrom) = (Rebuild(), inputs);
+        }
+
+        return built;
+    }
+
+    private IReadOnlyList<ChatMessage> Rebuild()
     {
         var timeline = ChatTimeline.Merge(stored, run);
         var messages = timeline
@@ -1805,8 +1970,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         await timelineGate.WaitAsync(cancellationToken);
         try
         {
-            var listed = await api.ListMessages(SpaceId, threadId, cancellationToken);
-            stored = WithSuggestions(stored, listed);
+            var listed = await ReadLoadedMessages(threadId, cancellationToken);
+            stored = WithSuggestions(stored, listed.Messages);
         }
         finally
         {
@@ -1898,6 +2063,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         List.Changing = changing;
         List.CanReact = !ReadOnly && !gone && !loading && !LoadFailed && !missing;
         List.Moment = parameters.Moment;
+        List.MoreBefore = hasEarlier && !ReadOnly;
         List.Takeovers = Takeovers;
         List.RunAddress = Main ? runId => Addresses.Activity(Bot.Id, runId) : null;
         List.Update();
@@ -1934,6 +2100,37 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     private sealed class SentSoFar(Action<long> heard) : IProgress<long>
     {
         public void Report(long value) => heard(value);
+    }
+
+    // The tool calls read from some runs' logs, and the runs read.
+    private sealed record ToolHistoryPiece(ImmutableDictionary<Guid, ToolCallView> Calls, ImmutableHashSet<Guid> Runs);
+
+    // A page of the conversation, with the tool calls of its runs not read before.
+    private sealed record PageRead(MessagePageResponse Page, ToolHistoryPiece History);
+
+    // What the conversation is worked out from. The same objects, and the same flags, give the same conversation.
+    private sealed record BuildInputs(
+        IReadOnlyList<MessageResponse> Stored,
+        RunView? Run,
+        ImmutableDictionary<Guid, ToolCallView> History,
+        ConversationParameters Parameters,
+        ThreadSummary? Thread,
+        SessionResponse? Person,
+        SpaceSummary? Space,
+        bool Loading,
+        string? LoadProblem,
+        bool Sending,
+        bool Changing)
+    {
+        public bool Matches(BuildInputs other) =>
+            ReferenceEquals(Stored, other.Stored)
+            && ReferenceEquals(Run, other.Run)
+            && ReferenceEquals(History, other.History)
+            && ReferenceEquals(Parameters, other.Parameters)
+            && ReferenceEquals(Thread, other.Thread)
+            && ReferenceEquals(Person, other.Person)
+            && Space == other.Space
+            && (Loading, LoadProblem, Sending, Changing) == (other.Loading, other.LoadProblem, other.Sending, other.Changing);
     }
 
     #endregion
