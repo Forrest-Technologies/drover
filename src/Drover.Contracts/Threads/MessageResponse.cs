@@ -11,6 +11,8 @@ namespace Drover.Contracts.Threads;
 /// <see cref="Versions"/> is set when the message's place in the conversation has more than one version: a person
 /// edited their message, or asked for another reply. It holds the id of every version, oldest first, this one among
 /// them. The conversation shows one version of each place; showing another is asked of the server.
+/// <see cref="Reactions"/> is how each reaction key stands on the message, in reaction key order, when the server
+/// filled it in.
 /// </summary>
 public sealed record MessageResponse(
     Guid Id,
@@ -29,7 +31,8 @@ public sealed record MessageResponse(
     IReadOnlyList<Guid>? Versions = null,
     bool Edited = false,
     Guid? AuthorUserId = null,
-    RuleSuggestionResponse? Suggestion = null);
+    RuleSuggestionResponse? Suggestion = null,
+    IReadOnlyList<ReactionSummary>? Reactions = null);
 
 /// <summary>
 /// One part of a message. <see cref="Kind"/> names it (text, reasoning, source, tool_call, tool_result, handoff,

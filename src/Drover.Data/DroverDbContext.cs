@@ -80,6 +80,8 @@ public sealed class DroverDbContext : IdentityUserContext<User, Guid, UserClaim,
 
     public DbSet<Message> Messages => Set<Message>();
 
+    public DbSet<MessageReaction> MessageReactions => Set<MessageReaction>();
+
     public DbSet<ThreadRead> ThreadReads => Set<ThreadRead>();
 
     public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();

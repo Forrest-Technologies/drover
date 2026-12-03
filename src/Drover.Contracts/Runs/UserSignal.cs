@@ -2,9 +2,10 @@ namespace Drover.Contracts.Runs;
 
 /// <summary>
 /// A hint for the signed-in person that something of theirs changed: fetch it again. <see cref="Kind"/> is one of
-/// <see cref="UserSignalKinds"/>. Signals are not stored and are never replayed.
+/// <see cref="UserSignalKinds"/>. <see cref="MessageId"/> names the message when only its reactions changed. Signals
+/// are not stored and are never replayed.
 /// </summary>
-public sealed record UserSignal(string Kind, Guid? ThreadId, Guid? RunId);
+public sealed record UserSignal(string Kind, Guid? ThreadId, Guid? RunId, Guid? MessageId = null);
 
 public static class UserSignalKinds
 {
@@ -12,6 +13,9 @@ public static class UserSignalKinds
 
     /// <summary>A message was added to a thread, or its run changed state.</summary>
     public const string ThreadChanged = "thread.changed";
+
+    /// <summary>A message's reactions changed. Read that message's reactions again.</summary>
+    public const string MessageChanged = "message.changed";
 
     public const string RunFinished = "run.finished";
 

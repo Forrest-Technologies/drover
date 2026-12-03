@@ -64,6 +64,9 @@ public sealed record ChatEntryParameters(string BotName, int BotHue)
     /// <summary>Rewrites the words of a message in place, by its id. Without it, no message offers that.</summary>
     public Func<Guid, string, Task>? ChangeText { get; init; }
 
+    /// <summary>Toggles the person's reaction with a key on a message, by the message's id. Without it, no reaction bar.</summary>
+    public Func<Guid, string, Task>? React { get; init; }
+
     /// <summary>The calls a person answered here. Their ledger rows open to take the answer's place, and stay open.</summary>
     public IReadOnlySet<Guid> Answered { get; init; } = ImmutableHashSet<Guid>.Empty;
 
@@ -174,6 +177,11 @@ public sealed class ChatEntry : ContentControl
 
     // The menu of what a message can be asked to do. A right-click, a long press and Shift+F10 open it too.
     private readonly Menu more = new() { TriggerIcon = IconName.More, ShowTriggerLabel = false };
+
+    // The reactions on the message: the bar at the top of the menu, and the chips under it.
+    private readonly ReactionBar reactionBar = new();
+
+    private readonly ReactionChips reactions = new();
 
     private IReadOnlyList<MessageAction> menuActions = [];
 
@@ -387,7 +395,7 @@ public sealed class ChatEntry : ContentControl
     {
         // Only words further on in a bot's turn ask this. A suggested rule stands only under a person's words, and its
         // card keeps itself visible while empty, so it is not counted here.
-        UIElement[] parts = [words, unusableReply, sources, tools, files];
+        UIElement[] parts = [words, unusableReply, sources, tools, files, reactions];
         return hasFooter || parts.Any(part => part.Visibility is Visibility.Visible);
     }
 
@@ -447,7 +455,7 @@ public sealed class ChatEntry : ContentControl
 
     private FrameworkElement Lay(ChatEntryShape wanted, bool bubbles)
     {
-        Detach(words, unusableReply, reasoning, ledger, ledgerAfter, sources, tools, files, footer, versions, editor, quoteAbove);
+        Detach(words, unusableReply, reasoning, ledger, ledgerAfter, sources, tools, files, reactions, footer, versions, editor, quoteAbove);
         Detach(bubble, suggestion, reply, sentBy, pending, plate, head, name, run, timestamp, messageLine, said);
         fromRow = null;
         words.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -455,10 +463,10 @@ public sealed class ChatEntry : ContentControl
         var layout = wanted switch
         {
             ChatEntryShape.Person => (FrameworkElement)PersonColumn(),
-            ChatEntryShape.Tools => Column(HorizontalAlignment.Stretch, tools, sources, files, timestamp, versions),
+            ChatEntryShape.Tools => Column(HorizontalAlignment.Stretch, tools, sources, files, reactions, timestamp, versions),
             ChatEntryShape.Compact => Column(
                 HorizontalAlignment.Stretch, reasoning, ledger, WithTime(words), editor, unusableReply,
-                ledgerAfter, sources, tools, files),
+                ledgerAfter, sources, tools, files, reactions),
             ChatEntryShape.Continued => Continued(bubbles),
             _ => bubbles ? SpokenInBubbles() : Spoken(),
         };
@@ -473,7 +481,7 @@ public sealed class ChatEntry : ContentControl
         var answer = Column(HorizontalAlignment.Right, quoteAbove, bubble, suggestion, editor);
         suggestion.HorizontalAlignment = HorizontalAlignment.Stretch;
         answer.Spacing = 0;
-        return Column(HorizontalAlignment.Right, answer, sentBy, files, pending, versions);
+        return Column(HorizontalAlignment.Right, answer, reactions, sentBy, files, pending, versions);
     }
 
     // Words further on in a turn hang under its head, in line with its words: the work done since the words before,
@@ -485,11 +493,11 @@ public sealed class ChatEntry : ContentControl
         footer.HoldMore(more);
         if (!bubbles)
         {
-            return Column(HorizontalAlignment.Stretch, ledger, WithTime(words), editor, unusableReply,
+            return Column(HorizontalAlignment.Stretch, ledger, WithTime(words), reactions, editor, unusableReply,
                 ledgerAfter, sources, tools, files, footer);
         }
 
-        var column = Column(HorizontalAlignment.Stretch, ledger, InBubble(), editor, unusableReply,
+        var column = Column(HorizontalAlignment.Stretch, ledger, InBubble(), reactions, editor, unusableReply,
             ledgerAfter, sources, tools, files, footer);
         reply.HorizontalAlignment = HorizontalAlignment.Left;
         return column;
@@ -543,7 +551,7 @@ public sealed class ChatEntry : ContentControl
         footer.HoldMore(more);
         var from = From(withHead: true);
         var side = HorizontalAlignment.Stretch;
-        var body = Column(side, from, reasoning, ledger, InBubble(), editor, unusableReply,
+        var body = Column(side, from, reasoning, ledger, InBubble(), reactions, editor, unusableReply,
             ledgerAfter, sources, tools, files, footer);
         reply.HorizontalAlignment = HorizontalAlignment.Left;
         return body;
@@ -560,7 +568,7 @@ public sealed class ChatEntry : ContentControl
         // A reply's versions and the way to another reply stand on its footer's one line, after copy.
         footer.Hold(versions);
         footer.HoldMore(more);
-        var body = Column(HorizontalAlignment.Stretch, from, reasoning, ledger, WithTime(words), editor, unusableReply,
+        var body = Column(HorizontalAlignment.Stretch, from, reasoning, ledger, WithTime(words), reactions, editor, unusableReply,
             ledgerAfter, sources, tools, files, footer);
         body.Padding = new(0, Tokens.Number("DvSpace1"), 0, 0);
 
@@ -607,6 +615,11 @@ public sealed class ChatEntry : ContentControl
         if (bubble.MaxWidth != most)
         {
             quoteAbove.MaxWidth = bubble.MaxWidth = sentBy.MaxWidth = reply.MaxWidth = most;
+        }
+
+        if (reactions.MaxWidth != most)
+        {
+            reactions.MaxWidth = most;
         }
 
         // Where both sides speak in bubbles no plate stands beside the words, so nothing is set in to clear one.
@@ -727,13 +740,15 @@ public sealed class ChatEntry : ContentControl
 
         ShowUsage(message, parameters);
         ShowMenu(message, parameters);
+        ShowReactions(message, parameters);
         ShowVersions(message, parameters);
         ShowFooter(message, parameters);
 
         ShowSuggestion(message.FromPerson && message.Owned ? message.Suggestion : null);
+        var reactionKeys = ChatRows.ReactionKeys(message);
         reveals = ChatRows.RevealsActions(message, newest, hasFooter, leads);
         pinned = pinned && reveals;
-        IsTabStop = moment || reveals || menuActions.Count > 0;
+        IsTabStop = moment || reveals || menuActions.Count > 0 || reactionKeys.Count > 0;
         ShowActions();
     }
 
@@ -786,6 +801,38 @@ public sealed class ChatEntry : ContentControl
         var inRow = message.FromPerson
             || ChatRows.FooterParts(message, parameters.Regenerate is not null, parameters.ShowVersion is not null, parameters.LoadUsage is not null).Count > 0;
         more.Visibility = Shown(inRow && ChatRows.ShowsMoreButton(message, actions));
+    }
+
+    // The bar sits at the top of the menu, and the chips under the message. A message that does not take reactions
+    // has neither: one still arriving, waiting to be sent, kept from the bot, or not stored yet.
+    private void ShowReactions(ChatMessage message, ChatEntryParameters parameters)
+    {
+        var takes = ChatRows.ReactionKeys(message).Count > 0;
+        Func<string, Task>? react = takes && parameters.React is not null
+            ? key => ChooseReaction(message, key)
+            : null;
+        reactions.Show(message, react);
+        more.Header = react is null ? null : reactionBar;
+
+        if (react is not null)
+        {
+            reactionBar.Show(message, react);
+        }
+    }
+
+    private async Task ChooseReaction(ChatMessage message, string key)
+    {
+        if (!Guid.TryParse(message.Key, out var id))
+        {
+            return;
+        }
+
+        more.Close();
+
+        if (with?.React is { } react)
+        {
+            await react(id, key);
+        }
     }
 
     private async Task Choose(MessageAction action)
@@ -859,7 +906,7 @@ public sealed class ChatEntry : ContentControl
 
     private bool OpenMenu(Windows.Foundation.Point? place)
     {
-        if (menuActions.Count == 0 || (editing is not Editing.None))
+        if ((shown is not { } message || !ChatRows.OpensMenu(message, menuActions)) || (editing is not Editing.None))
         {
             return false;
         }
