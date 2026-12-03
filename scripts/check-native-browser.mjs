@@ -4234,9 +4234,15 @@ async function analyseHeadPictures({ pictures, margin, limits, strip }) {
         const edges = [at(middleX, top + 1), at(left + 1, middleY), at(right - 1, middleY)].map(pixel => spread(pixel, reference));
         const corners = margin ? inside.map((pixel, index) => spread(pixel, outside[index])) : inside.map(pixel => spread(pixel, reference));
         const clear = corners.every(level => level <= limits.tolerance) && edges.every(level => level <= limits.tolerance);
-        const kind = drawn / pixels < limits.blank ? 'blank'
-            : clear && drawn / pixels >= limits.drawn && skin / pixels >= limits.skin ? 'cutout'
-                : 'picture';
+        // A head under 40 px has too few pixels for skin tones or for edge middles that stay clear (its shoulders reach
+        // the sides of its box). It is the cut-out when its four corners are clear and it draws a little, and a picture
+        // when it fills most of its box, as the picture in its circle does.
+        const small = inner.width < 40;
+        const share = drawn / pixels;
+        const kind = share < limits.blank ? 'blank'
+            : small ? (corners.every(level => level <= limits.tolerance) && share >= 0.04 && share <= 0.5 ? 'cutout' : 'picture')
+                : clear && share >= limits.drawn && skin / pixels >= limits.skin ? 'cutout'
+                    : 'picture';
         return { kind, drawn: drawn / pixels, skin: skin / pixels, corners, edges, page: reference };
     };
 
