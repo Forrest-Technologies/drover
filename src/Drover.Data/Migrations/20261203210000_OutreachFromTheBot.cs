@@ -10,7 +10,7 @@ namespace Drover.Data.Migrations;
 /// <c>sys.claim_due_initiative</c> finds those whose check has.
 /// </summary>
 [DbContext(typeof(DroverDbContext))]
-[Migration("20261203180000_OutreachFromTheBot")]
+[Migration("20261203210000_OutreachFromTheBot")]
 public sealed class OutreachFromTheBot : Migration
 {
     #region Overrides

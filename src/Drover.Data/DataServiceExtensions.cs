@@ -45,6 +45,7 @@ public static class DataServiceExtensions
         services.AddScoped<ThreadRepository>();
         services.AddScoped<ProjectRepository>();
         services.AddScoped<BotRepository>();
+        services.AddScoped<LookJobRepository>();
         services.AddScoped<ToolRepository>();
         services.AddScoped<ToolConnectionRepository>();
         services.AddScoped<BotScheduleRepository>();

@@ -80,6 +80,8 @@ public sealed class DroverDbContext : IdentityUserContext<User, Guid, UserClaim,
 
     public DbSet<Tool> Tools => Set<Tool>();
 
+    public DbSet<LookJob> LookJobs => Set<LookJob>();
+
     public DbSet<ChatThread> Threads => Set<ChatThread>();
 
     public DbSet<Message> Messages => Set<Message>();

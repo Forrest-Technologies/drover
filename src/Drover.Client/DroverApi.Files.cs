@@ -38,40 +38,39 @@ public sealed partial class DroverApi
             new ProgressContent(content, size, progress),
             cancellationToken);
 
-    public Task<AnimatedLookPreviewBody> StartBotAnimation(
+    /// <summary>Starts making the bot's animated look on the server. The answer comes back at once.</summary>
+    public Task<LookJobBody> StartBotLookJob(
         Guid spaceId,
         Guid botId,
-        StartAnimatedLookRequest request,
+        StartLookJobRequest request,
         CancellationToken cancellationToken = default) =>
-        Post<AnimatedLookPreviewBody>($"{Space(spaceId)}/bots/{botId}/look/animation", request, cancellationToken);
+        Post<LookJobBody>($"{Space(spaceId)}/bots/{botId}/look/animation", request, cancellationToken);
 
-    public Task<AnimatedLookPreviewBody> GenerateBotAnimationState(
+    /// <summary>The look the server is making or has made for the bot, or nothing when there is none.</summary>
+    public async Task<LookJobBody?> GetBotLookJob(
         Guid spaceId,
         Guid botId,
-        string previewId,
-        string state,
-        CancellationToken cancellationToken = default) =>
-        Post<AnimatedLookPreviewBody>(
-            $"{Space(spaceId)}/bots/{botId}/look/animation/{previewId}/states/{Uri.EscapeDataString(state)}",
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await Send(
+            HttpMethod.Get,
+            $"{Space(spaceId)}/bots/{botId}/look/animation/job",
             null,
             cancellationToken);
+        return await response.ReadValueUnless<LookJobBody>(HttpStatusCode.NoContent, cancellationToken);
+    }
 
-    public Task<BotDetail> AcceptBotAnimation(
+    public Task<BotDetail> AcceptBotLookJob(
         Guid spaceId,
         Guid botId,
-        string previewId,
         CancellationToken cancellationToken = default) =>
-        Post<BotDetail>($"{Space(spaceId)}/bots/{botId}/look/animation/{previewId}/accept", null, cancellationToken);
+        Post<BotDetail>($"{Space(spaceId)}/bots/{botId}/look/animation/job/accept", null, cancellationToken);
 
-    public Task DiscardBotAnimation(
+    public Task DiscardBotLookJob(
         Guid spaceId,
         Guid botId,
-        string previewId,
         CancellationToken cancellationToken = default) =>
-        SendForNothing(
-            HttpMethod.Delete,
-            $"{Space(spaceId)}/bots/{botId}/look/animation/{previewId}",
-            cancellationToken);
+        SendForNothing(HttpMethod.Delete, $"{Space(spaceId)}/bots/{botId}/look/animation/job", cancellationToken);
 
     public Task RemoveBotAnimation(Guid spaceId, Guid botId, CancellationToken cancellationToken = default) =>
         SendForNothing(HttpMethod.Delete, $"{Space(spaceId)}/bots/{botId}/look/animation", cancellationToken);

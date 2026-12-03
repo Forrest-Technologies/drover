@@ -18,7 +18,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261203180000_OutreachFromTheBot";
+    public override string LastMigrationId => "20261203210000_OutreachFromTheBot";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -658,6 +658,103 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
 
                         t.HasCheckConstraint("ck_bot_schedules_thread_mode", "thread_mode IN ('new_thread', 'same_thread', 'only_when_needed', 'daily_review')");
                     });
+            });
+
+        modelBuilder.Entity("Drover.Domain.Bots.LookJob", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("BotId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("bot_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at")
+                    .HasDefaultValueSql("now()");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasMaxLength(1500)
+                    .HasColumnType("character varying(1500)")
+                    .HasColumnName("description");
+
+                b.Property<string>("Model")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("model");
+
+                b.Property<Guid?>("ModelConnectionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("model_connection_id");
+
+                b.Property<string>("Note")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("note");
+
+                b.Property<bool>("OwnsSource")
+                    .HasColumnType("boolean")
+                    .HasColumnName("owns_source");
+
+                b.Property<string>("Problem")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("problem");
+
+                b.Property<string>("Sheet")
+                    .HasColumnType("jsonb")
+                    .HasColumnName("sheet");
+
+                b.Property<Guid?>("SheetFileId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("sheet_file_id");
+
+                b.Property<Guid?>("SourceFileId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("source_file_id");
+
+                b.Property<Guid>("SpaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("space_id");
+
+                b.Property<Guid>("StartedByUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("started_by_user_id");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("status");
+
+                b.Property<string>("Step")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("step");
+
+                b.Property<Guid?>("StillFileId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("still_file_id");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at")
+                    .HasDefaultValueSql("now()");
+
+                b.HasKey("Id")
+                    .HasName("pk_look_jobs");
+
+                b.HasIndex("SpaceId", "BotId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_look_jobs_space_id_bot_id");
+
+                b.ToTable("look_jobs");
             });
 
         modelBuilder.Entity("Drover.Domain.Decisions.DecisionConnection", b =>
@@ -4133,6 +4230,17 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("fk_bot_schedules_bots_space_id_bot_id");
+            });
+
+        modelBuilder.Entity("Drover.Domain.Bots.LookJob", b =>
+            {
+                b.HasOne("Drover.Domain.Bots.Bot", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "BotId")
+                    .HasPrincipalKey("SpaceId", "Id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_look_jobs_bots_space_id_bot_id");
             });
 
         modelBuilder.Entity("Drover.Domain.Extensions.ExtensionInstall", b =>

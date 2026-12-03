@@ -113,6 +113,9 @@ public sealed class GeminiProvider(IHttpClientFactory httpClients) : IModelClien
         return models;
     }
 
+    /// <summary>Every image model here reads pictures as well as words, so a reference picture is always kept.</summary>
+    public bool KeepsReference(string model) => true;
+
     public Task<ModelImageResult> Generate(
         ModelEndpoint connection,
         string? apiKey,
