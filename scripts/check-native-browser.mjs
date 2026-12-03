@@ -3305,7 +3305,15 @@ async function checkMessageReply(page, width, theme) {
             return bounds && bounds.width > 0 && bounds.height > 0
                 && bounds.top >= 0 && bounds.bottom <= window.innerHeight;
         }, sourceId, { timeout: 10000 });
-        const landed = await message.boundingBox();
+        let landed = null;
+        const landedDeadline = Date.now() + 5000;
+        while (!landed && Date.now() < landedDeadline) {
+            landed = await message.boundingBox().catch(() => null);
+            if (!landed) {
+                await page.waitForTimeout(50);
+            }
+        }
+
         assert(landed && landed.y >= 0 && landed.y + landed.height <= page.viewportSize().height);
         await page.reload();
         await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
