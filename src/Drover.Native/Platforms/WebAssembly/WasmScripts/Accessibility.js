@@ -210,7 +210,58 @@
         accessibility.managedOnScroll = reportLiveScroll;
     }
 
+    // Taking a part's nodes out of the semantic tree takes out the one that holds DOM focus, and focus falls to the
+    // body while XAML still holds it on the same element. Nodes keep their handle in their id when they are built
+    // anew, so the id names the same logical element before and after.
+    const semanticNode = /^uno-semantics-\d+$/;
+    const restoreWindow = 1000;
+
+    function isSemanticNode(node) {
+        return node instanceof Element && semanticNode.test(node.id);
+    }
+
+    // Focus is put back only while it is on the body: a node that is about to go still holds it, and focus that went
+    // to another element was put there by a person or the app. True once nothing is left to restore.
+    function focusNodeAgain(id) {
+        const active = document.activeElement;
+        if (active && active !== document.body) {
+            return active.id !== id;
+        }
+
+        const node = document.getElementById(id);
+        if (!node) {
+            return false;
+        }
+
+        node.focus({ preventScroll: true });
+        return true;
+    }
+
     globalThis.droverAccessibility = {
+        focusedNode() {
+            return isSemanticNode(document.activeElement) ? document.activeElement.id : null;
+        },
+
+        restoreFocus(id) {
+            const root = document.getElementById('uno-semantics-root');
+            if (!id || !root) {
+                return;
+            }
+
+            // The old node may still be there, and the new one may be built after this call returns. Watch for both,
+            // for a short time only.
+            const watch = new MutationObserver(() => {
+                if (focusNodeAgain(id)) {
+                    watch.disconnect();
+                }
+            });
+            watch.observe(root, { childList: true, subtree: true });
+            setTimeout(() => watch.disconnect(), restoreWindow);
+            if (focusNodeAgain(id)) {
+                watch.disconnect();
+            }
+        },
+
         refresh() {
             const accessibility = globalThis.Uno.UI.Runtime.Accessibility;
             wrapSemanticScroll(accessibility);

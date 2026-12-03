@@ -3380,6 +3380,27 @@ async function checkCardAnswerQuote(page, width) {
         `Pressing the quote brings the picker card into view: ${JSON.stringify(bounds)}.`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false,
         'Card-answer quotes must not make the conversation scroll sideways.');
+
+    // A change of the message list's height builds its accessibility nodes anew (SemanticTree.PutBack). The answered
+    // card must still hold the focus afterwards, on the node that stands for the same element.
+    const answered = await page.evaluateHandle(() => document.activeElement);
+    const answeredId = await answered.evaluate(node => node.id);
+    assert(answeredId, 'The focused answered card has an accessibility node id.');
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: size.width, height: size.height - 80 });
+    await page.waitForFunction(node => !node.isConnected, answered, { timeout: 10000 }).catch(error => {
+        throw new Error('A shorter window did not build the message list nodes anew.', { cause: error });
+    });
+    await page.waitForFunction(id => document.activeElement?.id === id
+        && document.activeElement.getAttribute('aria-label') === 'You chose Returns.', answeredId, { timeout: 10000 })
+        .catch(async error => {
+            throw new Error(`The rebuilt message list lost the answered card's focus; focus is ${await page.evaluate(() =>
+                document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName)}.`, { cause: error });
+        });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await page.evaluate(id => document.activeElement?.id === id, answeredId), true,
+        'The answered card keeps its focus after the message list nodes are built anew.');
+    await page.setViewportSize(size);
 }
 
 async function checkCardForm(page, width, theme) {
