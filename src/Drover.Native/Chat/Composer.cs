@@ -382,16 +382,8 @@ public sealed class Composer : Grid
             field.SelectionStart = field.Text.Length;
         }
 
-        var quoteComesBack = shown.Quote is not null && quoteRow.Visibility is Visibility.Collapsed;
         quoteRow.Visibility = shown.Quote is null ? Visibility.Collapsed : Visibility.Visible;
         quote.Show(shown.Quote is { } source ? source with { Reachable = false } : null, shown.BotName);
-        if (quoteComesBack)
-        {
-            // Remove quote can stay hidden in the browser's tree for assistive technology if that tree was rebuilt
-            // while the row was collapsed, as opening the message menu does (see SemanticTree).
-            SemanticTree.PutBack(quoteRow);
-        }
-
         field.IsEnabled = !shown.Disabled;
         placeholder.Text = shown.Placeholder;
         placeholder.Visibility = field.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
