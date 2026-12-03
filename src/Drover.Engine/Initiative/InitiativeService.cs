@@ -186,8 +186,9 @@ public sealed class InitiativeService(
 
     /// <summary>
     /// What a planning pass for this person may do, or null when none may run: initiative is off on this server, off
-    /// for this bot, or off for this person. A person who never chose has the default only once the bot has met them
-    /// (<see cref="Enroll"/>), so a pass never starts for someone who has no row.
+    /// for this bot, off for this person, or paused by them until later. A pass that was queued before the person paused
+    /// is refused here too, so a pause holds for a pass already waiting. A person who never chose has the default only
+    /// once the bot has met them (<see cref="Enroll"/>), so a pass never starts for someone who has no row.
     /// </summary>
     public async Task<InitiativeGate?> FindGate(Bot bot, Guid userId, CancellationToken cancellationToken)
     {
@@ -197,7 +198,13 @@ public sealed class InitiativeService(
         }
 
         var settings = await initiatives.FindSettings(bot.Id, userId, cancellationToken);
-        return settings is null or { Level: InitiativeLevel.Off } ? null : InitiativeGate.For(settings);
+
+        if (settings is null or { Level: InitiativeLevel.Off } || settings.PausedUntil > time.GetUtcNow())
+        {
+            return null;
+        }
+
+        return InitiativeGate.For(settings);
     }
 
     /// <summary>

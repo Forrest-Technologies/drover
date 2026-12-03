@@ -54,6 +54,33 @@ public partial class InitiativePasses : Migration
             table: "threads",
             sql: "origin IN ('chat', 'schedule', 'delegation', 'routine_check', 'daily_review', 'initiative')");
 
+        // People who set initiative up before this release have no next check and no brief time, and a row with none is
+        // never claimed, so they would get no pass until they saved their settings again. Give each person who has
+        // initiative on a first check one interval from now (the same 15 minutes saving settings uses), and a brief time
+        // on their next weekday where they chose a time zone. A row still counting its days in UTC with no brief time is
+        // the one the first conversation made and the person has not saved over: the settings page shows that row in the
+        // person's own zone, and it keeps doing so only while the row has no brief time, so it is left without one.
+        migrationBuilder.Sql(
+            """
+            ALTER TABLE bot_initiative NO FORCE ROW LEVEL SECURITY;
+            UPDATE bot_initiative
+            SET next_check_at = now() + interval '15 minutes'
+            WHERE level <> 'off' AND next_check_at IS NULL;
+            UPDATE bot_initiative AS i
+            SET next_brief_at = (
+                SELECT min((local_day::date + i.brief_time) AT TIME ZONE zone.name)
+                FROM (SELECT COALESCE(
+                          (SELECT name FROM pg_timezone_names WHERE name = i.quiet_hours ->> 'time_zone'), 'UTC') AS name) AS zone,
+                     generate_series(
+                         (now() AT TIME ZONE zone.name)::date::timestamp,
+                         (now() AT TIME ZONE zone.name)::date::timestamp + interval '7 days',
+                         interval '1 day') AS local_day
+                WHERE extract(isodow FROM local_day) < 6
+                  AND (local_day::date + i.brief_time) AT TIME ZONE zone.name > now())
+            WHERE i.level <> 'off' AND i.next_brief_at IS NULL AND i.quiet_hours ->> 'time_zone' <> 'UTC';
+            ALTER TABLE bot_initiative FORCE ROW LEVEL SECURITY;
+            """);
+
         migrationBuilder.CreateIndex(
             name: "ix_bot_initiative_next_check_at",
             table: "bot_initiative",

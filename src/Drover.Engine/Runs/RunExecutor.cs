@@ -1298,7 +1298,7 @@ public sealed partial class RunExecutor(
 
         if (loaded.Run.Trigger is RunTrigger.Initiative && loaded.PassGate is null)
         {
-            return Failed("initiative_off", "Initiative is off for this person, so the planning pass did not run.");
+            return Failed("initiative_off", "Initiative is off or paused for this person, so the planning pass did not run.");
         }
 
         if (loaded.Connection is not { } connection)

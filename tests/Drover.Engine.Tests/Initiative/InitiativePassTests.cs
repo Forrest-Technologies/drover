@@ -444,6 +444,28 @@ public sealed class InitiativePassTests(PostgresServer postgres)
     }
 
     [Fact]
+    public async Task A_pass_queued_before_the_person_paused_does_not_run_and_calls_no_model()
+    {
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel([new TextOutput(NoCandidates)]));
+        var thread = await world.NewThread();
+        await Seed(world);
+        var queuing = world.IdleHost();
+        await Check(world, queuing);
+        await world.SeedConversation(thread, (MessageRole.User, "Look at the budget."));
+        (await Check(world, queuing)).Should().Be(1);
+        var queued = (await Passes(world)).Should().ContainSingle().Which;
+        await world.Transact(services => services.GetRequiredService<InitiativeService>()
+            .Pause(world.BotId, world.UserId, true, "UTC", RunWorld.Token));
+
+        world.StartHost();
+        var ended = await world.WaitForStatus(queued.Id, RunStatus.Completed, RunStatus.Failed, RunStatus.Cancelled);
+
+        ended.Status.Should().Be(RunStatus.Failed, "the person paused after the pass queued, so it must not run");
+        ended.Error?.Code.Should().Be("initiative_off");
+        world.Model.Requests.Should().BeEmpty("a paused person's queued pass never reaches the model");
+    }
+
+    [Fact]
     public async Task Pause_for_today_uses_the_zone_the_person_is_in_before_they_have_saved_settings()
     {
         const string ZoneName = "America/Los_Angeles";

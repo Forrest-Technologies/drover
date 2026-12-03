@@ -253,7 +253,7 @@ public sealed class InitiativeClaimTests(PostgresFixture postgres)
         command.Parameters.AddWithValue("until", until);
         command.Parameters.AddWithValue("limit", limit);
         await using var reader = await command.ExecuteReaderAsync();
-        var claimed = new List<DueInitiative>();
+        List<DueInitiative> claimed = [];
 
         while (await reader.ReadAsync())
         {
@@ -269,7 +269,7 @@ public sealed class InitiativeClaimTests(PostgresFixture postgres)
         await connection.OpenAsync();
         await using var command = new NpgsqlCommand(sql, connection);
         await using var reader = await command.ExecuteReaderAsync();
-        var rows = new List<object?[]>();
+        List<object?[]> rows = [];
 
         while (await reader.ReadAsync())
         {
