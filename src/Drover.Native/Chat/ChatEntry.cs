@@ -826,7 +826,24 @@ public sealed class ChatEntry : ContentControl
         }
 
         press.Handled = true;
+        KeepTextMenuShut(press.OriginalSource);
     }
+
+    // Uno asks for a context menu after every right-tap, handled or not, and selectable text answers with its own menu
+    // of text commands over this one, which can take the keys meant for it. For the press that opened this menu, the
+    // text's menu stays shut.
+    private void KeepTextMenuShut(object pressed)
+    {
+        if (pressed is not TextBlock text)
+        {
+            return;
+        }
+
+        text.ContextMenuOpening += ShutTextMenu;
+        DispatcherQueue.TryEnqueue(() => text.ContextMenuOpening -= ShutTextMenu);
+    }
+
+    private static void ShutTextMenu(object sender, ContextMenuEventArgs menu) => menu.Handled = true;
 
     private void Held(object sender, HoldingRoutedEventArgs press)
     {
