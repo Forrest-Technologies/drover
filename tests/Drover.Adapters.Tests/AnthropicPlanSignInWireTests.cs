@@ -298,7 +298,7 @@ public sealed class AnthropicPlanSignInWireTests
 
     #endregion
 
-    #region Helpers
+    #region Adapter Fixtures
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

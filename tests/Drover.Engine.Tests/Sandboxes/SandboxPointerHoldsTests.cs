@@ -1314,7 +1314,7 @@ public sealed class SandboxPointerHoldsTests
 
     #endregion
 
-    #region Helpers
+    #region Test Operations
 
     /// <summary>Keeps the button with a move every nine seconds, until fifty-four seconds after it went down.</summary>
     private static async Task KeepUntilTheLastMinuteIsAlmostOver(World world, PointerOwner owner)

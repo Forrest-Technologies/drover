@@ -53,8 +53,9 @@ public static class CardStates
         }
 
         var source = stored.ToDictionary(message => message.Id.ToString());
+        var cardRuns = CardRuns(messages);
         Dictionary<Guid, CardAnswer> answers = [];
-        var hasLaterPerson = false;
+        List<IReadOnlyList<Guid>> laterAnswers = [];
         ChatMessage? newestReply = null;
 
         for (var index = messages.Count - 1; index >= 0; index--)
@@ -63,12 +64,13 @@ public static class CardStates
             var original = source.GetValueOrDefault(message.Key);
             if (message.FromPerson)
             {
-                foreach (var answer in original?.Parts.Select(part => part.Answer).OfType<CardAnswer>() ?? [])
+                var given = (original?.Parts.Select(part => part.Answer).OfType<CardAnswer>() ?? []).ToArray();
+                foreach (var answer in given)
                 {
                     answers.TryAdd(answer.ToolCallId, answer);
                 }
 
-                hasLaterPerson = true;
+                laterAnswers.Add(RunsOf(given, cardRuns));
                 continue;
             }
 
@@ -80,7 +82,8 @@ public static class CardStates
 
             var newest = newestReply.Key == message.Key || (message.RunId is not null && newestReply.RunId == message.RunId);
             var principal = original?.RunPrincipalUserId;
-            var cards = message.Tools.Select(tool => Status(tool, reader, principal, newest, hasLaterPerson, answers))
+            var movedOn = HasMovedOn(laterAnswers, message.RunId);
+            var cards = message.Tools.Select(tool => Status(tool, reader, principal, newest, movedOn, answers))
                 .OfType<ToolCard>().ToArray();
             messages[index] = message with { Tools = cards };
         }
@@ -114,8 +117,33 @@ public static class CardStates
 
     #region Private Methods
 
+    private static Dictionary<Guid, Guid> CardRuns(IReadOnlyList<ChatMessage> messages)
+    {
+        Dictionary<Guid, Guid> runs = [];
+        foreach (var message in messages)
+        {
+            if (message.RunId is not { } runId)
+            {
+                continue;
+            }
+
+            foreach (var tool in message.Tools)
+            {
+                runs[tool.Id] = runId;
+            }
+        }
+
+        return runs;
+    }
+
+    private static IReadOnlyList<Guid> RunsOf(IReadOnlyList<CardAnswer> answers, IReadOnlyDictionary<Guid, Guid> cardRuns) =>
+        [.. answers.Select(answer => cardRuns.GetValueOrDefault(answer.ToolCallId, Guid.Empty)).Distinct()];
+
+    private static bool HasMovedOn(IReadOnlyList<IReadOnlyList<Guid>> laterAnswers, Guid? runId) =>
+        laterAnswers.Any(runs => runs.Count == 0 || runId is not { } cardRun || runs.Any(other => other != cardRun));
+
     private static ToolCard? Status(
-        ToolCard tool, CardReader? reader, Guid? principal, bool newest, bool hasLaterPerson,
+        ToolCard tool, CardReader? reader, Guid? principal, bool newest, bool movedOn,
         IReadOnlyDictionary<Guid, CardAnswer> answers)
     {
         if (tool.Card is not { } card)
@@ -135,7 +163,7 @@ public static class CardStates
 
         var canAnswer = reader is { ReadOnly: false } && (principal == reader.UserId || (principal is null && !reader.IsShared));
         var answer = answers.GetValueOrDefault(tool.Id);
-        if (card is RepliesSpec && (!newest || hasLaterPerson || answer is not null || !canAnswer))
+        if (card is RepliesSpec && (!newest || movedOn || answer is not null || !canAnswer))
         {
             return null;
         }
@@ -148,7 +176,7 @@ public static class CardStates
             return tool with { CardStatus = new(mine ? CardState.Answered : CardState.AnsweredBySomeoneElse, words, answer) };
         }
 
-        if (hasLaterPerson)
+        if (movedOn)
         {
             return tool with { CardStatus = new(CardState.Closed, Closed) };
         }

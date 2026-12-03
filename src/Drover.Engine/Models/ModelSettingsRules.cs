@@ -15,9 +15,9 @@ public static class ModelSettingsRules
 
     public const string EffortProblem = "Choose effort levels from minimal, low, medium, high, xhigh and max.";
 
-    public const int MaxPriceDecimals = 6;
+    public const string WebSearchWordProblem = "Web search is off, automatic or on.";
 
-    private static readonly string[] efforts = ["minimal", "low", "medium", "high", "xhigh", "max"];
+    public const int MaxPriceDecimals = 6;
 
     #endregion
 
@@ -36,7 +36,7 @@ public static class ModelSettingsRules
             return null;
         }
 
-        if (requested.Any(effort => !efforts.Contains(effort, StringComparer.Ordinal)))
+        if (requested.Any(effort => !ModelEffortLevels.All.Contains(effort, StringComparer.Ordinal)))
         {
             return EffortProblem;
         }
@@ -81,6 +81,29 @@ public static class ModelSettingsRules
         return settings.StructuredOutput && !can.StructuredOutput
             ? $"{known.DisplayName} does not support structured output."
             : null;
+    }
+
+    /// <summary>
+    /// The sentence for the first thing a conversation asks of a model that it cannot do, or null when it can do both.
+    /// A null effort or web search follows the bot and asks nothing, an empty effort is the model's own default, and
+    /// <c>off</c> is always accepted.
+    /// </summary>
+    public static string? FindProblem(string? reasoningEffort, string? webSearch, string name, ModelCapabilities can)
+    {
+        if (reasoningEffort is { Length: > 0 } effort
+            && !can.ReasoningEfforts.Contains(effort, StringComparer.OrdinalIgnoreCase))
+        {
+            return can.ReasoningEfforts.Count == 0
+                ? $"{name} has no reasoning effort to set."
+                : $"{name} takes these reasoning efforts: {string.Join(", ", ModelEffortLevels.InOrder(can.ReasoningEfforts))}.";
+        }
+
+        return webSearch switch
+        {
+            null or "off" => null,
+            "automatic" or "on" => can.WebSearch ? null : $"{name} has no built-in web search.",
+            _ => WebSearchWordProblem,
+        };
     }
 
     /// <summary>

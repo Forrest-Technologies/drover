@@ -11,6 +11,7 @@ public sealed class SandboxMapping : IEntityTypeConfiguration<Sandbox>
         builder.Property(sandbox => sandbox.Id).ValueGeneratedNever();
         builder.Property(sandbox => sandbox.Provider).HasMaxLength(64);
         builder.Property(sandbox => sandbox.ProviderSandboxId).HasMaxLength(200);
+        builder.Property(sandbox => sandbox.AppliedNetwork).HasJsonRecord(defaultSql: null);
         builder.HasEnumColumn(sandbox => sandbox.Policy);
         builder.HasEnumColumn(sandbox => sandbox.State);
         builder.WithinSpace<Sandbox, Bot>(nameof(Sandbox.OwnerBotId));

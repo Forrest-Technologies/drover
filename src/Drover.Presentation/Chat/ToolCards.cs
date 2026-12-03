@@ -29,6 +29,10 @@ public static partial class ToolCards
         ("computer.key", new("Pressing keys", "Pressed keys", "press keys")),
         ("computer.scroll", new("Scrolling", "Scrolled", "scroll")),
         ("computer.handover", new("Asking you to take over the screen", "Asked you to take over the screen", "have you take over the screen")),
+        ("computer.ask_secret", new(
+            "Asking for a value to type on the screen",
+            "Asked for a value to type on the screen",
+            "have you type a value on the screen")),
         ("crew.list", new("Listing its bots", "Listed its bots", "look over its crew")),
         ("crew.add", new("Making a bot", "Made a bot", "make a bot")),
         ("crew.change", new("Changing a bot", "Changed a bot", "change a bot")),
@@ -40,7 +44,10 @@ public static partial class ToolCards
         ("memory.forget", new("Removing a note", "Removed a note", "remove a note")),
         ("memory.list", new("Reading its notes", "Read its notes", "read its notes")),
         ("delegate", new("Handing work over", "Handed work over", "hand work to a bot beneath it")),
-        ("message_bot", new("Messaging a bot", "Messaged a bot", "message another bot")));
+        ("message_bot", new("Messaging a bot", "Messaged a bot", "message another bot")),
+        ("phone.call", new("Placing a phone call", "Placed a phone call", "place a phone call")),
+        ("phone.status", new("Checking a phone call", "Checked a phone call", "check a phone call")),
+        ("phone.transcript", new("Reading a call transcript", "Read a call transcript", "read a call transcript")));
 
     #endregion
 
@@ -90,8 +97,9 @@ public static partial class ToolCards
             CommandError = commandError,
             Tool = toolName,
             DurationMs = call.DurationMs,
-            Facts = FactsOf(toolName, arguments, call.Details),
+            Facts = FactsOf(toolName, arguments, resultText, call.Details),
             Takeover = TakeoverOf(call, arguments, resultText),
+            SecretInput = SecretInputOf(call, arguments, resultText),
             Card = phase is ToolPhase.Done && !call.IsError && result?.IsError is not true && toolName == "conversation.show"
                 ? CardOf(resultText)
                 : null,
@@ -170,6 +178,37 @@ public static partial class ToolCards
 
     // "I'm done" lets the call run, and its result says so. A result that does not is a refusal or a failure.
     private static bool IsDone(string result) => DoneResult().IsMatch(result);
+
+    private static SecretInput? SecretInputOf(ToolCallView call, JsonElement arguments, string result)
+    {
+        if (Canonical(call.ToolName) is not "computer.ask_secret")
+        {
+            return null;
+        }
+
+        SecretInputPhase? phase = call.State switch
+        {
+            "requested" or "awaiting_approval" => SecretInputPhase.Asked,
+            "completed" when ObjectIn(result) is { } completed
+                && completed.TryGetProperty("typed", out var typed)
+                && typed.ValueKind is JsonValueKind.True or JsonValueKind.False
+                => typed.GetBoolean() ? SecretInputPhase.Typed : SecretInputPhase.NotTyped,
+            "denied" => SecretInputPhase.NotTyped,
+            _ => null,
+        };
+        if (phase is null || arguments.ValueKind is not JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        return new SecretInput(
+            call.ToolCallId,
+            Text(arguments, "label"),
+            Integer(arguments, "x") ?? 0,
+            Integer(arguments, "y") ?? 0,
+            arguments.TryGetProperty("submit", out var submit) && submit.ValueKind is JsonValueKind.True,
+            phase.Value);
+    }
 
     #endregion
 
@@ -297,22 +336,28 @@ public static partial class ToolCards
                 : string.Empty,
             "computer.scroll" => $"{Text(values, "direction")} {Text(values, "amount")}".Trim(),
             "crew.add" => NameAndPurpose(values),
+            "phone.call" => Text(values, "phone_number"),
             _ => Generic(values),
         };
     }
 
     // Every detail of a bot a bot asks to make or remove, each under its own name, so one look decides it.
     // What the arguments do not hold (the model a new bot will use, the bot it goes beneath) the server adds.
-    private static IReadOnlyList<ToolFact> FactsOf(string toolName, JsonElement values, IReadOnlyList<ToolApprovalDetail>? details)
+    private static IReadOnlyList<ToolFact> FactsOf(
+        string toolName,
+        JsonElement values,
+        string result,
+        IReadOnlyList<ToolApprovalDetail>? details)
     {
         string Detail(string name) => details?.FirstOrDefault(detail => detail.Name == name)?.Text ?? string.Empty;
+        var answered = ObjectIn(result);
 
         if (values.ValueKind is not JsonValueKind.Object)
         {
             return [];
         }
 
-        (string Name, string Value)[] facts = toolName switch
+        var facts = toolName switch
         {
             "crew.add" =>
             [
@@ -342,6 +387,7 @@ public static partial class ToolCards
                     _ => string.Empty,
                 }),
             ],
+            "phone.call" => PhoneFacts(values, answered, details),
             _ => [],
         };
 
@@ -356,6 +402,42 @@ public static partial class ToolCards
             ("", var purpose) => purpose,
             (var name, var purpose) => $"{name}: {purpose}",
         };
+
+    private static (string Name, string Value)[] PhoneFacts(
+        JsonElement values,
+        JsonElement? result,
+        IReadOnlyList<ToolApprovalDetail>? details)
+    {
+        string Detail(string name) => details?.FirstOrDefault(detail => detail.Name == name)?.Text ?? string.Empty;
+        string Answer(string name) => result is { } objectValue ? Text(objectValue, name) : string.Empty;
+        var givenDuration = Text(values, "max_duration_minutes");
+        var calledDuration = Answer("max_duration_minutes");
+        var duration = Detail("max_duration_minutes");
+        var provider = Detail("provider");
+
+        return
+        [
+            ("Number", Text(values, "phone_number")),
+            ("Task", Text(values, "task")),
+            ("First sentence", Detail("first_sentence") is { Length: > 0 } first
+                ? first
+                : Text(values, "first_sentence")),
+            ("Voice", Detail("voice") is { Length: > 0 } voice ? voice : Text(values, "voice")),
+            ("Duration", duration.Length > 0
+                ? duration
+                : Minutes(calledDuration.Length > 0 ? calledDuration : givenDuration)),
+            ("Provider", provider.Length > 0
+                ? provider
+                : Answer("provider_display_name") is { Length: > 0 } displayName
+                    ? displayName
+                    : Answer("provider")),
+        ];
+    }
+
+    private static string Minutes(string value) =>
+        int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var minutes)
+            ? minutes == 1 ? "1 minute" : $"{minutes} minutes"
+            : value;
 
     // One text value says it all; anything else is the arguments as written, on one line.
     private static string Generic(JsonElement values) =>
@@ -379,6 +461,13 @@ public static partial class ToolCards
         values.TryGetProperty(name, out var value)
             ? value.ValueKind is JsonValueKind.String ? ToolResults.StringOf(value) ?? string.Empty : value.GetRawText()
             : string.Empty;
+
+    private static int? Integer(JsonElement values, string name) =>
+        values.TryGetProperty(name, out var value)
+            && value.ValueKind is JsonValueKind.Number
+            && value.TryGetInt32(out var number)
+                ? number
+                : null;
 
     private static string OneLine(string text) => WhiteSpace().Replace(text, " ").Trim();
 

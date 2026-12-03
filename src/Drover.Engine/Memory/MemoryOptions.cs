@@ -6,6 +6,18 @@ namespace Drover.Engine.Memory;
 /// </summary>
 public sealed class MemoryOptions
 {
+    #region Constants
+
+    public const string Section = "Drover:Memory";
+
+    public const int DefaultRecallMaxCharacters = 4000;
+
+    public const int DefaultRecallTimeoutSeconds = 5;
+
+    public const int DefaultRememberTimeoutSeconds = 5;
+
+    #endregion
+
     #region Properties
 
     /// <summary>The configured memory provider kind. Null means no memory service is configured.</summary>
@@ -19,18 +31,6 @@ public sealed class MemoryOptions
 
     /// <summary>How many seconds sending turns or forgets waits on the memory service before giving up.</summary>
     public int RememberTimeoutSeconds { get; set; } = DefaultRememberTimeoutSeconds;
-
-    #endregion
-
-    #region Constants
-
-    public const string Section = "Drover:Memory";
-
-    public const int DefaultRecallMaxCharacters = 4000;
-
-    public const int DefaultRecallTimeoutSeconds = 5;
-
-    public const int DefaultRememberTimeoutSeconds = 5;
 
     #endregion
 }

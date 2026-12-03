@@ -7,82 +7,6 @@ namespace Drover.Domain.Policy;
 /// </summary>
 public sealed record DeploymentPolicy
 {
-    #region Public Methods
-
-    /// <summary>
-    /// The rules whose value is looser than the preset allows. A rule the operator may set freely never counts, and
-    /// with <paramref name="limitsAreDefaults"/>, as on a self-hosted server, neither does a limit (there a limit is
-    /// a safe starting value the operator may raise, never a ceiling on what they can do with their own server) or a
-    /// rule the self-hosted preset lets its operator loosen.
-    /// </summary>
-    public IReadOnlyList<string> FindLoosenedRules(DeploymentPolicy preset, bool limitsAreDefaults = false) =>
-    [
-        .. Rules
-            .Where(rule => rule.IsLocked && !(limitsAreDefaults && (rule.IsLimit || rule.SelfHostedMayLoosen)) && rule.Looseness(this) > rule.Looseness(preset))
-            .Select(rule => rule.Name),
-    ];
-
-    /// <summary>
-    /// Every reason this policy cannot run on this server, each naming its rule. Empty means the server may start.
-    /// </summary>
-    public IReadOnlyList<string> FindProblems(
-        string presetName,
-        DeploymentPolicy preset,
-        string? termsVersion,
-        ServerFacts facts)
-    {
-        List<string> problems =
-        [
-            .. Rules
-                .Where(rule => !rule.HasDefinedValue(this))
-                .Select(rule => $"{rule.Name} is not one of the values this rule has."),
-            .. FindLoosenedRules(preset, limitsAreDefaults: presetName == SelfHostedName).Select(name => $"{name} is set looser than the '{presetName}' preset allows."),
-        ];
-
-        // Each requirement is checked when either the preset or the policy asks for the strict value, so no
-        // configured value, however odd, switches a check off.
-        if ((preset.KeyRingProtection is KeyRingProtection.CertificateOrKeyService
-            || KeyRingProtection != KeyRingProtection.FilePermissions)
-            && !facts.KeyRingProtectedByCertificate)
-        {
-            problems.Add(
-                $"{nameof(KeyRingProtection)} requires a certificate: set DataProtection:CertificatePath and DataProtection:CertificateKeyPath.");
-        }
-
-        if ((!preset.AllowMigrationCredentialInServer || !AllowMigrationCredentialInServer) && facts.HoldsMigrationCredential)
-        {
-            problems.Add(
-                $"{nameof(AllowMigrationCredentialInServer)} is off, so the serving process must not be given ConnectionStrings:DroverOwner, Database:Password, Database:PasswordFile, Database:OwnerPassword or Database:OwnerPasswordFile. Give them only to the one-off --initialize-database run.");
-        }
-
-        if (OpenRegistration && (preset.RequireTermsAcceptance || RequireTermsAcceptance) && string.IsNullOrWhiteSpace(termsVersion))
-        {
-            problems.Add(
-                $"{nameof(RequireTermsAcceptance)} is on with open registration, so Drover:Policy:TermsVersion must name the version people accept.");
-        }
-
-        // Strangers who register get a space of their own and can add connections, so they must not be able to aim the
-        // server at its private network. A self-hoster who opens registration keeps local models by naming them
-        // elsewhere or by giving up open registration; the server does not guess which.
-        if (OpenRegistration && AllowPrivateAddresses)
-        {
-            problems.Add(
-                $"{nameof(OpenRegistration)} is on while {nameof(AllowPrivateAddresses)} is on, so anyone who registers could aim a connection at this server's private network. Set Drover:Policy:Rules:{nameof(AllowPrivateAddresses)} to false, or set Drover:Policy:Rules:{nameof(OpenRegistration)} to false.");
-        }
-
-        return problems;
-    }
-
-    /// <summary>Whether this deployment offers a kind of decision model: every kind under All, the listed ones otherwise.</summary>
-    public bool OffersDecisionModel(string kind) =>
-        DecisionModelKinds is ModelProviderSet.All || AllowedDecisionModelKinds.Contains(kind, StringComparer.Ordinal);
-
-    /// <summary>Whether this deployment offers a kind of model provider: every kind under All, the listed ones otherwise.</summary>
-    public bool OffersModelProvider(string kind) =>
-        ModelProviders is ModelProviderSet.All || AllowedModelProviderKinds.Contains(kind, StringComparer.Ordinal);
-
-    #endregion
-
     #region Constants
 
     public const string SelfHostedName = "self_hosted";
@@ -156,6 +80,14 @@ public sealed record DeploymentPolicy
 
     public const int HostedMinScheduleIntervalMinutes = 15;
 
+    public const int SelfHostedInitiativeCheckMinutes = 15;
+
+    public const int HostedInitiativeCheckMinutes = 15;
+
+    public const int SelfHostedInitiativePassMinutes = 30;
+
+    public const int HostedInitiativePassMinutes = 30;
+
     public const int SelfHostedMaxSchedulesPerSpace = 1000;
 
     public const int HostedMaxSchedulesPerSpace = 100;
@@ -183,6 +115,18 @@ public sealed record DeploymentPolicy
     public const int SelfHostedMaxDocumentPages = 500;
 
     public const int HostedMaxDocumentPages = 100;
+
+    public const int SelfHostedMaxGeneratedLookOptions = 4;
+
+    public const int HostedMaxGeneratedLookOptions = 4;
+
+    public const int SelfHostedMaxLookFramesPerState = 24;
+
+    public const int HostedMaxLookFramesPerState = 12;
+
+    public const int SelfHostedMaxLookFrameEdgePixels = 512;
+
+    public const int HostedMaxLookFrameEdgePixels = 256;
 
     public const int DelegationDepth = 5;
 
@@ -259,6 +203,82 @@ public sealed record DeploymentPolicy
     public const int SelfHostedMaxPushTestsPerMinute = 5;
 
     public const int HostedMaxPushTestsPerMinute = 3;
+
+    #endregion
+
+    #region Public Methods
+
+    /// <summary>
+    /// The rules whose value is looser than the preset allows. A rule the operator may set freely never counts, and
+    /// with <paramref name="limitsAreDefaults"/>, as on a self-hosted server, neither does a limit (there a limit is
+    /// a safe starting value the operator may raise, never a ceiling on what they can do with their own server) or a
+    /// rule the self-hosted preset lets its operator loosen.
+    /// </summary>
+    public IReadOnlyList<string> FindLoosenedRules(DeploymentPolicy preset, bool limitsAreDefaults = false) =>
+    [
+        .. Rules
+            .Where(rule => rule.IsLocked && !(limitsAreDefaults && (rule.IsLimit || rule.SelfHostedMayLoosen)) && rule.Looseness(this) > rule.Looseness(preset))
+            .Select(rule => rule.Name),
+    ];
+
+    /// <summary>
+    /// Every reason this policy cannot run on this server, each naming its rule. Empty means the server may start.
+    /// </summary>
+    public IReadOnlyList<string> FindProblems(
+        string presetName,
+        DeploymentPolicy preset,
+        string? termsVersion,
+        ServerFacts facts)
+    {
+        List<string> problems =
+        [
+            .. Rules
+                .Where(rule => !rule.HasDefinedValue(this))
+                .Select(rule => $"{rule.Name} is not one of the values this rule has."),
+            .. FindLoosenedRules(preset, limitsAreDefaults: presetName == SelfHostedName).Select(name => $"{name} is set looser than the '{presetName}' preset allows."),
+        ];
+
+        // Each requirement is checked when either the preset or the policy asks for the strict value, so no
+        // configured value, however odd, switches a check off.
+        if ((preset.KeyRingProtection is KeyRingProtection.CertificateOrKeyService
+            || KeyRingProtection != KeyRingProtection.FilePermissions)
+            && !facts.KeyRingProtectedByCertificate)
+        {
+            problems.Add(
+                $"{nameof(KeyRingProtection)} requires a certificate: set DataProtection:CertificatePath and DataProtection:CertificateKeyPath.");
+        }
+
+        if ((!preset.AllowMigrationCredentialInServer || !AllowMigrationCredentialInServer) && facts.HoldsMigrationCredential)
+        {
+            problems.Add(
+                $"{nameof(AllowMigrationCredentialInServer)} is off, so the serving process must not be given ConnectionStrings:DroverOwner, Database:Password, Database:PasswordFile, Database:OwnerPassword or Database:OwnerPasswordFile. Give them only to the one-off --initialize-database run.");
+        }
+
+        if (OpenRegistration && (preset.RequireTermsAcceptance || RequireTermsAcceptance) && string.IsNullOrWhiteSpace(termsVersion))
+        {
+            problems.Add(
+                $"{nameof(RequireTermsAcceptance)} is on with open registration, so Drover:Policy:TermsVersion must name the version people accept.");
+        }
+
+        // Strangers who register get a space of their own and can add connections, so they must not be able to aim the
+        // server at its private network. A self-hoster who opens registration keeps local models by naming them
+        // elsewhere or by giving up open registration; the server does not guess which.
+        if (OpenRegistration && AllowPrivateAddresses)
+        {
+            problems.Add(
+                $"{nameof(OpenRegistration)} is on while {nameof(AllowPrivateAddresses)} is on, so anyone who registers could aim a connection at this server's private network. Set Drover:Policy:Rules:{nameof(AllowPrivateAddresses)} to false, or set Drover:Policy:Rules:{nameof(OpenRegistration)} to false.");
+        }
+
+        return problems;
+    }
+
+    /// <summary>Whether this deployment offers a kind of decision model: every kind under All, the listed ones otherwise.</summary>
+    public bool OffersDecisionModel(string kind) =>
+        DecisionModelKinds is ModelProviderSet.All || AllowedDecisionModelKinds.Contains(kind, StringComparer.Ordinal);
+
+    /// <summary>Whether this deployment offers a kind of model provider: every kind under All, the listed ones otherwise.</summary>
+    public bool OffersModelProvider(string kind) =>
+        ModelProviders is ModelProviderSet.All || AllowedModelProviderKinds.Contains(kind, StringComparer.Ordinal);
 
     #endregion
 
@@ -351,6 +371,19 @@ public sealed record DeploymentPolicy
     /// is saved.
     /// </summary>
     public int MinScheduleIntervalMinutes { get; init; } = SelfHostedMinScheduleIntervalMinutes;
+
+    /// <summary>
+    /// The minutes between two change checks of one person's initiative. A check reads the person's inputs in code with
+    /// no model, so it is cheap, and a shared server still keeps them apart. A shorter time than the preset is looser.
+    /// </summary>
+    public int InitiativeCheckMinutes { get; init; } = SelfHostedInitiativeCheckMinutes;
+
+    /// <summary>
+    /// The fewest minutes between two planning passes started by a change, for one person and bot. A pass is a model run
+    /// nobody asked for, so changes that come close together are answered by one. The person's brief time is not held
+    /// back by it. A shorter time than the preset is looser.
+    /// </summary>
+    public int InitiativePassMinutes { get; init; } = SelfHostedInitiativePassMinutes;
 
     /// <summary>The most schedules a space may hold, across all of its bots. Each is unattended work on the operator's server.</summary>
     public int MaxSchedulesPerSpace { get; init; } = SelfHostedMaxSchedulesPerSpace;
@@ -642,6 +675,9 @@ public sealed record DeploymentPolicy
     /// </summary>
     public bool AllowMemoryService { get; init; } = true;
 
+    /// <summary>Whether bots on this server may keep and use initiative plans for their people.</summary>
+    public bool AllowInitiative { get; init; } = true;
+
     /// <summary>
     /// A bot granted the web tools may search the web and read a page by its address. Off in the hosted preset: every
     /// search and every page is a request from the operator's server, on the operator's address, made for a stranger.
@@ -663,6 +699,15 @@ public sealed record DeploymentPolicy
     /// the operator can set a per-space spending limit. Off, the tool is not offered and a call is refused.
     /// </summary>
     public bool AllowImageGeneration { get; init; } = true;
+
+    /// <summary>The most picture options one request may ask the bot look generator to make.</summary>
+    public int MaxGeneratedLookOptions { get; init; } = SelfHostedMaxGeneratedLookOptions;
+
+    /// <summary>The most frames one state of an animated bot look may hold.</summary>
+    public int MaxLookFramesPerState { get; init; } = SelfHostedMaxLookFramesPerState;
+
+    /// <summary>The largest edge in pixels one frame of an animated bot look may have.</summary>
+    public int MaxLookFrameEdgePixels { get; init; } = SelfHostedMaxLookFrameEdgePixels;
 
     /// <summary>
     /// How many test notifications one signed-in person may ask for in a minute. Each is a signed request the server
@@ -778,6 +823,16 @@ public sealed record DeploymentPolicy
             policy => policy.MinScheduleIntervalMinutes,
             HostedMinScheduleIntervalMinutes,
             Enforcement.Now("ScheduleService, when a schedule is added or changed")),
+        PolicyRule.Floor(
+            nameof(InitiativeCheckMinutes),
+            policy => policy.InitiativeCheckMinutes,
+            HostedInitiativeCheckMinutes,
+            Enforcement.Now("InitiativeChecks, which writes a person's next change check")),
+        PolicyRule.Floor(
+            nameof(InitiativePassMinutes),
+            policy => policy.InitiativePassMinutes,
+            HostedInitiativePassMinutes,
+            Enforcement.Now("InitiativeChecks, which holds back a pass started by a change")),
         PolicyRule.Limit(
             nameof(MaxSchedulesPerSpace),
             policy => policy.MaxSchedulesPerSpace,
@@ -920,12 +975,12 @@ public sealed record DeploymentPolicy
         PolicyRule.Permission(
             nameof(AllowPhoneCalls),
             policy => policy.AllowPhoneCalls,
-            Enforcement.Later("the phone.call built-in tool and the phone adapters")),
+            Enforcement.Now("PhoneConnectionService, RunExecutor, and PhoneTools")),
         PolicyRule.Limit(
             nameof(MaxPhoneCallMinutes),
             policy => policy.MaxPhoneCallMinutes,
             HostedMaxPhoneCallMinutes,
-            Enforcement.Later("the phone.call built-in tool and the phone adapters")),
+            Enforcement.Now("PhoneTools, before a provider is asked to place a call")),
         PolicyRule.Permission(
             nameof(AllowHostStdioMcp),
             policy => policy.AllowHostStdioMcp,
@@ -1047,6 +1102,11 @@ public sealed record DeploymentPolicy
             policy => policy.AllowMemoryService,
             Enforcement.Now("Memory service registration at server start, MemoryFeed, and RunExecutor")),
         PolicyRule.Permission(
+            nameof(AllowInitiative),
+            policy => policy.AllowInitiative,
+            Enforcement.Now("RunExecutor, InitiativeService, and every plan tool"),
+            allowedWhenHosted: true),
+        PolicyRule.Permission(
             nameof(AllowWebTools),
             policy => policy.AllowWebTools,
             Enforcement.Now("RunExecutor, which offers no web tool, and every web.search and web.fetch call")),
@@ -1064,6 +1124,21 @@ public sealed record DeploymentPolicy
             nameof(AllowImageGeneration),
             policy => policy.AllowImageGeneration,
             Enforcement.Now("RunExecutor, which offers no image.create tool, and every image.create call")),
+        PolicyRule.Limit(
+            nameof(MaxGeneratedLookOptions),
+            policy => policy.MaxGeneratedLookOptions,
+            HostedMaxGeneratedLookOptions,
+            Enforcement.Now("Bot look generation, before the first image request")),
+        PolicyRule.Limit(
+            nameof(MaxLookFramesPerState),
+            policy => policy.MaxLookFramesPerState,
+            HostedMaxLookFramesPerState,
+            Enforcement.Now("Bot look sheets and animation generation, before a state is made")),
+        PolicyRule.Limit(
+            nameof(MaxLookFrameEdgePixels),
+            policy => policy.MaxLookFrameEdgePixels,
+            HostedMaxLookFrameEdgePixels,
+            Enforcement.Now("Bot look sheets and animation generation, when a frame is written")),
         PolicyRule.Limit(
             nameof(MaxPushTestsPerMinute),
             policy => policy.MaxPushTestsPerMinute,

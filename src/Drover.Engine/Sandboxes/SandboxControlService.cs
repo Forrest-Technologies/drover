@@ -321,6 +321,25 @@ public sealed class SandboxControlService(
     }
 
     /// <summary>
+    /// One operation admitted by a secret-input call's own principal. It uses the same broker and role recheck as a
+    /// person's other sandbox controls, without granting the member the sandbox screen as a general control.
+    /// </summary>
+    public Task<SandboxControlResult<T>> ControlSecret<T>(
+        Guid spaceId,
+        Guid userId,
+        Guid botId,
+        Func<SandboxBroker, SandboxCaller, Task<T>> work,
+        CancellationToken cancellationToken) =>
+        Control(
+            spaceId,
+            userId,
+            botId,
+            null,
+            work,
+            cancellationToken,
+            access: CheckMember);
+
+    /// <summary>
     /// Lets go of every button a person still holds down, as the host stops, while a release can still reach the
     /// database. Bounded by ten seconds and by <paramref name="host"/>; what stays held is logged.
     /// </summary>
@@ -375,11 +394,15 @@ public sealed class SandboxControlService(
         Audit? audit,
         Func<SandboxBroker, SandboxCaller, Task<T>> work,
         CancellationToken cancellationToken,
-        Func<T, bool>? auditWhen = null)
+        Func<T, bool>? auditWhen = null,
+        Func<IServiceProvider, Guid, Guid, Guid, CancellationToken, Task<SandboxControlRefusal?>>? access = null)
     {
         var tenant = scopes.For(spaceId, userId);
+        var check = access ?? Check;
 
-        if (await tenant.Transact(services => Check(services, spaceId, userId, botId, cancellationToken), cancellationToken) is { } refusal)
+        if (await tenant.Transact(
+                services => check(services, spaceId, userId, botId, cancellationToken),
+                cancellationToken) is { } refusal)
         {
             return Refuse<T>(refusal);
         }
@@ -750,6 +773,25 @@ public sealed class SandboxControlService(
         }
 
         return await services.GetRequiredService<BotRepository>().FindBot(botId, cancellationToken) is { Status: not BotStatus.Removed }
+            ? null
+            : SandboxControlRefusal.NotFound;
+    }
+
+    private static async Task<SandboxControlRefusal?> CheckMember(
+        IServiceProvider services,
+        Guid spaceId,
+        Guid userId,
+        Guid botId,
+        CancellationToken cancellationToken)
+    {
+        var role = await services.GetRequiredService<AccountRepository>().FindRole(spaceId, userId, cancellationToken);
+        if (role is null)
+        {
+            return SandboxControlRefusal.NotFound;
+        }
+
+        return await services.GetRequiredService<BotRepository>().FindBot(botId, cancellationToken)
+            is { Status: not BotStatus.Removed }
             ? null
             : SandboxControlRefusal.NotFound;
     }

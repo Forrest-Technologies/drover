@@ -150,7 +150,7 @@ Two more settings the checks themselves depend on, found on the first pull reque
 
 | Workflow | Triggers | Jobs |
 | --- | --- | --- |
-| `ci.yml` | Pull request, push to `main` and `develop` | Restore, a Debug build of the Web SDK test projects (local builds run Debug), build with warnings as errors, format check, all tests including the isolation suite, vulnerable package check, license check. Compose: validate the file, build the image under a 2 GB memory limit, start it, wait for health, and check that the browser client is served at the root and `/native/` sends the browser there. |
+| `ci.yml` | Pull request, push to `main` and `develop` | Restore, a Debug build of the Web SDK test projects (local builds run Debug), build with warnings as errors, format check, all tests including the isolation suite (`Drover.Server.Tests` in four parallel shards by class name, joined by the required `Build, format, test` job), vulnerable package check, license check. Compose: validate the file, build the image under a 2 GB memory limit, start it, wait for health, and check that the browser client is served at the root and `/native/` sends the browser there. |
 | `native.yml` | Pull request, push to `main` and `develop` | The native client: Android build and emulator checks, desktop builds on Linux, macOS, and Windows, and the browser publish with its smoke check under the server's content security policy. |
 | `security.yml` | Pull request, push to `main` and `develop`, weekly | CodeQL, dependency review, secret scan, workflow lint, Dockerfile lint |
 | `android-preview.yml` | Pull request affecting Android, push to protected `develop` or `main`, legacy Android preview tag | Build APK; protected pushes sign in the Android environment and publish a prerelease from `develop` or stable APK from `main`. Android releases do not change the desktop latest-release pointer. |
@@ -171,7 +171,7 @@ One tool per area. All are free for a public repository and either open source o
 | Security analysis | CodeQL, `security-extended` queries | Free on public repositories | Data-flow analysis the build analyzers do not do. Covers C# (supports `.slnx`), the JavaScript and TypeScript in the browser client and the scripts, the Python in `scripts`, and the workflow files. |
 | Dependency vulnerabilities | NuGet audit in the build, mode `all`, with lock files | Built in | Fails the build on a vulnerable direct or transitive package |
 | New dependencies in a pull request | Dependency review action | MIT, GitHub | Blocks a pull request that adds a vulnerable or disallowed-license package |
-| Dependency updates | Dependabot | GitHub | NuGet, actions, and the Docker base image |
+| Dependency updates | Dependabot | GitHub | NuGet, actions, and the Docker base image. Pull requests target `develop`; CodeQL's `init` and `analyze` come as one grouped update, since both must run the same version |
 | Secrets | GitHub push protection, plus the gitleaks command-line tool over history | MIT | Push protection stops a secret before it lands. The CLI covers history. The CLI is run directly because its official action requires a license key for organization accounts. |
 | Dockerfile | hadolint | GPL-3.0, used as a tool only, nothing linked or shipped | The standard Dockerfile linter |
 | Compose file | `docker compose config`, plus `ComposeFileTests` | n/a | See below |

@@ -81,7 +81,7 @@ public sealed class AnthropicPlanLiveTests
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static (AnthropicPlanSignIn SignIn, AnthropicPlanProvider Provider) Build()
     {

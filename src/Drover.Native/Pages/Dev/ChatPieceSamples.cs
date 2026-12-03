@@ -56,6 +56,10 @@ public static class ChatPieceSamples
             "Three moments, one card: the ask, the person holding the screen, and the answer given. Nothing moves while it waits.",
             Takeovers),
         new("Cards from a bot", "Sample cards bots can send in a conversation.", AgentCards),
+        new(
+            "A suggested rule",
+            "A sample of the suggested rule card. Every name and sentence is a sample.",
+            SuggestedRules),
         new("File", "A picture keeps its shape while it loads, a text file shows its first lines, and every file has the same way to get it.", Files),
         new("Files panel", "The files a person and a bot exchanged, newest first. The filter appears only when files came from both sides.", FilesPanels),
         new("Memory panel", "What a bot remembers about the person reading. Each note says where it came from and is changed in place.", MemoryPanels),
@@ -381,6 +385,48 @@ public static class ChatPieceSamples
             Wide(new MemoryPanel { State = MemoryPanelState.Ready, BotName = SampleBot }),
             Wide(ready),
         ];
+    }
+
+    #endregion
+
+    #region A Suggested Rule
+
+    private static IEnumerable<UIElement> SuggestedRules()
+    {
+        const string Sentence = "Always ask me before sending a sample email.";
+        const string WhatItDoes = "Before a tool that changes something. Asks you.";
+        return
+        [
+            Wide(SampleCard(RuleSuggestionPhase.Waiting, Sentence, WhatItDoes)),
+            Wide(SampleCard(RuleSuggestionPhase.Adding, Sentence, WhatItDoes)),
+            Wide(SampleCard(
+                RuleSuggestionPhase.CouldNotAdd, Sentence, WhatItDoes, problem: "The rule could not be saved.")),
+            Wide(SampleCard(RuleSuggestionPhase.Added, Sentence, WhatItDoes)),
+            Wide(Opened(SampleCard(RuleSuggestionPhase.Added, Sentence, WhatItDoes))),
+            Wide(SampleCard(RuleSuggestionPhase.NotAdded, Sentence, WhatItDoes)),
+            Wide(Opened(SampleCard(RuleSuggestionPhase.NotAdded, Sentence, WhatItDoes))),
+            Wide(Opened(SampleCard(
+                RuleSuggestionPhase.Closed,
+                Sentence,
+                WhatItDoes,
+                why: RuleSuggestionCardViewModel.BotRemovedSentence))),
+            Wide(Opened(SampleCard(RuleSuggestionPhase.NotAdded, Sentence, WhatItDoes, suggestionsOff: true))),
+        ];
+    }
+
+    private static RuleSuggestionCard SampleCard(
+        RuleSuggestionPhase phase,
+        string sentence,
+        string whatItDoes,
+        string? problem = null,
+        string? why = null,
+        bool suggestionsOff = false)
+    {
+        var card = new RuleSuggestionCard();
+        card.Show(
+            RuleSuggestionCardViewModel.Sample(phase, SampleBot, sentence, whatItDoes, problem, why, suggestionsOff),
+            open: false);
+        return card;
     }
 
     #endregion

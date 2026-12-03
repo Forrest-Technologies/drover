@@ -125,7 +125,7 @@ public sealed class ConversationSummaryApiTests(PostgresServer postgres) : Serve
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 

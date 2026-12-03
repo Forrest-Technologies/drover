@@ -21,6 +21,16 @@ public static class ToolResults
 
     #endregion
 
+    #region Constants
+
+    /// <summary>The longest text read as JSON for display, a result or a call's arguments. A longer one is shown as it came.</summary>
+    public const int MaxReadLength = 1_048_576;
+
+    /// <summary>The deepest nesting read as JSON for display. A deeper result is shown as it came.</summary>
+    public const int MaxReadDepth = 64;
+
+    #endregion
+
     #region Public Methods
 
     /// <summary>
@@ -330,16 +340,6 @@ public static class ToolResults
         var extension = Path.GetExtension(path ?? string.Empty);
         return extension.Length > 1 ? extension[1..].ToLowerInvariant() : null;
     }
-
-    #endregion
-
-    #region Constants
-
-    /// <summary>The longest text read as JSON for display, a result or a call's arguments. A longer one is shown as it came.</summary>
-    public const int MaxReadLength = 1_048_576;
-
-    /// <summary>The deepest nesting read as JSON for display. A deeper result is shown as it came.</summary>
-    public const int MaxReadDepth = 64;
 
     #endregion
 

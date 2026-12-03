@@ -65,6 +65,15 @@ public sealed class PushNotifier(
         }
 
         var tenant = scopes.For(job.SpaceId, job.UserId);
+        var wakeUp = await tenant.Transact(
+            services => WakeUpFor(services, job, cancellationToken),
+            cancellationToken);
+        if (wakeUp is null)
+        {
+            return null;
+        }
+
+        job = job with { WakeUp = wakeUp };
         var devices = await tenant.Transact(services => DevicesFor(services, job, cancellationToken), cancellationToken);
         List<Guid> gone = [];
         List<Guid> later = [];
@@ -158,6 +167,28 @@ public sealed class PushNotifier(
 
         var devices = await push.ListSubscriptions(cancellationToken);
         return job.DeviceIds is { } only ? [.. devices.Where(device => only.Contains(device.Id))] : devices;
+    }
+
+    private static async Task<PushWakeUp?> WakeUpFor(
+        IServiceProvider services,
+        PushJob job,
+        CancellationToken cancellationToken)
+    {
+        if (job.WakeUp.Kind is not PushKinds.ApprovalWaiting)
+        {
+            return job.WakeUp;
+        }
+
+        var pending = await services.GetRequiredService<ToolCallRepository>()
+            .ListPendingApprovals(job.WakeUp.ThreadId, cancellationToken);
+        if (pending.Count == 0)
+        {
+            return null;
+        }
+
+        return pending.Any(call => ComputerTools.IsAskSecret(call.ToolName))
+            ? job.WakeUp with { Kind = PushKinds.SecretInputWaiting }
+            : job.WakeUp;
     }
 
     #endregion

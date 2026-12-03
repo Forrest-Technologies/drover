@@ -22,6 +22,9 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
     private readonly IUiThread ui;
 
+    // One drawing of the conversation waits at a time; see PendingDraw.
+    private readonly PendingDraw draws;
+
     private readonly ILogger<ConversationViewModel> logger;
 
     private readonly ConversationDisplaySettings? display;
@@ -38,6 +41,9 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     // Remote reconciliation and local message changes replace or extend the same stored timeline. One finishes
     // before the next starts, so a late remote read cannot overwrite a message or version chosen meanwhile.
     private readonly SemaphoreSlim timelineGate = new(1, 1);
+
+    // One card per suggestion, kept across redraws so a press updates it in place.
+    private readonly Dictionary<Guid, RuleSuggestionCardViewModel> suggestionCards = [];
 
     private ConversationParameters parameters;
 
@@ -120,6 +126,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     {
         (this.api, this.session, this.toasts, this.inbox, this.ui, this.logger, this.parameters) = (api, session, toasts, inbox, ui, logger, parameters);
         this.display = display;
+        draws = new(ui, Show);
         display?.PropertyChanged += DisplayChanged;
 
         Composer.RecentModels = () => session.Current is { } person && display is not null
@@ -131,15 +138,26 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         Composer.OnFiles = files => Rendered(Attach(files));
         Composer.OnNotice = (words, kind) => toasts.Show(words, kind);
         Composer.OnRemoveFile = id => Rendered(RemoveFile(id));
-        Composer.OnModelChosen = (model, connectionId) => Rendered(ChooseModel(model, connectionId));
+
+        // The footer picker that is drawn today sends no effort and no web search, so a model change from it follows
+        // the bot as it always has and is never refused for an effort the new model lacks.
+        Composer.OnModelChosen = (model, connectionId) => Rendered(ChooseModel(new(connectionId, model, null, null)));
+        Composer.OnPickerChosen = choice => Rendered(ChooseModel(choice));
+        Composer.CanAddModelConnections = () => CanEditBot;
+        Composer.Picker.Logger = logger;
+        Composer.Picker.Notice = (words, kind) => toasts.Show(words, kind);
+        Composer.Picker.SaveFavorite = (connectionId, model, favorite) => api.SetModelFavorite(SpaceId, connectionId, model, favorite);
+        Composer.Picker.OnRetry = ReloadModels;
         List.OnRetry = () => Rendered(Retry());
         List.OnShowVersion = messageId => Rendered(ShowVersion(messageId));
         List.OnRegenerate = replyId => Rendered(Regenerate(replyId));
         List.OnEdit = (messageId, text) => Rendered(Edit(messageId, text));
         List.OnDelete = messageId => Rendered(Delete(messageId));
         List.OnChangeText = (messageId, text) => Rendered(ChangeText(messageId, text));
+        List.OnReact = (messageId, key) => Rendered(React(messageId, key));
         List.Decide = Decide;
         List.SendCard = SendCard;
+        List.Reply = Reply;
         List.Forget = Forget;
         List.ReadWhole = ReadWhole;
         List.LoadUsage = runId => api.GetRunUsage(SpaceId, runId);
@@ -155,6 +173,16 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
     /// <summary>The bot this conversation is with.</summary>
     public BotSummary Bot => parameters.Bot;
+
+    public AvatarState LookState => Failure is not null
+        ? AvatarState.Failed
+        : List.Live.Edge switch
+        {
+            LiveEdge.Tool => AvatarState.Tool,
+            LiveEdge.Writing => AvatarState.Writing,
+            LiveEdge.Thinking => AvatarState.Thinking,
+            _ => AvatarState.Rest,
+        };
 
     public bool Main => parameters.Main;
 
@@ -219,7 +247,15 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     public IReadOnlyList<AttachmentItem> Attachments => draft.Items;
 
     /// <summary>What a request for a person at the bot's screen needs from this conversation and the page around it.</summary>
-    public ScreenTakeovers Takeovers => new(parameters.HeldCallId, parameters.ScreenAccess, parameters.ScreenSetupHref, OpenScreen, HandBack);
+    public ScreenTakeovers Takeovers => new(
+        parameters.HeldCallId,
+        parameters.ScreenAccess,
+        parameters.ScreenSetupHref,
+        OpenScreen,
+        HandBack,
+        LoadSecretInput,
+        SendSecretInput,
+        CancelSecretInput);
 
     /// <summary>In place of the field to write in, on a bot's side of work handed to it.</summary>
     public string ReadHint => Working ? $"{Bot.Name} is doing this for {Asker}." : $"{Bot.Name} did this for {Asker}. It is here to read.";
@@ -374,6 +410,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         stored = [];
         history = [];
         thread = null;
+        Composer.OpenConversation();
 
         // A new conversation has handed nothing out yet; the one shown before may have.
         if (!ReadOnly)
@@ -565,8 +602,9 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         }
     }
 
-    // The server decides whether the bot may answer with the model. A refusal says why, and the choice goes back.
-    private async Task ChooseModel(string? model, Guid? connectionId)
+    // The server decides whether the bot may answer with the model and its options. A refusal says why, and the
+    // choice goes back. The whole wanted state goes together, so nothing is left to what was stored before.
+    private async Task ChooseModel(ModelPickerChoice choice)
     {
         if (thread is not { } shown)
         {
@@ -575,12 +613,13 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
         try
         {
-            var choice = await api.ChooseConversationModelAcrossConnections(SpaceId, shown.Id, model, connectionId);
-            Composer.ShowModels(choice);
-            if (session.Current is { } person && model is not null
-                && choice.Chosen == model && choice.ChosenConnectionId == connectionId)
+            ChooseModelRequest request = new(choice.Model, choice.ConnectionId, choice.ReasoningEffort, choice.WebSearch);
+            var chosen = await api.ChooseConversationModelAcrossConnections(SpaceId, shown.Id, request);
+            Composer.ShowModels(chosen);
+            if (session.Current is { } person && choice.Model is not null
+                && chosen.Chosen == choice.Model && chosen.ChosenConnectionId == choice.ConnectionId)
             {
-                display?.Remember(person.UserId, connectionId ?? Bot.ModelConnectionId, model);
+                display?.Remember(person.UserId, choice.ConnectionId ?? Bot.ModelConnectionId, choice.Model);
             }
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
@@ -589,6 +628,18 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
             toasts.Show(Failures.Sentence(exception, "Check that the server is running."), ToastKind.Error);
             Composer.ShowModels(await LoadModels(shown.Id));
         }
+    }
+
+    // The picker's Try again: the models are read once more, with the picker saying it is loading meanwhile.
+    private async Task ReloadModels()
+    {
+        if (thread is not { } shown)
+        {
+            return;
+        }
+
+        Composer.Picker.ShowLoading();
+        Composer.ShowModels(await LoadModels(shown.Id));
     }
 
     // A reply that was under way when the conversation loaded is picked up again: its events are read from the first,
@@ -641,6 +692,24 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         Changed();
     }
 
+    private void Reply(ChatMessage source)
+    {
+        if (ReadOnly || !source.MayReply)
+        {
+            return;
+        }
+
+        var author = source.FromPerson ? source.Owned ? "You" : source.SentBy ?? "Person" : Bot.Name;
+        var words = source.Text;
+        if (string.IsNullOrWhiteSpace(words))
+        {
+            words = source.Files.Count > 0 ? source.Files[0].Name : string.Empty;
+        }
+
+        Composer.Reply(new(author, QuoteExcerpt.Of(words), null, source.Key, true));
+        Changed();
+    }
+
     private async Task<bool> Send(string text) => await PostMessage(text, null) is null;
 
     private Task<string?> SendCard(CardAnswer answer) => ReadOnly || thread is null || sending
@@ -649,6 +718,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
     private async Task<string?> PostMessage(string? text, CardAnswer? answer)
     {
+        var quote = answer is null ? Composer.Quote : null;
         sending = true;
         (problem, notice) = (null, null);
         string? refusal = null;
@@ -660,7 +730,9 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
             thread = await OpenThread();
             var fileIds = inFlight = answer is null ? draft.FileIds : [];
             var sent = answer is null
-                ? await api.SendMessage(SpaceId, thread.Id, text!, fileIds: fileIds)
+                ? await api.SendMessage(SpaceId, thread.Id, text!, fileIds: fileIds,
+                    quote: quote?.MessageKey is { } key && Guid.TryParse(key, out var source)
+                        ? new QuoteRequest(thread.Id, source) : null)
                 : await api.SendMessage(SpaceId, thread.Id, answer);
 
             // Only the files that went: one attached while the message was on its way stays for the next.
@@ -786,6 +858,31 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     }
 
     private Task<string?> HandBack(Guid toolCallId, bool done, string? note) => api.HandBack(SpaceId, toolCallId, done, note, logger);
+
+    private Task<SecretInputCard> LoadSecretInput(Guid botId, Guid toolCallId) =>
+        api.GetBotSandboxSecretInput(SpaceId, botId, toolCallId);
+
+    private async Task<string?> SendSecretInput(Guid botId, Guid toolCallId, string value, int x, int y)
+    {
+        try
+        {
+            await api.SendBotSandboxSecretInput(
+                SpaceId,
+                botId,
+                new SecretInputRequest(toolCallId, value, x, y));
+            return null;
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(
+                exception,
+                "A secret input request failed in the {Screen}",
+                nameof(ConversationViewModel));
+            return Failures.Sentence(exception);
+        }
+    }
+
+    private Task<string?> CancelSecretInput(Guid toolCallId) => Decide(toolCallId, approved: false);
 
     // A person's answer to a tool call that waits for one. The run's log then shows what happened.
     private async Task<string?> Decide(Guid toolCallId, bool approved)
@@ -1114,6 +1211,119 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
     #endregion
 
+    #region Reactions
+
+    /// <summary>
+    /// Adds or removes the person's reaction with <paramref name="key"/> on a message. The message changes at once,
+    /// including dropping the opposite of good or bad; the server's list then takes its place. On failure the message
+    /// goes back and a toast says so. Nothing is queued for later.
+    /// </summary>
+    public async Task React(Guid messageId, string key)
+    {
+        if (thread is not { } current || ReadOnly || gone || loading || missing || LoadFailed)
+        {
+            return;
+        }
+
+        var message = stored.FirstOrDefault(found => found.Id == messageId);
+
+        if (message is not { Position: not null, Withheld: false })
+        {
+            return;
+        }
+
+        var before = message.Reactions ?? [];
+        var mine = before.Any(summary => summary.Key == key && summary.Mine);
+        stored = [.. stored.Select(found => found.Id == messageId ? found with { Reactions = WithReaction(before, key) } : found)];
+        Changed();
+
+        try
+        {
+            var answer = mine
+                ? await api.Unreact(SpaceId, current.Id, messageId, key, left)
+                : await api.React(SpaceId, current.Id, messageId, key, left);
+            stored = [.. stored.Select(found => found.Id == messageId ? found with { Reactions = answer } : found)];
+        }
+        catch (OperationCanceledException) when (left.IsCancellationRequested)
+        {
+            logger.LogDebug("Stopped saving a reaction on message {MessageId}", messageId);
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(exception, "A reaction on message {MessageId} could not be saved", messageId);
+            stored = [.. stored.Select(found => found.Id == messageId ? found with { Reactions = before } : found)];
+            toasts.Show($"DroverHand could not save that reaction. {Failures.Sentence(exception)}", ToastKind.Error);
+        }
+        finally
+        {
+            Changed();
+        }
+    }
+
+    /// <summary>
+    /// Reads one message's reactions again when a signal says they changed, and puts them on the message. Nothing
+    /// else about the conversation is read.
+    /// </summary>
+    public async Task ReadReactions(Guid messageId)
+    {
+        if (thread is not { } current || gone || loading || missing || LoadFailed || stored.All(found => found.Id != messageId))
+        {
+            return;
+        }
+
+        try
+        {
+            var answer = await api.ListReactions(SpaceId, current.Id, messageId, left);
+            stored = [.. stored.Select(found => found.Id == messageId ? found with { Reactions = answer } : found)];
+            Changed();
+        }
+        catch (OperationCanceledException) when (left.IsCancellationRequested)
+        {
+            logger.LogDebug("Stopped reading the reactions of message {MessageId}", messageId);
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(exception, "The reactions of message {MessageId} could not be read", messageId);
+        }
+    }
+
+    // The message with the person's reaction toggled, the opposite of good or bad dropped, and the keys in bar order.
+    private static IReadOnlyList<ReactionSummary> WithReaction(IReadOnlyList<ReactionSummary> before, string key)
+    {
+        var opposite = key switch
+        {
+            "good" => "bad",
+            "bad" => "good",
+            _ => null,
+        };
+        List<ReactionSummary> next = [.. before.Where(summary => summary.Key != opposite)];
+        var index = next.FindIndex(summary => summary.Key == key);
+
+        if (index < 0)
+        {
+            next.Add(new(key, 1, true));
+        }
+        else if (next[index].Mine)
+        {
+            if (next[index].Count > 1)
+            {
+                next[index] = next[index] with { Count = next[index].Count - 1, Mine = false };
+            }
+            else
+            {
+                next.RemoveAt(index);
+            }
+        }
+        else
+        {
+            next[index] = next[index] with { Count = next[index].Count + 1, Mine = true };
+        }
+
+        return [.. next.OrderBy(summary => ChatRows.ReactionPlace(summary.Key))];
+    }
+
+    #endregion
+
     #region Attaching Files
 
     private Task<FileText> ReadWhole(SharedFile file) => api.ReadFileText(SpaceId, file.Id, FileWords.MaxShownCharacters);
@@ -1378,11 +1588,19 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     private async Task WatchUntilDone(Guid threadId, Guid runId, CancellationToken cancellationToken)
     {
         var view = RunView.Start(runId);
+        var offered = 0;
         try
         {
             await foreach (var batch in api.WatchRun(SpaceId, runId, dropped: ConnectionDropped, connected: ConnectionRestored, cancellationToken: cancellationToken).Batched(catchUpWindow, cancellationToken))
             {
                 view = batch.Aggregate(view, RunReducer.Apply);
+
+                if (view.OfferedRules.Count != offered)
+                {
+                    offered = view.OfferedRules.Count;
+                    await RefreshSuggestions(threadId, cancellationToken);
+                }
+
                 (run, reconnecting, notice) = (view, null, view.Notice());
                 await ReportBusy();
                 await ReportHandoffs();
@@ -1531,21 +1749,107 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         }
     }
 
-    private IReadOnlyList<ChatMessage> Build() => ChatTimeline.Merge(stored, run)
-        .ToChatMessages(
-            history.With(run),
-            run,
-            fileId => api.FileAddress(SpaceId, fileId),
-            new Handover(
-                Bot.Name,
-                parameters.Crew.ToDictionary(bot => bot.Id, bot => bot.Name),
-                parameters.WorkAddress,
-                BotId: Bot.Id,
-                LimitsAddress: CanEditBot ? Addresses.BotLimits : null),
-            Reader,
-            session.Current is { } person ? new CardReader(person.UserId, ReadOnly, thread?.IsShared is true) : null)
-        .OfferingVersions(idle: !ReadOnly && !loading && !LoadFailed && !sending && !changing && !Working && thread is not null)
-        .InTurns();
+    private IReadOnlyList<ChatMessage> Build()
+    {
+        var timeline = ChatTimeline.Merge(stored, run);
+        var messages = timeline
+            .ToChatMessages(
+                history.With(run),
+                run,
+                fileId => api.FileAddress(SpaceId, fileId),
+                new Handover(
+                    Bot.Name,
+                    parameters.Crew.ToDictionary(bot => bot.Id, bot => bot.Name),
+                    parameters.WorkAddress,
+                    BotId: Bot.Id,
+                    LimitsAddress: CanEditBot ? Addresses.BotLimits : null,
+                    HandoffAddress: Addresses.Moment,
+                    Pictures: parameters.Crew
+                        .Where(bot => bot.Avatar?.FileId is not null)
+                        .ToDictionary(bot => bot.Id, bot => api.FileAddress(SpaceId, bot.Avatar!.FileId!.Value)),
+                    SheetPictures: parameters.Crew
+                        .Where(bot => bot.Avatar?.SheetFileId is not null)
+                        .ToDictionary(bot => bot.Id, bot => api.FileAddress(SpaceId, bot.Avatar!.SheetFileId!.Value)),
+                    Sheets: parameters.Crew
+                        .Where(bot => bot.Avatar?.Sheet is not null)
+                        .ToDictionary(bot => bot.Id, bot => bot.Avatar!.Sheet!)),
+                Reader,
+                session.Current is { } person ? new CardReader(person.UserId, ReadOnly, thread?.IsShared is true) : null)
+            .OfferingVersions(idle: !ReadOnly && !loading && !LoadFailed && !sending && !changing && !Working && thread is not null)
+            .InTurns();
+        return AttachSuggestions(timeline, messages);
+    }
+
+    // The server already sends a suggestion only to the person who wrote the message. The card is still kept to that
+    // person's own message here.
+    private IReadOnlyList<ChatMessage> AttachSuggestions(
+        IReadOnlyList<MessageView> timeline,
+        IReadOnlyList<ChatMessage> messages)
+    {
+        Dictionary<string, RuleSuggestionResponse> offered = [];
+
+        foreach (var message in timeline)
+        {
+            if (message.Suggestion is { } suggestion)
+            {
+                offered[message.Id.ToString()] = suggestion;
+            }
+        }
+
+        if (offered.Count == 0)
+        {
+            return messages;
+        }
+
+        return
+        [
+            .. messages.Select(message =>
+                message.FromPerson && message.Owned && offered.TryGetValue(message.Key, out var suggestion)
+                    ? message with { Suggestion = CardFor(suggestion) }
+                    : message),
+        ];
+    }
+
+    private RuleSuggestionCardViewModel CardFor(RuleSuggestionResponse suggestion)
+    {
+        if (suggestionCards.TryGetValue(suggestion.Id, out var card))
+        {
+            card.ApplyStored(suggestion);
+            return card;
+        }
+
+        var made = new RuleSuggestionCardViewModel(api, SpaceId, suggestion, Bot.Name, logger);
+        suggestionCards[suggestion.Id] = made;
+        return made;
+    }
+
+    private async Task RefreshSuggestions(Guid threadId, CancellationToken cancellationToken)
+    {
+        await timelineGate.WaitAsync(cancellationToken);
+        try
+        {
+            var listed = await api.ListMessages(SpaceId, threadId, cancellationToken);
+            stored = WithSuggestions(stored, listed);
+        }
+        finally
+        {
+            timelineGate.Release();
+        }
+    }
+
+    private static IReadOnlyList<MessageResponse> WithSuggestions(
+        IReadOnlyList<MessageResponse> current,
+        IReadOnlyList<MessageResponse> listed)
+    {
+        var byId = listed.ToDictionary(message => message.Id);
+        return
+        [
+            .. current.Select(message =>
+                byId.TryGetValue(message.Id, out var found) && found.Suggestion != message.Suggestion
+                    ? message with { Suggestion = found.Suggestion }
+                    : message),
+        ];
+    }
 
     // What a handler changed is shown when it first waits and again when it is done, as a screen does.
     private async Task Rendered(Task work)
@@ -1565,7 +1869,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void Changed() => ui.Post(Show);
+    private void Changed() => draws.Request();
 
     // Everything the screen reads is worked out here, once for each change, on the interface's thread.
     private void Show()
@@ -1591,9 +1895,13 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     private void ShowList()
     {
         List.Messages = Messages;
+        List.BotId = Bot.Id;
         List.Loading = loading;
         List.BotName = Bot.Name;
         List.BotHue = BotIdentity.Hue(Bot.Id);
+        List.BotPicture = Bot.Avatar?.FileId is { } picture ? api.FileAddress(SpaceId, picture) : null;
+        List.BotSheetAddress = Bot.Avatar?.SheetFileId is { } sheet ? api.FileAddress(SpaceId, sheet) : null;
+        List.BotSheet = Bot.Avatar?.Sheet;
         List.Thinking = Thinking;
         List.Working = Working;
         List.Waiting = Waiting;
@@ -1611,6 +1919,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         List.Failure = Failure;
         List.Retrying = retrying;
         List.Changing = changing;
+        List.CanReact = !ReadOnly && !gone && !loading && !LoadFailed && !missing;
         List.Moment = parameters.Moment;
         List.Takeovers = Takeovers;
         List.RunAddress = Main ? runId => Addresses.Activity(Bot.Id, runId) : null;

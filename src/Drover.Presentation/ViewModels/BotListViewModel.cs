@@ -202,6 +202,14 @@ public sealed partial class BotListViewModel(
 
     public static int Hue(BotSummary bot) => BotIdentity.Hue(bot.Id);
 
+    public string? PictureOf(BotSummary bot) =>
+        bot.Avatar?.FileId is { } fileId ? api.FileAddress(SpaceId, fileId) : null;
+
+    public string? SheetAddressOf(BotSummary bot) =>
+        bot.Avatar?.SheetFileId is { } sheet ? api.FileAddress(SpaceId, sheet) : null;
+
+    public SpriteSheetBody? SheetOf(BotSummary bot) => bot.Avatar?.Sheet;
+
     #endregion
 
     #region Private Methods

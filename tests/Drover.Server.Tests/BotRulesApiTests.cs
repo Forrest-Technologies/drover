@@ -356,7 +356,7 @@ public sealed class BotRulesApiTests(PostgresServer postgres) : ServerTestBase(p
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 

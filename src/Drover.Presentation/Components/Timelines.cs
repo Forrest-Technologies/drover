@@ -24,7 +24,12 @@ public enum TimelineState
 }
 
 /// <summary>A bot that took part in a run.</summary>
-public sealed record TimelineBot(Guid Id, string Name);
+public sealed record TimelineBot(Guid Id, string Name, string? Picture = null)
+{
+    public string? SheetAddress { get; init; }
+
+    public SpriteSheetBody? Sheet { get; init; }
+}
 
 /// <summary>
 /// One thing that happened in a run: a bot thinking and writing, a tool call, work handed to another bot, the
@@ -88,7 +93,13 @@ public static class Timelines
         }
 
         var names = bots.ToDictionary(bot => bot.Id, bot => bot.Name);
-        TimelineBot[] lanes = [.. laneIds.Select(id => new TimelineBot(id, names.GetValueOrDefault(id) ?? "A bot that was removed"))];
+        var known = bots.ToDictionary(bot => bot.Id);
+        TimelineBot[] lanes =
+        [
+            .. laneIds.Select(id => known.TryGetValue(id, out var bot)
+                ? bot
+                : new TimelineBot(id, names.GetValueOrDefault(id) ?? "A bot that was removed")),
+        ];
         TimelineNode[] nodes =
         [
             ..ordered.Select((item, row) => new TimelineNode(

@@ -804,7 +804,7 @@ public sealed class RuleSuggestionsTests(PostgresServer postgres)
 
     #endregion
 
-    #region Helpers
+    #region Sandbox Fixtures
 
     // One scripted answer for everything the screening asks, and for the two questions a judged rule check asks.
     private static Func<DecisionRequest, CancellationToken, Task<DecisionAnswer>> Answer(

@@ -21,7 +21,7 @@ public abstract class RuleSuggestionApiTestBase(PostgresServer postgres) : Serve
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     protected static string Space(Guid spaceId) => $"/api/spaces/{spaceId}";
 

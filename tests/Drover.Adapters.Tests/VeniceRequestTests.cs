@@ -299,7 +299,7 @@ public sealed class VeniceRequestTests
 
     #endregion
 
-    #region Helpers
+    #region Adapter Fixtures
 
     private static bool IsChat(SentRequest request) => request.Uri.AbsolutePath.EndsWith("/chat/completions");
 

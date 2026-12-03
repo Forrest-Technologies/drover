@@ -161,6 +161,27 @@ public sealed partial class DroverApi
     public Task SendBotSandboxInput(Guid spaceId, Guid botId, SandboxInputRequest input, CancellationToken cancellationToken = default) =>
         SendForNothing(HttpMethod.Post, $"{Space(spaceId)}/bots/{botId}/sandbox/input", input, cancellationToken);
 
+    public Task<SecretInputCard> GetBotSandboxSecretInput(
+        Guid spaceId,
+        Guid botId,
+        Guid toolCallId,
+        CancellationToken cancellationToken = default) =>
+        Post<SecretInputCard>(
+            $"{Space(spaceId)}/bots/{botId}/sandbox/secret-input/card",
+            new SecretInputCardRequest(toolCallId),
+            cancellationToken);
+
+    public Task SendBotSandboxSecretInput(
+        Guid spaceId,
+        Guid botId,
+        SecretInputRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendForNothing(
+            HttpMethod.Post,
+            $"{Space(spaceId)}/bots/{botId}/sandbox/secret-input",
+            request,
+            cancellationToken);
+
     /// <summary>
     /// Holds a mouse button (left, right or middle) down at a point on the sandbox's screen. The server lets go of it
     /// when the sandbox is paused and after ten seconds with no move or release, so send a move now and then while it

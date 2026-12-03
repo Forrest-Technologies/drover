@@ -8,6 +8,16 @@ namespace Drover.Server.Security;
 /// </summary>
 public static class RequestLimits
 {
+    #region Constants
+
+    /// <summary>The longest chat message, every character escaped, is about 600 KB.</summary>
+    public const long Default = 1024 * 1024;
+
+    /// <summary>A sign-in, setup, registration or reset form is a few hundred bytes.</summary>
+    public const long Account = 64 * 1024;
+
+    #endregion
+
     #region Public Methods
 
     /// <summary>
@@ -57,16 +67,6 @@ public static class RequestLimits
         context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
         return Task.CompletedTask;
     }
-
-    #endregion
-
-    #region Constants
-
-    /// <summary>The longest chat message, every character escaped, is about 600 KB.</summary>
-    public const long Default = 1024 * 1024;
-
-    /// <summary>A sign-in, setup, registration or reset form is a few hundred bytes.</summary>
-    public const long Account = 64 * 1024;
 
     #endregion
 
