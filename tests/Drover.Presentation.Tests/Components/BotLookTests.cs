@@ -44,7 +44,7 @@ public sealed class BotLookTests : WorkspaceTest
         await editor.Open(botId, "look");
         editor.IsOpen(BotEditorViewModel.LookSection).Should().BeTrue();
         await editor.LookPart.Load();
-        editor.LookPart.ChooseMode(LookSectionViewModel.Generate);
+        editor.LookPart.ChooseMode(LookSectionViewModel.Picture);
 
         editor.LookPart.ImageModels.Should().Equal(models);
         editor.LookPart.CanChooseImageModel.Should().BeTrue();
@@ -82,7 +82,7 @@ public sealed class BotLookTests : WorkspaceTest
         var editor = NewEditor(Server.CreateApi(), Bot(null));
         await editor.Open(botId, null);
         await editor.LookPart.Load();
-        editor.LookPart.ChooseMode(LookSectionViewModel.Generate);
+        editor.LookPart.ChooseMode(LookSectionViewModel.Picture);
 
         editor.LookPart.ProvidersToAdd.Should().Equal(showsProviders ? providers : []);
         editor.LookPart.ProvidersToAdd.Should().NotContain(provider => provider.Kind == "openai_signin");
@@ -130,7 +130,7 @@ public sealed class BotLookTests : WorkspaceTest
         await editor.Open(botId, null);
         await editor.LookPart.Load();
 
-        editor.LookPart.ChooseMode(LookSectionViewModel.Generate);
+        editor.LookPart.ChooseMode(LookSectionViewModel.Picture);
 
         editor.LookPart.Offer!.HasImageModel.Should().BeFalse();
         editor.LookPart.MissingImageModel.Should().BeTrue();
@@ -150,7 +150,7 @@ public sealed class BotLookTests : WorkspaceTest
         await editor.Open(botId, null);
         await editor.LookPart.Load();
 
-        editor.LookPart.ChooseMode(LookSectionViewModel.Generate);
+        editor.LookPart.ChooseMode(LookSectionViewModel.Picture);
 
         editor.LookPart.Offer!.GenerationAllowed.Should().BeFalse();
         editor.LookPart.GenerationNotAllowed.Should().BeTrue();

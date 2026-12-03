@@ -93,3 +93,17 @@ public sealed class ExtensionInstallSeeder : PlainSeeder<ExtensionInstall>
         ["installed_at"] = DateTimeOffset.UnixEpoch,
     };
 }
+
+public sealed class LookJobSeeder : PlainSeeder<LookJob>
+{
+    protected override Dictionary<string, object?> Columns(SeedRow seed) => new()
+    {
+        ["id"] = Guid.CreateVersion7(),
+        ["bot_id"] = seed.Parent("bots"),
+        ["started_by_user_id"] = seed.Placement.User,
+        ["status"] = "Working",
+        ["step"] = "Waiting",
+        ["description"] = "A sample character.",
+        ["owns_source"] = false,
+    };
+}
