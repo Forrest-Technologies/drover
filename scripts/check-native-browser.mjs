@@ -2405,7 +2405,19 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
     // One real mouse click opening the preview is the smallest proof that message list hit-testing came back.
     const previewRetry = page.getByRole('button', { name: 'Preview sample-retry.png', exact: true });
     const closeRetry = page.getByRole('button', { name: 'Close preview of sample-retry.png', exact: true });
-    const previewBox = await showOnCanvas(page, previewRetry);
+    // On a phone the composer can cover the bottom of the browser viewport. Keep the target above its attachment
+    // chips and field before clicking; a point inside the window can still be outside the message list.
+    const attachmentChips = await page.getByRole('button', { name: /^Remove / }).all();
+    const composerBoxes = await Promise.all([
+        ...attachmentChips.map(chip => chip.boundingBox()),
+        field.boundingBox(),
+        page.getByRole('button', { name: 'More options', exact: true }).boundingBox(),
+    ]);
+    const composerTop = Math.min(...composerBoxes.filter(Boolean).map(box => box.y));
+    assert(Number.isFinite(composerTop), 'The composer and its attachments have accessible bounds.');
+    const viewport = page.viewportSize();
+    const composerInset = viewport.height - composerTop + 24;
+    const previewBox = await showOnCanvas(page, previewRetry, composerInset);
     assert.ok(previewBox, 'Preview sample-retry.png has an accessible box in the message list.');
     await page.screenshot({ path: path.join(pictures, `preview-after-cancel-${width}-${theme}.png`) });
     process.stdout.write(`preview after cancelled drag ${width} ${theme}: ${JSON.stringify(previewBox)}\n`);
