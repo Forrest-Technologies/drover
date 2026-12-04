@@ -99,12 +99,14 @@ public sealed class TalkingAvatarConformanceTests : LiveAvatarConformance
 
         public async Task ProduceFrame(CancellationToken cancellationToken)
         {
-            // One synthetic 16x16 black frame encoded with x264 baseline. Each hex value is an RTP NAL payload.
-            await peer.SendVideoRtpAsync(Convert.FromHexString("6742c00ad91ec044000003000400000300ca3c489920"),
-                0, cancellationToken: cancellationToken);
-            await peer.SendVideoRtpAsync(Convert.FromHexString("68cb83cb20"), 0, cancellationToken: cancellationToken);
-            await peer.SendVideoRtpAsync(Convert.FromHexString("65888404bc98a00038a380"), 0, marker: true,
-                cancellationToken: cancellationToken);
+            // A synthetic 32 × 32 red IDR with its parameter sets in one STAP-A packet.
+            var packet = Convert.FromBase64String("eAAVZ0LACtkJbARAAAADAEAAAAejxImSAAVoy4PLIAAWZYiEBLxGKAAKi8cAASjY4AAvrSddeA==");
+            // The first RTP marker establishes the access-unit boundary on a fresh WebRTC connection.
+            for (var timestamp = 0u; timestamp <= 12_000; timestamp += 3000)
+            {
+                await peer.SendVideoRtpAsync(packet, timestamp, marker: true, cancellationToken: cancellationToken);
+                await Task.Delay(TimeSpan.FromMilliseconds(20), cancellationToken);
+            }
         }
 
         public async ValueTask DisposeAsync()
