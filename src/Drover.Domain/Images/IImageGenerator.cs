@@ -7,6 +7,12 @@ public interface IModelImageGenerator
 
     Uri? FixedAddress => null;
 
+    /// <summary>
+    /// Whether this model draws the character of a reference picture sent with the prompt. A model that does not is
+    /// never sent one, and the caller works from the prompt alone.
+    /// </summary>
+    bool KeepsReference(string model) => false;
+
     Task<ModelImageResult> Generate(
         ModelEndpoint connection,
         string? apiKey,

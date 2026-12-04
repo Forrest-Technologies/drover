@@ -35,6 +35,7 @@ public static class ServiceCollectionExtensions
     {
         services.AddModelHttpClient(OpenAIProvider.HttpClientName);
         services.AddSingleton<OpenAIProvider>();
+        services.AddSingleton<IModelImageGenerator>(provider => provider.GetRequiredService<OpenAIProvider>());
         services.AddSingleton<IModelClientProvider>(provider => provider.GetRequiredService<OpenAIProvider>());
         services.AddSingleton<ISpeechToText>(provider => provider.GetRequiredService<OpenAIProvider>());
         services.AddSingleton<ITextToSpeech>(provider => provider.GetRequiredService<OpenAIProvider>());
@@ -110,7 +111,10 @@ public static class ServiceCollectionExtensions
     {
         services.AddModelHttpClient(OpenAIPlanProvider.HttpClientName, retryRateLimits: false);
         services.AddHttpClient(OpenAIPlanSignIn.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30));
-        services.AddOptions<OpenAIPlanOptions>();
+        services.AddOptions<OpenAIPlanOptions>()
+            .Validate(options => IsHttps(options.ApiAddress) && IsHttps(options.Code.ApiAddress),
+                $"{OpenAIPlanOptions.Section}:ApiAddress and Code:ApiAddress must be absolute HTTPS addresses.")
+            .ValidateOnStart();
         services.AddSingleton<OpenAIPlanProvider>();
         services.AddSingleton<IModelClientProvider>(provider => provider.GetRequiredService<OpenAIPlanProvider>());
         services.AddSingleton<OpenAIPlanSignIn>();
@@ -140,7 +144,10 @@ public static class ServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddCopilotPlanProvider(this IServiceCollection services)
     {
-        services.AddOptions<CopilotPlanOptions>();
+        services.AddOptions<CopilotPlanOptions>()
+            .Validate(options => IsHttps(options.ApiAddress),
+                $"{CopilotPlanOptions.Section}:ApiAddress must be an absolute HTTPS address.")
+            .ValidateOnStart();
         services.TryAddSingleton(TimeProvider.System);
         services.AddModelHttpClient(CopilotPlanProvider.HttpClientName);
         services.AddHttpClient(CopilotPlanSignIn.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30));
@@ -154,6 +161,10 @@ public static class ServiceCollectionExtensions
     #endregion
 
     #region Private Methods
+
+    /// <summary>A model address the plan's bearer token is sent to must be HTTPS, so the token never travels in clear.</summary>
+    private static bool IsHttps(Uri? address) =>
+        address is { IsAbsoluteUri: true } && address.Scheme == Uri.UriSchemeHttps;
 
     private static void AddModelHttpClient(this IServiceCollection services, string name, bool retryRateLimits = true) =>
         services.AddHttpClient(name)

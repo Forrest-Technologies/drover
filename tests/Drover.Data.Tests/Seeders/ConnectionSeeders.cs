@@ -48,6 +48,25 @@ public sealed class ModelConnectionCredentialSeeder : PlainSeeder<ModelConnectio
     #endregion
 }
 
+public sealed class ModelFavoriteSeeder : PlainSeeder<ModelFavorite>
+{
+    #region Properties
+
+    public override bool ForOnePersonOnly => true;
+
+    #endregion
+
+    #region Protected Methods
+
+    protected override Dictionary<string, object?> Columns(SeedRow seed) => new()
+    {
+        ["model_connection_id"] = seed.Parent("model_connections"),
+        ["model"] = seed.Unique("model"),
+    };
+
+    #endregion
+}
+
 public sealed class ToolConnectionSeeder : PlainSeeder<ToolConnection>
 {
     protected override Dictionary<string, object?> Columns(SeedRow seed) => new()
@@ -112,6 +131,33 @@ public sealed class DecisionConnectionSeeder : PlainSeeder<DecisionConnection>
         ["address"] = "https://judge.example.test/api/systemone",
         ["model"] = seed.Unique("model"),
         ["status"] = "ready",
+    };
+}
+
+public sealed class PhoneConnectionSeeder : PlainSeeder<PhoneConnection>
+{
+    protected override Dictionary<string, object?> Columns(SeedRow seed) => new()
+    {
+        ["id"] = Guid.CreateVersion7(),
+        ["kind"] = seed.Unique("phone"),
+        ["status"] = "ready",
+    };
+}
+
+public sealed class PhoneCallSeeder : PlainSeeder<PhoneCall>
+{
+    protected override Dictionary<string, object?> Columns(SeedRow seed) => new()
+    {
+        ["id"] = Guid.CreateVersion7(),
+        ["bot_id"] = seed.Parent("bots"),
+        ["thread_id"] = seed.Parent("threads"),
+        ["run_id"] = seed.Parent("runs"),
+        ["principal_user_id"] = seed.Placement.User,
+        ["provider_kind"] = "fake",
+        ["provider_call_id"] = seed.Unique("call"),
+        ["phone_number"] = "+15555550100",
+        ["task_summary"] = "Confirm the appointment.",
+        ["status"] = "queued",
     };
 }
 

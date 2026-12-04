@@ -13,5 +13,7 @@ public static class PushKinds
 
     public const string ApprovalWaiting = "approval.waiting";
 
+    public const string SecretInputWaiting = "secret_input.waiting";
+
     #endregion
 }

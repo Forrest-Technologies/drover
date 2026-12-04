@@ -90,7 +90,7 @@ public sealed class MessageOrderTests
 
     #endregion
 
-    #region Helpers
+    #region Test Operations
 
     private static Message At(int position, Message message)
     {

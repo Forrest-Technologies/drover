@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The app talks to one HTTPS server and nothing else: clear text traffic is off, and no backup takes its data.
+<!-- The app talks to one HTTPS server and nothing else: clear text traffic is off, only system certificate
+     authorities are trusted (network_security_config.xml), and no backup takes its data.
      Notifications arrive through a UnifiedPush distributor, which the app finds by the distributor's register action.
      The microphone is asked for the first time a person records a message or starts a call, never before, and a
      device without one still installs the app. A call tells the system a conversation is going on and sends its
@@ -10,7 +11,8 @@
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
   <uses-feature android:name="android.hardware.microphone" android:required="false" />
-  <application android:allowBackup="false" android:supportsRtl="true" android:usesCleartextTraffic="false">
+  <application android:allowBackup="false" android:supportsRtl="true" android:usesCleartextTraffic="false"
+               android:networkSecurityConfig="@xml/network_security_config">
     <!-- Hands another app one conversation file to share, read-only, from the cache folder files are staged in. -->
     <provider android:name="androidx.core.content.FileProvider"
               android:authorities="${applicationId}.files"

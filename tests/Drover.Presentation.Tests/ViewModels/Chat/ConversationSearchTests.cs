@@ -391,7 +391,7 @@ public sealed class ConversationSearchTests : IDisposable
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private ConversationSearchViewModel Make() => bench.Make<ConversationSearchViewModel>();
 
@@ -491,7 +491,7 @@ public sealed class ConversationSearchNavigationTests : WorkspaceTest
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     // The same offset MessageList applies when a link names a message. Rows are a fixed height, so a long
     // conversation's foot hides the first message and the moment offset brings it back into the viewport.

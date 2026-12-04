@@ -6,13 +6,39 @@ namespace Drover.Contracts.Threads;
 /// run has ended. Either way the message is stored at once and never refused for arriving early.
 /// <see cref="FileIds"/> are files the sender uploaded to this thread and has not sent yet, in the order they go
 /// with the message; a message with files may have no text. <see cref="Answer"/> answers a card, and the server
-/// writes its words from the stored card.
+/// writes its words from the stored card. <see cref="References"/> are the bots and conversations the sender chose
+/// as chips; each names its span in <see cref="Text"/>, and the server resolves the id, checks access, and stores the
+/// structured part. <see cref="Quote"/> names an earlier message whose author and preview the server snapshots.
 /// </summary>
 public sealed record SendMessageRequest(
     string? Text,
     string? WhenBusy = null,
     IReadOnlyList<Guid>? FileIds = null,
-    CardAnswer? Answer = null);
+    CardAnswer? Answer = null,
+    IReadOnlyList<MessageReferenceRequest>? References = null,
+    QuoteRequest? Quote = null);
+
+/// <summary>The source of a reply, resolved by the server in the same conversation.</summary>
+public sealed record QuoteRequest(Guid ThreadId, Guid MessageId);
+
+/// <summary>
+/// A bot or conversation a person chose in the composer. <see cref="Start"/> and <see cref="Length"/> locate the chip
+/// in the text; the server checks the span, resolves <see cref="Id"/> in the sender's space, and never trusts a name
+/// or excerpt from the client.
+/// </summary>
+public sealed record MessageReferenceRequest(string Kind, Guid Id, int Start, int Length);
+
+/// <summary>The values of <see cref="MessageReferenceRequest.Kind"/>.</summary>
+public static class MessageReferenceKinds
+{
+    #region Kinds
+
+    public const string Bot = "bot";
+
+    public const string Conversation = "conversation";
+
+    #endregion
+}
 
 /// <summary>The values of <see cref="SendMessageRequest.WhenBusy"/>.</summary>
 public static class BusyModes

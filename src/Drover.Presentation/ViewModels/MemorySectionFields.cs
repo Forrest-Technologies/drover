@@ -11,6 +11,13 @@ public static class MemorySectionFields
 
     #endregion
 
+    #region Constants
+
+    /// <summary>The choice that gives the start as a number of tokens instead of a share of the model's context.</summary>
+    public const string TokensChoice = "tokens";
+
+    #endregion
+
     #region Properties
 
     public static string Note =>
@@ -96,13 +103,6 @@ public static class MemorySectionFields
             ? "More than this model can read, so only its own limit shortens the conversation."
             : $"About {Math.Max(1L, tokens * 100L / usable)}% of what this model can read.";
     }
-
-    #endregion
-
-    #region Constants
-
-    /// <summary>The choice that gives the start as a number of tokens instead of a share of the model's context.</summary>
-    public const string TokensChoice = "tokens";
 
     #endregion
 }

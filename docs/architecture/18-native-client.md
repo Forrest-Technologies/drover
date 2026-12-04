@@ -128,7 +128,11 @@ so each shows the same controls.
   iOS run prints the app's log. A step waits up to 60 s for its screen and returns as soon as it is there, because a hosted runner shared with the simulator has taken 17 s to sign in. The app trusts
   that one certificate by its hash and nothing else that a product build would refuse. On Android the server's
   port is reversed onto the device and the settings travel in the start intent's extras; the report comes back
-  through the device log under the tag `DroverUiCheck`.
+  through the device log under the tag `DroverUiCheck`. An emulator that goes away mid-run is waited for: when adb
+  reports the device itself as not found or offline, the harness gives `adb wait-for-device` and `sys.boot_completed`
+  up to two minutes and then runs that one command again. A device that does not come back fails with "The Android
+  emulator dropped mid-run", so the run reads as infrastructure and not a broken check. A command that fails on a
+  device that is still there is never retried.
 - **Shipping build guard.** After building the shipping Android, iOS, and desktop targets without `-p:DroverUiChecks=true`,
   `.github/workflows/native.yml` scans the compiled `Drover.Native.dll` for UTF-8 metadata names that only exist in
   the checks build (`ScreenChecks`, `CheckSettings`, `TryGetIsolatedText`) and fails if any match.
@@ -283,12 +287,12 @@ Every component of the retired web client has a control of the same name in `src
 | Control | Notes |
 | --- | --- |
 | `ArrowKeyZone` | Mark an item with `ArrowKeyZone.IsItem="True"`. Arrow keys, Home, End move among items |
-| `Avatar` | `BotName` (the web's `Name`; every element already has a `Name`), `Hue`, `Seed`, `Size`, `ImageUrl`, `State`. Drawn from `BotLook` |
+| `Avatar` | `BotName` (the web's `Name`; every element already has a `Name`), `Hue`, `Seed`, `Size`, `ImageUrl`, `SheetUrl`, `Sheet`, `State`. Drawn from `BotLook`, a picture, or the frames of a sprite sheet |
 | `Badge` | `Text`, `Kind`, `Wraps` |
 | `Button` | `Kind`, and everything a platform button has: `Content`, `Command`, `Click`, `IsEnabled` (the web's `Disabled`) |
 | `CodeBlock` | `Code`, `CodeLanguage` (the web's `Language`; every element already has a `Language`) |
 | `Dialog` | `Open` (two-way), `Title`, `Body`, `Actions` |
-| `Disclosure` | `Title`, `Summary`, `Status`, `Open` (two-way), `Body`, `Edge` (a color token, in place of the web's `Class`), `Running` |
+| `Disclosure` | `Title`, `Summary`, `SummaryLines`, `Status`, `Open` (two-way), `Body`, `Edge` (a color token, in place of the web's `Class`), `Running` |
 | `DroverMark` | `Foreground` |
 | `EmptyState` | `Title`, `Cause`, `ActionLabel`, `ActionHref`, `ActionCommand` or the `Action` event |
 | `Field` | `Label`, `Value` (two-way), `Type`, `Placeholder`, `Hint`, `Error`, `Disabled`, `MaxLength` (the web's `maxlength`), `Autofill` (the web's `autocomplete`), the `Submitted` event |
@@ -325,6 +329,55 @@ Native only, because the web does these in CSS:
 | `LiveStrip` (chat) | The live edge of a conversation: the trail, the ticker and the live edge mark the person chose (`LivenessStyle`), from `MessageListViewModel.Live` ([ADR 0030](../adr/0030-liveness-is-a-trail-a-ticker-and-a-live-edge.md)). One element to assistive technology, named with the state and the steps so far |
 | `Motion` | `Breathe`, `Arrive`, `Pulse`, `FadeIn`, `Type`, `Settle`, `Rest`, `Duration`. With reduced motion each leaves its element still |
 
+### Animated looks
+
+The Look card has three choices, `Character`, `Picture` and `Animated`, in a segmented control that fills the card's
+width so all three are whole at 360 px. `Picture` takes an uploaded picture or, with an image model, options drawn
+from a description. `Animated` gives the bot a head that moves with its state.
+
+The server makes an animated look, as a job (`LookJobService`, `LookJobMaker`, and the in-process `LookJobRunner`
+that `LookJobWorker` hosts). The client starts it with `POST look/animation`, which answers at once, and reads
+`GET look/animation/job` every two seconds while the card is open. Leaving the page, closing the app, or opening the
+bot on another device changes nothing: the card shows the job as it stands whenever it is opened, with the step it
+is on and `Stop`. A space makes one look at a time, so a second job waits its turn.
+
+One look is one drawing. The server asks the image model for a single picture of the character in nine poses on a
+flat key colour (neutral, blink, speaking, thinking, focused, happy, sad, curious, sleepy), with the bot's picture
+as the reference when the look starts from a picture. Asking for every pose in one picture is what keeps the face,
+clothes and style the same; one request for each frame gives a different character each time. The server then takes
+the key colour out, cuts the nine poses apart, checks each against the neutral pose and replaces one that differs,
+brings them to one size and position, and builds all thirteen states from the poses with small moves (a nod, a
+shake, a bob, a tilt). Every look therefore has a clear background and one character.
+
+A model that cannot keep a reference picture (`BotLookModel.KeepsPicture` is false) is never asked to copy one: a
+look from a picture then moves that picture, cut out when its background is flat, and the card says so before it
+starts and on the result. A drawing whose poses cannot be used is asked for once more; after that a look from a
+picture moves the picture, and a look from a description fails with the reason.
+
+A finished look waits in the card with `Use this look` and `Discard` above every state playing. The bot is unchanged
+until `Use this look`, which the server applies itself, so it is not an unsaved change in the editor. A kept look is
+shown at 96 px with a closed `States` disclosure and `Remove animation`.
+
+The card at phone width, from the browser check's sample fixtures (the sample sheet is four frames, each one flat
+colour, so the check can tell that every state's head draws its own frame): starting, the server at work, and a
+finished look waiting.
+
+| Starting | At work | Ready |
+| --- | --- | --- |
+| ![The Look card on a phone with Character, Picture and Animated all shown whole](../images/look/look-ready-360-dark.png) | ![The Look card saying which step the server is on, with Stop](../images/look/look-making-360-dark.png) | ![A finished look with Discard and Use this look above its states](../images/look/look-review-360-dark.png) |
+
+`Avatar` reads a picture or sheet through the app's own client (`AvatarPictures`), because the server checks who
+asks for a file and a device reaches the server only through that client; an image control given the address would
+never load it. A picture is read and decoded once, kept in a bounded `PictureShelf`, and shared by every head that
+shows it. A cut-out is drawn with nothing behind it; a picture with a background is a disc.
+
+`Avatar` plays the loop of its current state from the sheet. The sheet is one picture many frames wide and tall, held
+in a `Canvas` and slid so one frame shows; in any other panel it would be clipped to the first frame. On a call the
+head shows `Talking` while the bot speaks; a sheet or a character without that state shows `Writing`. Each state has its own frames and timing; `Idle` plays
+once and holds its last frame, `Rest` holds one still frame, reduced motion shows one still frame per state, and
+below 24 px the avatar shows one still frame. The frame clock is in `AvatarCanvas.cs`, the file the interface rule
+allows to move.
+
 ### Rules a control follows
 
 - **State is painted, not styled.** `Pressable` tracks hover, press, and keyboard focus and calls `Paint()`. A control sets its frame's colors there from tokens.
@@ -349,19 +402,24 @@ The ledger still names the tool and its outcome in words. Check the new icon in 
 | `CardFrame` | Plain-text title and body, a waiting badge, an action row and status note. Bare quick replies use the action row without a frame | |
 | `ChoiceList` | Full-width choice rows with accessible radio or checkbox roles. A `ListWindow` keeps large sets navigable | |
 | `ToolCallCard` | `Card`, `BotName`, `Decide`, `Forget`, `Forgotten`, `MemoryHref` | |
-| `DelegationCard` | `Item`, `ChildContent` (the child's activity, as an element); an unusable answer uses the same card and words as an unusable reply, with its original behind a closed disclosure | |
+| `DelegationCard` | `Item`, `ChildContent` (the child's activity, as an element); the same compact frame draws a terminal handoff note in the target bot's main conversation, with a two-line task summary, expandable task and answer, outcome, full-handoff link, and, on the asking card, a direct link to the target chat at the note. A note's payload also carries its plain text, so a client that does not know the part shows the note's words instead of an empty row, and this app draws only the card. An unusable answer uses the same card and words as an unusable reply, with its original behind a closed disclosure | |
 | `TakeoverCard` | `BotName`, `Reason`, `Phase`, `Sending`, `Problem`, `Access`, `SetupHref`, `AnswerBesideScreen`, `TakeFocus` | `OpenScreen`, `Done`, `CouldNot` |
+| `RuleSuggestionCard` | The suggestion on the person's own message: the sentence as plain text, Yes and No while it waits, then one line, "Rule added" or "Rule not added" | |
 | `TakeoverCall` | `Takeover`, `BotName`, `Takeovers` | |
 | `FileCard` | `File`, `ReadWhole` | |
+| `QuoteAbove` | `QuoteView` and the bot's name; a reachable quote opens its card or message source | `Pressed` |
 | `ActivityPanel` | `Bot`, `Bots`, `RunId`, `Version` | |
 | `RunMomentDetail` | `Tree`, `Moment`, `BotName`, `ChildName`, `Decide`, `Results` | |
 | `FilesPanel` | `State`, `BotName`, `Files`, `Problem`, `ReadWhole` | `Retry` |
 | Message actions (native only, inside `ChatEntry`) | `ChatRows.MessageActions` lists what a message's menu holds: Copy, Edit text only, Edit and resend, Write another reply, Delete. The same menu opens from the More button at the end of the reply footer or of the person's last message, a right-click, a long press (`Holding`), and Shift+F10 or the Menu key. An action that is not allowed now is left out, never disabled. Delete answers with a toast whose Undo puts the message back for ten minutes. Rewriting a reply in place is an inline editor with "Save text", and the reply then says it was edited. `ConversationViewModel` owns the calls and the toasts; nothing here has a swipe, which has no keyboard equivalent and collides with back navigation and sideways scrolling | |
+| `ReactionBar` (native only, inside `ChatEntry`'s menu) | `Show(message, react)`; the menu's `Header` holds it above the items with a `DvLine` divider. Six `IconButton`s in `ChatRows.ReactionOrder`: Love, Good, Bad, Laugh, Emphasize, Question, each named and tooltipped, on `DvTargetPointer` or `DvTargetTouch`. It is an `ArrowKeyZone`: Left and Right move, Home and End jump, and Down leaves for the menu's first item. A chosen reaction is `DvBg3` with a `DvEmber` icon and its toggle state exposed. Choosing one closes the menu, returns the focus where it opened, and calls `ConversationViewModel.React` | |
+| `ReactionChips` (native only, inside `ChatEntry`) | `Show(message, react)`; one chip per reaction the message has, in `ChatRows.ReactionOrder`, with the key's icon and count in `DvText12`, surface `DvBg2`, a 1 px `DvLine`, corner `DvRadiusFull`, and `DvBg3` with a `DvEmber` icon when it is the person's own. The accessible name is `ChatRows.ChipName`: "Love, you", "Good, 3 people including you". It wraps, is an `ArrowKeyZone`, and sits under the bubble on its side, or under the words in the document layout, before the reply footer. No motion | |
 | `MessageVersions` (native only, inside `ChatEntry`) | `ShowVersion`, `OnAct`; `Show(message)` draws the message's `Versions` switch ("2 of 3" between previous and next) and Edit or Write another reply when the message offers it | |
 | `UnusableToolRequestCard` (native only, inside `ChatEntry` and an unusable handoff answer) | `MessageKey`, `BotName`, `OriginalResponse`, `CanRetry`; shown when a completed bot reply holds a raw DSML tool-call protocol request, whole or cut off before its closing tags (`UnusableToolRequests.IsUnusableRequest`), with a plain-word explanation, the existing retry action where the message list offers it, and a collapsed disclosure of the original response | `Retry` |
 | `ExchangedFiles` | `Bot`, `Version` | |
 | `MemoryPanel` | `State`, `BotName`, `Notes`, `NearlyFull`, `Problem`, `EditorHref`, `OnAdd`, `OnChange`; `FocusNote(id)` | `Remove`, `Retry` |
 | `MemoryRail` | `Bot`, `Version` | |
+| `InitiativeRail` | `Bot`, `Version`; compact settings and a game plan, opened by disclosure, that scrolls through a `ListWindow` with no earlier or later buttons. A switch pauses planning passes for today and shows when the pause ends. While tool reads are on, a switch for each read tool the bot may use marks it as a change feed. At the act level a choice says whether the pass asks first or goes ahead after it has read text from other people or the web. It lives on `BotInitiativePage` at `/bots/{BotId}/initiative` | `Add`, `Change`, `Remove`, `Retry`, `Pause` |
 | `SummaryPanel` | `Bot`, `Version` | |
 | `ScreenPanel` | `Bot`, `Takeover` | `HandedBack` |
 
@@ -369,10 +427,12 @@ The ledger still names the tool and its outcome in words. Check the new icon in 
 - **A card is drawn before it is first measured.** `ToolCallCard` and `DelegationCard` run their waiting draw in `MeasureOverride` (`Batch.DrawIfWaiting`), and show nothing of their frame until then, so a card appears with its title and state in the frame it first appears in. A question offers Approve and Deny only once it says who asks and what for (`ToolCallCardViewModel.SaysWhatIsAsked`).
 - **What a person is using is kept.** A piece keeps the elements a person may be in the middle of using (a button with the focus, a box they scrolled, a field they type in) and changes them in place. `Pieces.Detached` moves a kept element into a new drawing.
 - **An answered question hands over the focus.** The approval button keeps focus while the decision is sent. When the run records the decision, focus moves to the call's row or the closed ledger that contains it. A call outside the ledger moves focus to its own disclosure. The message list keeps the reader's scroll position as the answer and later events redraw the turn.
+- **A suggested rule collapses where it stands.** Yes or No replaces the card with one disclosure line, "Rule added" or "Rule not added". The press holds the scroll position before disabling the buttons, redraws the answer even if reparenting removed its subscription, and hands focus to the line after layout without native focus scrolling. A cached waiting message cannot reverse the decision. The list stays at the held position rather than following its foot, and the new state is announced once.
 - **A panel makes its own view model** with `Pieces.Make<T>()`, as a screen does with `Make<T>()`.
 - **`ScreenPanel` hosts the sandbox screen.** It makes one `Bots.SandboxScreen` when the bot has a screen to show, keeps it while the sandbox's state is read again, and reads the state again when the screen says the sandbox changed. The gallery puts a labeled box in its place, because the screen's own view model would ask a real server.
 - **A line that takes the place of a button** is a `FocusLine`: it can be given the focus and is not a stop on the way through the page, as an element with a tab index of minus one is on the web.
 - **A status** is a text block with a live setting whose automation peer raises `LiveRegionChanged` when its words change (`Pieces.SayWhenShown`, `StatusNote`). That is the native form of a region marked as a status or an alert.
+- **A card answer keeps its question.** `CardQuotes` snapshots cards before `CardStates` removes an answered quick-replies row, then adds one `QuoteView` to the stored answer. `QuoteAbove` draws the title above the person's bubble in a `Facet`, trims its text to two lines, and uses a `PlainButton` only while the card remains on the page. Pressing the quote opens the matching ledger row or focuses the card drawn directly in the turn.
 - **The message field's accessible description** comes from `ComposerViewModel.FieldDescription`: while the conversation could not be read, the disabled field says it will be available once the conversation has loaded; the description clears once it has.
 - **The gallery reads from a sample server.** The panels that load from the server are shown with their real view models, which ask `Pages/Dev/SampleServer.cs` inside the app. Nothing leaves the app.
 - **Native file previews stay inside native controls.** `FileCard` hosts `NativeFilePreviewControl` (`NativeFilePreviewViewModel`) for files other than bot HTML. The server's `/api/spaces/{spaceId}/files/{fileId}/native-preview` endpoint inspects the stored bytes within tight size, page, and pixel caps and returns bounded Markdown text, a static PNG picture copy, extracted PDF pages, a parsed flowchart node-and-edge model, or a refusal code. Markdown is parsed by `FileMarkdown` with raw HTML disabled, node count and depth capped, and remote images converted into external links whose target address is visible; fenced `flowchart` and `graph` blocks draw as native node-and-edge cards. For PNG, JPEG, GIF and WebP originals up to 25 MiB and 50 million source pixels, the server returns the first frame as a PNG with a longest edge of at most 480 pixels, subject to the decode limits below. The client checks the returned copy against its 1 MiB and 4,000,000-pixel limits before decoding it. PDFs extract up to 10 pages and 16 KiB of text or bounded page images and step through pages with keyboard-focusable Previous page and Next page buttons. Closing a preview or replacing the file clears all decoded bitmaps, pages, and diagram controls and keeps Download available.
@@ -523,7 +583,9 @@ Verified in Chromium against the build of this work. Each was to be decided befo
 | Links in the browser accessibility tree | Uno 7.0.65 creates semantic anchors without `href` and makes every semantic element pointer transparent, so a pointer click cannot reach an anchor's invoke handler while a keypress can. The browser adapter gives those anchors a link role and lets them take pointer input, keeping Uno's activation handlers and the app's own check on which addresses may open. A primary press that starts on a semantic link uses its DOM click handler once. Enter and Space likewise use the anchor's key handler, so they cannot also activate the canvas control. `scripts/check-native-browser.mjs` opens source links in the main conversation and a side chat with a real pointer, opens a source link with Enter, and checks that an unsafe source address does not become a link. It runs at both widths in both modes. No new script evaluation is added: the adapter writes a style rule under the policy's inline style allowance |
 | A part shown again in the browser accessibility tree | Uno 7.0.65 can leave a node `hidden` for good. Setting `AutomationProperties.AccessibilityView` on an element that is not in the tree, as every `Icon` does when it is made, rebuilds the whole semantic tree. A rebuild that passes a collapsed element marks it as left out; when that element is shown again where it stood before, the runtime adds its node hidden, takes the mark as an order to build it, finds the node there, and does not take `hidden` off it, and with unchanged bounds nothing later does. On a phone this hid the conversation from assistive technology after a panel was opened and closed, and on a wide window the right divider after its panel was opened again. The runtime builds an element's nodes anew, without the mark, when its `AccessibilityView` changes, so `SemanticTree.PutBack` changes it and changes it back, and `TalkWorkspace` calls it for the conversation, the rail and the dividers when it shows them again. The published smoke check opens and closes the activity at 360 px and requires the composer afterwards, and at 1280 px requires the right divider back where it was. Other controls that are collapsed and shown in place are not covered |
 | Scrolling after a browser accessibility tree rebuild | Uno 7.0.65 mirrors a scroll port with a DOM node. When the tree rebuilds, the node it replaced can finish a queued scroll event with zero offsets while still reporting the live port’s handle. `WasmScripts/Accessibility.js` forwards a report only when its offsets match the current DOM node for that handle. The published browser check scrolls a bot editor with long instructions, opens Tools and Routines with a pointer and checks that each header stays in place. |
-| Where a node stands in the browser accessibility tree | Uno 7.0.65 places an element's semantic node when the element itself is arranged, from the visuals as they are then, and a parent's visual is placed after its children's. A node under an element that has no node of its own is therefore placed as if that element had not moved, and is not placed again when only that element moves; a later rebuild of the whole tree puts it right. In the phone's dock no rebuild followed: the landmark stood at the top of the window and the account button in the first cell. `PhoneNav` calls `SemanticTree.PutBack` for its bar once a layout has moved its parts; the smoke check requires the five cells side by side at 360 px. Other screens still lean on a rebuild that happens to follow |
+| Where a node stands in the browser accessibility tree | Uno 7.0.65 places an element's semantic node when the element itself is arranged, from the visuals as they are then, and a parent's visual is placed after its children's. A node under an element that has no node of its own is therefore placed as if that element had not moved, and is not placed again when only that element moves; a later rebuild of the whole tree puts it right. In the phone's dock no rebuild followed: the landmark stood at the top of the window and the account button in the first cell. `PhoneNav` calls `SemanticTree.PutBack` for its bar once a layout has moved its parts; the smoke check requires the five cells side by side at 360 px. Other screens still lean on a rebuild that happens to follow The conversation's column stands at the foot of its view and moves whenever the composer grows or shrinks, as when a reply quote is added or removed, while its messages stay put inside it; their boxes stay behind until a rebuild, such as the one opening a message's menu makes. The reply check opens and closes that menu from the keyboard before it aims a pointer at a message. |
+| A context menu over selectable text | Uno 7.0.65 raises `ContextRequested` after every right-tap, even one a handler marked handled, and its class handler runs on the pressed element before that element's own handlers. Selectable text answers by opening its menu of text commands, which can stand over a menu the right-tap already opened and take the keys meant for it. `ChatEntry` opens its message menu on `RightTapped` and, for that press only, handles the pressed `TextBlock`'s `ContextMenuOpening`, so the text's menu stays shut. A right-click on selected text still opens the text's menu. The reply check right-clicks each message and presses Reply from the keyboard |
+| A focused button that goes disabled | Uno 7.0.65, like WinUI, moves focus from a control that goes disabled to the next one it can reach, unless the control sets `AllowFocusWhenDisabled`. In a conversation that next control can be another message or the composer, so the list scrolls and a phone raises its keyboard. The suggested rule card disables No and Yes while an answer is sent and sets `AllowFocusWhenDisabled` on both, so focus stays on the card until the settled line takes it. The native check fails if focus leaves the card after No |
 | Password managers | The platform keeps one real `input` per field in the accessibility tree (type `text` or `password`, named by the field's label), and focus and typing go to it, by keyboard and by pointer. A field with an `Autofill` name has it written to that input's `autocomplete` while the field is on screen (`Platforms/WebAssembly/WasmScripts/Fields.js`): on `/native/sign-in` the inputs carry `username` and `current-password`, on `/native/setup` `username` and `new-password`, which the browser check asserts. The page still has no `form`, so a manager that offers to save only on a form submission does not offer it; a value a manager fills reaches the field through the input's `input` event. The email input is `type="text"`: the platform sets it. Not yet tried with a real password manager |
 | Text entry and input methods | Typing goes to the field's `input` in the accessibility tree, focused by keyboard or by pointer (measured in headless Chromium). That input carries no `inputmode`, so a phone's keyboard does not follow the field's type. The platform's hidden `input`, whose `inputmode` does, was not seen in use while that tree is on. Composition for languages that need it was not tested |
 | Find in page, reader mode, translation, selection across the page | None works. Measured: `window.find("Use the account you made")` is false on `/native/sign-in` and true on `/sign-in`; the words exist only as labels of the semantic tree, which is not drawn. Selection works inside one text block that enables it |
@@ -580,7 +642,7 @@ technology (`Tokens in: 100 on its own`), and the drawn column names and phone l
 
 | View model | Holds |
 | --- | --- |
-| `TalkViewModel` | Everything read from the address (`TalkAddress`): what is beside the conversation, which of crew, main, and side a narrow window shows, the held takeover, the moment, the title with the waiting count. The space, the threads, the signal stream, the screen probe. It makes and ends the conversations on screen |
+| `TalkViewModel` | Everything read from the address (`TalkAddress`): what is beside the conversation, which of crew, main, and side a narrow window shows, the held takeover, the moment, the title with the waiting count. The space, the threads, the signal stream (a `thread.changed` reads the thread again; a `message.changed` reads that one message's reactions), the screen probe. It makes and ends the conversations on screen |
 | `ConversationViewModel` | One conversation: load, resume and watch a run, send, stop, retry, edit the last message, ask for another reply, show another version, decide, forget and restore, attach, take what was shared, mark seen, and what it tells the screen around it |
 | `ComposerViewModel`, `MessageListViewModel` | The field and its actions; the messages, what is read out, the moment to land on |
 | `ReplyUsageViewModel`, `BotNotifyMenuViewModel` | What a reply used; the menu about a bot |
@@ -612,7 +674,9 @@ framework:
 
 The conversation pane gives the status bar its own row below the composer. The model button opens the picker
 for the current conversation's allowed catalog. The latest completed reply's input, output, and cost share a
-separate usage action. The composer plus opens an anchored flyout without changing the height of the composer.
+separate usage action. The last assistant message of a finished run is eligible even when it holds only a card or
+tool call, and a usage read that finishes after the line was empty still fills its figures. The composer plus opens
+an anchored flyout without changing the height of the composer.
 A device preference in Appearance hides the bar, skips its usage read, and moves the model action into that flyout.
 
 The conversation's "More" menu ends with "Save conversation as Markdown" and "Save conversation as JSON". The server
@@ -662,7 +726,8 @@ rest are shown as the reader comes to them; nothing is cut from the conversation
 
 Message timestamps default to a 12-hour local clock for today's messages and calendar age for older messages.
 Appearance offers 24-hour clock and relative time as alternatives. The timestamp sits alongside short text or at
-the trailing edge of a wrapped message. When the reader scrolls away from the latest messages, a date pill in
+the trailing edge of a wrapped message. A step of a bot's turn that has no words of its own is a row of the turn's
+work ledger and shows no timestamp. When the reader scrolls away from the latest messages, a date pill in
 its own row shows the date of the first visible timed message.
 Hover over the timestamp, or press it, to see the full local date and time with its UTC offset.
 The conversation's live strip has its own row below the message list and counts elapsed time from the run event log. At the end it holds the final duration,
@@ -719,6 +784,19 @@ The rules for a control that draws such a page, all of them in `MessageList`:
 - Do not recycle elements. A child is kept by its key for as long as it is on the page (`Keyed.Sync`), so an open
   card, the focus and a selection outlive every change around them. A child that left the page is made again when
   the reader comes back, closed.
+
+The initiative game plan window is the one list with no earlier or later actions: it is one list that scrolls, as
+the owner asked (#1284). Its `InitiativeRail` reveals the next window at either end of the scroll.
+
+The model picker is the second list that grows in both directions (#1277). `ModelPickerViewModel`
+(`Drover.Presentation/ViewModels/ModelPicker`) holds the whole list of headers, models and unavailable connections and
+hands the control one `ListWindow` page of it: `Page` and `Step` of 40, `Most` of 200, fed in list order and opened on
+the highlighted row with `Reach`, since a fresh window stands at the end of its input. The view calls `ReachedStart()`
+and `ReachedEnd()` as the reader nears either edge, `JumpTo(sectionKey)` lands a section far down the list at once, and
+`ShowingFrom(rowKey)` says which section is in view. There is no "show more" row and no button for one. The keyboard
+moves (`MoveNext`, `NextSection`, `PageDown` and the others) extend the page at its edge, so the highlight never stops
+at a page boundary. It has no Uno or WinUI type, and is unit tested without a screen (`ModelPickerViewModelTests`).
+Its behavior and strings are in [the model picker spec](../ux/model-picker.md). The views are part of #1278.
 
 Every other list kept by `Keyed.Sync` is named in `NativeInterfaceRuleTests.keyedLists` with what keeps it short: a
 message's cards, a turn's steps, a run's moments. A new keyed list fails that test until it is listed with its
@@ -1088,3 +1166,9 @@ served as its Brotli copy.
 | XAML resource trimming (`UnoXamlResourcesTrimming`) | Files 50.5 to 46.2 MB, Brotli 15.3 to 14.5 MB, first load 12.1 to 11.2 MB (Uno.UI 2.12 to 1.58 MB, Uno.UI.FluentTheme 0.52 to 0.34 MB). Kept, for a Release build. Checked: sign-in, the workspace, bots, extensions, models, tools, usage and status drew with no console error and no policy violation |
 | Lazy assets | Fonts are fetched only when drawn: the 12 MB of Open Sans the platform ships are never fetched by DroverHand, whose text is Inter; the platform's symbol font (0.23 MB) is |
 | Bundled color emoji font | The modified Noto Color Emoji file is 5,044,436 bytes after its unused 20 MB OpenType SVG table was removed. It ships in every target's assets but is kept out of the worker's shell list, so a first visit does not fetch or store it; it will be fetched when drawing lands in a later layer. No Release publish measurement was made for this layer, because the font is not in the first-load path |
+
+### Reply from a message
+
+The conversation's job is to read messages and answer them. Reply is the first message-menu item for a placed message that is not streaming, pending or withheld. It uses the existing long press, right-click and Shift+F10 paths. Handed work has no menu, and editing hides Reply. Choosing it sets `ComposerViewModel.Quote` and focuses the field. The draft reuses `QuoteAbove` without the sent-bubble hook, with an author, two lines of excerpt and one Remove quote icon. Escape removes it from an empty field. A successful send clears it, a failed send retains it, and opening another conversation clears it.
+
+The sent quote uses the same surface and hook as card answers. Its button is named `Show {author}'s message: {excerpt}` and lands on the source through `MessageList.ShowMoment`. A missing source leaves the snapshot as plain text with `From an earlier version` or `Not in this conversation any more`. The reader's own quoted messages say `You` even after the source disappears. The message's accessible name begins `Replying to {author}: {excerpt}.` and includes its state note.

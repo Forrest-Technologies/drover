@@ -41,7 +41,7 @@ public sealed class CopilotLiveTests
 
     #endregion
 
-    #region Helpers
+    #region Test Setup
 
     private static Live Build()
     {

@@ -32,6 +32,7 @@ public enum FooterPart
 /// <summary>An action on a message, in the order the message's menu lists them.</summary>
 public enum MessageAction
 {
+    Reply,
     Copy,
     EditText,
     EditResend,
@@ -50,6 +51,9 @@ public enum ToolCardShape
 
     /// <summary>A request for a person at the bot's screen.</summary>
     Takeover,
+
+    /// <summary>A masked value the run's person sends on a separate route.</summary>
+    SecretInput,
 
     /// <summary>A validated card returned by a bot.</summary>
     Card,
@@ -107,15 +111,37 @@ public static class ChatRows
         _ => ChatEntryShape.Bot,
     };
 
+    /// <summary>
+    /// A message's time stands beside its words. Without words it still stands where a message opens a turn or stands
+    /// on its own, but not on a step further on in a turn: that step's work is folded into the turn's ledger, so a time
+    /// there would be a row that says nothing else.
+    /// </summary>
+    public static bool TimeStandsAlone(ChatMessage message, ChatEntryShape? shape) =>
+        message.At is not null && shape is not ChatEntryShape.Continued;
+
     /// <summary>What a message is, read out before its words: who said it, or a bot's activity or reasoning.</summary>
-    public static string EntryName(ChatMessage message, string botName, string? asker) => message switch
+    public static string EntryName(ChatMessage message, string botName, string? asker)
     {
-        { FromPerson: true } => asker is null ? message.SentBy ?? "You said" : $"{asker} asked",
-        { UnusableToolRequest: true } => UnusableToolRequests.EntryName(botName),
-        { Text.Length: 0, Ledger: not null } or { Text.Length: 0, Reasoning: null } => $"{botName}'s activity",
-        { Text.Length: 0 } => $"{botName}'s reasoning",
-        _ => $"{botName} said",
-    };
+        var name = message switch
+        {
+            { FromPerson: true } => asker is null ? message.SentBy ?? "You said" : $"{asker} asked",
+            { Tools: [{ Delegation: { IsNote: true } note }] } =>
+                $"{note.ParentName} asked {note.ChildName}",
+            { UnusableToolRequest: true } => UnusableToolRequests.EntryName(botName),
+            { Text.Length: 0, Ledger: not null } or { Text.Length: 0, Reasoning: null } => $"{botName}'s activity",
+            { Text.Length: 0 } => $"{botName}'s reasoning",
+            _ => $"{botName} said",
+        };
+        return message.Quote is { } quote ? $"{QuoteName(quote, botName)} {name}" : name;
+    }
+
+    /// <summary>The quote before the words of a message, as assistive technology reads it.</summary>
+    public static string QuoteName(QuoteView quote, string botName)
+    {
+        var text = quote.Text ?? $"{botName}'s question";
+        var name = quote.Author is { } author ? $"Replying to {author}: {text}." : $"Answer to {text}.";
+        return quote.Note is { } note ? $"{name} {note}." : name;
+    }
 
     /// <summary>What a reply used is offered once, at the last words of a finished run, where there is a way to read it.</summary>
     public static bool OffersUsage(ChatMessage message, bool canRead) => canRead && message is { EndsReply: true, RunId: not null };
@@ -249,13 +275,17 @@ public static class ChatRows
     /// A waiting call inside handed work is asked for by the bot that made it. A request for a person at the bot's
     /// screen has a card of its own, where the conversation says what such a request needs.
     /// </summary>
-    public static ToolCardShape Shape(ToolCard tool, ScreenTakeovers? takeovers) => (tool.Card, tool.Delegation, tool.Takeover, takeovers) switch
+    public static ToolCardShape Shape(ToolCard tool, ScreenTakeovers? takeovers)
     {
-        ({ }, _, _, _) => ToolCardShape.Card,
-        (_, { }, _, _) => ToolCardShape.Delegation,
-        (_, _, { }, { }) => ToolCardShape.Takeover,
-        _ => ToolCardShape.Plain,
-    };
+        return (tool.Card, tool.Delegation, tool.Takeover, tool.SecretInput, takeovers) switch
+        {
+            ({ }, _, _, _, _) => ToolCardShape.Card,
+            (_, { }, _, _, _) => ToolCardShape.Delegation,
+            (_, _, { }, _, { }) => ToolCardShape.Takeover,
+            (_, _, _, { }, { }) => ToolCardShape.SecretInput,
+            _ => ToolCardShape.Plain,
+        };
+    }
 
     /// <summary>
     /// A bot beneath works on its own screen, which opens from its sandbox page. A person who does not use screens, or
@@ -268,6 +298,54 @@ public static class ChatRows
             takeovers with { HeldCallId = null, Access = ScreenAccess.Elsewhere, SetupHref = Addresses.BotSandbox(work.ChildId) },
         _ => takeovers with { HeldCallId = null },
     };
+
+    #endregion
+
+    #region Reactions
+
+    // The bar's keys, in the order it offers them. The server accepts this set and no other.
+    private static readonly string[] reactionKeys = ["love", "good", "bad", "laugh", "emphasis", "question"];
+
+    /// <summary>The six keys, in the order the bar and the chips offer them.</summary>
+    internal static IReadOnlyList<string> ReactionOrder => reactionKeys;
+
+    /// <summary>
+    /// The six reaction keys, in the order the bar offers them, for a shown message that takes reactions: not one
+    /// still arriving, waiting to be sent, kept from the bot by a rule, or not stored yet. Empty otherwise.
+    /// </summary>
+    public static IReadOnlyList<string> ReactionKeys(ChatMessage message) =>
+        message is { Streaming: false, Pending: false, Withheld: false } && StoredId(message) is not null
+            ? reactionKeys
+            : [];
+
+    /// <summary>What a reaction key is called in the bar, in the menu, and in a chip.</summary>
+    public static string ReactionName(string key) => key switch
+    {
+        "love" => "Love",
+        "good" => "Good",
+        "bad" => "Bad",
+        "laugh" => "Laugh",
+        "emphasis" => "Emphasize",
+        "question" => "Question",
+        _ => key,
+    };
+
+    /// <summary>
+    /// What a chip says aloud: the reaction and how many people reacted with it, and that the reader is one of them.
+    /// A count of one that includes the reader is "Love, you".
+    /// </summary>
+    public static string ChipName(ReactionSummary summary) => summary switch
+    {
+        { Mine: true, Count: 1 } => $"{ReactionName(summary.Key)}, you",
+        { Mine: true } => $"{ReactionName(summary.Key)}, {Words.Count(summary.Count, "person", "people")} including you",
+        _ => $"{ReactionName(summary.Key)}, {Words.Count(summary.Count, "person", "people")}",
+    };
+
+    /// <summary>What the row of chips is called to assistive technology.</summary>
+    public const string ReactionsLabel = "Reactions";
+
+    /// <summary>Where a key stands in the bar's order, for putting summaries back in that order.</summary>
+    internal static int ReactionPlace(string key) => Array.IndexOf(reactionKeys, key);
 
     #endregion
 
@@ -323,6 +401,7 @@ public static class ChatRows
     /// <summary>What an action is called in the menu of a message, or on the message's editor.</summary>
     public static string ActionLabel(MessageAction action, ChatMessage message) => action switch
     {
+        MessageAction.Reply => "Reply",
         MessageAction.Copy => message.FromPerson ? CopyMessageLabel : FooterCopyLabel,
         MessageAction.EditText => EditTextLabel,
         MessageAction.EditResend => EditResendLabel,
@@ -339,9 +418,20 @@ public static class ChatRows
     /// The ability to act at all comes from the screen: <paramref name="canResend"/>, <paramref name="canAnother"/>,
     /// <paramref name="canDelete"/> and <paramref name="canChange"/> say whether it can ask the server.
     /// </summary>
-    public static IReadOnlyList<MessageAction> MessageActions(ChatMessage message, bool canResend, bool canAnother, bool canDelete, bool canChange)
+    public static IReadOnlyList<MessageAction> MessageActions(
+        ChatMessage message,
+        bool canResend,
+        bool canAnother,
+        bool canDelete,
+        bool canChange,
+        bool canReply = false,
+        bool editing = false)
     {
         List<MessageAction> actions = [];
+        if (canReply && !editing && message.MayReply && !message.Streaming && !message.Pending)
+        {
+            actions.Add(MessageAction.Reply);
+        }
 
         if (message.Text.Length > 0 && !message.UnusableToolRequest)
         {
@@ -377,12 +467,19 @@ public static class ChatRows
     }
 
     /// <summary>
+    /// True when the message's menu has something in it: an action, or the reaction bar. The menu opens by its button,
+    /// a right-click, a long press or Shift+F10 wherever this is true.
+    /// </summary>
+    public static bool OpensMenu(ChatMessage message, IReadOnlyList<MessageAction> actions) =>
+        actions.Count > 0 || ReactionKeys(message).Count > 0;
+
+    /// <summary>
     /// The button that opens the menu stands in the line under a message only where the message shows that line:
     /// under a person's message that is the last one, one with versions, or one still waiting to be sent. Any other
     /// message opens its menu by a right-click, a long press or Shift+F10.
     /// </summary>
     public static bool ShowsMoreButton(ChatMessage message, IReadOnlyList<MessageAction> actions) =>
-        actions.Any(action => action is not MessageAction.Copy)
+        (actions.Any(action => action is not MessageAction.Copy) || ReactionKeys(message).Count > 0)
         && (!message.FromPerson || message.MayEdit || message.Versions is not null || message.Pending);
 
     /// <summary>The field an edit is written in, named for whose message it changes.</summary>

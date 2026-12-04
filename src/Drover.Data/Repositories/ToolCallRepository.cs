@@ -12,6 +12,15 @@ public sealed class ToolCallRepository(DroverDbContext db)
     public async Task<ToolCall?> GetToolCallForUpdate(Guid id, CancellationToken cancellationToken) =>
         (await db.ToolCalls.FromSql($"SELECT * FROM tool_calls WHERE id = {id} FOR UPDATE").ToListAsync(cancellationToken)).SingleOrDefault();
 
+    /// <summary>Fences recovery against a live secret submission, without waiting while run rows are locked.</summary>
+    public async Task<bool> TryRecoverSecret(Guid runId, CancellationToken cancellationToken) =>
+        await db.Database.SqlQuery<bool>(
+            $"""
+            SELECT pg_try_advisory_xact_lock(
+                hashtextextended({runId.ToString()}, {SecretInputLocks.SubmitLockSeed})) AS "Value"
+            """)
+            .SingleAsync(cancellationToken);
+
     public async Task<IReadOnlyList<ToolCall>> ListToolCalls(
         IReadOnlyCollection<Guid> ids,
         CancellationToken cancellationToken) =>
@@ -22,6 +31,25 @@ public sealed class ToolCallRepository(DroverDbContext db)
         await db.ToolCalls
             .Where(call => call.ThreadId == threadId && call.Status == ToolCallStatus.PendingApproval)
             .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<ToolCall>> ListUnfinishedHumanCalls(
+        Guid threadId,
+        CancellationToken cancellationToken) =>
+        await db.ToolCalls
+            .Where(call => call.ThreadId == threadId
+                && (call.Status == ToolCallStatus.PendingApproval || call.Status == ToolCallStatus.Claimed))
+            .ToListAsync(cancellationToken);
+
+    public Task<bool> HasOtherPendingSecret(
+        Guid runId,
+        Guid toolCallId,
+        CancellationToken cancellationToken) =>
+        db.ToolCalls.AnyAsync(
+            call => call.RunId == runId
+                && call.Id != toolCallId
+                && call.Status == ToolCallStatus.PendingApproval
+                && (call.ToolName == "computer.ask_secret" || call.ToolName == "computer_ask_secret"),
+            cancellationToken);
 
     /// <summary>The run's calls that started and have no outcome: after a restart, the ones a kill cut off.</summary>
     public async Task<IReadOnlyList<ToolCall>> ListRunningCalls(Guid runId, CancellationToken cancellationToken) =>
@@ -63,6 +91,23 @@ public sealed class ToolCallRepository(DroverDbContext db)
         if (await db.ToolCalls.SingleOrDefaultAsync(call => call.Id == toolCallId, cancellationToken) is { } row)
         {
             row.SandboxId = sandboxId;
+        }
+    }
+
+    public async Task SetSecretWindow(
+        Guid toolCallId,
+        Guid sandboxId,
+        string windowId,
+        string windowTitle,
+        string? origin,
+        CancellationToken cancellationToken)
+    {
+        if (await db.ToolCalls.SingleOrDefaultAsync(call => call.Id == toolCallId, cancellationToken) is { } row)
+        {
+            row.SandboxId = sandboxId;
+            row.SecretWindowId = windowId;
+            row.SecretWindowTitle = windowTitle;
+            row.SecretOrigin = origin;
         }
     }
 

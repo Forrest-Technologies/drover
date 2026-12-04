@@ -165,7 +165,7 @@ public sealed class VeniceResponseTests
 
     #endregion
 
-    #region Helpers
+    #region Adapter Fixtures
 
     private static IEnumerable<(string? Title, string? Url)> SourceLinks(IEnumerable<AIContent> contents) =>
         contents

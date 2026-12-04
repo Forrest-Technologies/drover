@@ -237,6 +237,12 @@ public static class FileEndpoints
         };
         var headers = context.Response.Headers;
         headers.ContentSecurityPolicy = DownloadPolicy;
+        if (found.File.BotId is not null)
+        {
+            headers.CacheControl = ClientFileCaching.PrivatePicture;
+        }
+
+        headers.XContentTypeOptions = "nosniff";
         headers["Cross-Origin-Resource-Policy"] = "same-origin";
         headers.ContentDisposition = new ContentDispositionHeaderValue(inline ? "inline" : "attachment")
         {

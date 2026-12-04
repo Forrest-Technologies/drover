@@ -102,8 +102,9 @@ public sealed class ToolsSectionViewModel(BotEditorViewModel editor, DroverApi a
     public static IReadOnlyList<SegmentOption<string>> OptionsFor(BotToolEntry tool) =>
     [
         new("off", "Off"),
-        new("ask", "Ask", Disabled: tool.Ceiling is "off"),
-        new("allow", "Allow", Disabled: tool.Ceiling is not "allow" || tool.AlwaysAsks),
+        new("ask", tool.Name is "phone.call" ? "Ask me first" : "Ask", Disabled: tool.Ceiling is "off"),
+        new("allow", tool.Name is "phone.call" ? "Call without asking" : "Allow",
+            Disabled: tool.Ceiling is not "allow" || tool.AlwaysAsks),
     ];
 
     public string GrantLabel(BotToolEntry tool) => $"{tool.Title} for {editor.Saved!.Name}";

@@ -404,7 +404,7 @@ public sealed class GeminiWireTests
 
     #endregion
 
-    #region Helpers
+    #region Protocol Fixtures
 
     private static readonly string[] generateContent = ["generateContent"];
 

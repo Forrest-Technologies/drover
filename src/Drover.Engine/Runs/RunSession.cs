@@ -53,7 +53,8 @@ public sealed class RunSession(
     int stepsSoFar,
     IReadOnlyList<Guid> alreadyDelivered,
     RunSession? parent = null,
-    int unmeteredCallsSoFar = 0) : IAsyncDisposable
+    int unmeteredCallsSoFar = 0,
+    InitiativeGate? passGate = null) : IAsyncDisposable
 {
     #region Private Fields
 
@@ -133,6 +134,12 @@ public sealed class RunSession(
     public bool IsQuietRoutine => run.Trigger is RunTrigger.Schedule
         && thread.Origin is ThreadOrigin.RoutineCheck or ThreadOrigin.DailyReview;
 
+    /// <summary>
+    /// The run is a planning pass: nobody asked for it, nobody reads its conversation, and its tool filter is the gate of
+    /// the person's level.
+    /// </summary>
+    public bool IsInitiativePass => passGate is not null;
+
     public RunTenant Tenant => tenant;
 
     public RunEventWriter Writer => writer;
@@ -175,6 +182,9 @@ public sealed class RunSession(
     /// or is refused because of it. It stays so until the run ends, and a note the run writes carries it.
     /// </summary>
     public bool Tainted { get; private set; } = run.Tainted;
+
+    /// <summary>The first tool whose untrusted text tainted this execution, for provenance kept with later writes.</summary>
+    public string? TaintSource { get; private set; }
 
     #endregion
 
@@ -238,10 +248,63 @@ public sealed class RunSession(
     /// </summary>
     public void NoteWaitFor(string modelName)
     {
-        if (FindToolByModelName(modelName)?.Builtin?.Name is ComputerTools.HandoverName)
+        if (FindToolByModelName(modelName)?.Builtin?.Name is { } name && ComputerTools.HoldsScreen(name))
         {
             WaitsForAPersonAtTheScreen = true;
         }
+    }
+
+    /// <summary>
+    /// Why a secret request is refused before it is shown, when the same model response mixes screen work.
+    /// </summary>
+    public async Task<string?> SecretOfferProblem(string modelName, string callId)
+    {
+        var tool = FindToolByModelName(modelName)?.Builtin;
+        if (tool?.Name is not ComputerTools.AskSecretName)
+        {
+            return null;
+        }
+
+        var computer = calls.Where(pair => pair.Value.Step == step && pair.Value.ModelName is { } name
+            && FindToolByModelName(name)?.Builtin?.Name is { } builtin
+            && ComputerTools.IsComputerTool(builtin)).ToList();
+        if (computer.Count > 1)
+        {
+            return "A secret request cannot be made with other computer calls in the same step.";
+        }
+
+        return await tenant.Transact(
+            async services =>
+            {
+                var another = await services.GetRequiredService<ToolCallRepository>().HasOtherPendingSecret(
+                    RunId,
+                    ToolCallIds.For(RunId, callId),
+                    CancellationToken.None);
+                return another
+                    ? "A secret request is already open in this run. Finish or cancel it before asking for another."
+                    : null;
+            },
+            CancellationToken.None);
+    }
+
+    public async Task RefuseSecret(string callId, string reason)
+    {
+        await tenant.Transact(
+            async services =>
+            {
+                var calls = services.GetRequiredService<ToolCallRepository>();
+                if (await calls.GetToolCallForUpdate(ToolCallIds.For(RunId, callId), CancellationToken.None) is
+                    { Status: ToolCallStatus.PendingApproval } row)
+                {
+                    row.Status = ToolCallStatus.Denied;
+                    row.Result = JsonSerializer.SerializeToElement(new { typed = false, note = reason });
+                    row.IsError = false;
+                    row.FinishedAt = time.GetUtcNow();
+                }
+
+                await services.GetRequiredService<RunRepository>().SignalWorkers(CancellationToken.None);
+            },
+            CancellationToken.None);
     }
 
     public void CancelByUser()
@@ -358,7 +421,7 @@ public sealed class RunSession(
 
     // Quiet routines publish complete replies so the control response never streams into chat.
     public Task Delta(string kind, string text) =>
-        !IsQuietRoutine && lastStep is { } current ? writer.Delta(RunId, current.MessageId, kind, text) : Task.CompletedTask;
+        !IsQuietRoutine && !IsInitiativePass && lastStep is { } current ? writer.Delta(RunId, current.MessageId, kind, text) : Task.CompletedTask;
 
     /// <summary>
     /// Emits <c>message.completed</c> for the last model call's message, once it is in the thread. The runtime stores
@@ -435,14 +498,29 @@ public sealed class RunSession(
 
     /// <summary>
     /// What the bot may do with the tool right now: the grant, except that "allow" on a built-in tool that always asks
-    /// behaves as "ask", so it never runs on allow alone. What the run read changes nothing here: "allow" runs.
+    /// behaves as "ask", so it never runs on allow alone. What the run read changes nothing here, with one exception: a
+    /// planning pass also answers to its person's level (<see cref="InitiativeGate"/>), which depends on what it has read.
     /// </summary>
-    public GrantEffect EffectNow(RunTool tool, GrantEffect granted) =>
-        granted is GrantEffect.Allow && tool.Builtin is { AlwaysAsks: true } ? GrantEffect.Ask : granted;
-
-    /// <summary>Records that the run read untrusted text, on the row as well, so a later execution of the run still shows it.</summary>
-    public async Task Taint()
+    public GrantEffect EffectNow(RunTool tool, GrantEffect granted)
     {
+        var effect = granted is GrantEffect.Allow && tool.Builtin is { AlwaysAsks: true } ? GrantEffect.Ask : granted;
+        return passGate?.EffectFor(tool, effect, Tainted) ?? effect;
+    }
+
+    /// <summary>
+    /// True when a call of the tool in a planning pass may ask a person later in the run, although it does not now: after
+    /// the pass has read untrusted text, a call that would act asks first. Such a tool is held for approval at each call,
+    /// and <see cref="RunGovernor.ClearsWithoutAPerson"/> then lets it go on at once while the run has read nothing untrusted.
+    /// </summary>
+    public bool MayAskLater(RunTool tool) => passGate?.MayAskLater(tool) ?? false;
+
+    /// <summary>
+    /// Records that the run read untrusted text, on the row as well, so a later execution of the run still shows it.
+    /// The first source is kept for plan entries, which name the tool whose text tainted the run.
+    /// </summary>
+    public async Task Taint(string? source = null)
+    {
+        TaintSource ??= source;
         if (Tainted)
         {
             return;
@@ -493,6 +571,7 @@ public sealed class RunSession(
     {
         var call = Call(callId);
         call.ModelName = modelName;
+        call.Step = step;
 
         if (!call.TryMarkRequested() || requestedBefore.ContainsKey(ToolCallIds.For(RunId, callId)))
         {
@@ -692,6 +771,8 @@ public sealed class RunSession(
         public bool Refused { get; set; }
 
         public string? ModelName { get; set; }
+
+        public int Step { get; set; }
 
         public long? StartedAt { get; set; }
 

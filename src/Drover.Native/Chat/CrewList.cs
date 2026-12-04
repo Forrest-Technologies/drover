@@ -77,6 +77,12 @@ public sealed class CrewList : Grid
         set => SetValue(HandoffsProperty, value);
     }
 
+    public Func<BotSummary, string?>? PictureOf { get; set; }
+
+    public Func<BotSummary, string?>? SheetAddressOf { get; set; }
+
+    public Func<BotSummary, SpriteSheetBody?>? SheetOf { get; set; }
+
     #endregion
 
     #region Private Methods
@@ -96,7 +102,15 @@ public sealed class CrewList : Grid
 
         foreach (var (bot, _) in flat)
         {
-            rows[bot.Id].Show(bot, bot.Id == SelectedId, Working, ForYou, Handoffs.TryGetValue(bot.Id, out var handoff) ? handoff : null);
+            rows[bot.Id].Show(
+                bot,
+                bot.Id == SelectedId,
+                Working,
+                ForYou,
+                Handoffs.TryGetValue(bot.Id, out var handoff) ? handoff : null,
+                PictureOf?.Invoke(bot),
+                SheetAddressOf?.Invoke(bot),
+                SheetOf?.Invoke(bot));
         }
     }
 
@@ -250,13 +264,19 @@ public sealed class CrewList : Grid
             bool selected,
             IReadOnlySet<Guid> working,
             IReadOnlyDictionary<Guid, Attention> forYou,
-            Handoff? handoff)
+            Handoff? handoff,
+            string? picture,
+            string? sheetAddress,
+            SpriteSheetBody? sheet)
         {
             link.Address = Addresses.Talk(bot.Id);
             link.ShowCurrent(selected);
             AutomationProperties.SetName(link, ChatRows.CrewRowName(bot, working, forYou));
             avatar.BotName = bot.Name;
             avatar.Hue = BotIdentity.Hue(bot.Id);
+            avatar.ImageUrl = picture;
+            avatar.SheetUrl = sheetAddress;
+            avatar.Sheet = sheet;
             avatar.State = working.Contains(bot.Id) ? AvatarState.Thinking : AvatarState.Rest;
             name.Text = bot.Name;
             attention.Attention = forYou.GetValueOrDefault(bot.Id);

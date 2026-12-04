@@ -52,7 +52,7 @@ CREATE POLICY space_isolation ON threads FOR ALL
 
 `FORCE` makes the policy apply to the table owner too. `USING` filters what can be read, updated, or deleted. `WITH CHECK` rejects inserting a row for another space or moving a row into one.
 
-Tables with an audience (`threads`, `messages`, `run_events`, `tool_calls`, `files`, `secrets`, `tool_connection_credentials`, `model_connection_credentials`, `oauth_flows`, `memories`, `rule_suggestions`) add a restrictive policy, which is combined with the first using AND. `sys.everyone()` returns the all-zero UUID.
+Tables with an audience (`threads`, `messages`, `message_reactions`, `run_events`, `tool_calls`, `files`, `secrets`, `tool_connection_credentials`, `model_connection_credentials`, `oauth_flows`, `memories`, `rule_suggestions`) add a restrictive policy, which is combined with the first using AND. `sys.everyone()` returns the all-zero UUID.
 
 ```sql
 CREATE POLICY audience ON threads AS RESTRICTIVE FOR ALL
@@ -70,6 +70,23 @@ FOREIGN KEY (space_id, thread_id, audience_user_id)
 ```
 
 Observed on PostgreSQL 16, two users in one space, connected as `drover_app`:
+
+A terminal handoff note uses the same audience table. Its target thread is the run principal's private main conversation
+with the receiving bot, and the note message inherits that audience through the `messages` foreign key. The delegated
+conversation can still keep the root thread's wider audience, but no reader of that conversation gains access to the
+target bot's private main conversation.
+
+A conversation reference is resolved at send time under the sender's own tenant and audience policies. A thread the
+sender cannot see is not found, and the message is refused; the stored excerpt stays server-side and is not returned by
+the message API. The part keeps the conversation id and its title at the time, so a later reader who cannot see the
+conversation sees the title and no link, and the conversation itself stays unreadable. A later run on a shared
+conversation gives its model no excerpt unless the run's own person can see the referenced conversation; the reference
+says only that the conversation is not available. A bot mention is resolved in the sender's space and checked with
+the same rule as starting a conversation with that bot, both when the message is sent and before the recipient starts.
+It is a request from the person, so the original bot needs no delegation grant. The recipient uses its own effective
+grants; no grant is copied or widened. Recent conversation context and the returned answer are quoted reference data,
+mark the reading run as tainted, and never become system instructions. The recipient's terminal handoff note remains
+private to the person who made the request, even when the original conversation is shared.
 
 | Action | Result |
 | --- | --- |
@@ -94,6 +111,7 @@ User-owned tables (`user_sessions`, `push_subscriptions`, `user_appearance`) use
 | `user_claims`, `user_logins`, `user_tokens` | The rest of the ASP.NET Core Identity tables, renamed. `IsolateByUser`: `user_id = sys.current_user_id()`. No passkey table until passkeys are offered (Phase 2). |
 
 | `audit_log` | Space match; `drover_app` has no `UPDATE` or `DELETE` privilege |
+| `message_reactions` | Space and audience match (`IsolateBySpace(audience: true)`), and the app role has `SELECT`, `INSERT`, and `DELETE` only. A reaction is added or removed, never rewritten. |
 | `files` | The space and audience policies. A project file is shared, so audience alone would let every member write it. Trigger `trg_files_project_insert / trg_files_project_update / trg_files_project_delete` allows a project-file insert, update, or delete only for an owner or admin, and on delete it returns the file's quota and inserts `pending_file_deletions`. |
 | `pending_file_deletions` | Space match (`IsolateBySpace`) with `UPDATE` limited to `(id, cleanup_claim_until)`. Trigger `trg_pending_file_deletions_access` restricts inserts, updates, and deletes to owners, admins, and `drover_system`, requires `storage_key` on insert to match `{space_id}/{id}`, and forbids modifying anything except `cleanup_claim_until`. |
 | `pending_upload_deletions` | Space and audience match (`IsolateBySpace(audience: true)`), no app `INSERT`, and `UPDATE` limited to `(id, cleanup_claim_until)`. Only the guarded delete trigger on the real `public.files` table inserts a receipt. Another trigger permits a self-update of `id` for the generic isolation control but rejects any actual identity change. The app may claim and delete only a receipt visible in its current space and audience. |
@@ -225,6 +243,7 @@ Initial set:
 | --- | --- |
 | `sys.claim_runs(worker, limit)` | Lease runnable runs across spaces. Claimable: a root run that is `queued`, or `running` with an expired lease (its `attempt` goes up by one), or `waiting` with no `pending_approval` tool call anywhere in its tree, or `waiting` with a cancel request. The lease is 45 seconds. For the last case the function reads one more column, `runs.cancel_requested_at`, and `drover_system` is granted `SELECT` on that column and nothing else new. |
 | `sys.claim_due_schedules(now, claim_until, limit)` | Claim the enabled schedules, in every space, whose `next_run_at` is at or before `now`, and move each one's `next_run_at` to `claim_until` in the same statement (`FOR UPDATE SKIP LOCKED`), so two servers never claim one schedule for one due time. A schedule is due whether or not anyone is signed in, so this has no tenant. PostgreSQL cannot read a cron expression, so the function moves `next_run_at` only as far as the claim. Both moments are checked against the database's own clock, never only against each other: `now` must lie between an hour before and a minute after the database's `now()`, and `claim_until` at least a second after `now` and at most an hour after `now()`, so a caller cannot claim, and so push back, schedules by naming a moment in the future, nor hold one for more than an hour; the scheduler then writes the real next time inside the schedule's own tenant scope, and sends nothing unless the row still holds its claim ([03-run-lifecycle.md](03-run-lifecycle.md#schedules)). Returns the space, schedule, and owner ids only; never the prompt. `drover_system` is granted `SELECT` on five columns of `bot_schedules` (`id`, `space_id`, `owner_user_id`, `enabled`, `next_run_at`) and `UPDATE` on `next_run_at`. |
+| `sys.claim_due_initiative(now, claim_until, limit)` | Claim the people, in every space, whose `next_check_at` or `next_brief_at` on `bot_initiative` is at or before `now`, and move each time that was due to `claim_until` in the same statement (`FOR UPDATE SKIP LOCKED`), so two servers never claim one person for one due time. It skips a level of `off` and a person whose `paused_until` is in the future. A change check or a brief time comes due whether or not anyone is signed in, so this has no tenant. Both moments are checked against the database's own clock exactly as for `sys.claim_due_schedules`. The scheduler then reads the row inside the person's own tenant scope, writes the real next times, and starts nothing unless the row still holds its claim ([03-run-lifecycle.md](03-run-lifecycle.md#planning-passes)). Returns the space, bot, and person ids and whether the brief is due; never the plan, the budget, or the topics. `drover_system` is granted `SELECT` on seven columns of `bot_initiative` (`space_id`, `bot_id`, `audience_user_id`, `level`, `paused_until`, `next_check_at`, `next_brief_at`) and `UPDATE` on `next_check_at` and `next_brief_at`. |
 | `sys.find_user_for_sign_in(email)` | Return the user id for one email, compared by its normalized form, and nothing else. The caller then reads the user row in a transaction with `drover.user_id` set to that id, which the `users` policy allows. |
 | `sys.memberships_for_user()` | Used once after sign-in, before a space is chosen. Takes no argument: it answers for `sys.current_user_id()` only, so it can never list another person's spaces. Returns each space's id, kind, name, slug, and the user's role, because a person cannot choose a space from ids. |
 | `sys.resolve_oauth_state(state_hash)` | Map an OAuth callback to its space and user |
@@ -341,8 +360,23 @@ Built-in tools have catalog rows and follow the same grant path as before. New b
 | `crew.change` | Change a descendant's name, what it is for, instructions, model/connection, or tool grants, or pause or resume it. Waits for one approval when granting gated tools | write | `ask` on a new bot at the top |
 | `crew.remove` | Remove a descendant, as a person's remove does. For one with bots beneath it, the person's choice for them (`beneath`: `remove` or `keep`) is required | write | `ask` on a new bot at the top |
 | `delegate` | Hand a task to a bot directly beneath the caller and get its answer back as the result; the bot works as a child run with its own grants ([03-run-lifecycle.md](03-run-lifecycle.md#delegation)) | write | none |
+| `phone.call` | Place an outbound call through a ready provider that declares the Calls capability. Ask waits for a person; Allow places the call without a card. Emergency and premium-rate numbers are always refused | write | none |
+| `phone.status` | Check the live state of one call placed in this space and update its stored status | read | none |
+| `phone.transcript` | Read the live summary and speaker-attributed transcript of one call placed in this space; its text taints the run | read | none |
 | `runs.cancel` | Cancel a descendant's run (not built yet) | | |
 | `sandbox.*` | Work in a sandbox the bot can reach | per tool | none |
+
+All phone tools are offered only when `AllowPhoneCalls` is on and the space has a ready provider with
+`PhoneCapabilities.Calls`. If several providers qualify, the model must name one by kind when placing a call. The number
+is checked against `PhoneNumberRules` before a card is drawn, so an invalid, emergency, or premium-rate number is
+refused without asking anyone. The approval card shows the exact number, full task, first sentence, voice, effective
+duration, and provider. A person's approval remains tied to the arguments saved with that call: a later request with
+other arguments asks again. The provider is called outside a tenant scope, and the accepted call, its status, the
+provider kind, and the bot and person are then recorded in one short scope. If that record cannot be written, the tool
+still returns the provider's call id with a note that the call is not recorded, so the bot is never told a placed call
+failed. Status and transcript calls first resolve the `call_id` inside that space's audience-scoped `phone_calls` rows.
+The provider is never asked for an unknown or cross-tenant id. A summary or transcript is untrusted spoken text and
+taints the run without changing its grants.
 
 A crew tool's call passes the tool gate and its approval like any other call. Making a bot asks a person every time, on every server: `crew.add` is a built-in tool that always asks (`BuiltinTool.AlwaysAsks`), so the tool gate treats `allow` on it as `ask`, both when the agent is built and when the call is made, and no grant, editor, or client can change that. `BotToolEntry.AlwaysAsks` tells the editor. The approval request carries, beside the call's arguments (name, what it is for, instructions, optional parent, model, connection, and tools), what they do not say: the resolved model and connection, the resolved tools and sandbox/desktop policy when requested, and the name of the bot it will go beneath (`ToolApprovalRequested.Details`, redacted like the arguments). `crew.change` and `crew.remove` follow their grant, except that `crew.change` also asks once via `BuiltinTool.RequiresApprovalForCall` whenever the call requests gated tools (such as computer use, sandbox, `AlwaysAsks`, `Ask`-granted, or connected write tools), listing the target bot, resolved model, and tools in one approval request. What it may touch is then decided by `CrewService`, in one short tenant transaction as the run's person, from the run's own bot, never from an id or a name the model wrote:
 

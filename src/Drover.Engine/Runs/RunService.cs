@@ -51,7 +51,9 @@ public sealed partial class RunService(
     RunEventRepository events,
     ToolCallRepository toolCalls,
     CardAnswers cardAnswers,
+    AccountRepository accounts,
     ThreadLine queue,
+    InitiativeService initiative,
     RuleSuggestions suggestions,
     TenantScope scope,
     RunSignal signal,
@@ -105,6 +107,8 @@ public sealed partial class RunService(
     /// <paramref name="steer"/> is set and the run acts for the sender, and otherwise waits for the run to end and
     /// starts the next one. A run only ever takes instructions from the person it acts for. Files go with the message
     /// only when the sender uploaded them to this thread, has not sent them yet, and the bot can open each one.
+    /// References are resolved here, in the sender's scope, and stored as parts; an unusable reference refuses the
+    /// whole message before anything is stored.
     /// </summary>
     public async Task<MessagePost> PostMessage(
         Guid threadId,
@@ -113,14 +117,23 @@ public sealed partial class RunService(
         bool steer,
         Guid userId,
         CancellationToken cancellationToken,
-        CardAnswer? answer = null)
+        CardAnswer? answer = null,
+        IReadOnlyList<MessageReferenceRequest>? references = null,
+        QuoteRequest? quote = null)
     {
-        if (answer is not null && (text.Length > 0 || fileIds.Count > 0))
+        references ??= [];
+
+        if (quote is not null && answer is not null)
+        {
+            return new MessagePost(null, null, PostProblem.Invalid, "Only answer the fields shown on this card.");
+        }
+
+        if (answer is not null && (text.Length > 0 || fileIds.Count > 0 || references.Count > 0))
         {
             return new MessagePost(null, null, PostProblem.Invalid, "Send a card answer by itself.");
         }
 
-        if (answer is null && FindInvalidRequest(text, fileIds) is { } invalid)
+        if (answer is null && FindInvalidRequest(text, fileIds, references) is { } invalid)
         {
             return new MessagePost(null, null, PostProblem.Invalid, invalid);
         }
@@ -153,7 +166,7 @@ public sealed partial class RunService(
                 }
 
                 text = checkedAnswer.Words!;
-                if (FindInvalidRequest(text, []) is { } invalidAnswer)
+                if (FindInvalidRequest(text, [], []) is { } invalidAnswer)
                 {
                     return new MessagePost(null, null, PostProblem.Invalid, invalidAnswer);
                 }
@@ -167,7 +180,26 @@ public sealed partial class RunService(
                 return new MessagePost(null, null, PostProblem.Invalid, attached.Problem);
             }
 
-            message = NewUserMessage(text, attached.Files, userId, answer);
+            var referenced = references.Count == 0
+                ? new ReferencedParts(null, null)
+                : await ResolveReferences(text, references, cancellationToken);
+
+            if (referenced.Problem is { } referenceProblem)
+            {
+                return new MessagePost(null, null, PostProblem.Invalid, referenceProblem);
+            }
+
+            var quoted = quote is null ? null : await ReadQuote(thread, quote, cancellationToken);
+            if (quote is not null && quoted is null)
+            {
+                return new MessagePost(null, null, PostProblem.Invalid, "This message cannot be replied to.");
+            }
+
+            message = NewUserMessage(text, attached.Files, userId, answer, referenced.Parts);
+            if (quoted is not null)
+            {
+                message.Parts = [quoted, .. message.Parts];
+            }
             thread.LastActivityAt = time.GetUtcNow();
 
             if (await runs.FindActiveRun(threadId, cancellationToken) is { } active)
@@ -184,9 +216,14 @@ public sealed partial class RunService(
                 }
 
                 await messages.AppendMessages(thread, [message], cancellationToken);
-                TitleFromFirstMessage(thread, string.IsNullOrWhiteSpace(text) ? attached.Files[0].Name : text);
+                TitleFromFirstMessage(thread, ChooseFirstTitle(text, attached.Files, referenced.Parts));
                 (run, appended, _) = await queue.Queue(thread, message, userId, cancellationToken);
                 startedHere = true;
+
+                if (thread.AudienceUserId == userId)
+                {
+                    await initiative.Enroll(bot, userId, cancellationToken);
+                }
             }
 
             foreach (var file in attached.Files)
@@ -356,7 +393,7 @@ public sealed partial class RunService(
     #region Private Methods
 
     /// <summary>A conversation a bot works in for another bot takes no messages from people.</summary>
-    private static bool IsHandoff(ChatThread thread) => thread.Origin is ThreadOrigin.Delegation;
+    private static bool IsHandoff(ChatThread thread) => thread.Origin is ThreadOrigin.Delegation or ThreadOrigin.Initiative;
 
     /// <summary>
     /// A child run that waits for a person holds its whole tree. When it is cancelled, the approvals it and the runs
@@ -374,7 +411,7 @@ public sealed partial class RunService(
 
             foreach (var call in await toolCalls.ListPendingApprovals(run.ThreadId, cancellationToken))
             {
-                ToolDecisions.Deny(call, CancelledBeforeApproval, time.GetUtcNow());
+                ToolDecisions.Expire(call, CancelledBeforeApproval, time.GetUtcNow());
             }
         }
     }
@@ -388,27 +425,51 @@ public sealed partial class RunService(
         }
     }
 
-    private Message NewUserMessage(string text, IReadOnlyList<StoredFile> attached, Guid userId, CardAnswer? answer) => new()
+    private Message NewUserMessage(
+        string text,
+        IReadOnlyList<StoredFile> attached,
+        Guid userId,
+        CardAnswer? answer,
+        IReadOnlyList<MessagePart>? referenced)
     {
-        Role = MessageRole.User,
-        AuthorUserId = userId,
-        Parts =
-        [
-            .. string.IsNullOrWhiteSpace(text) ? Array.Empty<MessagePart>() : [new TextPart(text)],
-            .. attached.Select(file => file.ToPart()),
-            .. answer is null
-                ? Array.Empty<MessagePart>()
-                : [new AnswerPart(answer.ToolCallId, answer.Choices, answer.Text, answer.Values, answer.OtherFields)],
-        ],
-        CreatedAt = time.GetUtcNow(),
-    };
+        var words = referenced is { Count: > 0 } ? referenced : BuildTextPart(text);
+        return new()
+        {
+            Role = MessageRole.User,
+            AuthorUserId = userId,
+            Parts =
+            [
+                .. words,
+                .. attached.Select(file => file.ToPart()),
+                .. answer is null
+                    ? Array.Empty<MessagePart>()
+                    : [new AnswerPart(answer.ToolCallId, answer.Choices, answer.Text, answer.Values, answer.OtherFields)],
+            ],
+            CreatedAt = time.GetUtcNow(),
+        };
+    }
 
-    /// <summary>Why the request cannot be a message, before anything is read: no words and no files, too long, too many files.</summary>
-    private string? FindInvalidRequest(string text, IReadOnlyList<Guid> fileIds)
+    private static IReadOnlyList<MessagePart> BuildTextPart(string text) =>
+        string.IsNullOrWhiteSpace(text) ? [] : [new TextPart(text)];
+
+    /// <summary>
+    /// Why the request cannot be a message, before anything is read: no words, files, or references, too long, too
+    /// many files, or a reference whose span does not match the text.
+    /// </summary>
+    private string? FindInvalidRequest(
+        string text,
+        IReadOnlyList<Guid> fileIds,
+        IReadOnlyList<MessageReferenceRequest> references)
     {
-        if (text.Length > MaxMessageLength || (string.IsNullOrWhiteSpace(text) && fileIds.Count == 0))
+        if (text.Length > MaxMessageLength
+            || (string.IsNullOrWhiteSpace(text) && fileIds.Count == 0 && references.Count == 0))
         {
             return $"Write a message of up to {MaxMessageLength} characters.";
+        }
+
+        if (FindReferenceProblem(text, references) is { } referenceProblem)
+        {
+            return referenceProblem;
         }
 
         if (fileIds.Count > deployment.Value.Rules.MaxFilesPerMessage)
@@ -459,12 +520,35 @@ public sealed partial class RunService(
             : new AttachedFiles(ordered, null);
     }
 
-    /// <summary>A side chat is named after its first message. A main thread is the bot's conversation and takes no title.</summary>
-    private static void TitleFromFirstMessage(ChatThread thread, string text)
+    /// <summary>
+    /// What a new side chat may be named after: the person's words, else a file's name, else the title of the
+    /// conversation they brought in. A main thread is the bot's conversation and takes no title.
+    /// </summary>
+    private static string? ChooseFirstTitle(
+        string text,
+        IReadOnlyList<StoredFile> attached,
+        IReadOnlyList<MessagePart>? referenced)
     {
-        if (!thread.IsMain)
+        if (!string.IsNullOrWhiteSpace(text))
         {
-            thread.Title ??= ThreadService.Shorten(text.Trim()[..Math.Min(text.Trim().Length, TitleLength)]);
+            return text;
+        }
+
+        if (attached.Count > 0)
+        {
+            return attached[0].Name;
+        }
+
+        return referenced?.OfType<ThreadReferencePart>().FirstOrDefault()?.Title
+            ?? referenced?.OfType<BotMentionPart>().FirstOrDefault()?.BotName;
+    }
+
+    private static void TitleFromFirstMessage(ChatThread thread, string? text)
+    {
+        if (!thread.IsMain && !string.IsNullOrWhiteSpace(text))
+        {
+            var trimmed = text.Trim();
+            thread.Title ??= ThreadService.Shorten(trimmed[..Math.Min(trimmed.Length, TitleLength)]);
         }
     }
 

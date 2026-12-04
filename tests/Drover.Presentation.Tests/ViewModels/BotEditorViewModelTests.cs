@@ -107,6 +107,16 @@ public sealed class BotEditorViewModelTests : ViewModelTest
     }
 
     [Fact]
+    public async Task The_editor_opens_the_persons_initiative_page_from_the_bot_page()
+    {
+        var editor = await OpenEditor();
+
+        editor.OpenInitiative();
+
+        Navigator.Current.Should().Be(Addresses.Initiative(botId));
+    }
+
+    [Fact]
     public async Task Removing_a_bot_with_bots_beneath_asks_whether_they_go_too_and_sends_the_answer()
     {
         var helper = new BotSummary(Guid.Parse("0196f1a0-0000-7000-8000-0000000000a1"), "Sample helper", "sample-helper", string.Empty, connectionId, "sample-large", "active", botId);
@@ -207,7 +217,7 @@ public sealed class BotEditorViewModelTests : ViewModelTest
     }
 
     [Fact]
-    public async Task The_editor_shows_who_the_bot_is_and_eight_closed_sections_each_with_its_summary_in_its_name()
+    public async Task The_editor_shows_who_the_bot_is_and_nine_closed_sections_each_with_its_summary_in_its_name()
     {
         var editor = await OpenEditor();
 
@@ -219,6 +229,7 @@ public sealed class BotEditorViewModelTests : ViewModelTest
         BotEditorViewModel.Sections.Should().OnlyContain(section => !editor.IsOpen(section));
         BotEditorViewModel.Sections.Select(section => $"{section}, {editor.Summary(section)}").Should().Equal(
             "Model, Sample connection · sample-large",
+            "Look, Character",
             "Tools, 1 allowed",
             "Rules, No rules",
             "Memory, Does not remember · summarizes older messages",
@@ -291,6 +302,65 @@ public sealed class BotEditorViewModelTests : ViewModelTest
     }
 
     [Fact]
+    public async Task Bot_editor_picker_sets_connection_model_and_effort_in_one_step()
+    {
+        Server.Answer("GET", $"{space}/model-connections", (ModelConnectionSummary[])[Connection, EyesConnection]);
+        Server.Answer("GET", $"{space}/model-connections/{eyesConnectionId}/models", (ModelCatalogResponse[])[CatalogModel("sample-eyes", toolCalling: true, vision: true), CatalogModel("sample-blind", toolCalling: true)]);
+        Server.Answer(
+            "GET",
+            $"{space}/models",
+            new ModelChoices(
+                [
+                    new("sample-large", "sample-large", connectionId, "Sample connection", ["low", "high"], true, "Sample provider"),
+                    new("sample-eyes", "sample-eyes", eyesConnectionId, "Eyes connection", ["low", "high"], true, "Sample provider"),
+                    new("sample-blind", "sample-blind", eyesConnectionId, "Eyes connection", ["low", "high"], true, "Sample provider"),
+                ],
+                []));
+        Server.Answer("PUT", $"{bot}/definition", Marshal);
+        var editor = await OpenEditor();
+        editor.Toggle(Model, true);
+        var part = editor.ModelPart;
+
+        await part.LoadPicker();
+        part.Picker.State.Should().Be(ModelPickerState.Ready);
+        part.Picker.Shown.Select(entry => entry.Label).Should().NotContain(["Use the bot's default", "Recent models"], "the bot has no default to fall back to");
+        part.Picker.Open();
+        part.Picker.Highlighted!.Model.Should().Be("sample-large", "the bot's own model is the current one");
+
+        var blind = part.Picker.Shown.Single(entry => entry.Model == "sample-blind");
+        (await part.Picker.ChooseEffort(blind, "high")).Should().BeTrue();
+
+        editor.Draft!.ModelConnectionId.Should().Be(eyesConnectionId);
+        editor.Draft.Model.Should().Be("sample-blind", "the chosen model is kept, not replaced by the connection's default sample-eyes");
+        editor.Draft.ReasoningEffort.Should().Be("high");
+        editor.Draft.WebSearch.Should().Be("off");
+        editor.Models!.Select(entry => entry.Model).Should().Equal("sample-eyes", "sample-blind");
+        part.ConnectionValue.Should().Be(eyesConnectionId.ToString());
+        part.Picker.Current.Should().Be(new ModelPickerChoice(eyesConnectionId, "sample-blind", "high", "off"));
+        await editor.Save();
+        Server.Sent("PUT", $"{bot}/definition").Should().ContainSingle().Which.Should()
+            .Contain($"\"modelConnectionId\":\"{eyesConnectionId}\"")
+            .And.Contain("\"model\":\"sample-blind\"")
+            .And.Contain("\"reasoningEffort\":\"high\"");
+    }
+
+    [Fact]
+    public async Task Bot_editor_picker_that_cannot_load_the_models_says_so_and_leaves_the_section_working()
+    {
+        Server.Answer("GET", $"{space}/models", HttpStatusCode.InternalServerError);
+        var editor = await OpenEditor();
+        editor.Toggle(Model, true);
+
+        await editor.ModelPart.LoadPicker();
+
+        editor.ModelPart.Picker.State.Should().Be(ModelPickerState.Failed);
+        editor.LoadProblem.Should().BeNull("the picker's failure is not the editor's");
+        editor.ModelPart.ChooseModel("sample-plain");
+        editor.Draft!.Model.Should().Be("sample-plain");
+        editor.ModelPart.Picker.Current.Model.Should().Be("sample-plain", "the picker follows the draft");
+    }
+
+    [Fact]
     public async Task An_unlisted_model_id_can_be_saved_when_the_connection_has_a_catalog()
     {
         Server.Answer("PUT", $"{bot}/definition", Marshal with { Model = "sample-custom" });
@@ -339,6 +409,19 @@ public sealed class BotEditorViewModelTests : ViewModelTest
         Server.Sent("PUT", $"{bot}/tools/{toolId}").Should().ContainSingle().Which.Should().Contain("\"grant\":\"ask\"");
         editor.Tools!.Single().Grant.Should().Be("ask");
         editor.ToolsPart.Busy.Should().BeNull();
+    }
+
+    [Fact]
+    public void Phone_call_grant_uses_plain_choices_for_asking_or_calling()
+    {
+        var phone = TimeTool("off", "allow", null) with
+        {
+            Name = "phone.call",
+            Title = "Place a phone call",
+        };
+
+        ToolsSectionViewModel.OptionsFor(phone).Select(option => option.Label)
+            .Should().Equal("Off", "Ask me first", "Call without asking");
     }
 
     [Fact]
@@ -2623,7 +2706,7 @@ public sealed class BotEditorViewModelTests : ViewModelTest
 
     #endregion
 
-    #region Helpers
+    #region Protocol Fixtures
 
     private static ModelCatalogResponse CatalogModel(string id, bool toolCalling, bool vision = false) =>
         new(

@@ -57,7 +57,28 @@ public sealed class ToolCallLedger(RunContext run)
             {
                 var row = await services.GetRequiredService<ToolCallRepository>()
                     .GetToolCall(ToolCallIds.For(run.Execution.RunId, callId), cancellationToken);
-                return row is { DecidedByUserId: not null, Status: not (ToolCallStatus.PendingApproval or ToolCallStatus.Denied) };
+                return row is
+                {
+                    DecidedByUserId: not null,
+                    Status: not (ToolCallStatus.PendingApproval or ToolCallStatus.Denied),
+                };
+            },
+            cancellationToken);
+
+    /// <summary>The arguments stored with a person's approval, never the arguments a later call presents.</summary>
+    public Task<JsonElement?> ArgumentsApprovedByAPerson(string callId, CancellationToken cancellationToken) =>
+        run.Database.Transact<JsonElement?>(
+            async services =>
+            {
+                var row = await services.GetRequiredService<ToolCallRepository>()
+                    .GetToolCall(ToolCallIds.For(run.Execution.RunId, callId), cancellationToken);
+                return row is
+                {
+                    DecidedByUserId: not null,
+                    Status: not (ToolCallStatus.PendingApproval or ToolCallStatus.Denied),
+                }
+                    ? row.Arguments
+                    : null;
             },
             cancellationToken);
 
@@ -94,14 +115,36 @@ public sealed class ToolCallLedger(RunContext run)
             {
                 var calls = services.GetRequiredService<ToolCallRepository>();
                 var id = ToolCallIds.For(run.Execution.RunId, call.CallId);
+                var arguments = run.Governor.Redact(MessageParts.ToJson(call.Arguments));
 
-                if (await calls.GetToolCall(id, cancellationToken) is null)
+                if (await calls.GetToolCall(id, cancellationToken) is { } existing)
                 {
-                    var row = run.NewToolCallRow(id, tool.ToolId, call.Name, MessageParts.ToJson(call.Arguments));
-                    row.Status = ToolCallStatus.PendingApproval;
-                    row.ApprovalRequestId = requestId;
-                    row.ModelCallId = call.CallId;
-                    calls.AddToolCall(row);
+                    RebindPendingApproval(existing, requestId, arguments);
+                    return;
+                }
+
+                var row = run.NewToolCallRow(id, tool.ToolId, call.Name, arguments);
+                row.Status = ToolCallStatus.PendingApproval;
+                row.ApprovalRequestId = requestId;
+                row.ModelCallId = call.CallId;
+                calls.AddToolCall(row);
+            },
+            cancellationToken);
+
+    /// <summary>
+    /// Ends a call the tool itself refused before a person was asked, with the refusal as its result, so the model is
+    /// told why and no card is shown. The framework answers the held request no in the same execution.
+    /// </summary>
+    public Task RefuseHeld(string callId, string reason, CancellationToken cancellationToken) =>
+        run.Database.Transact(
+            async services =>
+            {
+                var row = await services.GetRequiredService<ToolCallRepository>()
+                    .GetToolCall(ToolCallIds.For(run.Execution.RunId, callId), cancellationToken);
+
+                if (row is { Status: ToolCallStatus.PendingApproval })
+                {
+                    Complete(row, ToolCallStatus.Failed, Error(reason));
                 }
             },
             cancellationToken);
@@ -164,7 +207,7 @@ public sealed class ToolCallLedger(RunContext run)
     /// <summary>The outcome a call's row settled on, for a call history has no result for. Null while it waits for a human.</summary>
     public static ToolOutcome? SettledOutcome(ToolCall? row)
     {
-        if (row?.Status is ToolCallStatus.PendingApproval or ToolCallStatus.Approved)
+        if (row?.Status is ToolCallStatus.PendingApproval or ToolCallStatus.Claimed or ToolCallStatus.Approved)
         {
             return null;
         }
@@ -189,15 +232,44 @@ public sealed class ToolCallLedger(RunContext run)
         string reason,
         CancellationToken cancellationToken)
     {
-        foreach (var row in await calls.ListPendingApprovals(threadId, cancellationToken))
+        foreach (var row in await calls.ListUnfinishedHumanCalls(threadId, cancellationToken))
         {
-            Complete(row, ToolCallStatus.Denied, Error(reason));
+            if (row.Status is ToolCallStatus.Claimed)
+            {
+                Complete(
+                    row,
+                    ToolCallStatus.Denied,
+                    new ToolOutcome(
+                        MessageParts.ToJson(new { typed = false, note = "The value was not confirmed typed." }),
+                        false));
+            }
+            else
+            {
+                Complete(row, ToolCallStatus.Denied, Error(reason));
+            }
         }
     }
 
     #endregion
 
     #region Private Methods
+
+    /// <summary>
+    /// A call id the model reused for a new request is the same row, and it must point at the request a person is shown
+    /// now, or their answer would name a request the framework no longer holds. A settled call stays settled, and one
+    /// call's pending request is never replaced by another's.
+    /// </summary>
+    private static void RebindPendingApproval(ToolCall row, string requestId, JsonElement arguments)
+    {
+        if (row.Status is not ToolCallStatus.PendingApproval
+            || (row.ApprovalRequestId is not null && row.ApprovalRequestId != requestId))
+        {
+            return;
+        }
+
+        row.Arguments = arguments;
+        row.ApprovalRequestId = requestId;
+    }
 
     private async Task<AIContent> PreferRow(FunctionResultContent result, ToolCallRepository calls, CancellationToken cancellationToken)
     {
@@ -208,7 +280,7 @@ public sealed class ToolCallLedger(RunContext run)
             return result;
         }
 
-        if (row.Status is ToolCallStatus.PendingApproval or ToolCallStatus.Approved)
+        if (row.Status is ToolCallStatus.PendingApproval or ToolCallStatus.Claimed or ToolCallStatus.Approved)
         {
             Complete(row, ToolCallStatus.Denied, new ToolOutcome(MessageParts.ToJson(result.Result), true));
             return MessageParts.ToolResult(result.CallId, MessageParts.ToJson(result.Result), true);
@@ -223,7 +295,7 @@ public sealed class ToolCallLedger(RunContext run)
     // its approval is handed over again after a restart.
     private ToolOutcome? Settle(ToolCall row, ToolDefinition tool) => row.Status switch
     {
-        ToolCallStatus.PendingApproval or ToolCallStatus.Approved => null,
+        ToolCallStatus.PendingApproval or ToolCallStatus.Claimed or ToolCallStatus.Approved => null,
         _ when row.StartedAt is null && row.Status is ToolCallStatus.Running => null,
         ToolCallStatus.Running when tool.MayRunAgainAfterInterruption && row.RunId == run.Execution.RunId => null,
         _ => SettledOutcome(row),

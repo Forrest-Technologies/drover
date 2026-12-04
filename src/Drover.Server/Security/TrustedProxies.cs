@@ -12,6 +12,23 @@ public sealed class TrustedProxyOptions
 /// </summary>
 public static class TrustedProxies
 {
+    #region Constants
+
+    public const string Section = "Drover:Proxy";
+
+    public const string HostSwitch = "ForwardedHeaders_Enabled";
+
+    /// <summary>
+    /// No IPv4 range wider than a /8 is accepted. This is a ceiling, not a check that the range is private: any /8
+    /// passes, so the operator still names the narrowest range that holds the proxy.
+    /// </summary>
+    public const int WidestIPv4Prefix = 8;
+
+    /// <summary>A /32 is what one provider is given for all its customers; anything wider names no one's network.</summary>
+    public const int WidestIPv6Prefix = 32;
+
+    #endregion
+
     #region Public Methods
 
     public static IServiceCollection AddTrustedProxies(this IServiceCollection services, IConfiguration configuration)
@@ -51,23 +68,6 @@ public static class TrustedProxies
             $"{Section}:TrustedAddresses");
         return app;
     }
-
-    #endregion
-
-    #region Constants
-
-    public const string Section = "Drover:Proxy";
-
-    public const string HostSwitch = "ForwardedHeaders_Enabled";
-
-    /// <summary>
-    /// No IPv4 range wider than a /8 is accepted. This is a ceiling, not a check that the range is private: any /8
-    /// passes, so the operator still names the narrowest range that holds the proxy.
-    /// </summary>
-    public const int WidestIPv4Prefix = 8;
-
-    /// <summary>A /32 is what one provider is given for all its customers; anything wider names no one's network.</summary>
-    public const int WidestIPv6Prefix = 32;
 
     #endregion
 

@@ -277,6 +277,9 @@ public sealed class ConversationSummarizer(
         ReasoningPart reasoning => TokenEstimate.Text(reasoning.Text),
         ToolCallPart call => TokenEstimate.Text(call.Arguments.GetRawText()),
         ToolResultPart result => TokenEstimate.Text(result.Result.GetRawText()),
+        HandoffPart handoff => TokenEstimate.Text(HandoffReference.Text(handoff)),
+        BotMentionPart mention => TokenEstimate.Text($"@{mention.BotName}"),
+        ThreadReferencePart reference => TokenEstimate.Text(reference.Title),
         ImagePart => 1600,
         FilePart file => TokenEstimate.Text(file.Preview),
         _ => 0,
@@ -324,11 +327,26 @@ public sealed class ConversationSummarizer(
     private static IEnumerable<string> Lines(Message message)
     {
         var speaker = message.Role is MessageRole.User ? "Person" : "Bot";
-        var said = string.Join("\n", message.Parts.OfType<TextPart>().Select(part => part.Text)).Trim();
+        var said = string.Join("\n", message.Parts.Select(part => part switch
+        {
+            TextPart text => text.Text,
+            BotMentionPart mention => $"@{mention.BotName}",
+            _ => string.Empty,
+        }).Where(part => part.Length > 0)).Trim();
 
         if (said.Length > 0)
         {
             yield return $"{speaker}: {Escape(Cut(said))}";
+        }
+
+        foreach (var handoff in message.Parts.OfType<HandoffPart>())
+        {
+            yield return $"{speaker}: {Escape(HandoffReference.Text(handoff))}";
+        }
+
+        foreach (var reference in message.Parts.OfType<ThreadReferencePart>())
+        {
+            yield return $"{speaker}: [Referenced the conversation {Escape(Cut(reference.Title))}.]";
         }
 
         foreach (var name in message.Parts.OfType<ToolCallPart>().Select(call => call.ToolName).Distinct(StringComparer.Ordinal))

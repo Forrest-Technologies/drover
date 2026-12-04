@@ -32,6 +32,9 @@ public static class FileRefusals
     /// </summary>
     public const string PrivateConversation = "private_conversation";
 
+    /// <summary>A picture was neither a readable PNG, JPEG, nor WebP.</summary>
+    public const string InvalidPicture = "invalid_picture";
+
     /// <summary>The server could not write to its file store.</summary>
     public const string StorageUnavailable = "storage_unavailable";
 

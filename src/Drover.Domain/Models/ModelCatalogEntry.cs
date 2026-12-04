@@ -49,6 +49,7 @@ public sealed class ModelCatalogEntry : ISpaceOwned
         OperatorPricing is { } set
             ? new ModelPricing
             {
+                ImagePerGeneration = set.ImagePerGeneration ?? ProviderPrice(set, Pricing.ImagePerGeneration),
                 InputPerMillion = set.InputPerMillion ?? ProviderPrice(set, Pricing.InputPerMillion),
                 OutputPerMillion = set.OutputPerMillion ?? ProviderPrice(set, Pricing.OutputPerMillion),
                 CachedInputPerMillion = set.CachedInputPerMillion ?? ProviderPrice(set, Pricing.CachedInputPerMillion),

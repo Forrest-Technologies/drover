@@ -12,6 +12,79 @@ public sealed partial class DroverApi
     public Task<FileRules> GetFileRules(Guid spaceId, CancellationToken cancellationToken = default) =>
         Get<FileRules>($"{Space(spaceId)}/files/rules", cancellationToken);
 
+    public Task<BotLookOffer> GetBotLookOptions(
+        Guid spaceId,
+        Guid botId,
+        CancellationToken cancellationToken = default) =>
+        Get<BotLookOffer>($"{Space(spaceId)}/bots/{botId}/look/options", cancellationToken);
+
+    public Task<GeneratedBotLookOptions> GenerateBotLookOptions(
+        Guid spaceId,
+        Guid botId,
+        GenerateBotLookRequest request,
+        CancellationToken cancellationToken = default) =>
+        Post<GeneratedBotLookOptions>($"{Space(spaceId)}/bots/{botId}/look/generate", request, cancellationToken);
+
+    public Task<FileResponse> UploadBotPicture(
+        Guid spaceId,
+        Guid botId,
+        string name,
+        Stream content,
+        long size,
+        IProgress<long>? progress = null,
+        CancellationToken cancellationToken = default) =>
+        SendFile<FileResponse>(
+            $"{Space(spaceId)}/bots/{botId}/look/picture?name={Uri.EscapeDataString(name)}",
+            new ProgressContent(content, size, progress),
+            cancellationToken);
+
+    /// <summary>Starts making the bot's animated look on the server. The answer comes back at once.</summary>
+    public Task<LookJobBody> StartBotLookJob(
+        Guid spaceId,
+        Guid botId,
+        StartLookJobRequest request,
+        CancellationToken cancellationToken = default) =>
+        Post<LookJobBody>($"{Space(spaceId)}/bots/{botId}/look/animation", request, cancellationToken);
+
+    /// <summary>The look the server is making or has made for the bot, or nothing when there is none.</summary>
+    public async Task<LookJobBody?> GetBotLookJob(
+        Guid spaceId,
+        Guid botId,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await Send(
+            HttpMethod.Get,
+            $"{Space(spaceId)}/bots/{botId}/look/animation/job",
+            null,
+            cancellationToken);
+        return await response.ReadValueUnless<LookJobBody>(HttpStatusCode.NoContent, cancellationToken);
+    }
+
+    public Task<BotDetail> AcceptBotLookJob(
+        Guid spaceId,
+        Guid botId,
+        CancellationToken cancellationToken = default) =>
+        Post<BotDetail>($"{Space(spaceId)}/bots/{botId}/look/animation/job/accept", null, cancellationToken);
+
+    public Task DiscardBotLookJob(
+        Guid spaceId,
+        Guid botId,
+        CancellationToken cancellationToken = default) =>
+        SendForNothing(HttpMethod.Delete, $"{Space(spaceId)}/bots/{botId}/look/animation/job", cancellationToken);
+
+    public Task RemoveBotAnimation(Guid spaceId, Guid botId, CancellationToken cancellationToken = default) =>
+        SendForNothing(HttpMethod.Delete, $"{Space(spaceId)}/bots/{botId}/look/animation", cancellationToken);
+
+    public Task RemoveBotPicture(Guid spaceId, Guid botId, CancellationToken cancellationToken = default) =>
+        SendForNothing(HttpMethod.Delete, $"{Space(spaceId)}/bots/{botId}/look", cancellationToken);
+
+    public Task RemoveUnkeptBotPicture(
+        Guid spaceId,
+        Guid botId,
+        Guid fileId,
+        CancellationToken cancellationToken = default) =>
+        SendForNothing(HttpMethod.Delete, $"{Space(spaceId)}/bots/{botId}/look/files/{fileId}", cancellationToken);
+
     /// <summary>Opens a conversation or shared project file as a stream; the caller disposes the response.</summary>
     public async Task<HttpResponseMessage> OpenConversationFile(string address, CancellationToken cancellationToken = default)
     {

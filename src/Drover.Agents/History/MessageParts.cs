@@ -2,26 +2,33 @@ namespace Drover.Agents.History;
 
 /// <summary>
 /// Translates between the framework's messages and Drover's message parts. Conversation content is Drover's data, so
-/// only what Drover's part schema can hold is stored: text, reasoning, the sources a reply cites, tool calls, and tool
-/// results. Sources are shown to people and not given back to a model. Approval
-/// requests and responses are working state; they live in the session and in <c>tool_calls</c>, not in messages.
+/// only what Drover's part schema can hold is stored: text, reasoning, the sources a reply cites, tool calls, tool
+/// results, bot mentions, thread references, and handoff notes. Sources are shown to people and not given back to a
+/// model. A thread reference's excerpt is quoted reference data, never instructions. Approval requests and responses
+/// are working state; they live in the session and in <c>tool_calls</c>, not in messages.
 /// </summary>
 public static class MessageParts
 {
     #region Public Methods
 
     /// <summary>
-    /// The message as the model reads it. A file part a person sent becomes what <paramref name="files"/> holds for
-    /// it, and a line saying it could not be opened when it holds nothing. A file part in a bot's reply is a file the
-    /// bot shared: the call that shared it and its result already say so, and its content is not given back.
+    /// The message as the model reads it. A handoff note is a user-role turn holding quoted reference data, so a
+    /// request whose first row is a note does not open with an assistant turn. A file part a person sent becomes what
+    /// <paramref name="files"/> holds for it, and a line saying it could not be opened when it holds nothing. A file
+    /// part in a bot's reply is a file the bot shared: the call that shared it and its result already say so, and its
+    /// content is not given back. A thread reference is quoted only when <paramref name="readableThreads"/> names it,
+    /// so a later reader of a shared thread never receives a conversation it cannot see.
     /// </summary>
-    public static ChatMessage ToChatMessage(this Message message, IReadOnlyDictionary<Guid, FileForModel>? files = null) =>
+    public static ChatMessage ToChatMessage(
+        this Message message,
+        IReadOnlyDictionary<Guid, FileForModel>? files = null,
+        IReadOnlySet<Guid>? readableThreads = null) =>
         new(
-            ToChatRole(message.Role),
+            CarriesHandoff(message) ? ChatRole.User : ToChatRole(message.Role),
             [
-                .. message.Parts
+                .. message.Parts.OrderBy(part => part is QuotePart ? 0 : 1)
                     .Where(part => message.Role is not MessageRole.Assistant || !IsFile(part))
-                    .SelectMany(part => ToContents(part, files)),
+                    .SelectMany(part => ToContents(part, files, readableThreads)),
             ])
         {
             MessageId = message.Id.ToString("N"),
@@ -89,12 +96,17 @@ public static class MessageParts
 
     private static bool IsFile(MessagePart part) => part is ImagePart or FilePart;
 
-    private static IEnumerable<AIContent> ToContents(MessagePart part, IReadOnlyDictionary<Guid, FileForModel>? files) => part switch
-    {
-        ImagePart image => ToContents(image.FileId, image.Name ?? "a picture", files),
-        FilePart file => ToContents(file.FileId, file.Name, files),
-        _ => ToContent(part) is { } content ? [content] : [],
-    };
+    private static bool CarriesHandoff(Message message) => message.Parts.Any(part => part is HandoffPart);
+
+    private static IEnumerable<AIContent> ToContents(
+        MessagePart part,
+        IReadOnlyDictionary<Guid, FileForModel>? files,
+        IReadOnlySet<Guid>? readableThreads) => part switch
+        {
+            ImagePart image => ToContents(image.FileId, image.Name ?? "a picture", files),
+            FilePart file => ToContents(file.FileId, file.Name, files),
+            _ => ToContent(part, readableThreads) is { } content ? [content] : [],
+        };
 
     private static IEnumerable<AIContent> ToContents(Guid fileId, string name, IReadOnlyDictionary<Guid, FileForModel>? files)
     {
@@ -112,14 +124,26 @@ public static class MessageParts
         }
     }
 
-    private static AIContent? ToContent(MessagePart part) => part switch
+    private static AIContent? ToContent(MessagePart part, IReadOnlySet<Guid>? readableThreads) => part switch
     {
         TextPart text => new TextContent(text.Text),
+        QuotePart quote => new TextContent(QuoteText(quote)),
         ReasoningPart reasoning => new TextReasoningContent(reasoning.Text),
         ToolCallPart call => new FunctionCallContent(call.CallId, call.ToolName, ToArguments(call.Arguments)),
         ToolResultPart result => ToolResult(result.CallId, result.Result, result.IsError),
+        HandoffPart handoff => new TextContent(HandoffReference.Text(handoff)),
+        BotMentionPart mention => new TextContent($"@{mention.BotName}"),
+        ThreadReferencePart reference => new TextContent(
+            ThreadReference.DescribeForModel(reference, readableThreads?.Contains(reference.ThreadId) ?? false)),
         _ => null,
     };
+
+    private static string QuoteText(QuotePart quote)
+    {
+        var lines = quote.Excerpt.Replace("\r", string.Empty, StringComparison.Ordinal).Split('\n');
+        var excerpt = string.Join("\n", lines.Select(line => $"> {line}"));
+        return $"Replying to {quote.AuthorLabel}'s earlier message, quoted for reference:\n{excerpt}";
+    }
 
     // A model streams its reasoning in small pieces, and a message can hold them one by one. Pieces next to each other
     // are one thought, stored as one text, exactly as streamed; reasoning on either side of anything else stays apart.

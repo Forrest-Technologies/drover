@@ -285,18 +285,30 @@ public sealed partial class RunExecutor
     /// <summary>How the child ended, and its last reply as its answer. A failure's answer is what went wrong.</summary>
     private static async Task<ChildRunReport> ReadOutcome(IServiceProvider services, Run? child, CancellationToken cancellationToken)
     {
+        var messages = services.GetRequiredService<MessageRepository>();
+        var handoffMessageId = child is null
+            ? null
+            : (await messages.FindHandoffMessage(child.Id, cancellationToken))?.Id;
+
         switch (child?.Status)
         {
             case RunStatus.Completed:
-                var messages = await services.GetRequiredService<MessageRepository>().ListMessages(child!.ThreadId, cancellationToken);
-                var answer = messages.LastOrDefault(message => message.Role is MessageRole.Assistant && message.RunId == child.Id);
-                return new ChildRunReport(ChildRunOutcome.Completed, answer is null ? null : string.Concat(answer.Parts.OfType<TextPart>().Select(part => part.Text)));
+                var stored = await messages.ListMessages(child!.ThreadId, cancellationToken);
+                var answer = stored.LastOrDefault(message =>
+                    message.Role is MessageRole.Assistant && message.RunId == child.Id);
+                return new ChildRunReport(
+                    ChildRunOutcome.Completed,
+                    answer is null ? null : string.Concat(answer.Parts.OfType<TextPart>().Select(part => part.Text)),
+                    handoffMessageId);
             case RunStatus.Waiting:
                 return new ChildRunReport(ChildRunOutcome.Waiting);
             case RunStatus.Cancelled:
-                return new ChildRunReport(ChildRunOutcome.Cancelled);
+                return new ChildRunReport(ChildRunOutcome.Cancelled, HandoffMessageId: handoffMessageId);
             default:
-                return new ChildRunReport(ChildRunOutcome.Failed, child?.Error?.Message ?? child?.StatusReason ?? "The run could not be found.");
+                return new ChildRunReport(
+                    ChildRunOutcome.Failed,
+                    child?.Error?.Message ?? child?.StatusReason ?? "The run could not be found.",
+                    handoffMessageId);
         }
     }
 
@@ -367,6 +379,11 @@ public sealed partial class RunExecutor
 
         public Task<ChildRunReport> Execute(ChildRun child, CancellationToken cancellationToken) =>
             executor.ExecuteChild(parent, child.RunId, serverStopping, cancellationToken);
+
+        public Task<BotMentionContext> RunMentions(
+            IReadOnlyList<Message> messages,
+            CancellationToken cancellationToken) =>
+            executor.RunMentions(parent, messages, serverStopping, cancellationToken);
 
         /// <summary>The parent's call, as the model named it, that began the child run.</summary>
         public (string CallId, RunTool Tool) CallOf(ChildRun child) =>
