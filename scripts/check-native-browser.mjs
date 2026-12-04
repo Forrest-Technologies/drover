@@ -1592,6 +1592,7 @@ try {
                     await new Promise(resolve => setTimeout(resolve, 500));
                     // Each state's head is drawn from its own pose, wherever that pose is in the sheet. The heads are
                     // found by their colour on the canvas itself, on a screen tall enough to show them all.
+                    const shownAt = (await lookHeads(page))[0]?.y ?? null;
                     await page.setViewportSize({ width, height: 2400 });
                     await page.waitForTimeout(800);
                     const still = await lookHeads(page);
@@ -1642,6 +1643,14 @@ try {
                     }
                     await page.setViewportSize({ width, height: 1000 });
                     await page.waitForTimeout(1000);
+                    // The card is put back where the page had it, so the picture of the scene shows the look.
+                    await page.mouse.move(width / 2, 500);
+                    for (let turn = 0; shownAt !== null && turn < 12; turn++) {
+                        const at = (await lookHeads(page))[0]?.y ?? null;
+                        if (at !== null && Math.abs(at - shownAt) <= 8) { break; }
+                        await page.mouse.wheel(0, at === null ? 300 : at - shownAt);
+                        await page.waitForTimeout(400);
+                    }
                 }
                 if (['bot-look-ready', 'bot-look-chooser', 'bot-look-missing', 'bot-look-blocked'].includes(name)) {
                     try {
