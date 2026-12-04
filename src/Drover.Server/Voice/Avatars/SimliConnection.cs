@@ -1,107 +1,54 @@
 namespace Drover.Server.Voice.Avatars;
 
-/// <summary>Manages one encrypted Simli credential per space and reads that account's face catalog.</summary>
-internal sealed class SimliConnection(
-    RunScopes scopes,
-    IOptions<DeploymentPolicyOptions> policy,
-    SimliProvider provider)
+/// <summary>Manages the space's Simli connection and reads its face catalog.</summary>
+internal sealed class SimliConnection(AvatarKeys keys, SimliProvider provider)
 {
-    #region Properties
-
-    public bool Available => policy.Value.Rules.AllowLiveAvatars;
-
-    #endregion
-
     #region Public Methods
 
-    public async Task<SimliSettings> Settings(Guid spaceId, Guid userId, CancellationToken cancellationToken)
-    {
-        var connected = Available && await scopes.For(spaceId, userId).Transact(
-            async services => await services.GetRequiredService<SecretRepository>().FindSimliKey(cancellationToken) is not null,
-            cancellationToken);
-        return new(Available, connected);
-    }
+    public async Task<SimliSettings> Settings(Guid spaceId, Guid userId, CancellationToken cancellationToken) =>
+        new(keys.Available,
+            keys.Available && await keys.Connected(spaceId, userId, SecretKind.SimliKey, cancellationToken));
 
     public async Task<string?> Save(Guid spaceId, Guid userId, string? apiKey, CancellationToken cancellationToken)
     {
-        if (!Available)
+        if (!keys.Available)
         {
-            return SimliEndpoints.Unavailable;
+            return AvatarKeys.Unavailable;
         }
 
-        if (apiKey?.Trim() is not { Length: > 0 and <= FieldLimits.SimliApiKey } key || key.Any(character => character is < '!' or > '~'))
+        if (AvatarKeys.ReadKey(apiKey) is not { } key)
         {
             return "Paste a Simli API key.";
         }
 
         var (_, problem) = await provider.ReadFaces(key, cancellationToken);
-        if (problem is not null)
+        if (problem is null)
         {
-            return problem;
+            await keys.Save(spaceId, userId, SecretKind.SimliKey, key, cancellationToken);
         }
 
-        await scopes.For(spaceId, userId).Transact(async services =>
-        {
-            var secrets = services.GetRequiredService<SecretRepository>();
-            var vault = services.GetRequiredService<ISecretVault>();
-            await secrets.LockSimliKey(cancellationToken);
-            var existing = await secrets.FindSimliKey(cancellationToken);
-            if (existing is { } id)
-            {
-                await vault.Replace(id, key, cancellationToken);
-            }
-            else
-            {
-                await vault.Store(SecretKind.SimliKey, key, privateToUserId: null, cancellationToken);
-            }
-
-            services.GetRequiredService<AuditLog>().Record(
-                AuditActor.Person(userId),
-                existing is null ? "simli.connected" : "simli.key_replaced",
-                AuditTargets.Space,
-                spaceId,
-                null,
-                null);
-        }, cancellationToken);
-        return null;
+        return problem;
     }
 
-    public Task Disconnect(Guid spaceId, Guid userId, CancellationToken cancellationToken) =>
-        scopes.For(spaceId, userId).Transact(async services =>
-        {
-            var secrets = services.GetRequiredService<SecretRepository>();
-            await secrets.LockSimliKey(cancellationToken);
-            if (await secrets.FindSimliKey(cancellationToken) is { } id)
-            {
-                await services.GetRequiredService<ISecretVault>().Delete(id, cancellationToken);
-                services.GetRequiredService<AuditLog>().Record(
-                    AuditActor.Person(userId), "simli.disconnected", AuditTargets.Space, spaceId, null, null);
-            }
-        }, cancellationToken);
+    public async Task<SimliSettings> Disconnect(Guid spaceId, Guid userId, CancellationToken cancellationToken)
+    {
+        await keys.Disconnect(spaceId, userId, SecretKind.SimliKey, cancellationToken);
+        return new(keys.Available, Connected: false);
+    }
 
     public async Task<(IReadOnlyList<SimliFace> Faces, string? Problem)> Faces(
         Guid spaceId, Guid userId, CancellationToken cancellationToken)
     {
-        if (!Available)
+        if (!keys.Available)
         {
-            return ([], SimliEndpoints.Unavailable);
+            return ([], AvatarKeys.Unavailable);
         }
 
-        var key = await Key(spaceId, userId, cancellationToken);
+        var key = await keys.Reveal(spaceId, userId, SecretKind.SimliKey, cancellationToken);
         return key is null
             ? ([], "Connect Simli in Voice settings to list your faces.")
             : await provider.ReadFaces(key, cancellationToken);
     }
-
-    public Task<string?> Key(Guid spaceId, Guid userId, CancellationToken cancellationToken) =>
-        scopes.For(spaceId, userId).Transact(async services =>
-        {
-            var secrets = services.GetRequiredService<SecretRepository>();
-            await secrets.LockSimliKey(cancellationToken);
-            return await secrets.FindSimliKey(cancellationToken) is { } id
-                ? await services.GetRequiredService<ISecretVault>().Reveal(id, cancellationToken)
-                : null;
-        }, cancellationToken);
 
     #endregion
 }

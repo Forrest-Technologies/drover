@@ -1,11 +1,11 @@
-namespace Drover.Adapters.Simli;
+namespace Drover.Adapters.LiveAvatars;
 
-/// <summary>Connects Simli signaling to tryAGI's provider-independent avatar and WebRTC interfaces.</summary>
+/// <summary>Connects Simli signaling to the shared WebRTC transport.</summary>
 internal sealed class SimliAvatar(
     ClientWebSocket wire,
     SimliPeerSocket signaling,
     PeerConnection peer,
-    ILogger logger) : IRealtimeAvatarClient
+    ILogger logger) : ILiveAvatar
 {
     #region Private Fields
 
@@ -15,15 +15,9 @@ internal sealed class SimliAvatar(
 
     #endregion
 
-    #region Properties
-
-    public bool IsConnected => signaling.IsConnected && peer.State is PeerConnectionState.Connected;
-
-    #endregion
-
     #region Public Methods
 
-    public static async Task<IRealtimeAvatarClient> Connect(
+    public static async Task<ILiveAvatar> Connect(
         SimliRestClient api,
         string faceId,
         ILogger logger,
@@ -80,35 +74,21 @@ internal sealed class SimliAvatar(
         }
     }
 
-    public Task ClearAudio(CancellationToken cancellationToken) => signaling.SendClearBufferAsync(cancellationToken);
-
     #endregion
 
     #region Interface Implementations
 
-    public Task SendTextAsync(string text, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("Simli uses PCM audio.");
+    public Task Interrupt(CancellationToken cancellationToken) => signaling.SendClearBufferAsync(cancellationToken);
 
-    public Task SendAudioAsync(ReadOnlyMemory<byte> pcm16Audio, CancellationToken cancellationToken = default) =>
-        signaling.SendAudioAsync(pcm16Audio, cancellationToken);
+    public Task Speak(ReadOnlyMemory<byte> pcm, CancellationToken cancellationToken) =>
+        signaling.SendAudioAsync(pcm, cancellationToken);
 
-    public async IAsyncEnumerable<AvatarVideoFrame> ReceiveVideoFramesAsync(
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<byte[]> Video([EnumeratorCancellation] CancellationToken cancellationToken)
     {
         using var receiving = CancellationTokenSource.CreateLinkedTokenSource(ended.Token, cancellationToken);
-        await foreach (var frame in peer.ReceiveVideoAsync(receiving.Token))
+        await foreach (var jpeg in new AvatarVideo().Read(peer, receiving.Token))
         {
-            yield return new AvatarVideoFrame(frame.Payload, frame.Codec.ToString(), frame.Timestamp);
-        }
-    }
-
-    public async IAsyncEnumerable<AvatarAudioFrame> ReceiveAudioFramesAsync(
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        using var receiving = CancellationTokenSource.CreateLinkedTokenSource(ended.Token, cancellationToken);
-        await foreach (var frame in peer.ReceiveAudioAsync(receiving.Token))
-        {
-            yield return new AvatarAudioFrame(frame.Payload, "OPUS", 20);
+            yield return jpeg;
         }
     }
 

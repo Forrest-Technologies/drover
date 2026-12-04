@@ -700,6 +700,10 @@ try {
                 }
             }, theme);
             const page = await context.newPage();
+            let talkingAvatarConnected = false;
+            let releaseAvatarSettings;
+            const avatarSettingsReady = new Promise(resolve => { releaseAvatarSettings = resolve; });
+
             page.on('pageerror', error => {
                 if (String(error).includes("Failed to read the 'serviceWorker' property from 'Navigator'")
                     || String(error).includes("Failed to read the 'localStorage' property from 'Window'")) {
@@ -785,6 +789,11 @@ try {
                 } else if (current === 'model-sign-in-paste-refused'
                     && message.location().url.endsWith(`/model-connections/sign-in/${modelSignInAttemptId}/finish`)
                     && message.text().includes('400 (Bad Request)')) {
+                    return;
+                } else if (current === 'voice'
+                    && message.location().url === `${origin}/api/spaces/${spaceId}/voice/talking-avatar/key`
+                    && message.text().includes('400 (Bad Request)')) {
+                    // This scene uses a rejected sample key before connecting.
                     return;
                 } else if (current === 'project-missing'
                     && message.location().url === `${origin}/api/spaces/${spaceId}/projects/${projectId}`
@@ -1027,6 +1036,18 @@ try {
                 else if (address.endsWith('/bots')) { body = current === 'meet-bot-empty' ? [] : current === 'conversation-unusable-tool-request' ? [bot, helperBot] : [bot]; }
                 else if (address.endsWith(`/bots/${botId}`)) { body = bot; }
                 else if (address.endsWith(`/bots/${botId}/initiative`)) { body = initiative; }
+                else if (address.endsWith('/voice/talking-avatar') && method === 'GET') {
+                    await avatarSettingsReady;
+                    body = { available: true, connected: talkingAvatarConnected };
+                }
+                else if (address.endsWith('/voice/talking-avatar/key')) {
+                    if (method === 'PUT' && route.request().postDataJSON().apiKey !== 'sample-accepted-avatar-key') {
+                        await route.fulfill({ status: 400, json: { title: 'Talking Avatar rejected the API key. Check it in your Talking Avatar account.' } });
+                        return;
+                    }
+                    talkingAvatarConnected = method === 'PUT';
+                    body = { available: true, connected: talkingAvatarConnected };
+                }
                 else if (address.endsWith('/voice/simli/faces')) {
                     body = [{ id: '0196f1a0-0000-7000-8000-0000000000c5', name: 'Sample face' }];
                 }
@@ -1731,6 +1752,19 @@ try {
                     const assigned = '0196f1a0-0000-7000-8000-0000000000c5';
                     await faceId.fill(assigned);
                     assert.equal(await faceId.inputValue(), assigned);
+                    const provider = page.getByRole('combobox', { name: 'Live avatar provider', exact: true });
+                    await provider.press('Enter');
+                    const talkingAvatar = page.getByRole('option', { name: 'Talking Avatar', exact: true });
+                    await talkingAvatar.waitFor({ state: 'attached' });
+                    await focusSettled(page);
+                    await page.keyboard.press('End');
+                    await talkingAvatar.press('Enter');
+                    const avatarId = page.getByRole('textbox', { name: 'Talking Avatar ID', exact: true });
+                    await avatarId.fill('ava4');
+                    assert.equal(await avatarId.inputValue(), 'ava4');
+                    await avatarId.scrollIntoViewIfNeeded();
+                    await page.screenshot({ path: path.join(pictures, `talking-avatar-bot-${width}-${theme}.png`) });
+
                 }
                 if (['bot-look-ready', 'bot-look-chooser', 'bot-look-missing', 'bot-look-blocked'].includes(name)) {
                     try {
@@ -2021,6 +2055,47 @@ try {
                     for (const name of ['Play a sample', 'Play a live voice sample']) {
                         await page.getByRole('button', { name, exact: true }).waitFor({ state: 'attached', timeout: 5000 });
                     }
+                    const disclosure = page.getByRole('button', { name: /^Talking Avatar live avatars/ });
+                    await disclosure.press('Enter');
+                    await waitForShown(page, 'Loading Talking Avatar connection.');
+                    await disclosure.scrollIntoViewIfNeeded();
+                    await page.screenshot({ path: path.join(pictures, `talking-avatar-loading-${width}-${theme}.png`) });
+                    releaseAvatarSettings();
+
+                    const key = page.getByLabel('Talking Avatar API key', { exact: true });
+                    const connect = page.getByRole('button', { name: 'Connect Talking Avatar', exact: true });
+                    await key.waitFor({ state: 'visible' });
+                    await key.scrollIntoViewIfNeeded();
+                    await page.screenshot({ path: path.join(pictures, `talking-avatar-disconnected-${width}-${theme}.png`) });
+                    await key.fill('sample-rejected-key');
+                    await connect.and(page.getByRole('button', { disabled: false })).waitFor({ state: 'visible' });
+                    await focusSettled(page);
+                    await connect.press('Enter');
+                    await waitForShown(page, 'Talking Avatar rejected the API key. Check it in your Talking Avatar account.');
+                    await page.screenshot({ path: path.join(pictures, `talking-avatar-error-${width}-${theme}.png`) });
+
+                    await disclosure.press('Enter');
+                    await key.waitFor({ state: 'hidden' });
+                    await disclosure.press('Enter');
+                    await key.waitFor({ state: 'visible' });
+                    assert.equal(await key.inputValue(), '');
+                    await key.fill('sample-accepted-avatar-key');
+                    await connect.and(page.getByRole('button', { disabled: false })).waitFor({ state: 'visible' });
+                    await focusSettled(page);
+                    const saving = page.waitForRequest(request => request.method() === 'PUT'
+                        && new URL(request.url()).pathname.endsWith('/voice/talking-avatar/key'));
+                    await connect.press('Enter');
+                    assert.equal((await saving).postDataJSON().apiKey, 'sample-accepted-avatar-key');
+                    const disconnect = page.getByRole('button', { name: 'Disconnect Talking Avatar', exact: true });
+                    await disconnect.waitFor({ state: 'visible' });
+                    assert.equal(await key.inputValue(), '');
+                    await disconnect.scrollIntoViewIfNeeded();
+                    await page.screenshot({ path: path.join(pictures, `talking-avatar-connected-${width}-${theme}.png`) });
+                    const disconnecting = page.waitForResponse(response => response.request().method() === 'DELETE'
+                        && new URL(response.url()).pathname.endsWith('/voice/talking-avatar/key'));
+                    await clickOnCanvas(page, disconnect);
+                    assert((await disconnecting).ok());
+                    await connect.waitFor({ state: 'visible' });
                 }
                 if (name.startsWith('sentence-rule')) {
                     const sentence = 'Always ask me before sending an email.';

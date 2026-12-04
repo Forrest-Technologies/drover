@@ -1,4 +1,4 @@
-namespace Drover.Adapters.Simli;
+namespace Drover.Adapters.LiveAvatars;
 
 /// <summary>Discovers faces and opens the avatar stream on the configured Simli account.</summary>
 public sealed class SimliProvider(IHttpClientFactory clients, ILogger<SimliProvider> logger)
@@ -7,15 +7,12 @@ public sealed class SimliProvider(IHttpClientFactory clients, ILogger<SimliProvi
 
     public const string HttpClientName = "SimliAvatar";
 
-    public async Task<IRealtimeAvatarClient> Open(string key, Guid face, CancellationToken cancellationToken)
+    public async Task<ILiveAvatar> Open(string key, Guid face, CancellationToken cancellationToken)
     {
         using var api = new SimliRestClient(httpClient: clients.CreateClient(HttpClientName));
         api.AuthorizeUsingApiKeyInHeader(key);
         return await SimliAvatar.Connect(api, face.ToString(), logger, cancellationToken);
     }
-
-    public static Task Interrupt(IRealtimeAvatarClient client, CancellationToken cancellationToken) =>
-        client is SimliAvatar avatar ? avatar.ClearAudio(cancellationToken) : Task.CompletedTask;
 
     public async Task<(IReadOnlyList<SimliFace> Faces, string? Problem)> ReadFaces(string key, CancellationToken cancellationToken)
     {

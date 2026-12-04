@@ -11,21 +11,18 @@ public sealed record SecretMetadata(
 /// <summary>Stores and retrieves secret rows. The caller owns the tenant scope and commits it.</summary>
 public sealed class SecretRepository(DroverDbContext db)
 {
-    #region Private Fields
-
-    private const long SimliKeyLockSeed = 0x44524F56_45520031L;
-
-    #endregion
-
     #region Public Methods
 
-    public Task LockSimliKey(CancellationToken cancellationToken) =>
-        db.Database.ExecuteSqlAsync(
-            $"SELECT pg_advisory_xact_lock(hashtextextended(sys.current_space()::text, {SimliKeyLockSeed}))",
+    public Task LockAvatarKey(SecretKind kind, CancellationToken cancellationToken)
+    {
+        var seed = kind is SecretKind.SimliKey ? 0x44524F56_45520031L : 0x44524F56_45520032L;
+        return db.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended(sys.current_space()::text, {seed}))",
             cancellationToken);
+    }
 
-    public Task<Guid?> FindSimliKey(CancellationToken cancellationToken) =>
-        db.Secrets.Where(secret => secret.Kind == SecretKind.SimliKey)
+    public Task<Guid?> FindAvatarKey(SecretKind kind, CancellationToken cancellationToken) =>
+        db.Secrets.Where(secret => secret.Kind == kind)
             .Select(secret => (Guid?)secret.Id)
             .SingleOrDefaultAsync(cancellationToken);
 

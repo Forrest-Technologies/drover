@@ -14,6 +14,7 @@
     <PackageReference Include="AwesomeAssertions" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
     <PackageReference Include="Testcontainers.PostgreSql" />
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
@@ -33,6 +34,7 @@
     <ProjectReference Include="..\..\src\Drover.Adapters.SearXng\Drover.Adapters.SearXng.csproj" />
     <ProjectReference Include="..\..\src\Drover.Adapters.Bland\Drover.Adapters.Bland.csproj" />
     <ProjectReference Include="..\..\src\Drover.Adapters.SystemOne\Drover.Adapters.SystemOne.csproj" />
+    <ProjectReference Include="..\..\src\Drover.Adapters.LiveAvatars\Drover.Adapters.LiveAvatars.csproj" />
     <ProjectReference Include="..\..\src\Drover.Data\Drover.Data.csproj" />
     <ProjectReference Include="..\..\src\Drover.Agents\Drover.Agents.csproj" />
     <ProjectReference Include="..\..\src\Drover.Domain\Drover.Domain.csproj" />

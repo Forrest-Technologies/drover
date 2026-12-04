@@ -55,8 +55,10 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
         Names<ScreenReaderBody>().Should().BeEquivalentTo(Names<ScreenReader>());
         Names<BuildLimitsBody>().Should().BeEquivalentTo(Names<BuildLimits>());
         Names<RunLimitsBody>().Should().BeEquivalentTo(Names<RunLimits>());
-        Names<BotAvatarBody>().Append(nameof(BotDetail.SimliFaceId)).Should().BeEquivalentTo(Names<BotAvatar>());
+        Names<BotAvatarBody>().Concat([nameof(BotDetail.SimliFaceId), nameof(BotDetail.TalkingAvatarId)])
+            .Should().BeEquivalentTo(Names<BotAvatar>());
         request.Should().Contain(nameof(BotDetail.SimliFaceId));
+        request.Should().Contain(nameof(BotDetail.TalkingAvatarId));
         Names<BotVoiceBody>().Should().BeEquivalentTo(Names<BotVoice>());
     }
 
@@ -129,12 +131,21 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
                 CreatedByUserId = (Guid?)alice.UserId,
             });
 
+        // A bot uses one live avatar at a time. Exercise the second provider with a separate write and read.
+        var definition = $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition";
+        await PutFor<BotDetail>(client, definition, Nothing() with { TalkingAvatarId = "ava4" });
+        var readWithTalkingAvatar = await GetFor<BotDetail>(client, definition);
+        readWithTalkingAvatar.TalkingAvatarId.Should().Be("ava4");
+        readWithTalkingAvatar.SimliFaceId.Should().BeNull();
+
         // Each part differs from what a new bot holds, so a part that was silently dropped fails here.
         // HandleFollowsName is how the client says the handle is not one a person chose. It is not stored.
         foreach (var part in typeof(UpdateBotRequest).GetProperties().Where(part => part.Name != nameof(UpdateBotRequest.HandleFollowsName)))
         {
             var readPart = typeof(BotDetail).GetProperty(part.Name)!;
-            JsonSerializer.Serialize(readPart.GetValue(read)).Should().NotBe(JsonSerializer.Serialize(readPart.GetValue(untouched)), $"{part.Name} was edited");
+            var updated = part.Name is nameof(UpdateBotRequest.TalkingAvatarId) ? readWithTalkingAvatar : read;
+            JsonSerializer.Serialize(readPart.GetValue(updated)).Should()
+                .NotBe(JsonSerializer.Serialize(readPart.GetValue(untouched)), $"{part.Name} was edited");
         }
     }
 

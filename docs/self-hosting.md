@@ -306,6 +306,8 @@ Upgrading a server that runs the `hosted` preset, or sets `ModelProviders` to `O
 2. Create an avatar in Simli and wait until it is ready. In DroverHand, open the bot’s **Look → Live avatar** settings, choose **Load Simli faces**, select the face, and save the bot. You can also paste a face ID directly. Repeat for each bot that should have an avatar.
 3. Configure a live voice model in the space, then choose **Call** in that bot’s conversation.
 
-The expanded call shows the selected face when Simli starts returning video. DroverHand sends the assistant’s speech audio to Simli for lip sync and plays the original audio from the voice model. The server needs outbound HTTPS, secure WebSockets, and WebRTC UDP connectivity to Simli. There is one active avatar session per server process.
+**Talking Avatar.** Get an API key from [Talking Avatar](https://app.talking-avatar.dev/) and connect it under **Voice → Talking Avatar live avatars**. Its Realistic Avatars API bills by usage and requires no subscription. In the bot's **Look → Live avatar** settings, select **Talking Avatar**, enter an ID from its [face library](https://docs.talking-avatar.dev/realistic-avatars/avatars), and save the bot.
+
+The expanded call shows the selected face when the provider starts returning video. DroverHand sends the bot’s speech audio to the selected provider for lip sync and plays the original audio from the voice model. The server needs outbound HTTPS, secure WebSockets, and WebRTC UDP connectivity to the provider. There is one active avatar session per server process.
 
 An empty face ID, a disconnected account, a provider failure, or reduced motion leaves the call audio-only with the bot’s still picture or character. The hosted preset keeps live avatars off. The Look card still supports static pictures.

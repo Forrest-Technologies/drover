@@ -57,6 +57,7 @@ public static class BotViews
             bot.Voice is { } voice ? new BotVoiceBody(ToBody(voice.Speak), ToBody(voice.Live)) : null)
         {
             SimliFaceId = bot.Avatar.SimliFaceId,
+            TalkingAvatarId = bot.Avatar.TalkingAvatarId,
         };
     }
 
@@ -96,6 +97,7 @@ public static class BotViews
             SuggestRules = request.SuggestRules,
             InitiativeAllowed = request.InitiativeAllowed,
             SimliFaceId = request.SimliFaceId,
+            TalkingAvatarId = request.TalkingAvatarId,
             Voice = request.Voice is { } voice ? Read(voice) : bot.Voice,
         };
     }

@@ -335,11 +335,11 @@ Native only, because the web does these in CSS:
 ### Bot looks and live avatars
 
 The Look card offers `Character` and `Picture`. A picture can be uploaded or generated from a description.
-Its **Live avatar** settings hold the bot's own face ID. Space admins connect Simli in Voice settings and can load
-the account's faces in the bot editor. Only the encrypted credential is shared within the same space.
-A configured live avatar appears in the expanded call surface through the same call socket that serves the
-browser, desktop, and mobile clients. The server sends JPEG frames. With reduced motion enabled the client
-requests voice only and shows the bot’s regular picture or character.
+Its **Live avatar** settings hold the bot's provider and face ID. Space admins connect Simli or Talking Avatar in
+Voice settings. Simli can list the account's faces. Talking Avatar accepts an ID from its published face library.
+Each provider uses a separate encrypted space credential and only the bot's speech audio for lip sync. The expanded
+call receives JPEG frames through the existing call socket in the browser, on desktop, and on mobile. It uses the
+bot's usual look if avatar video is unavailable. With reduced motion the client requests voice only.
 
 Sprite-sheet rendering, animation jobs, and their editor controls are retired. Their implementation and stored
 sheets are retained. The legacy upload, start, view-job, and accept operations return HTTP 410. Explicit

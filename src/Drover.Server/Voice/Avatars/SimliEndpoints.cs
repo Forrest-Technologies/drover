@@ -2,12 +2,6 @@ namespace Drover.Server.Voice.Avatars;
 
 internal static class SimliEndpoints
 {
-    #region Constants
-
-    internal const string Unavailable = "Live avatars are disabled on this server.";
-
-    #endregion
-
     #region Public Methods
 
     public static void MapSimliEndpoints(this RouteGroupBuilder voice)
@@ -42,8 +36,7 @@ internal static class SimliEndpoints
     private static async Task<Ok<SimliSettings>> Disconnect(HttpContext context, SimliConnection connection)
     {
         var access = context.GetSpaceAccess();
-        await connection.Disconnect(access.SpaceId, access.UserId, context.RequestAborted);
-        return TypedResults.Ok(new SimliSettings(connection.Available, Connected: false));
+        return TypedResults.Ok(await connection.Disconnect(access.SpaceId, access.UserId, context.RequestAborted));
     }
 
     private static async Task<Results<Ok<IReadOnlyList<SimliFace>>, ProblemHttpResult>> Faces(

@@ -33,4 +33,6 @@ public sealed record UpdateBotRequest(
     /// <summary>Null leaves the saved face alone. An empty string clears it.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? SimliFaceId { get; init; }
+
+    public string? TalkingAvatarId { get; init; }
 }

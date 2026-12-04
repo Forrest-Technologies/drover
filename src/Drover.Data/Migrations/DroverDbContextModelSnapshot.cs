@@ -18,7 +18,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261204195851_SimliProviderKey";
+    public override string LastMigrationId => "20261204222048_TalkingAvatarProviderKey";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -3340,9 +3340,14 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_secrets_space_simli_key")
                     .HasFilter("kind = 'simli_key'");
 
+                b.HasIndex(new[] { "SpaceId" }, "talking_avatar_key")
+                    .IsUnique()
+                    .HasDatabaseName("ix_secrets_space_talking_avatar_key")
+                    .HasFilter("kind = 'talking_avatar_key'");
+
                 b.ToTable("secrets", t =>
                     {
-                        t.HasCheckConstraint("ck_secrets_kind", "kind IN ('model_key', 'tool_header', 'oauth_tokens', 'oauth_client_secret', 'sandbox_provider_key', 'sandbox_token', 'push_key', 'sandbox_environment', 'decision_key', 'git_token', 'phone_caller_key', 'simli_key')");
+                        t.HasCheckConstraint("ck_secrets_kind", "kind IN ('model_key', 'tool_header', 'oauth_tokens', 'oauth_client_secret', 'sandbox_provider_key', 'sandbox_token', 'push_key', 'sandbox_environment', 'decision_key', 'git_token', 'phone_caller_key', 'simli_key', 'talking_avatar_key')");
                     });
             });
 

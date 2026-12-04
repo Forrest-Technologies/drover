@@ -19,5 +19,7 @@ public sealed record BotAvatar
 
     public Guid? SimliFaceId { get; init; }
 
+    public string? TalkingAvatarId { get; init; }
+
     #endregion
 }

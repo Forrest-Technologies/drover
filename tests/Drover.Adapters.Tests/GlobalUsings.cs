@@ -43,6 +43,7 @@ global using Drover.Adapters.E2B;
 global using Drover.Adapters.Gemini;
 global using Drover.Adapters.GitHub;
 global using Drover.Adapters.Honcho;
+global using Drover.Adapters.LiveAvatars;
 global using Drover.Adapters.LocalFiles;
 global using Drover.Adapters.Mcp;
 global using Drover.Adapters.OpenAICompatible;
@@ -108,7 +109,9 @@ global using ModelContextProtocol.Server;
 global using Npgsql;
 global using Polly.CircuitBreaker;
 global using Polly.Timeout;
+global using SkiaSharp;
 global using Testcontainers.PostgreSql;
+global using tryAGI.WebRTC;
 global using Xunit;
 // Drover.Domain.Runs.AgentSession is the stored row; in these tests the name means the framework session.
 global using AgentSession = Microsoft.Agents.AI.AgentSession;

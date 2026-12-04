@@ -34,15 +34,12 @@ public static class VoiceServiceExtensions
         services.AddSingleton(server);
         services.AddSingleton<VoiceService>();
         services.AddSingleton<CallAvatars>();
+        services.AddSingleton<AvatarKeys>();
         services.AddSingleton<SimliConnection>();
         services.AddSingleton<SimliProvider>();
-        services.AddHttpClient(SimliProvider.HttpClientName, http =>
-            {
-                http.Timeout = TimeSpan.FromSeconds(10);
-                http.MaxResponseContentBufferSize = 512 * 1024;
-            })
-            .ConfigurePrimaryHttpMessageHandler((handler, _) => OutboundHttp.DisableRedirects(handler))
-            .RemoveAllLoggers();
+        services.AddSingleton<TalkingAvatarProvider>();
+        services.AddAvatarHttp(SimliProvider.HttpClientName);
+        services.AddAvatarHttp(TalkingAvatarProvider.HttpClientName);
 
         if (server is { SpeechAddress: null, TranscriptionAddress: null })
         {
@@ -80,6 +77,15 @@ public static class VoiceServiceExtensions
     #endregion
 
     #region Private Methods
+
+    private static void AddAvatarHttp(this IServiceCollection services, string name) =>
+        services.AddHttpClient(name, http =>
+            {
+                http.Timeout = TimeSpan.FromSeconds(10);
+                http.MaxResponseContentBufferSize = 512 * 1024;
+            })
+            .ConfigurePrimaryHttpMessageHandler((handler, _) => OutboundHttp.DisableRedirects(handler))
+            .RemoveAllLoggers();
 
     private static string? Text(IConfiguration configuration, string setting) =>
         configuration[setting]?.Trim() is { Length: > 0 } value ? value : null;

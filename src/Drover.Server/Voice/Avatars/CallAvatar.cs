@@ -2,7 +2,7 @@ namespace Drover.Server.Voice.Avatars;
 
 /// <summary>Feeds only the bot's speech into the avatar, independently of the call's voice and transcript.</summary>
 internal sealed class CallAvatar(
-    Func<Func<IRealtimeAvatarClient, CancellationToken, Task>, CancellationToken, Task> open,
+    Func<Func<ILiveAvatar, CancellationToken, Task>, CancellationToken, Task> open,
     ILogger logger)
 {
     #region Private Fields
@@ -62,7 +62,7 @@ internal sealed class CallAvatar(
         }
     }
 
-    private async Task Stream(IRealtimeAvatarClient avatar, Action<byte[]> show, CancellationToken cancellationToken)
+    private async Task Stream(ILiveAvatar avatar, Action<byte[]> show, CancellationToken cancellationToken)
     {
         using var streaming = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var speech = SendSpeech(avatar, streaming.Token);
@@ -85,43 +85,39 @@ internal sealed class CallAvatar(
         }
     }
 
-    private async Task SendSpeech(IRealtimeAvatarClient avatar, CancellationToken cancellationToken)
+    private async Task SendSpeech(ILiveAvatar avatar, CancellationToken cancellationToken)
     {
         var resample = new AvatarPcm();
         // A short silence lets the service show a face before the first answer.
-        await avatar.SendAudioAsync(new byte[3200], cancellationToken);
+        await avatar.Speak(new byte[3200], cancellationToken);
         await foreach (var pcm in sound.Reader.ReadAllAsync(cancellationToken))
         {
             if (pcm.IsEmpty)
             {
                 resample.Reset();
-                await SimliProvider.Interrupt(avatar, cancellationToken);
+                await avatar.Interrupt(cancellationToken);
 
                 continue;
             }
 
             if (resample.FromCall(pcm.Span) is { Length: > 0 } input)
             {
-                await avatar.SendAudioAsync(input, cancellationToken);
+                await avatar.Speak(input, cancellationToken);
             }
         }
     }
 
     private static async Task ReadVideo(
-        IRealtimeAvatarClient avatar,
+        ILiveAvatar avatar,
         Action<byte[]> show,
         CancellationToken cancellationToken)
     {
         using var firstFrame = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         firstFrame.CancelAfter(TimeSpan.FromSeconds(15));
-        var decoder = new AvatarVideo();
-        await foreach (var frame in avatar.ReceiveVideoFramesAsync(firstFrame.Token))
+        await foreach (var frame in avatar.Video(firstFrame.Token))
         {
-            if (decoder.Decode(frame) is { } jpeg)
-            {
-                firstFrame.CancelAfter(Timeout.InfiniteTimeSpan);
-                show(jpeg);
-            }
+            firstFrame.CancelAfter(Timeout.InfiniteTimeSpan);
+            show(frame);
         }
     }
 

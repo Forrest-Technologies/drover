@@ -977,7 +977,7 @@ public sealed record DeploymentPolicy
         PolicyRule.Permission(
             nameof(AllowLiveAvatars),
             policy => policy.AllowLiveAvatars,
-            Enforcement.Now("Simli connection, face discovery, and live call sessions")),
+            Enforcement.Now("Live avatar connections, face discovery, and live call sessions")),
         PolicyRule.Permission(
             nameof(AllowPhoneCalls),
             policy => policy.AllowPhoneCalls,
