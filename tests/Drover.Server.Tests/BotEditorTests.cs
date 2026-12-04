@@ -55,7 +55,8 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
         Names<ScreenReaderBody>().Should().BeEquivalentTo(Names<ScreenReader>());
         Names<BuildLimitsBody>().Should().BeEquivalentTo(Names<BuildLimits>());
         Names<RunLimitsBody>().Should().BeEquivalentTo(Names<RunLimits>());
-        Names<BotAvatarBody>().Should().BeEquivalentTo(Names<BotAvatar>());
+        Names<BotAvatarBody>().Append(nameof(BotDetail.SimliFaceId)).Should().BeEquivalentTo(Names<BotAvatar>());
+        request.Should().Contain(nameof(BotDetail.SimliFaceId));
     }
 
     [Fact]
@@ -67,6 +68,7 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
         var other = await CreateBot(client, alice.SpaceId, "Other");
         var second = await CreateConnection(client, alice.SpaceId, "Second");
         var fileId = await SeedFile(alice.SpaceId, alice.UserId, bot.Id);
+        var simliFaceId = Guid.NewGuid();
         await SeedCatalogEntry(alice.SpaceId, alice.UserId, second.Id, "seeing", new ModelCapabilities { Vision = true });
         await SeedCatalogEntry(alice.SpaceId, alice.UserId, second.Id, "backup-model", new ModelCapabilities());
         var untouched = await GetFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition");
@@ -87,7 +89,10 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
             new RunLimitsBody(12, 400_000, 0),
             AcceptsBotRequests: false,
             SuggestRules: false,
-            InitiativeAllowed: false);
+            InitiativeAllowed: false)
+        {
+            SimliFaceId = simliFaceId.ToString(),
+        };
 
         var saved = await PutFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition", edit);
         var read = await GetFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition");
@@ -100,6 +105,7 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
                 edit.Name,
                 edit.Handle,
                 edit.Avatar,
+                SimliFaceId = (Guid?)simliFaceId,
                 edit.DescriptionForBots,
                 edit.Instructions,
                 edit.ModelConnectionId,
