@@ -19,6 +19,11 @@ public sealed class Avatar : ContentControl
 
     private readonly Border sheetFrame = new();
 
+    // The sheet is many frames wide and tall, and the frame shows one of them. A canvas lets it keep its whole size:
+    // a child larger than its place in any other panel is clipped to that place, and the clip moves with the sheet,
+    // so every frame but the first would be drawn empty.
+    private readonly Canvas sheetArea = new();
+
     private readonly Image sheetImage = new() { Stretch = Stretch.Fill };
 
     private readonly TranslateTransform sheetShift = new();
@@ -57,7 +62,8 @@ public sealed class Avatar : ContentControl
         Content = canvas;
         pictureFrame.Child = picture;
         Pill.Round(pictureFrame);
-        sheetFrame.Child = sheetImage;
+        sheetArea.Children.Add(sheetImage);
+        sheetFrame.Child = sheetArea;
         sheetFrame.Clip = new RectangleGeometry { Rect = new Rect(0, 0, Tokens.Number("DvAvatar32"), Tokens.Number("DvAvatar32")) };
         sheetImage.RenderTransform = sheetShift;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;

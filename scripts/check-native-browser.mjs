@@ -87,13 +87,19 @@ const sheetFileId = '0196f1a0-0000-7000-8000-0000000000c1';
 // How many times the client has read a bot's picture or sheet through its own requests.
 let lookPictureReads = 0;
 const lookPictureFileId = '0196f1a0-0000-7000-8000-0000000000c2';
+// A sample sheet of four frames, two across and two down, each one flat colour, so a check can tell which frame a head
+// shows. Every state but Rest shows a frame other than the first, an expression state shows a different frame from the
+// run state it would fall back to, and a head that drew the wrong frame, or none, is the wrong colour.
+const sampleSheetPng = 'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAOElEQVR42mNg2HCBJPQgQYEkxDBqwagFoxaMWjBqwZCwwOGAA0kICElCoxaMWjBqwagFoxYMCQsADErgTP+KY2IAAAAASUVORK5CYII=';
+const sampleSheetColours = [[0x00, 0xB0, 0xD0], [0xE0, 0x60, 0x20], [0x40, 0xC0, 0x40], [0xC0, 0x40, 0xC0]];
+const sampleSheetFrames = {
+    Rest: 0, Thinking: 1, Writing: 2, Tool: 3, Waiting: 1, Idle: 2, Failed: 3,
+    Talking: 1, Yes: 2, No: 3, Excited: 1, Curious: 2, Sorry: 3,
+};
 const sampleSheet = {
     frameWidth: 16,
     frameHeight: 16,
-    states: Object.fromEntries([
-        'Rest', 'Thinking', 'Writing', 'Tool', 'Waiting', 'Idle', 'Failed',
-        'Talking', 'Yes', 'No', 'Excited', 'Curious', 'Sorry',
-    ].map(state => [state, [{ frame: 0, milliseconds: 500 }]])),
+    states: Object.fromEntries(Object.entries(sampleSheetFrames).map(([state, frame]) => [state, [{ frame, milliseconds: 500 }]])),
 };
 const connectionId = '0196f1a0-0000-7000-8000-000000000003';
 const modelSignInAttemptId = '0196f1a0-0000-7000-8000-000000000073';
@@ -919,7 +925,7 @@ try {
                         generationAllowed: current !== 'bot-look-blocked', hasImageModel,
                         maxOptions: 4, maxFileBytes: 25 * 1024 * 1024,
                         imageModels: hasImageModel ? [
-                            { connectionId, model: 'sample-picture-one', displayName: 'Sample picture one', connectionName: 'Sample connection' },
+                            { connectionId, model: 'sample-picture-one', displayName: 'Sample picture one', connectionName: 'Sample connection', keepsPicture: true },
                             { connectionId, model: 'sample-picture-two', displayName: 'Sample picture two', connectionName: 'Sample connection' },
                         ] : [],
                         providers: [{ kind: 'venice', displayName: 'Venice' }],
@@ -1067,7 +1073,8 @@ try {
                 }
                 else if (address.endsWith(`/files/${sheetFileId}`) || address.endsWith(`/files/${lookPictureFileId}`)) {
                     lookPictureReads++;
-                    await route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(samplePng, 'base64') });
+                    const picture = address.endsWith(`/files/${sheetFileId}`) ? sampleSheetPng : samplePng;
+                    await route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(picture, 'base64') });
                     return;
                 }
                 else if (address.endsWith(`/files/${sampleFile.id}/native-preview`)) {
@@ -1574,6 +1581,7 @@ try {
                     }
                     assert(lookPictureReads > 0, 'the client reads the sheet itself, as it must on a device');
                     await new Promise(resolve => setTimeout(resolve, 500));
+                    await checkSheetFrames(page);
                 }
                 if (['bot-look-ready', 'bot-look-chooser', 'bot-look-missing', 'bot-look-blocked'].includes(name)) {
                     try {
@@ -1599,7 +1607,13 @@ try {
                             await madeWith.waitFor({ state: 'attached' });
                             if (name === 'bot-look-chooser') {
                                 await madeWith.press('Enter');
-                                await page.getByRole('combobox', { name: 'Model', exact: true }).waitFor({ state: 'attached' });
+                                const models = page.getByRole('combobox', { name: 'Model', exact: true });
+                                await models.waitFor({ state: 'attached' });
+                                // A model that keeps a picture is listed plainly; only one that cannot says so. The list stays
+                                // open for the picture; the next scene starts the page again.
+                                await models.press('Enter');
+                                await page.getByRole('option', { name: 'Sample picture one · Sample connection', exact: true }).waitFor({ state: 'attached' });
+                                await page.getByRole('option', { name: 'Sample picture two · Sample connection · cannot copy a picture', exact: true }).waitFor({ state: 'attached' });
                             }
                         }
                     } catch (cause) {
@@ -2305,6 +2319,78 @@ try {
     await browser.close();
     await new Promise(resolve => server.close(resolve));
     clearTimeout(stallTimer);
+}
+
+// Every state's head shows its own frame of the sheet. The sample sheet gives each frame one flat colour, so the colour
+// of a head says which frame it drew: a head that shows the first frame for every state, another state's frame, or
+// nothing where a later frame should be, is caught here. The heads are found in a picture of the page, in reading
+// order, because the semantic tree does not say where a head in a wrapping row is drawn. The window is made tall for
+// the picture so every state is in it.
+async function checkSheetFrames(page) {
+    const window = page.viewportSize();
+    await page.setViewportSize({ width: window.width, height: 2400 });
+    await page.waitForTimeout(600);
+    const picture = (await page.screenshot()).toString('base64');
+    await page.setViewportSize(window);
+    await page.waitForTimeout(300);
+    const reader = await page.context().newPage();
+    await reader.setContent('<canvas id="c"></canvas>');
+    const heads = await reader.evaluate(async ([base64, colours]) => {
+        const image = new Image();
+        await new Promise((resolve, reject) => {
+            image.onload = resolve;
+            image.onerror = () => reject(new Error('The picture of the page could not be decoded.'));
+            image.src = `data:image/png;base64,${base64}`;
+        });
+        const canvas = document.getElementById('c');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext('2d');
+        context.drawImage(image, 0, 0);
+        const { data, width, height } = context.getImageData(0, 0, image.width, image.height);
+        const frameAt = index => colours.findIndex(colour =>
+            colour.every((part, channel) => Math.abs(data[(index * 4) + channel] - part) <= 8));
+        const seen = new Uint8Array(width * height);
+        const found = [];
+        for (let start = 0; start < seen.length; start++) {
+            const frame = seen[start] ? -1 : frameAt(start);
+            if (frame < 0) {
+                continue;
+            }
+            // One patch of one sample colour: a head, when it is as large as a head.
+            let [size, sumX, sumY] = [0, 0, 0];
+            const open = [start];
+            seen[start] = 1;
+            while (open.length > 0) {
+                const at = open.pop();
+                const [x, y] = [at % width, Math.floor(at / width)];
+                size++;
+                sumX += x;
+                sumY += y;
+                for (const next of [x > 0 ? at - 1 : -1, x < width - 1 ? at + 1 : -1, y > 0 ? at - width : -1, y < height - 1 ? at + width : -1]) {
+                    if (next >= 0 && !seen[next] && frameAt(next) === frame) {
+                        seen[next] = 1;
+                        open.push(next);
+                    }
+                }
+            }
+            if (size >= 2000) {
+                found.push({ frame, x: Math.round(sumX / size), y: Math.round(sumY / size) });
+            }
+        }
+        return found;
+    }, [picture, sampleSheetColours]);
+    await reader.close();
+    // Heads in one row share a height; rows are a head apart or more.
+    heads.sort((one, other) => Math.abs(one.y - other.y) > 40 ? one.y - other.y : one.x - other.x);
+    const states = Object.keys(sampleSheetFrames);
+    const drawn = heads.map(head => head.frame).join(',');
+    assert.equal(heads.length, states.length,
+        `each of the ${states.length} states shows a frame of the sheet, but ${heads.length} heads drew one (frames ${drawn})`);
+    for (const [index, state] of states.entries()) {
+        assert.equal(heads[index].frame, sampleSheetFrames[state],
+            `the ${state} head shows frame ${sampleSheetFrames[state]} of the sheet, but it drew frame ${heads[index].frame} (all heads: ${drawn})`);
+    }
 }
 
 // Browser Back and closing the tab both ask before unsaved edits are dropped, and neither asks once there are none.

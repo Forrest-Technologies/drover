@@ -47,6 +47,41 @@ public sealed class AnimatedLookTests
     }
 
     [Fact]
+    public void An_expression_state_the_sheet_holds_plays_its_own_frames()
+    {
+        var player = new SpriteSheetPlayer(sheet);
+
+        player.Show(AvatarState.Talking, reducedMotion: false, size: 96);
+        player.CurrentFrame!.Frame.Should().Be(14, "a sheet with talking frames does not show the writing ones");
+        player.Advance(TimeSpan.FromMilliseconds(120)).Should().BeTrue();
+        player.CurrentFrame!.Frame.Should().Be(15);
+
+        player.Show(AvatarState.Yes, reducedMotion: false, size: 96);
+        player.Moves.Should().BeTrue("a nod the sheet holds moves, though the rest state it would fall back to does not");
+        player.CurrentFrame!.Frame.Should().Be(16);
+        player.Advance(TimeSpan.FromMilliseconds(160)).Should().BeTrue();
+        player.CurrentFrame!.Frame.Should().Be(17);
+    }
+
+    [Fact]
+    public void An_expression_state_the_sheet_leaves_out_plays_its_run_state()
+    {
+        var runOnly = new SpriteSheetBody(
+            64,
+            64,
+            BotLookStates.Run.ToDictionary(state => state, state => sheet.States[state]));
+        var player = new SpriteSheetPlayer(runOnly);
+
+        player.Show(AvatarState.Talking, reducedMotion: false, size: 96);
+        player.CurrentFrame!.Frame.Should().Be(4, "talking shares a face with writing");
+        player.Moves.Should().BeTrue();
+
+        player.Show(AvatarState.Sorry, reducedMotion: false, size: 96);
+        player.CurrentFrame!.Frame.Should().Be(0, "sorry shares a face with rest");
+        player.Moves.Should().BeFalse("rest does not move");
+    }
+
+    [Fact]
     public void Reduced_motion_shows_one_still_frame_per_state()
     {
         var player = new SpriteSheetPlayer(sheet);

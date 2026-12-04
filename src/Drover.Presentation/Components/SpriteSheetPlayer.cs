@@ -1,9 +1,10 @@
 namespace Drover.Ui.Components;
 
 /// <summary>
-/// Plays one state's frames from a bot's sprite sheet. Each state has its own loop, Idle plays once and holds its
-/// last frame, and reduced motion or a size below 24 px shows one still frame. The clock lives in the native avatar;
-/// this is the timing the tests and the avatar share.
+/// Plays one state's frames from a bot's sprite sheet. Each state has its own loop, an expression state the sheet
+/// leaves out plays the run state it shares a face with, Idle plays once and holds its last frame, and reduced motion
+/// or a size below 24 px shows one still frame. The clock lives in the native avatar; this is the timing the tests and
+/// the avatar share.
 /// </summary>
 public sealed class SpriteSheetPlayer(SpriteSheetBody sheet)
 {
@@ -34,7 +35,7 @@ public sealed class SpriteSheetPlayer(SpriteSheetBody sheet)
     /// <summary>Starts the loop for a state, or holds its first frame when motion is reduced or the avatar is small.</summary>
     public void Show(AvatarState state, bool reducedMotion, int size)
     {
-        var named = state.SheetState();
+        var named = Has(state) ? state : state.SheetState();
         frames = FramesFor(named);
         frame = 0;
         elapsed = 0;
@@ -84,6 +85,9 @@ public sealed class SpriteSheetPlayer(SpriteSheetBody sheet)
     #endregion
 
     #region Private Methods
+
+    private bool Has(AvatarState state) =>
+        sheet.States.TryGetValue(state.ToString(), out var found) && found.Count > 0;
 
     private IReadOnlyList<SpriteFrameBody> FramesFor(AvatarState state)
     {

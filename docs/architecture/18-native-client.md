@@ -358,8 +358,9 @@ A finished look waits in the card with `Use this look` and `Discard` above every
 until `Use this look`, which the server applies itself, so it is not an unsaved change in the editor. A kept look is
 shown at 96 px with a closed `States` disclosure and `Remove animation`.
 
-The card at phone width, from the browser check's sample fixtures (the sample sheet is one flat colour): starting,
-the server at work, and a finished look waiting.
+The card at phone width, from the browser check's sample fixtures (the sample sheet is four frames, each one flat
+colour, so the check can tell that every state's head draws its own frame): starting, the server at work, and a
+finished look waiting.
 
 | Starting | At work | Ready |
 | --- | --- | --- |
@@ -370,8 +371,9 @@ asks for a file and a device reaches the server only through that client; an ima
 never load it. A picture is read and decoded once, kept in a bounded `PictureShelf`, and shared by every head that
 shows it. A cut-out is drawn with nothing behind it; a picture with a background is a disc.
 
-`Avatar` plays the loop of its current state from the sheet. On a call the head shows `Talking` while the bot speaks;
-a sheet or a character without that state shows `Writing`. Each state has its own frames and timing; `Idle` plays
+`Avatar` plays the loop of its current state from the sheet. The sheet is one picture many frames wide and tall, held
+in a `Canvas` and slid so one frame shows; in any other panel it would be clipped to the first frame. On a call the
+head shows `Talking` while the bot speaks; a sheet or a character without that state shows `Writing`. Each state has its own frames and timing; `Idle` plays
 once and holds its last frame, `Rest` holds one still frame, reduced motion shows one still frame per state, and
 below 24 px the avatar shows one still frame. The frame clock is in `AvatarCanvas.cs`, the file the interface rule
 allows to move.
