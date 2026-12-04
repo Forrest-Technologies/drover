@@ -34,6 +34,8 @@ internal sealed class ModelPickerView : Grid
 
     private bool flushQueued;
 
+    private double listHeight = double.NaN;
+
     #endregion
 
     #region Constructors
@@ -97,6 +99,20 @@ internal sealed class ModelPickerView : Grid
 
     /// <summary>True while the last thing the person did was a key, so the focus goes back to the control that opened the picker.</summary>
     public bool UsedKeyboard { get; private set; }
+
+    /// <summary>
+    /// The height of the flyout while it holds a list, so that it does not change size as a search narrows it. A message
+    /// with no list, where nothing could be read or there is nothing to read, takes only the room it needs.
+    /// </summary>
+    public double ListHeight
+    {
+        get => listHeight;
+        set
+        {
+            listHeight = value;
+            ShowHeight();
+        }
+    }
 
     #endregion
 
@@ -236,10 +252,19 @@ internal sealed class ModelPickerView : Grid
             ColumnDefinitions[0].Width = new(rail.Visibility is Visibility.Visible ? Tokens.Number("DvPickerRail") : 0);
         }
 
+        ShowHeight();
         options.Show(model, model.Highlighted is { } entry ? ModelPickerRowView.ConnectionOf(entry, sections) : string.Empty);
         var has = model.HasOptions && model.State is ModelPickerState.Ready;
         options.Visibility = optionsHost.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
         SayMatches();
+    }
+
+    private void ShowHeight()
+    {
+        if (wide)
+        {
+            Height = model.State is ModelPickerState.Failed or ModelPickerState.Empty ? double.NaN : listHeight;
+        }
     }
 
     // While a search is on, the number of models it found, said in words where a screen reader will hear it.

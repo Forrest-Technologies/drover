@@ -86,8 +86,7 @@ One row is highlighted. The view model moves it by one model (`MoveNext`, `MoveP
 | Enter | A model row, or the search box | Choose the highlighted model |
 | A letter, a digit, `-`, `.` or `/` | The list | Goes to the search box, which takes the cursor |
 | Down | The search box | Goes to the highlighted row |
-| Escape | The search box | Empties it when it has text, and closes the picker when it has none |
-| Escape | Anywhere else in the picker | Closes it, and the cursor goes back to the control that opened it |
+| Escape | Anywhere in the picker | Empties the search box when it has text. With no text it closes the picker, and the cursor goes back to the control that opened it |
 | Tab | The list | Goes from the highlighted row to its star, then on to the rail and the options |
 
 Only the highlighted row and its star are tab stops, so Tab does not walk a list of thousands. Choosing a row with a press or with Enter does the same, and each group of options is one arrow key group.
@@ -96,7 +95,7 @@ Only the highlighted row and its star are tab stops, so Tab does not walk a list
 
 ### A wide window
 
-At 640 px and wider the picker is a flyout. In the conversation it opens above the model chip. In the bot editor it opens below the Model trigger. It is at most 720 px wide, never wider than the window less a margin, and as high as the smaller of 520 px and half the window. It has three parts side by side:
+At 640 px and wider the picker is a flyout. In the conversation it opens above the model chip. In the bot editor it opens below the Model trigger. It is at most 720 px wide, never wider than the window less a margin, and as high as the smaller of 520 px and half the window while it holds a list. A message with no list (the models could not be read, or there are none) takes only the room it needs. It has three parts side by side:
 
 - the rail, 48 px wide, one tile for each section;
 - the body: the search box over the one list;
@@ -203,7 +202,7 @@ The chip opens the picker. A conversation with only one model to choose still op
 
 ## The bot editor
 
-The Model section has one trigger in place of the Connection list, the Model list, the Reasoning effort list and the Web search control. The trigger shows `{model name} · {Level}` and the connection's name after it, and opens the picker below it. A choice puts the connection, the model, the effort and the web search into the draft together (`ModelSectionViewModel.ChooseFromPicker`). The section keeps `Enter a model ID`, which shows the Connection list and the model field again, the hint for a model the connection does not list, the screen reader choice, structured output, temperature, the longest answer and the link to the model connections.
+The Model section has one trigger in place of the Connection list, the Model list, the Reasoning effort list and the Web search control. The trigger shows `{model name} · {Level}` and the connection's name after it, and opens the picker below it. Where no model is offered or the models could not be read, it names the bot's model by its ID. A choice puts the connection, the model, the effort and the web search into the draft together (`ModelSectionViewModel.ChooseFromPicker`). The section keeps `Enter a model ID`, which shows the Connection list and the model field again, the hint for a model the connection does not list, the screen reader choice, structured output, temperature, the longest answer and the link to the model connections.
 
 ## States
 

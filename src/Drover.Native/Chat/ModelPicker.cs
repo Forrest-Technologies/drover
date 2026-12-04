@@ -75,7 +75,7 @@ internal sealed class ModelPicker : Grid
         {
             var gutter = Tokens.Number("DvSpace4");
             view.Width = Math.Max(0, Math.Min(Tokens.Number("DvPickerWidth"), root.Size.Width - (2 * gutter)));
-            view.Height = Math.Min(Tokens.Number("DvPickerHeight"), root.Size.Height / 2);
+            view.ListHeight = Math.Min(Tokens.Number("DvPickerHeight"), root.Size.Height / 2);
             flyout.Placement = placement;
             flyout.FlyoutPresenterStyle = Presenter(opener, root.Size);
             flyout.Content = view;

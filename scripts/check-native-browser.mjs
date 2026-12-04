@@ -3812,18 +3812,38 @@ async function checkConversationStatus(page, width, theme, fixture) {
     await capture('conversation-status-hidden');
 }
 
-// Types words into a box the way a person does: the whole text is replaced, with real key events.
-// The app takes the focus on the next turn of its own loop. Keys sent before that go to the control that had it, and
-// a space pressed on a button is a press.
+// Moves the focus to a control and lets the app take it. The app takes the focus on the next turn of its own loop, and a
+// key sent before that goes to the control that had it, where a space is a press.
 async function focusOn(page, locator) {
     await locator.focus();
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(500);
 }
 
+// Types words over what a box holds, with real key events, once the app has the focus in the box. The app takes the focus
+// on the next turn of its own loop, and a key sent before that goes to the control that had it. Words with a space are put
+// in with fillInto instead, because there a space is a press.
 async function typeInto(page, box, words) {
+    assert(!words.includes(' '), 'Words with a space are put in with fillInto.');
     await focusOn(page, box);
     await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.type(words);
+    await page.waitForFunction(({ label, value }) => [...document.querySelectorAll('input')].some(input => input.getAttribute('aria-label') === label && input.value === value),
+        { label: await box.getAttribute('aria-label'), value: words }, { timeout: 5000 });
+}
+
+// Puts words in a box in place of what it holds, as the platform's input does and without keys. The app puts back what a
+// box held when the words came before the box was the one in focus, so they are put in again until the box keeps them.
+async function fillInto(page, box, words) {
+    for (let attempt = 0; attempt < 8; attempt++) {
+        await box.focus();
+        await page.waitForTimeout(150);
+        await box.fill(words);
+        await page.waitForTimeout(150);
+        if (await box.inputValue() === words) {
+            return;
+        }
+    }
+    assert.equal(await box.inputValue(), words, 'The words were put in the box.');
 }
 
 // What the semantic tree says about an element, as one line, so a state the app marks can be asked for by its words.
@@ -3928,6 +3948,7 @@ async function checkModelPicker(page, width, theme, { button, model, click, capt
     await typeInto(page, search, 'zzz');
     await page.keyboard.press('Escape');
     await search.waitFor({ state: 'visible' });
+    await page.waitForFunction(() => [...document.querySelectorAll('input')].some(input => input.getAttribute('aria-label') === 'Search models' && input.value === ''), null, { timeout: 5000 });
     assert.equal(await search.inputValue(), '', 'Escape empties the search box first.');
     await close();
     assert((await focusedName(page)).startsWith('Model for this conversation'), 'Escape returns the cursor to the chip.');
@@ -3983,7 +4004,7 @@ async function checkModelPicker(page, width, theme, { button, model, click, capt
     // conversation-model-picker-search: two words in reverse order find the model, Favorites go, and a search with no
     // match says so with one way out.
     await open();
-    await typeInto(page, search, '007 batch');
+    await fillInto(page, search, '007 batch');
     await waitForShown(page, '1 model matches');
     await rowOf('Sample batch 007', secondConnectionName).waitFor({ state: 'visible' });
     assert.equal(await heading('Favorites').count(), 0, 'Favorites are hidden while searching.');
@@ -4103,9 +4124,10 @@ async function checkBotEditorModelPicker(page, width, theme, fixture) {
     await trigger(`Model: Sample large model · High, ${thirdConnectionName}`).waitFor({ state: 'visible', timeout: 10000 });
     await capture('bot-editor-model-picker-chosen');
 
+    const savesBefore = fixture.saves().length;
     await pointer(page.getByRole('button', { name: /^Save changes/ }));
     const deadline = Date.now() + 10000;
-    while (fixture.saves().length === 0 && Date.now() < deadline) {
+    while (fixture.saves().length === savesBefore && Date.now() < deadline) {
         await page.waitForTimeout(100);
     }
     const saved = fixture.saves().at(-1);
