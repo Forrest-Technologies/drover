@@ -94,11 +94,6 @@ const lookStates = [
     'Rest', 'Thinking', 'Writing', 'Tool', 'Waiting', 'Idle', 'Failed',
     'Talking', 'Yes', 'No', 'Excited', 'Curious', 'Sorry',
 ];
-const lookStateWords = {
-    Rest: '', Thinking: ', thinking', Writing: ', writing', Tool: ', running a tool', Waiting: ', waiting', Idle: ', idle',
-    Failed: ', failed', Talking: ', talking', Yes: ', nodding', No: ', shaking its head', Excited: ', excited',
-    Curious: ', curious', Sorry: ', sorry',
-};
 const sheetColours = [[200, 40, 40], [40, 160, 60], [40, 80, 200], [220, 180, 40]];
 const sampleSheet = {
     frameWidth: 16,
@@ -1595,31 +1590,42 @@ try {
                     }
                     assert(lookPictureReads > 0, 'the client reads the sheet itself, as it must on a device');
                     await new Promise(resolve => setTimeout(resolve, 500));
-                    // Each state's head is drawn from its own pose, wherever that pose is in the sheet.
-                    for (const state of lookStates) {
-                        const drawn = await lookHeadColour(page, state);
-                        const pose = sheetColours[sampleSheet.states[state][0].frame];
-                        if (!nearColour(drawn, pose)) {
-                            await page.screenshot({ path: path.join(pictures, `${name}-failed-${width}-${theme}.png`) });
-                            await fs.writeFile(path.join(pictures, `${name}-failed-${width}-${theme}.txt`),
-                                await page.locator('body').ariaSnapshot());
-                        }
-                        assert(nearColour(drawn, pose),
-                            `${state} at ${width}px in ${theme} is drawn as rgb(${drawn}), not its own pose rgb(${pose})`);
+                    // Each state's head is drawn from its own pose, wherever that pose is in the sheet. The heads are
+                    // found by their colour on the canvas itself, on a screen tall enough to show them all.
+                    await page.setViewportSize({ width, height: 2400 });
+                    await page.waitForTimeout(800);
+                    const still = await lookHeads(page);
+                    const expected = lookStates.map(state => sampleSheet.states[state][0].frame);
+                    if (still.map(head => head.pose).join() !== expected.join()) {
+                        await page.screenshot({ path: path.join(pictures, `${name}-failed-${width}-${theme}.png`) });
                     }
+                    assert.deepEqual(still.map(head => head.pose), expected,
+                        `at ${width}px in ${theme} each state's head is drawn from its own pose, in the order the card shows them`);
                     if (theme === 'dark') {
                         // With motion wanted, one pose becomes the next: between the two poses of Talking the head is
-                        // drawn in colours that are neither, which a head that swapped pictures never is.
+                        // drawn in colours that are neither, which a head that swapped pictures never is. The other
+                        // heads hold one pose, so they say where the Talking head is.
                         await page.emulateMedia({ reducedMotion: 'no-preference' });
                         await page.reload();
                         await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
                         await page.getByRole('button', { name: 'Play Talking again', exact: true }).waitFor({ state: 'attached' });
+                        const talking = lookStates.indexOf('Talking');
                         const [from, to] = sampleSheet.states.Talking.map(key => sheetColours[key.frame]);
+                        let place = null;
+                        const placeDeadline = Date.now() + 15000;
+                        while (place === null && Date.now() < placeDeadline) {
+                            await page.waitForTimeout(250);
+                            const rest = (await lookHeads(page))[0];
+                            if (rest?.pose === expected[0]) {
+                                place = { x: still[talking].x, y: still[talking].y + rest.y - still[0].y };
+                            }
+                        }
+                        assert(place, `the heads are drawn at ${width}px with motion wanted`);
                         const seen = [];
                         const movingDeadline = Date.now() + 15000;
                         while (Date.now() < movingDeadline
-                            && !(seen.some(colour => !nearColour(colour, from) && !nearColour(colour, to)) && seen.length >= 12)) {
-                            seen.push(await lookHeadColour(page, 'Talking'));
+                            && !(seen.length >= 12 && seen.some(colour => !nearColour(colour, from) && !nearColour(colour, to)))) {
+                            seen.push(await colourAt(page, place.x, place.y));
                         }
                         const between = seen.filter(colour => !nearColour(colour, from) && !nearColour(colour, to));
                         assert(between.length > 0,
@@ -1633,8 +1639,9 @@ try {
                         await page.reload();
                         await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
                         await page.getByRole('button', { name: 'Play Talking again', exact: true }).waitFor({ state: 'attached' });
-                        await new Promise(resolve => setTimeout(resolve, 1000));
                     }
+                    await page.setViewportSize({ width, height: 1000 });
+                    await page.waitForTimeout(1000);
                 }
                 if (['bot-look-ready', 'bot-look-chooser', 'bot-look-missing', 'bot-look-blocked'].includes(name)) {
                     try {
@@ -2404,25 +2411,69 @@ function flatSheetPng(colours, cell) {
     ]);
 }
 
-// The colour drawn at the middle of a state's head in the Look card's preview, read from the canvas itself. The head
-// is named by its state in the card, and by the bot and its state once its sheet is read.
-async function lookHeadColour(page, state) {
-    const head = page.getByRole('img', { name: new RegExp(`^${state}, \\d+ frames?$|animated look${lookStateWords[state]}$`) }).first();
-    await head.waitFor({ state: 'attached', timeout: 10000 });
-    // The canvas is scrolled by the wheel, as a person scrolls it. Scrolling the element itself would move only its
-    // box in the tree beside the canvas, and the box would no longer stand where the head is drawn.
-    const view = page.viewportSize();
-    let box = await head.boundingBox();
-    for (let tries = 0; box && tries < 6 && (box.y < 0 || box.y + box.height > view.height); tries++) {
-        await page.mouse.move(view.width / 2, view.height / 2);
-        await page.mouse.wheel(0, box.y + (box.height / 2) - (view.height / 2));
-        await page.waitForTimeout(400);
-        box = await head.boundingBox();
+// The heads of the Look card's preview as the canvas draws them, in reading order: each is a disc of one of the sample
+// sheet's flat colours, and nothing else on the screen is. The boxes of the tree beside the canvas are not used, because
+// a box whose ancestor moved can be stale.
+async function lookHeads(page) {
+    const shot = (await page.screenshot()).toString('base64');
+    const reader = await page.context().newPage();
+    try {
+        await reader.setContent('<canvas id="c"></canvas>');
+        return await reader.evaluate(async ([base64, colours]) => {
+            const image = new Image();
+            await new Promise((resolve, reject) => {
+                image.onload = resolve;
+                image.onerror = () => reject(new Error('A screenshot could not be decoded.'));
+                image.src = `data:image/png;base64,${base64}`;
+            });
+            const canvas = document.getElementById('c');
+            [canvas.width, canvas.height] = [image.width, image.height];
+            const context = canvas.getContext('2d');
+            context.drawImage(image, 0, 0);
+            const pixels = context.getImageData(0, 0, image.width, image.height).data;
+            // Every eighth pixel is enough to find a disc 96 across. Points of one colour that touch are one head.
+            const step = 8;
+            const [across, down] = [Math.floor(image.width / step), Math.floor(image.height / step)];
+            const poseAt = (column, row) => {
+                const at = (((row * step) * image.width) + (column * step)) * 4;
+                return colours.findIndex(colour => colour.every((channel, index) => Math.abs(pixels[at + index] - channel) <= 12));
+            };
+            const seen = new Uint8Array(across * down);
+            const heads = [];
+            for (let row = 0; row < down; row++) {
+                for (let column = 0; column < across; column++) {
+                    const pose = poseAt(column, row);
+                    if (pose < 0 || seen[(row * across) + column]) { continue; }
+                    const open = [[column, row]];
+                    seen[(row * across) + column] = 1;
+                    let [sumX, sumY, count] = [0, 0, 0];
+                    while (open.length > 0) {
+                        const [x, y] = open.pop();
+                        sumX += x; sumY += y; count++;
+                        for (const [nextX, nextY] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+                            if (nextX >= 0 && nextY >= 0 && nextX < across && nextY < down
+                                && !seen[(nextY * across) + nextX] && poseAt(nextX, nextY) === pose) {
+                                seen[(nextY * across) + nextX] = 1;
+                                open.push([nextX, nextY]);
+                            }
+                        }
+                    }
+                    if (count >= 40) {
+                        heads.push({ pose, x: Math.round(sumX / count * step), y: Math.round(sumY / count * step) });
+                    }
+                }
+            }
+            // Heads in one row of the card stand within half a head of each other.
+            return heads.sort((one, other) => Math.abs(one.y - other.y) > 48 ? one.y - other.y : one.x - other.x);
+        }, [shot, sheetColours]);
+    } finally {
+        await reader.close();
     }
-    assert(box && box.y >= 0 && box.y + box.height <= view.height, `the ${state} head is on the screen`);
-    const dot = await page.screenshot({
-        clip: { x: Math.floor(box.x + (box.width / 2)), y: Math.floor(box.y + (box.height / 2)), width: 1, height: 1 },
-    });
+}
+
+// The colour of one pixel of the canvas.
+async function colourAt(page, x, y) {
+    const dot = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
     // One pixel of an 8 bit PNG: its data is a filter byte and then the pixel, and with no pixel beside it every
     // filter leaves the pixel as it is.
     let [at, data] = [8, []];
