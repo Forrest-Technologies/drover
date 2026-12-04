@@ -47,6 +47,35 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
     }
 
     [Fact]
+    public async Task A_live_sample_can_try_a_live_model_and_voice_before_it_is_chosen()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var connection = await CreateConnection(client, alice.SpaceId);
+        await SeedModels(
+            alice.SpaceId,
+            alice.UserId,
+            connection.Id,
+            ("preview", new ModelCapabilities { RealtimeVoice = true }),
+            ("other", new ModelCapabilities { RealtimeVoice = true }),
+            ("speaker", new ModelCapabilities { TextToSpeech = true }));
+        var path = $"{Space(alice.SpaceId)}/voice";
+        (await client.Put($"{path}/settings", new VoiceSettingsRequest(null, null, new VoiceChoiceBody(connection.Id, "preview", "sage")))).EnsureSuccessStatusCode();
+
+        var refused = await client.Post($"{path}/live-sample", new LiveSampleRequest(connection.Id, "speaker"));
+        var pending = client.Post($"{path}/live-sample", new LiveSampleRequest(connection.Id, "other", "ash"));
+        await WaitFor(() => !Speech.Calls.IsEmpty);
+        var call = Speech.Calls.Single();
+        call.Does(new RealtimeAudioOut(new byte[] { 1, 2 }), new RealtimeBotSaid("Voice sample."));
+
+        using var response = await pending.WaitAsync(Patience, Token);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest, "speaker is not marked as holding live calls");
+        call.Options.Model.Should().Be("other");
+        call.Options.Voice.Should().Be("ash");
+    }
+
+    [Fact]
     public async Task A_call_with_a_bot_that_has_its_own_live_voice_uses_it_instead_of_the_spaces()
     {
         var alice = await SeedPerson("alice");

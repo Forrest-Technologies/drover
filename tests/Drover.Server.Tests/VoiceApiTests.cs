@@ -302,6 +302,26 @@ public sealed class VoiceApiTests(PostgresServer postgres) : VoiceTestBase(postg
     }
 
     [Fact]
+    public async Task A_sample_can_try_a_model_of_the_space_before_it_is_chosen_and_only_one_marked_for_reading_aloud()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var seeded = await SeedBotWithSpeech(client, alice.SpaceId, alice.UserId);
+        await SeedModels(alice.SpaceId, alice.UserId, seeded.Connection.Id, ("tts-2", new ModelCapabilities { TextToSpeech = true }));
+        var path = $"{Space(alice.SpaceId)}/voice/speak";
+
+        var tried = await client.Post(path, new SpeakRequest(Text: "Good morning.", Voice: "verse", ConnectionId: seeded.Connection.Id, Model: "tts-2"));
+        var unmarked = await client.Post(path, new SpeakRequest(Text: "Good morning.", ConnectionId: seeded.Connection.Id, Model: "realtime-1"));
+        var onMessage = await client.Post(path, new SpeakRequest(MessageId: Guid.CreateVersion7(), ConnectionId: seeded.Connection.Id, Model: "tts-2"));
+
+        (await tried.Content.ReadAsStringAsync(Token)).Should().Be("[mp3:verse:Good morning.]");
+        Speech.Spoken.Should().ContainSingle().Which.Request.Model.Should().Be("tts-2");
+        unmarked.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await Sentence(unmarked)).Should().Be("That model is not marked as reading aloud. Mark it under Models first.");
+        onMessage.StatusCode.Should().Be(HttpStatusCode.BadRequest, "a message is read in the voice it was written in");
+    }
+
+    [Fact]
     public async Task A_message_in_another_persons_private_conversation_or_another_space_is_not_found()
     {
         var alice = await SeedPerson("alice");

@@ -18,7 +18,7 @@ public sealed class VoiceSectionView : EditorPart
 
     private readonly Link connect = new() { Text = VoiceWords.ConnectOne, Address = Addresses.Models };
 
-    private readonly Dictionary<VoiceSlot, (StackPanel Row, Select Model, Select Voice)> rows = [];
+    private readonly Dictionary<VoiceSlot, (StackPanel Row, Select Model, Select Voice, IconButton Sample)> rows = [];
 
     #endregion
 
@@ -42,12 +42,23 @@ public sealed class VoiceSectionView : EditorPart
         {
             var model = new Select().OnChanged(Quiet, async value => await part.ChooseModel(slot, value));
             var voice = new Select().OnChanged(Quiet, value => part.ChooseVoice(slot, value));
+            var sample = new IconButton { Icon = IconName.Play, Label = part.SampleLabel(slot), VerticalAlignment = VerticalAlignment.Bottom };
+            sample.Click += async (_, _) => await part.PlaySample(slot);
             AutomationProperties.SetAutomationId(model, $"BotVoice{slot}Model");
             AutomationProperties.SetAutomationId(voice, $"BotVoice{slot}Voice");
+            AutomationProperties.SetAutomationId(sample, $"BotVoice{slot}Sample");
+
+            // The voice and the button that plays it share a line, as they do on the Voice page.
+            var hearing = new Grid { ColumnSpacing = Tokens.Number("DvSpace2") };
+            hearing.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+            hearing.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            Grid.SetColumn(sample, 1);
+            hearing.Children.Add(voice);
+            hearing.Children.Add(sample);
             var row = new StackPanel { Spacing = Tokens.Number("DvSpace2") };
             row.Children.Add(model);
-            row.Children.Add(voice);
-            rows[slot] = (row, model, voice);
+            row.Children.Add(hearing);
+            rows[slot] = (row, model, voice, sample);
             Parts.Add(row);
         }
     }
@@ -67,7 +78,7 @@ public sealed class VoiceSectionView : EditorPart
         connect.Shown(part.NothingToChoose);
         var shown = part.Rows;
 
-        foreach (var (slot, (row, model, voice)) in rows)
+        foreach (var (slot, (row, model, voice, sample)) in rows)
         {
             var wanted = shown.FirstOrDefault(candidate => candidate.Slot == slot);
             row.Shown(wanted is not null);
@@ -82,6 +93,9 @@ public sealed class VoiceSectionView : EditorPart
             voice.Label = wanted.VoiceTitle;
             voice.Show(wanted.Voices, wanted.Voice);
             voice.Shown(wanted.Voices.Count > 0);
+            sample.Shown(wanted.CanSample);
+            sample.Icon = part.SamplePlaying(slot) ? IconName.Stop : IconName.Play;
+            sample.Label = part.SampleLabel(slot);
         }
     }
 

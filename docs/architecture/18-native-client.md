@@ -984,7 +984,8 @@ loudspeaker, a clock the test moves, and for the call a scripted socket through 
 - `VoiceSettingsViewModel` is the Voice page (`Pages/Voice`).
 - `VoiceSectionViewModel` is the Voice section of the bot editor (`Pages/Bots/Parts/VoiceSectionView`): the
   space's voice first, then the models the space's connections offer for reading aloud and for live calls, and the
-  voices of a model the bot chose. The choice is part of the draft and is saved with the bot.
+  voices of a model the bot chose, each with a sample through `ReadAloudViewModel`. The choice is part of the draft
+  and is saved with the bot.
 
 **Checks.** `scripts/check-native-voice.mjs` runs the published browser build under the server's policy in
 Chromium with its fake microphone (`--use-fake-device-for-media-stream --use-fake-ui-for-media-stream`): it records

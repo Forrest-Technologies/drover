@@ -197,7 +197,7 @@ public sealed class VoiceService(
             return new VoiceProblem(VoiceProblemKind.Invalid, "Send the recording as WebM, WAV, MP4, MP3 or Ogg audio.");
         }
 
-        var prepared = await PrepareSlot(VoiceSlot.Listen, spaceId, userId, cancellationToken);
+        var (prepared, _) = await PrepareSlot(VoiceSlot.Listen, spaceId, userId, null, cancellationToken);
 
         if (prepared is null)
         {
@@ -261,11 +261,20 @@ public sealed class VoiceService(
         string? text,
         string? voice,
         string? format,
+        Guid? connectionId,
+        string? model,
         CancellationToken cancellationToken)
     {
         if (messageId is null == string.IsNullOrWhiteSpace(text))
         {
             return new VoiceProblem(VoiceProblemKind.Invalid, "Name a message to read aloud, or send text, not both.");
+        }
+
+        var trying = connectionId is { } tried ? new VoiceChoice(tried, model ?? string.Empty, null) : null;
+
+        if (trying is not null && messageId is not null || model is not null && trying is null)
+        {
+            return new VoiceProblem(VoiceProblemKind.Invalid, "A model to try reads a sample text, named with its connection.");
         }
 
         if (format is not null && SpeechFormats.Parse(format) is null)
@@ -284,11 +293,23 @@ public sealed class VoiceService(
                 var message = messageId is { } id ? await services.GetRequiredService<MessageRepository>().FindMessage(id, cancellationToken) : null;
                 var words = messageId is null ? text!.Trim() : message is null ? null : SpeechText.Plain(TextOf(message));
                 var loaded = await Load(services, spaceId, cancellationToken);
+                if (trying is not null)
+                {
+                    return FindProblem(VoiceSlot.Speak, trying, loaded) is { } refused
+                        ? (Words: words, Call: null, Problem: refused)
+                        : (Words: words, Call: await Prepare(services, Find(VoiceSlot.Speak, trying.ConnectionId, trying.Model, loaded)!, null, spaceId, cancellationToken), Problem: (string?)null);
+                }
+
                 var bot = message?.AuthorBotId is { } author ? await services.GetRequiredService<BotRepository>().FindBot(author, cancellationToken) : null;
                 var pick = VoiceChoices.Resolve(VoiceSlot.Speak, loaded.Settings, loaded.Sources, server, bot?.Voice);
-                return (Words: words, Call: pick is null ? null : await Prepare(services, pick.Candidate, pick.Voice, spaceId, cancellationToken));
+                return (Words: words, Call: pick is null ? null : await Prepare(services, pick.Candidate, pick.Voice, spaceId, cancellationToken), Problem: (string?)null);
             },
             cancellationToken);
+
+        if (read.Problem is { } problem)
+        {
+            return new VoiceProblem(VoiceProblemKind.Invalid, problem);
+        }
 
         if (read.Words is null)
         {
@@ -431,9 +452,23 @@ public sealed class VoiceService(
 
     #region Live Samples
 
-    public async Task<VoiceOutcome<byte[]>> SampleLive(Guid spaceId, Guid userId, CancellationToken cancellationToken)
+    /// <summary>
+    /// A short sample of the space's live voice, or of <paramref name="trying"/>: a live model of the space and its
+    /// voice, heard before it is chosen for the space or a bot.
+    /// </summary>
+    public async Task<VoiceOutcome<byte[]>> SampleLive(Guid spaceId, Guid userId, VoiceChoice? trying, CancellationToken cancellationToken)
     {
-        var call = await PrepareSlot(VoiceSlot.Live, spaceId, userId, cancellationToken);
+        if (trying is not null && (trying.Voice is { Length: > MaxVoiceLength } || trying.Voice?.Any(char.IsControl) == true))
+        {
+            return new VoiceProblem(VoiceProblemKind.Invalid, "That is not a voice name.");
+        }
+
+        var (call, problem) = await PrepareSlot(VoiceSlot.Live, spaceId, userId, trying, cancellationToken);
+        if (problem is not null)
+        {
+            return new VoiceProblem(VoiceProblemKind.Invalid, problem);
+        }
+
         if (call is null)
         {
             return new VoiceProblem(VoiceProblemKind.NotReady, "A live sample needs a live voice model. Connect one under Models.");
@@ -963,13 +998,27 @@ public sealed class VoiceService(
         VoiceChoices.Candidates(slot, loaded.Sources, server)
             .FirstOrDefault(candidate => candidate.ConnectionId == connectionId && candidate.Model == model);
 
-    private async Task<PreparedCall?> PrepareSlot(VoiceSlot slot, Guid spaceId, Guid userId, CancellationToken cancellationToken) =>
-        await scopes.For(spaceId, userId).Transact(
+    // The model the slot uses, or the one being tried when it is a model of the space marked for the slot.
+    private async Task<(PreparedCall? Call, string? Problem)> PrepareSlot(
+        VoiceSlot slot,
+        Guid spaceId,
+        Guid userId,
+        VoiceChoice? trying,
+        CancellationToken cancellationToken) =>
+        await scopes.For(spaceId, userId).Transact<(PreparedCall?, string?)>(
             async services =>
             {
                 var loaded = await Load(services, spaceId, cancellationToken);
+
+                if (trying is not null)
+                {
+                    return FindProblem(slot, trying, loaded) is { } problem
+                        ? (null, problem)
+                        : (await Prepare(services, Find(slot, trying.ConnectionId, trying.Model, loaded)!, trying.Voice, spaceId, cancellationToken), null);
+                }
+
                 var pick = VoiceChoices.Resolve(slot, loaded.Settings, loaded.Sources, server);
-                return pick is null ? null : await Prepare(services, pick.Candidate, pick.Voice, spaceId, cancellationToken);
+                return (pick is null ? null : await Prepare(services, pick.Candidate, pick.Voice, spaceId, cancellationToken), null);
             },
             cancellationToken);
 

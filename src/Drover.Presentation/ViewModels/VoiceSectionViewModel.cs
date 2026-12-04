@@ -16,6 +16,9 @@ public sealed record BotVoiceRow(VoiceSlot Slot, string Title, string VoiceTitle
 
     public string Voice { get; init; } = string.Empty;
 
+    /// <summary>True where a sample of what the row would sound like can be played on this device.</summary>
+    public bool CanSample { get; init; }
+
     #endregion
 }
 
@@ -25,9 +28,20 @@ public sealed record BotVoiceRow(VoiceSlot Slot, string Title, string VoiceTitle
 /// live call, or keep the space's voice. The choice is held in the draft until the editor's save; what writes down a
 /// person's words stays the space's.
 /// </summary>
-public sealed class VoiceSectionViewModel(BotEditorViewModel editor, DroverApi api, ILogger<BotEditorViewModel> logger)
+public sealed class VoiceSectionViewModel(
+    BotEditorViewModel editor,
+    DroverApi api,
+    ReadAloudViewModel reader,
+    IAudioPlayback playback,
+    ILogger<BotEditorViewModel> logger)
 {
     #region Private Fields
+
+    private const string SpeakSampleKey = "bot-voice-sample";
+
+    private const string LiveSampleKey = "bot-live-voice-sample";
+
+    private bool listening;
 
     private readonly Dictionary<(Guid Connection, string Model), IReadOnlyList<VoiceOptionResponse>> voices = [];
 
@@ -64,6 +78,12 @@ public sealed class VoiceSectionViewModel(BotEditorViewModel editor, DroverApi a
     /// <summary>Reads what the space can speak with, and the voices of the models the bot chose. The editor works without them.</summary>
     public async Task Load()
     {
+        if (!listening)
+        {
+            reader.PropertyChanged += ReaderChanged;
+            listening = true;
+        }
+
         (Options, LoadProblem) = (null, null);
         editor.Notify();
 
@@ -99,6 +119,50 @@ public sealed class VoiceSectionViewModel(BotEditorViewModel editor, DroverApi a
         editor.Edit(draft => Keep(draft, slot, chosen));
         await ListVoices(chosen);
         editor.Notify();
+    }
+
+    public bool SamplePlaying(VoiceSlot slot) => reader.Playing == (slot is VoiceSlot.Live ? LiveSampleKey : SpeakSampleKey);
+
+    public string SampleLabel(VoiceSlot slot) => (slot, SamplePlaying(slot)) switch
+    {
+        (VoiceSlot.Live, true) => VoiceWords.StopLiveSample,
+        (VoiceSlot.Live, false) => VoiceWords.PlayLiveSample,
+        (_, true) => VoiceWords.StopSample,
+        _ => VoiceWords.PlaySample,
+    };
+
+    /// <summary>Plays what the row would sound like, the bot's own choice before it is saved or the space's, or stops it.</summary>
+    public Task PlaySample(VoiceSlot slot)
+    {
+        if (Rows.FirstOrDefault(row => row.Slot == slot) is not { CanSample: true } row)
+        {
+            return Task.CompletedTask;
+        }
+
+        var chosen = Chosen(slot);
+        var voice = row.Voice.Length > 0 ? row.Voice : null;
+        return slot is VoiceSlot.Live
+            ? reader.PressLiveSample(LiveSampleKey, chosen is { Model: { } live } ? new LiveSampleRequest(chosen.ConnectionId, live, voice) : null)
+            : reader.Press(SpeakSampleKey, new SpeakRequest(
+                Text: VoiceWords.SampleText,
+                Voice: voice,
+                ConnectionId: chosen?.ConnectionId,
+                Model: chosen?.Model));
+    }
+
+    /// <summary>The editor is left: a sample still playing stops, and the player is no longer listened to.</summary>
+    public void Leave()
+    {
+        if (listening)
+        {
+            reader.PropertyChanged -= ReaderChanged;
+            listening = false;
+        }
+
+        if (reader.Playing is SpeakSampleKey or LiveSampleKey)
+        {
+            reader.Stop();
+        }
     }
 
     public void ChooseVoice(VoiceSlot slot, string voice)
@@ -183,10 +247,13 @@ public sealed class VoiceSectionViewModel(BotEditorViewModel editor, DroverApi a
             Model = value,
             Voices = chosen is null ? [] : voiceOptions,
             Voice = chosen is null ? string.Empty : chosen.Voice ?? (voiceOptions is [var first, ..] ? first.Value : string.Empty),
+            CanSample = playback.IsAvailable && (chosen is not null || filled.Selected is not null),
         };
     }
 
     private static string Value(Guid connection, string model) => $"{connection}|{model}";
+
+    private void ReaderChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs change) => editor.Notify();
 
     private static VoiceChoiceBody Read(string value)
     {

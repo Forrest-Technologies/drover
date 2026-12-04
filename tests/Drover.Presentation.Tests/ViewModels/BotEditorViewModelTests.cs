@@ -2782,6 +2782,14 @@ public sealed class BotEditorViewModelTests : ViewModelTest
         editor.Dirty.Should().BeTrue();
         editor.Summary(BotEditorViewModel.VoiceSection).Should().Be("Reads aloud with sample-tts");
         part.Rows[1].Model.Should().Be(VoiceSectionViewModel.SpaceValue, "live calls still follow the space");
+        Server.AnswerBytes("POST", $"{space}/voice/speak", [1, 2, 3], "audio/mpeg");
+        part.Rows[0].CanSample.Should().BeTrue();
+        part.SampleLabel(VoiceSlot.Speak).Should().Be("Play a sample");
+        await part.PlaySample(VoiceSlot.Speak);
+        Server.Sent("POST", $"{space}/voice/speak").Should().ContainSingle().Which.Should()
+            .Contain($"\"connectionId\":\"{connectionId}\"").And.Contain("\"model\":\"sample-tts\"").And.Contain("\"voice\":\"sample-ash\"",
+                "the sample is of the choice before it is saved");
+
         await editor.Save();
         Server.Sent("PUT", $"{bot}/definition").Should().ContainSingle().Which.Should()
             .Contain($"\"voice\":{{\"speak\":{{\"connectionId\":\"{connectionId}\",\"model\":\"sample-tts\",\"voice\":\"sample-ash\"}},\"live\":null}}");

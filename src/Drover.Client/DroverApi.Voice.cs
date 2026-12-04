@@ -54,8 +54,9 @@ public sealed partial class DroverApi
     public Task<HttpResponseMessage> Speak(Guid spaceId, SpeakRequest speak, CancellationToken cancellationToken = default) =>
         PostAudio($"{Space(spaceId)}/voice/speak", JsonContent.Create(speak, options: json), cancellationToken);
 
-    public Task<HttpResponseMessage> SampleLive(Guid spaceId, CancellationToken cancellationToken = default) =>
-        PostAudio($"{Space(spaceId)}/voice/live-sample", null, cancellationToken);
+    /// <summary>A short sample of a live voice: the space's own, or <paramref name="choice"/> before it is saved.</summary>
+    public Task<HttpResponseMessage> SampleLive(Guid spaceId, LiveSampleRequest? choice = null, CancellationToken cancellationToken = default) =>
+        PostAudio($"{Space(spaceId)}/voice/live-sample", choice is null ? null : JsonContent.Create(choice, options: json), cancellationToken);
 
     private async Task<HttpResponseMessage> PostAudio(string path, HttpContent? content, CancellationToken cancellationToken)
     {

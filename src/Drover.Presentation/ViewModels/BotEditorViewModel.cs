@@ -75,7 +75,14 @@ public sealed partial class BotEditorViewModel : ObservableObject
 
     #region Constructors
 
-    public BotEditorViewModel(DroverApi api, SessionState session, Navigator navigator, ToastService toasts, ILogger<BotEditorViewModel> logger)
+    public BotEditorViewModel(
+        DroverApi api,
+        SessionState session,
+        Navigator navigator,
+        ToastService toasts,
+        ReadAloudViewModel reader,
+        IAudioPlayback playback,
+        ILogger<BotEditorViewModel> logger)
     {
         (this.api, this.session, this.navigator, this.toasts, this.logger) = (api, session, navigator, toasts, logger);
         ModelPart = new(this);
@@ -84,7 +91,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
         RulesPart = new(this, api, session, logger);
         RoutinesPart = new(this, api, session, logger);
         SandboxPart = new(this);
-        VoicePart = new(this, api, logger);
+        VoicePart = new(this, api, reader, playback, logger);
     }
 
     #endregion
@@ -438,6 +445,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
     public void Close()
     {
         closed = true;
+        VoicePart.Leave();
 
         if (navigator.Leaving == ConfirmLeaving)
         {

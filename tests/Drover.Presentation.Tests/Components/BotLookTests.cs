@@ -226,7 +226,7 @@ public sealed class BotLookTests : WorkspaceTest
     private BotEditorViewModel NewEditor(DroverApi api, BotSummary bot)
     {
         AnswerEditor(bot);
-        return new(api, Session, Navigator, Toasts, NullLogger<BotEditorViewModel>.Instance);
+        return BotEditors.Make(api, Session, Navigator, Toasts);
     }
 
     private void AnswerEditor(BotSummary bot)
