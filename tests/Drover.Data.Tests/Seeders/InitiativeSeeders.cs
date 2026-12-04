@@ -32,3 +32,26 @@ public sealed class BotPlanSeeder : PlainSeeder<BotPlan>
 
     #endregion
 }
+
+
+public sealed class OutreachItemSeeder : PlainSeeder<OutreachItem>
+{
+    #region Properties
+
+    public override bool ForOnePersonOnly => true;
+
+    #endregion
+
+    #region Row Values
+
+    protected override Dictionary<string, object?> Columns(SeedRow seed) => new()
+    {
+        ["id"] = Guid.CreateVersion7(),
+        ["bot_id"] = seed.Parent("bots"),
+        ["kind"] = "heads_up",
+        ["text"] = "Your review is at ten.",
+        ["fingerprint"] = new string('a', 64),
+    };
+
+    #endregion
+}

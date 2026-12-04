@@ -12,7 +12,7 @@ namespace Drover.Contracts.Threads;
 /// edited their message, or asked for another reply. It holds the id of every version, oldest first, this one among
 /// them. The conversation shows one version of each place; showing another is asked of the server.
 /// <see cref="Reactions"/> is how each reaction key stands on the message, in reaction key order, when the server
-/// filled it in.
+/// filled it in. <see cref="Outreach"/> is set on a message the bot wrote on its own, to the person it is shown to.
 /// </summary>
 public sealed record MessageResponse(
     Guid Id,
@@ -32,7 +32,8 @@ public sealed record MessageResponse(
     bool Edited = false,
     Guid? AuthorUserId = null,
     RuleSuggestionResponse? Suggestion = null,
-    IReadOnlyList<ReactionSummary>? Reactions = null);
+    IReadOnlyList<ReactionSummary>? Reactions = null,
+    OutreachResponse? Outreach = null);
 
 /// <summary>
 /// One part of a message. <see cref="Kind"/> names it (text, reasoning, source, tool_call, tool_result, handoff,

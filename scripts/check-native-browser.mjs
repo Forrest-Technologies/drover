@@ -11,6 +11,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const published = path.resolve(process.argv[2] ?? 'artifacts/native/wwwroot');
@@ -87,14 +88,21 @@ const sheetFileId = '0196f1a0-0000-7000-8000-0000000000c1';
 // How many times the client has read a bot's picture or sheet through its own requests.
 let lookPictureReads = 0;
 const lookPictureFileId = '0196f1a0-0000-7000-8000-0000000000c2';
+// The sample look: four poses in one sheet, two across, each one flat colour, so the colour a head is drawn in says
+// which pose it shows. Every state holds one pose but Talking, which goes from one pose to another and back.
+const lookStates = [
+    'Rest', 'Thinking', 'Writing', 'Tool', 'Waiting', 'Idle', 'Failed',
+    'Talking', 'Yes', 'No', 'Excited', 'Curious', 'Sorry',
+];
+const sheetColours = [[200, 40, 40], [40, 160, 60], [40, 80, 200], [220, 180, 40]];
 const sampleSheet = {
     frameWidth: 16,
     frameHeight: 16,
-    states: Object.fromEntries([
-        'Rest', 'Thinking', 'Writing', 'Tool', 'Waiting', 'Idle', 'Failed',
-        'Talking', 'Yes', 'No', 'Excited', 'Curious', 'Sorry',
-    ].map(state => [state, [{ frame: 0, milliseconds: 500 }]])),
+    states: Object.fromEntries(lookStates.map((state, index) => [state, state === 'Talking'
+        ? [{ frame: 3, milliseconds: 400 }, { frame: 0, milliseconds: 400 }]
+        : [{ frame: index % 4, milliseconds: 500 }]])),
 };
+const sampleSheetPng = flatSheetPng(sheetColours, 16);
 const connectionId = '0196f1a0-0000-7000-8000-000000000003';
 const modelSignInAttemptId = '0196f1a0-0000-7000-8000-000000000073';
 const fastConnectionId = '0196f1a0-0000-7000-8000-000000000013';
@@ -169,6 +177,9 @@ const initiative = {
     kinds: { morningBrief: true, headsUp: true, readyDraft: true },
     dreamApply: 'review',
     plan: initiativePlan,
+    // Today's brief found nothing worth saying, so the card says so.
+    lastBriefAt: new Date().toISOString(),
+    lastBriefSent: false,
 };
 const longBotInstructions = Array.from({ length: 45 }, (_, index) => `Sample instruction ${index + 1}.`).join('\n');
 // The picker fixture: three connections the person can use (the second with 120 models, to prove the one list needs no
@@ -236,6 +247,28 @@ const reactionMessages = [
         id: reactionPersonId, threadId: thread.id, position: 2, role: 'user',
         parts: [{ kind: 'text', text: 'Show me the plan.' }], createdAt: thread.lastActivityAt,
         authorUserId: person.userId, reactions: [],
+    },
+];
+// Messages a bot wrote on its own, as the server lists them: each carries what the person has said about it.
+const outreachDraftThreadId = '0196f1a0-0000-7000-8000-0000000000f9';
+const outreachMessages = [
+    {
+        id: '0196f1a0-0000-7000-8000-0000000000f1', threadId: thread.id, position: 1, role: 'assistant',
+        parts: [{ kind: 'text', text: 'Sample heads-up: the sample review moves to 3 pm.' }], createdAt: thread.lastActivityAt,
+        runPrincipalUserId: person.userId, reactions: [],
+        outreach: { kind: 'heads_up', state: 'sent', feedback: 'useful', draftThreadId: null },
+    },
+    {
+        id: '0196f1a0-0000-7000-8000-0000000000f2', threadId: thread.id, position: 2, role: 'assistant',
+        parts: [{ kind: 'text', text: 'Sample open loop: the sample report is still waiting on a reply.' }], createdAt: thread.lastActivityAt,
+        runPrincipalUserId: person.userId, reactions: [],
+        outreach: { kind: 'open_loop', state: 'sent', feedback: null, draftThreadId: null },
+    },
+    {
+        id: '0196f1a0-0000-7000-8000-0000000000f3', threadId: thread.id, position: 3, role: 'assistant',
+        parts: [{ kind: 'text', text: 'Sample draft: a reply to the sample report is ready for you to look at.' }], createdAt: thread.lastActivityAt,
+        runPrincipalUserId: person.userId, reactions: [],
+        outreach: { kind: 'draft_ready', state: 'sent', feedback: null, draftThreadId: outreachDraftThreadId },
     },
 ];
 const reactionOrder = ['love', 'good', 'bad', 'laugh', 'emphasis', 'question'];
@@ -576,6 +609,7 @@ const screens = [
     ['conversation-picker-answered-elsewhere', `/talk/${botId}`, 'Sample bot'],
     ['conversation-quick-replies', `/talk/${botId}`, 'Sample bot'],
     ['conversation-reactions', `/talk/${botId}`, 'Sample bot'],
+    ['conversation-outreach', `/talk/${botId}`, 'Sample bot'],
     ['conversation-reply', `/talk/${botId}`, 'Sample bot'],
     ['conversation-card-answer-quote', `/talk/${botId}`, 'Sample bot'],
     ['conversation-load-failed', `/talk/${botId}`, 'Sample bot'],
@@ -768,6 +802,8 @@ try {
             let cardAnsweredElsewhere = false;
             let reactionState = new Map();
             let reactionFailed = false;
+            let outreachAnswers = [];
+            let outreachStored = new Map();
             let heldRoute;
             let botCreates = 0;
             let acceptsBotRequests;
@@ -1156,7 +1192,8 @@ try {
                 }
                 else if (address.endsWith(`/files/${sheetFileId}`) || address.endsWith(`/files/${lookPictureFileId}`)) {
                     lookPictureReads++;
-                    await route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(samplePng, 'base64') });
+                    const picture = address.endsWith(`/files/${sheetFileId}`) ? sampleSheetPng : Buffer.from(samplePng, 'base64');
+                    await route.fulfill({ status: 200, contentType: 'image/png', body: picture });
                     return;
                 }
                 else if (address.endsWith(`/files/${sampleFile.id}/native-preview`)) {
@@ -1317,6 +1354,18 @@ try {
                     });
                     return;
                 }
+                else if (current === 'conversation-outreach' && /\/messages\/[0-9a-f-]+\/outreach\/(?:feedback|dismiss)$/.test(address)) {
+                    const sent = JSON.parse(route.request().postData() ?? '{}');
+                    outreachAnswers.push({ address, sent });
+                    const answered = outreachMessages.find(message => address.includes(`/messages/${message.id}/`));
+                    const stored = {
+                        ...answered.outreach,
+                        ...(outreachStored.get(answered.id) ?? {}),
+                        ...(address.endsWith('/dismiss') ? { state: 'dismissed' } : { feedback: sent.feedback ?? null }),
+                    };
+                    outreachStored.set(answered.id, stored);
+                    body = stored;
+                }
                 else if (current === 'conversation-reactions' && /\/messages\/[0-9a-f-]+\/reactions(?:\/[a-z]+)?$/.test(address)) {
                     const match = address.match(/\/messages\/([0-9a-f-]+)\/reactions(?:\/([a-z]+))?$/);
                     const messageId = match[1];
@@ -1382,6 +1431,8 @@ try {
                             ? (unusableRegenerateRequests > 0 ? unusableMessages.slice(0, 3) : unusableMessages)
                             : current === 'conversation-search' ? searchMessages
                                 : current === 'conversation-approval' ? approvalMessages
+                                : current === 'conversation-outreach'
+                                    ? outreachMessages.map(message => ({ ...message, outreach: outreachStored.get(message.id) ?? message.outreach }))
                                 : current === 'conversation-reactions'
                                     ? reactionMessages.map(message => ({ ...message, reactions: reactionState.get(message.id) ?? [] }))
                                     : messages;
@@ -1589,6 +1640,7 @@ try {
                 }
                 if (name === 'project' || name === 'project-member') { projectMoved = false; }
                 if (name === 'conversation-load-failed') { conversationLoadRequests = 0; }
+                if (name === 'conversation-outreach') { outreachAnswers = []; outreachStored = new Map(); }
                 if (name === 'conversation-reactions') {
                     reactionState = new Map();
                     reactionFailed = false;
@@ -1611,7 +1663,7 @@ try {
                     || name.startsWith('model-sign-in-') || name === 'bot-editor-model-picker'
                     || name === 'conversation-load-failed'
                     || name === 'conversation-picker' || name === 'conversation-quick-replies'
-                    || name === 'conversation-reactions' || name === 'conversation-card-answer-quote' || name === 'conversation-reply'
+                    || name === 'conversation-reactions' || name === 'conversation-outreach' || name === 'conversation-card-answer-quote' || name === 'conversation-reply'
                     || name === 'conversation-picker-answered-elsewhere' || name === 'conversation-approval' || name === 'conversation-form'
                     || Object.hasOwn(displayCalls, name)) {
                     // A fresh runtime, so the conversation reads from the start and meets the failed answer.
@@ -1668,6 +1720,67 @@ try {
                     }
                     assert(lookPictureReads > 0, 'the client reads the sheet itself, as it must on a device');
                     await new Promise(resolve => setTimeout(resolve, 500));
+                    // Each state's head is drawn from its own pose, wherever that pose is in the sheet. The heads are
+                    // found by their colour on the canvas itself, on a screen tall enough to show them all.
+                    const shownAt = (await lookHeads(page))[0]?.y ?? null;
+                    await page.setViewportSize({ width, height: 2400 });
+                    await page.waitForTimeout(800);
+                    const still = await lookHeads(page);
+                    const expected = lookStates.map(state => sampleSheet.states[state][0].frame);
+                    if (still.map(head => head.pose).join() !== expected.join()) {
+                        await page.screenshot({ path: path.join(pictures, `${name}-failed-${width}-${theme}.png`) });
+                    }
+                    assert.deepEqual(still.map(head => head.pose), expected,
+                        `at ${width}px in ${theme} each state's head is drawn from its own pose, in the order the card shows them`);
+                    if (theme === 'dark' && width === 1280) {
+                        // With motion wanted, one pose becomes the next: between the two poses of Talking the head is
+                        // drawn in colours that are neither, which a head that swapped pictures never is. The other
+                        // heads hold one pose, so they say where the Talking head is.
+                        await page.emulateMedia({ reducedMotion: 'no-preference' });
+                        await page.reload();
+                        await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+                        await page.getByRole('button', { name: 'Play Talking again', exact: true }).waitFor({ state: 'attached' });
+                        const talking = lookStates.indexOf('Talking');
+                        const [from, to] = sampleSheet.states.Talking.map(key => sheetColours[key.frame]);
+                        let place = null;
+                        const placeDeadline = Date.now() + 15000;
+                        while (place === null && Date.now() < placeDeadline) {
+                            await page.waitForTimeout(250);
+                            const rest = (await lookHeads(page))[0];
+                            if (rest?.pose === expected[0]) {
+                                place = { x: still[talking].x, y: still[talking].y + rest.y - still[0].y };
+                            }
+                        }
+                        assert(place, `the heads are drawn at ${width}px with motion wanted`);
+                        const seen = [];
+                        const movingDeadline = Date.now() + 15000;
+                        while (Date.now() < movingDeadline
+                            && !(seen.length >= 12 && seen.some(colour => !nearColour(colour, from) && !nearColour(colour, to)))) {
+                            seen.push(await colourAt(page, place.x, place.y));
+                        }
+                        const between = seen.filter(colour => !nearColour(colour, from) && !nearColour(colour, to));
+                        assert(between.length > 0,
+                            `Talking at ${width}px never showed one pose becoming the other: ${seen.map(colour => `rgb(${colour})`).join(' ')}`);
+                        for (const colour of between) {
+                            assert(colour.every((channel, index) =>
+                                channel >= Math.min(from[index], to[index]) - 12 && channel <= Math.max(from[index], to[index]) + 12),
+                                `Talking at ${width}px drew rgb(${colour}), which is not between its two poses`);
+                        }
+                        await page.emulateMedia({ reducedMotion: 'reduce' });
+                        await page.reload();
+                        await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+                        await page.getByRole('button', { name: 'Play Talking again', exact: true }).waitFor({ state: 'attached' });
+                    }
+                    await page.setViewportSize({ width, height: 1000 });
+                    await page.waitForTimeout(1000);
+                    // The card is put back where the page had it, so the picture of the scene shows the look.
+                    await page.mouse.move(width / 2, 500);
+                    for (let turn = 0; shownAt !== null && turn < 12; turn++) {
+                        const at = (await lookHeads(page))[0]?.y ?? null;
+                        if (at !== null && Math.abs(at - shownAt) <= 8) { break; }
+                        await page.mouse.wheel(0, at === null ? 300 : at - shownAt);
+                        await page.waitForTimeout(400);
+                    }
                 }
                 if (['bot-look-ready', 'bot-look-chooser', 'bot-look-missing', 'bot-look-blocked'].includes(name)) {
                     try {
@@ -1893,6 +2006,26 @@ try {
                     await page.getByText('Sample goal 45', { exact: true }).waitFor({ state: 'attached', timeout: 10000 });
                     assert.equal(await page.getByRole('button', { name: 'Show earlier entries', exact: true }).count(), 0);
                     assert.equal(await page.getByRole('button', { name: 'Show later entries', exact: true }).count(), 0);
+                    await page.getByText('Nothing needed you today', { exact: true }).waitFor({ state: 'attached', timeout: 10000 });
+                }
+                if (name === 'conversation-outreach') {
+                    const labels = page.locator('[aria-label="On its own"]');
+                    await labels.first().waitFor({ state: 'attached', timeout: 20000 });
+                    assert.equal(await labels.count(), 3, 'Each message the bot wrote on its own carries the small label.');
+                    assert.equal(await page.getByRole('button', { name: 'Stop reminding me about this topic', exact: true }).count(), 1,
+                        'Only the open loop offers to stop reminding.');
+                    await page.getByRole('link', { name: 'Open the draft', exact: true }).waitFor({ state: 'attached', timeout: 10000 });
+                    await page.screenshot({ path: path.join(pictures, `conversation-outreach-open-${width}-${theme}.png`) });
+                    await page.getByRole('button', { name: 'Ask for fewer messages like this', exact: true }).first().dispatchEvent('click');
+                    await page.getByRole('button', { name: 'Less of this, chosen. Press to take it back', exact: true })
+                        .waitFor({ state: 'attached', timeout: 10000 });
+                    await page.getByRole('button', { name: 'Not now: do not raise this again unless it changes', exact: true }).dispatchEvent('click');
+                    await page.getByText('Not raised again unless it changes', { exact: true }).waitFor({ state: 'attached', timeout: 10000 });
+                    assert.deepEqual(outreachAnswers.map(answer => answer.address.split('/outreach/')[1]), ['feedback', 'dismiss'],
+                        'Each press records one answer.');
+                    assert.equal(outreachAnswers[0].sent.feedback, 'less_of_this');
+                    assert.equal(outreachAnswers[1].sent.stopReminding, false);
+                    await page.screenshot({ path: path.join(pictures, `conversation-outreach-answered-${width}-${theme}.png`) });
                 }
                 if (name === 'rule-checks-loading') {
                     await waitForShown(page, 'Loading rule checks.');
@@ -2405,6 +2538,119 @@ try {
 }
 
 // Browser Back and closing the tab both ask before unsaved edits are dropped, and neither asks once there are none.
+// A PNG of flat squares, two across, one for each colour: the sample animation sheet.
+function flatSheetPng(colours, cell) {
+    const across = 2;
+    const [width, height] = [across * cell, Math.ceil(colours.length / across) * cell];
+    const rows = Buffer.alloc(height * (1 + (width * 4)));
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            const colour = colours[(Math.floor(y / cell) * across) + Math.floor(x / cell)];
+            rows.set([...colour, 255], (y * (1 + (width * 4))) + 1 + (x * 4));
+        }
+    }
+    const crcTable = Array.from({ length: 256 }, (_, n) => {
+        let c = n;
+        for (let k = 0; k < 8; k++) { c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; }
+        return c >>> 0;
+    });
+    const chunk = (type, data) => {
+        const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+        let crc = 0xffffffff;
+        for (const byte of body) { crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8); }
+        const [length, check] = [Buffer.alloc(4), Buffer.alloc(4)];
+        length.writeUInt32BE(data.length);
+        check.writeUInt32BE((crc ^ 0xffffffff) >>> 0);
+        return Buffer.concat([length, body, check]);
+    };
+    const header = Buffer.alloc(13);
+    header.writeUInt32BE(width, 0);
+    header.writeUInt32BE(height, 4);
+    header.set([8, 6, 0, 0, 0], 8);
+    return Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        chunk('IHDR', header), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0)),
+    ]);
+}
+
+// The heads of the Look card's preview as the canvas draws them, in reading order: each is a disc of one of the sample
+// sheet's flat colours, and nothing else on the screen is. The boxes of the tree beside the canvas are not used, because
+// a box whose ancestor moved can be stale.
+async function lookHeads(page) {
+    const shot = (await page.screenshot()).toString('base64');
+    const reader = await page.context().newPage();
+    try {
+        await reader.setContent('<canvas id="c"></canvas>');
+        return await reader.evaluate(async ([base64, colours]) => {
+            const image = new Image();
+            await new Promise((resolve, reject) => {
+                image.onload = resolve;
+                image.onerror = () => reject(new Error('A screenshot could not be decoded.'));
+                image.src = `data:image/png;base64,${base64}`;
+            });
+            const canvas = document.getElementById('c');
+            [canvas.width, canvas.height] = [image.width, image.height];
+            const context = canvas.getContext('2d');
+            context.drawImage(image, 0, 0);
+            const pixels = context.getImageData(0, 0, image.width, image.height).data;
+            // Every eighth pixel is enough to find a disc 96 across. Points of one colour that touch are one head.
+            const step = 8;
+            const [across, down] = [Math.floor(image.width / step), Math.floor(image.height / step)];
+            const poseAt = (column, row) => {
+                const at = (((row * step) * image.width) + (column * step)) * 4;
+                return colours.findIndex(colour => colour.every((channel, index) => Math.abs(pixels[at + index] - channel) <= 12));
+            };
+            const seen = new Uint8Array(across * down);
+            const heads = [];
+            for (let row = 0; row < down; row++) {
+                for (let column = 0; column < across; column++) {
+                    const pose = poseAt(column, row);
+                    if (pose < 0 || seen[(row * across) + column]) { continue; }
+                    const open = [[column, row]];
+                    seen[(row * across) + column] = 1;
+                    let [sumX, sumY, count] = [0, 0, 0];
+                    while (open.length > 0) {
+                        const [x, y] = open.pop();
+                        sumX += x; sumY += y; count++;
+                        for (const [nextX, nextY] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+                            if (nextX >= 0 && nextY >= 0 && nextX < across && nextY < down
+                                && !seen[(nextY * across) + nextX] && poseAt(nextX, nextY) === pose) {
+                                seen[(nextY * across) + nextX] = 1;
+                                open.push([nextX, nextY]);
+                            }
+                        }
+                    }
+                    if (count >= 40) {
+                        heads.push({ pose, x: Math.round(sumX / count * step), y: Math.round(sumY / count * step) });
+                    }
+                }
+            }
+            // Heads in one row of the card stand within half a head of each other.
+            return heads.sort((one, other) => Math.abs(one.y - other.y) > 48 ? one.y - other.y : one.x - other.x);
+        }, [shot, sheetColours]);
+    } finally {
+        await reader.close();
+    }
+}
+
+// The colour of one pixel of the canvas.
+async function colourAt(page, x, y) {
+    const dot = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+    // One pixel of an 8 bit PNG: its data is a filter byte and then the pixel, and with no pixel beside it every
+    // filter leaves the pixel as it is.
+    let [at, data] = [8, []];
+    while (at < dot.length) {
+        const length = dot.readUInt32BE(at);
+        if (dot.toString('ascii', at + 4, at + 8) === 'IDAT') { data.push(dot.subarray(at + 8, at + 8 + length)); }
+        at += 12 + length;
+    }
+    return [...zlib.inflateSync(Buffer.concat(data)).subarray(1, 4)];
+}
+
+function nearColour(one, other) {
+    return one.every((channel, index) => Math.abs(channel - other[index]) <= 12);
+}
+
 // The accessible box of each composer button must stand where the button is drawn. The semantic tree and the canvas are
 // separate, so the check asks the canvas where the button is drawn: focusing a button draws its focus ring, and the
 // pixels that change between another, far away control being focused and the button being focused are the ring, found

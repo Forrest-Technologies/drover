@@ -3,7 +3,8 @@ namespace Drover.Native.Controls;
 /// <summary>
 /// A bot's character: a head in the bot's hue with a visor, built from the parts in <see cref="BotLook"/>. The
 /// visor is the state: dark at rest, a slow breath when thinking, steady when writing, a bright bar sweeping across
-/// when a tool runs, a pale red when failed. Each state is also said in words, in the avatar's name.
+/// when a tool runs, a pale red when failed. Each state is also said in words, in the avatar's name. A bot with an
+/// animated look shows that instead, moving with its state, wherever the bot is shown.
 /// </summary>
 public sealed class Avatar : ContentControl
 {
@@ -17,17 +18,9 @@ public sealed class Avatar : ContentControl
 
     private readonly Border pictureFrame = new();
 
-    private readonly Border sheetFrame = new();
-
-    private readonly Image sheetImage = new() { Stretch = Stretch.Fill };
-
-    private readonly TranslateTransform sheetShift = new();
+    private readonly AvatarSheetCanvas sheetCanvas = new();
 
     private string? failedImageUrl;
-
-    private string? failedSheetUrl;
-
-    private string? loadedSheetUrl;
 
     private string? loadedImageUrl;
 
@@ -35,15 +28,7 @@ public sealed class Avatar : ContentControl
 
     private string? readingSheetUrl;
 
-    private AvatarSheetClock? sheetClock;
-
-    private SpriteSheetPlayer? sheetPlayer;
-
-    private int sheetColumns;
-
-    private int sheetRows;
-
-    private bool sheetCutOut;
+    private bool showsSheet;
 
     private bool pictureCutOut;
 
@@ -57,16 +42,13 @@ public sealed class Avatar : ContentControl
         Content = canvas;
         pictureFrame.Child = picture;
         Pill.Round(pictureFrame);
-        sheetFrame.Child = sheetImage;
-        sheetFrame.Clip = new RectangleGeometry { Rect = new Rect(0, 0, Tokens.Number("DvAvatar32"), Tokens.Number("DvAvatar32")) };
-        sheetImage.RenderTransform = sheetShift;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
         Loaded += (_, _) => Update();
         Unloaded += (_, _) =>
         {
             canvas.StopMoving();
-            StopSheet();
+            sheetCanvas.Stop();
         };
         ActualThemeChanged += (_, _) => Update();
         Update();
@@ -152,21 +134,12 @@ public sealed class Avatar : ContentControl
 
     #region Public Methods
 
-    /// <summary>Starts the state's loop again from its first frame, as a preview tile's Play again does.</summary>
+    /// <summary>Starts the state's motion again from its first key, as a preview tile's Play again does.</summary>
     public void Replay()
     {
-        if (Sheet is not null && sheetPlayer is not null)
+        if (showsSheet)
         {
-            sheetPlayer.Show(State, Motion.IsReduced, Size);
-            ShowSheetFrame();
-            if (sheetPlayer.Moves)
-            {
-                sheetClock?.Start();
-            }
-            else
-            {
-                sheetClock?.Stop();
-            }
+            sheetCanvas.Replay();
         }
     }
 
@@ -183,17 +156,17 @@ public sealed class Avatar : ContentControl
     private void Update()
     {
         Width = Height = Tokens.Number($"DvAvatar{Size}");
-        AutomationProperties.SetName(this, AccessibleName());
 
-        if (Sheet is { } sheet
-            && BotLookState.CanShowSheet(SheetUrl, failedSheetUrl)
-            && SheetUrl is { } sheetAddress)
+        // The animated look shows once its sheet is read. Until then, and when it cannot be read, the bot keeps its
+        // picture or its character: a head is never an empty space.
+        showsSheet = Sheet is not null && SheetUrl is { } sheetAddress && ShowSheet(Sheet, sheetAddress);
+        AutomationProperties.SetName(this, AccessibleName());
+        if (showsSheet)
         {
-            ShowSheet(sheet, sheetAddress);
             return;
         }
 
-        StopSheet();
+        sheetCanvas.Stop();
         if (BotLookState.CanShowPicture(ImageUrl, failedImageUrl) && ImageUrl is { } address)
         {
             ShowPicture(address);
@@ -212,59 +185,24 @@ public sealed class Avatar : ContentControl
         canvas.Show(BotLook.From(Seed ?? BotLook.SeedFrom(BotName, Hue)), ((Hue % HueSteps) + HueSteps) % HueSteps, Size, State);
     }
 
-    private void ShowSheet(SpriteSheetBody sheet, string address)
+    // True when the sheet is read and showing. A sheet not read yet is asked for, once at a time.
+    private bool ShowSheet(SpriteSheetBody sheet, string address)
     {
-        if (!string.Equals(SheetUrl, loadedSheetUrl, StringComparison.Ordinal))
+        if (AvatarPictures.Find(address) is not { Pixels: { } pixels } read)
         {
-            sheetColumns = 0;
-            sheetRows = 0;
-            loadedSheetUrl = null;
-            sheetImage.Source = null;
-            if (AvatarPictures.Find(address) is { } read)
-            {
-                loadedSheetUrl = address;
-                sheetImage.Source = read.Source;
-                sheetCutOut = read.CutOut;
-            }
-            else if (!string.Equals(readingSheetUrl, address, StringComparison.Ordinal))
+            if (!string.Equals(readingSheetUrl, address, StringComparison.Ordinal))
             {
                 readingSheetUrl = address;
                 Read(address, sheet: true);
             }
+
+            return false;
         }
 
-        // A cut-out head stands on whatever is behind it. A sheet with a background is a disc, as a picture is.
-        sheetFrame.Width = sheetFrame.Height = Tokens.Number($"DvAvatar{Size}");
-        sheetFrame.Background = sheetCutOut ? null : Tokens.Brush(this, "DvBg2");
-        sheetFrame.CornerRadius = new(sheetCutOut ? 0 : Tokens.Number($"DvAvatar{Size}") / 2);
-        sheetFrame.Clip = new RectangleGeometry { Rect = new Rect(0, 0, Tokens.Number($"DvAvatar{Size}"), Tokens.Number($"DvAvatar{Size}")) };
-        SizeSheet();
-        sheetPlayer = new SpriteSheetPlayer(sheet);
-        sheetPlayer.Show(State, Motion.IsReduced, Size);
-        sheetClock ??= new AvatarSheetClock(() =>
-        {
-            if (sheetPlayer?.Advance(AvatarSheetClock.Frame) is true)
-            {
-                ShowSheetFrame();
-            }
-
-            if (sheetPlayer is { Moves: false })
-            {
-                sheetClock?.Stop();
-            }
-        });
-        if (sheetPlayer.Moves)
-        {
-            sheetClock?.Start();
-        }
-        else
-        {
-            sheetClock?.Stop();
-        }
-
-        ShowSheetFrame();
-        Content = sheetFrame;
+        sheetCanvas.Show(sheet, pixels, read.CutOut, Size, State);
+        Content = sheetCanvas;
         canvas.StopMoving();
+        return true;
     }
 
     // The frame stays empty for the moment a picture is first read; a picture read before is shown at once.
@@ -290,14 +228,19 @@ public sealed class Avatar : ContentControl
         }
     }
 
-    // A picture that cannot be read leaves the character, as a picture that fails to load always has.
+    // A picture that cannot be read leaves the character, as a picture that fails to load always has. A sheet that
+    // cannot be read leaves what the bot had, and is asked for again the next time the head changes; the reader
+    // itself waits a while before it tries a picture it could not read again.
     private async void Read(string address, bool sheet)
     {
-        var read = await AvatarPictures.Read(address);
+        var read = await AvatarPictures.Read(address, sheet);
         if (sheet)
         {
             readingSheetUrl = null;
-            failedSheetUrl = read is null && string.Equals(SheetUrl, address, StringComparison.Ordinal) ? address : failedSheetUrl;
+            if (read is null)
+            {
+                return;
+            }
         }
         else
         {
@@ -308,38 +251,7 @@ public sealed class Avatar : ContentControl
         Update();
     }
 
-    private void SizeSheet()
-    {
-        if (Sheet is not { } sheet || sheetImage.Source is not Microsoft.UI.Xaml.Media.Imaging.BitmapSource image)
-        {
-            return;
-        }
-
-        sheetColumns = Math.Max(1, image.PixelWidth / Math.Max(1, sheet.FrameWidth));
-        sheetRows = Math.Max(1, image.PixelHeight / Math.Max(1, sheet.FrameHeight));
-        sheetImage.Width = Tokens.Number($"DvAvatar{Size}") * sheetColumns;
-        sheetImage.Height = Tokens.Number($"DvAvatar{Size}") * sheetRows;
-        ShowSheetFrame();
-    }
-
-    private void ShowSheetFrame()
-    {
-        if (sheetPlayer?.CurrentFrame is not { } frame || sheetColumns <= 0)
-        {
-            return;
-        }
-
-        var edge = Tokens.Number($"DvAvatar{Size}");
-        sheetShift.X = -(frame.Frame % sheetColumns) * edge;
-        sheetShift.Y = -(frame.Frame / sheetColumns) * edge;
-    }
-
-    private void StopSheet()
-    {
-        sheetClock?.Stop();
-    }
-
-    private string AccessibleName() => Sheet is not null && BotLookState.CanShowSheet(SheetUrl, failedSheetUrl)
+    private string AccessibleName() => showsSheet
         ? BotLookState.SheetName(BotName, State)
         : BotLookState.CanShowPicture(ImageUrl, failedImageUrl)
             ? BotLookState.PictureName(BotName, State)

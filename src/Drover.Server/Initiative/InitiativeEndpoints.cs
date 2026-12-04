@@ -238,7 +238,9 @@ public static class InitiativeEndpoints
             setting.NextBriefAt,
             setting.PausedUntil,
             setting.LastPassAt,
-            [.. found.Feeds.Select(feed => new FeedChoiceBody(feed.ToolId, feed.Name, feed.Connection, feed.Selected))]);
+            [.. found.Feeds.Select(feed => new FeedChoiceBody(feed.ToolId, feed.Name, feed.Connection, feed.Selected))],
+            setting.LastBriefAt,
+            setting.LastBriefSent);
     }
 
     private static IReadOnlyList<PlanEntryBody> Entries(PlanContent plan) =>

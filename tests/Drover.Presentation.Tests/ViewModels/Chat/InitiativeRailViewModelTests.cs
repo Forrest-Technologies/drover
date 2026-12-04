@@ -66,6 +66,64 @@ public sealed class InitiativeRailViewModelTests
 
     #endregion
 
+    #region The Morning Brief
+
+    [Fact]
+    public async Task A_brief_that_found_nothing_today_says_nothing_needed_the_person()
+    {
+        using var bench = new ChatBench();
+        var bot = Marshal();
+        bench.Server.Answer(
+            "GET",
+            $"{ChatBench.Space}/bots/{bot.Id}/initiative",
+            Response() with { LastBriefAt = DateTimeOffset.Now, LastBriefSent = false });
+        var view = bench.Make<InitiativeRailViewModel>();
+        view.Bot = bot;
+
+        await view.ParametersSet();
+
+        view.BriefWords.Should().Be("Nothing needed you today");
+    }
+
+    [Fact]
+    public async Task A_brief_that_was_sent_today_says_when()
+    {
+        using var bench = new ChatBench();
+        var bot = Marshal();
+        bench.Server.Answer(
+            "GET",
+            $"{ChatBench.Space}/bots/{bot.Id}/initiative",
+            Response() with { LastBriefAt = DateTimeOffset.Now, LastBriefSent = true });
+        var view = bench.Make<InitiativeRailViewModel>();
+        view.Bot = bot;
+
+        await view.ParametersSet();
+
+        view.BriefWords.Should().StartWith("Marshal sent your morning brief at ");
+    }
+
+    [Fact]
+    public async Task A_brief_from_an_earlier_day_and_no_brief_at_all_say_nothing()
+    {
+        using var bench = new ChatBench();
+        var bot = Marshal();
+        bench.Server.Answer(
+            "GET",
+            $"{ChatBench.Space}/bots/{bot.Id}/initiative",
+            Response() with { LastBriefAt = DateTimeOffset.Now.AddDays(-2), LastBriefSent = false });
+        var view = bench.Make<InitiativeRailViewModel>();
+        view.Bot = bot;
+
+        await view.ParametersSet();
+
+        view.BriefWords.Should().BeEmpty("yesterday's brief is not today's");
+        bench.Server.Answer("GET", $"{ChatBench.Space}/bots/{bot.Id}/initiative", Response());
+        await view.ParametersSet();
+        view.BriefWords.Should().BeEmpty("before the first brief there is nothing to say");
+    }
+
+    #endregion
+
     #region Pause And Feeds
 
     [Fact]

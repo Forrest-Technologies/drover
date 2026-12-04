@@ -60,6 +60,10 @@ public static class ChatPieceSamples
             "A suggested rule",
             "A sample of the suggested rule card. Every name and sentence is a sample.",
             SuggestedRules),
+        new(
+            "A message the bot wrote on its own",
+            "The quiet row under a message a bot sent without being asked: its label and the chips. Every name and text is a sample.",
+            OutreachRows),
         new("File", "A picture keeps its shape while it loads, a text file shows its first lines, and every file has the same way to get it.", Files),
         new("Files panel", "The files a person and a bot exchanged, newest first. The filter appears only when files came from both sides.", FilesPanels),
         new("Memory panel", "What a bot remembers about the person reading. Each note says where it came from and is changed in place.", MemoryPanels),
@@ -427,6 +431,55 @@ public static class ChatPieceSamples
             RuleSuggestionCardViewModel.Sample(phase, SampleBot, sentence, whatItDoes, problem, why, suggestionsOff),
             open: false);
         return card;
+    }
+
+    #endregion
+
+    #region A Message The Bot Wrote On Its Own
+
+    private static IEnumerable<UIElement> OutreachRows()
+    {
+        var draft = Guid.Parse("00000000-0000-7000-8000-000000000701");
+        return
+        [
+            SampleOutreach("A sample heads up: the sample review starts in ten minutes.", OutreachPhase.Open, "heads_up"),
+            SampleOutreach(
+                "A sample note: the sample report was useful.", OutreachPhase.Open, "prep", OutreachCardViewModel.UsefulAnswer),
+            SampleOutreach(
+                "A sample open loop: the sample reply to the sample supplier is still waiting.",
+                OutreachPhase.Open,
+                OutreachCardViewModel.OpenLoopKind),
+            SampleOutreach(
+                "A sample draft is ready for the sample supplier. Nothing is sent until you approve it.",
+                OutreachPhase.Open,
+                OutreachCardViewModel.DraftReadyKind,
+                draftThreadId: draft),
+            SampleOutreach(
+                "A sample open loop, put down.", OutreachPhase.PutDown, OutreachCardViewModel.OpenLoopKind),
+            SampleOutreach(
+                "A sample open loop, muted.", OutreachPhase.Muted, OutreachCardViewModel.OpenLoopKind),
+            SampleOutreach(
+                "A sample answer that was not saved.",
+                OutreachPhase.CouldNotSave,
+                "heads_up",
+                problem: "The answer could not be saved."),
+        ];
+    }
+
+    private static StackPanel SampleOutreach(
+        string words,
+        OutreachPhase phase,
+        string kind,
+        string? feedback = null,
+        Guid? draftThreadId = null,
+        string? problem = null)
+    {
+        var row = new OutreachRow();
+        row.Show(OutreachCardViewModel.Sample(phase, kind, feedback, draftThreadId, problem));
+        var sample = new StackPanel { Spacing = Tokens.Number("DvSpace2") };
+        sample.Children.Add(Styles.Text(words));
+        sample.Children.Add(row);
+        return Wide(sample);
     }
 
     #endregion

@@ -1,10 +1,16 @@
 namespace Drover.Domain.Bots;
 
-/// <summary>One frame of a sprite sheet, by its place in the grid, and how long it shows.</summary>
-public sealed record SpriteFrame(int Frame, int Milliseconds);
+/// <summary>
+/// One key of a state's motion: the pose shown, by its place in the sheet's grid, where the character is, and how
+/// long it takes to reach the next key. The character moves and changes pose smoothly from each key to the next, so
+/// two keys with the same pose and place hold still. <see cref="X"/> and <see cref="Y"/> are shares of the frame's
+/// edge, with Y growing downward; <see cref="Turn"/> is in degrees about the middle of the frame's bottom edge;
+/// <see cref="Zoom"/> of 1 is the pose at its own size. A key that names none of them is the pose as drawn.
+/// </summary>
+public sealed record SpriteFrame(int Frame, int Milliseconds, float X = 0, float Y = 0, float Turn = 0, float Zoom = 1);
 
 /// <summary>
-/// A bot's animated look: the frame size, and the frames and timing of each state. The frame's place is its index
+/// A bot's animated look: the frame size, and the keys of each state's motion. The frame's place is its index
 /// in the sheet's grid, counted from the top left. A description made elsewhere is data the server checks, never
 /// code.
 /// </summary>
@@ -51,13 +57,22 @@ public sealed record SpriteSheetCheck(SpriteSheet? Sheet, string? Refusal)
 
 /// <summary>
 /// Checks a sheet's description against its image and the deployment's rules. Every run state must be present,
-/// every frame must lie inside the image, and a frame must last at least 40 ms so nothing flashes.
+/// every frame must lie inside the image, a key must last at least 40 ms so nothing flashes, and a key may move the
+/// character only a little, so it stays in its frame.
 /// </summary>
 public static class SpriteSheetRules
 {
     #region Constants
 
     public const int MinimumFrameMilliseconds = 40;
+
+    public const float MaxSlide = 0.25f;
+
+    public const float MaxTurn = 20;
+
+    public const float MinZoom = 0.8f;
+
+    public const float MaxZoom = 1.25f;
 
     #endregion
 
@@ -132,9 +147,16 @@ public static class SpriteSheetRules
                     return SpriteSheetCheck.Refuse(
                         $"Frame {frame.Frame} of {state} lasts {frame.Milliseconds} ms. Every frame must last at least {MinimumFrameMilliseconds} ms.");
                 }
+
+                if (!InPlace(frame))
+                {
+                    return SpriteSheetCheck.Refuse(
+                        $"Frame {frame.Frame} of {state} moves the character out of its frame.");
+                }
             }
 
-            states[state] = list;
+            // A zoom left out, or written as 0, is the pose at its own size.
+            states[state] = [.. list.Select(frame => frame.Zoom == 0 ? frame with { Zoom = 1 } : frame)];
         }
 
         foreach (var state in BotLookStates.Run)
@@ -151,6 +173,17 @@ public static class SpriteSheetRules
                 States = states,
             });
     }
+
+    #endregion
+
+    #region Private Methods
+
+    // A number that is not one (NaN) fails every comparison, so it is refused here too.
+    private static bool InPlace(SpriteFrame frame) =>
+        Math.Abs(frame.X) <= MaxSlide
+        && Math.Abs(frame.Y) <= MaxSlide
+        && Math.Abs(frame.Turn) <= MaxTurn
+        && (frame.Zoom == 0 || frame.Zoom is >= MinZoom and <= MaxZoom);
 
     #endregion
 }

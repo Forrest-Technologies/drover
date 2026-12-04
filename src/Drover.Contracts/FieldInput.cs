@@ -18,14 +18,16 @@ public static class FieldInput
     };
 
     /// <summary>
-    /// The desktop input scope name for a field type. Password, email, and URL are the ones the system fills.
+    /// The input scope name for a field type. Password, email, and URL are the ones the system fills. A number takes
+    /// the currency amount scope, the one that opens a number keypad with a decimal point on Android and in a phone's
+    /// browser, so a price such as 0.15 can be typed.
     /// </summary>
     public static string DesktopScope(string? type) => type switch
     {
         "password" => "Password",
         "email" => "EmailSmtpAddress",
         "url" => "Url",
-        "number" => "Number",
+        "number" => "CurrencyAmount",
         _ => "Default",
     };
 

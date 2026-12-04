@@ -8,7 +8,8 @@ public static class PushWords
     public static bool Knows(string kind) => kind is PushKinds.RunFinished
         or PushKinds.RunFailed
         or PushKinds.ApprovalWaiting
-        or PushKinds.SecretInputWaiting;
+        or PushKinds.SecretInputWaiting
+        or PushKinds.Outreach;
 
     public static string? Sentence(string kind, string botName) => kind switch
     {
@@ -16,6 +17,7 @@ public static class PushWords
         PushKinds.RunFailed => $"{botName} could not finish. Open the conversation to see why.",
         PushKinds.ApprovalWaiting => $"{botName} is waiting for you to approve a step.",
         PushKinds.SecretInputWaiting => $"{botName} needs a value typed on the screen.",
+        PushKinds.Outreach => $"{botName} has something for you.",
         _ => null,
     };
 

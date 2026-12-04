@@ -3181,6 +3181,41 @@ public sealed class TalkViewModelTests : WorkspaceTest
 
     #endregion
 
+    #region The Head
+
+    [Fact]
+    public async Task The_head_rests_after_a_reply_and_idles_once_the_conversation_has_been_quiet_for_ten_minutes()
+    {
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero));
+        Server.Answer("GET", $"{Space}/threads/{threadId}/messages", new[]
+        {
+            Said("user", "Sample question") with { CreatedAt = time.GetUtcNow().AddMinutes(-3) },
+            Said("assistant", "Sample answer") with { CreatedAt = time.GetUtcNow().AddMinutes(-2) },
+        });
+        using var talk = new TalkViewModel(Server.CreateApi(), Session, Navigator, Toasts, Inbox, Ui, NullLoggerFactory.Instance, time: time);
+        await Do(() => talk.Open(new TalkAddress(botId)));
+        await Until(() => talk.MainPane!.Messages.Should().HaveCount(2));
+        talk.MainPane!.LookState.Should().Be(AvatarState.Rest, "the bot answered two minutes ago");
+        var drawn = 0;
+        talk.MainPane.PropertyChanged += (_, _) => drawn++;
+
+        time.Advance(TimeSpan.FromMinutes(8));
+
+        await Until(() => drawn.Should().BePositive("the screen is asked to look again when the head changes"));
+        talk.MainPane.LookState.Should().Be(AvatarState.Idle);
+    }
+
+    [Fact]
+    public async Task A_conversation_opened_long_after_its_last_word_shows_the_head_idle()
+    {
+        await Go($"/talk/{botId}");
+
+        await Until(() => MainPane.Messages.Should().HaveCount(2));
+        MainPane.LookState.Should().Be(AvatarState.Idle);
+    }
+
+    #endregion
+
     #region Private Methods
 
     private static ConversationModelChoice Models(string? chosen) =>

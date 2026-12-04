@@ -135,6 +135,10 @@ public sealed class ChatEntry : ContentControl
 
     private readonly RuleSuggestionCard suggestion = new();
 
+    private readonly OutreachRow outreach = new();
+
+    private OutreachCardViewModel? outreachModel;
+
     private RuleSuggestionCardViewModel? suggestionModel;
 
     private readonly QuoteAbove quoteAbove = new();
@@ -395,7 +399,7 @@ public sealed class ChatEntry : ContentControl
     {
         // Only words further on in a bot's turn ask this. A suggested rule stands only under a person's words, and its
         // card keeps itself visible while empty, so it is not counted here.
-        UIElement[] parts = [words, unusableReply, sources, tools, files, reactions];
+        UIElement[] parts = [words, unusableReply, sources, tools, files, reactions, outreach];
         return hasFooter || parts.Any(part => part.Visibility is Visibility.Visible);
     }
 
@@ -456,7 +460,7 @@ public sealed class ChatEntry : ContentControl
     private FrameworkElement Lay(ChatEntryShape wanted, bool bubbles)
     {
         Detach(words, unusableReply, reasoning, ledger, ledgerAfter, sources, tools, files, reactions, footer, versions, editor, quoteAbove);
-        Detach(bubble, suggestion, reply, sentBy, pending, plate, head, name, run, timestamp, messageLine, said);
+        Detach(bubble, suggestion, outreach, reply, sentBy, pending, plate, head, name, run, timestamp, messageLine, said);
         fromRow = null;
         words.HorizontalAlignment = HorizontalAlignment.Stretch;
 
@@ -493,11 +497,11 @@ public sealed class ChatEntry : ContentControl
         footer.HoldMore(more);
         if (!bubbles)
         {
-            return Column(HorizontalAlignment.Stretch, ledger, WithTime(words), reactions, editor, unusableReply,
+            return Column(HorizontalAlignment.Stretch, ledger, WithTime(words), reactions, outreach, editor, unusableReply,
                 ledgerAfter, sources, tools, files, footer);
         }
 
-        var column = Column(HorizontalAlignment.Stretch, ledger, InBubble(), reactions, editor, unusableReply,
+        var column = Column(HorizontalAlignment.Stretch, ledger, InBubble(), reactions, outreach, editor, unusableReply,
             ledgerAfter, sources, tools, files, footer);
         reply.HorizontalAlignment = HorizontalAlignment.Left;
         return column;
@@ -551,7 +555,7 @@ public sealed class ChatEntry : ContentControl
         footer.HoldMore(more);
         var from = From(withHead: true);
         var side = HorizontalAlignment.Stretch;
-        var body = Column(side, from, reasoning, ledger, InBubble(), reactions, editor, unusableReply,
+        var body = Column(side, from, reasoning, ledger, InBubble(), reactions, outreach, editor, unusableReply,
             ledgerAfter, sources, tools, files, footer);
         reply.HorizontalAlignment = HorizontalAlignment.Left;
         return body;
@@ -568,7 +572,7 @@ public sealed class ChatEntry : ContentControl
         // A reply's versions and the way to another reply stand on its footer's one line, after copy.
         footer.Hold(versions);
         footer.HoldMore(more);
-        var body = Column(HorizontalAlignment.Stretch, from, reasoning, ledger, WithTime(words), reactions, editor, unusableReply,
+        var body = Column(HorizontalAlignment.Stretch, from, reasoning, ledger, WithTime(words), reactions, outreach, editor, unusableReply,
             ledgerAfter, sources, tools, files, footer);
         body.Padding = new(0, Tokens.Number("DvSpace1"), 0, 0);
 
@@ -681,14 +685,7 @@ public sealed class ChatEntry : ContentControl
         head.ImageUrl = parameters.BotPicture;
         head.SheetUrl = parameters.BotSheetAddress;
         head.Sheet = parameters.BotSheet;
-        head.State = message.Tools.Any(tool => tool.IsLive)
-            ? AvatarState.Tool
-            : message switch
-            {
-                { Thinking: true } => AvatarState.Thinking,
-                { Streaming: true } => AvatarState.Writing,
-                _ => AvatarState.Rest,
-            };
+        head.State = BotLookState.Of(message);
         name.Text = parameters.BotName;
         run.Address = parameters.RunAddress is { } address && message.ActivityRunId is { } activityRunId ? address(activityRunId) : null;
         leads = run.Address is not null && shape is ChatEntryShape.Bot;
@@ -745,12 +742,25 @@ public sealed class ChatEntry : ContentControl
         ShowFooter(message, parameters);
 
         ShowSuggestion(message.FromPerson && message.Owned ? message.Suggestion : null);
+        ShowOutreach(message.FromPerson ? null : message.Outreach);
         var reactionKeys = ChatRows.ReactionKeys(message);
         reveals = ChatRows.RevealsActions(message, newest, hasFooter, leads);
         pinned = pinned && reveals;
         IsTabStop = moment || reveals || menuActions.Count > 0 || reactionKeys.Count > 0;
         ShowActions();
     }
+
+    private void ShowOutreach(OutreachCardViewModel? card)
+    {
+        if (ReferenceEquals(outreachModel, card))
+        {
+            return;
+        }
+
+        outreachModel = card;
+        outreach.Show(card);
+    }
+
 
     private void ShowSuggestion(RuleSuggestionCardViewModel? card)
     {

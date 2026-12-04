@@ -11,7 +11,7 @@ internal enum LookPose
     Happy,
     Sad,
     Curious,
-    Sleepy,
+    Tap,
 }
 
 /// <summary>
@@ -37,7 +37,17 @@ internal sealed class LookPoses(IReadOnlyList<SKBitmap> frames, bool cutOut, boo
 
     #region Public Methods
 
-    public SKBitmap For(LookPose pose) => frames.Count == 1 ? frames[0] : frames[(int)pose];
+    public SKBitmap For(LookPose pose)
+    {
+        if (frames.Count == 1)
+        {
+            return frames[0];
+        }
+
+        // A tap that could not be used shows the thinking pose, so the hand stays up instead of vanishing.
+        var tapLost = pose is LookPose.Tap && ReferenceEquals(frames[(int)pose], frames[(int)LookPose.Neutral]);
+        return frames[(int)(tapLost ? LookPose.Think : pose)];
+    }
 
     public void Dispose()
     {
@@ -57,8 +67,9 @@ internal sealed record PoseSheetResult(LookPoses? Poses, string? Refusal = null)
 /// Reads the one picture a model drew of a character in nine poses. Because the poses come from one picture, the
 /// model drew one character, and this only has to find it: the background is keyed out, the grid is cut where the
 /// space between the poses really is, stray marks are dropped, and every pose is set at one scale on one spot so the
-/// character does not jump between frames. A pose that came out empty, or unlike the neutral one, shows the neutral
-/// pose instead. A sheet with too few usable poses is refused, and the caller asks again or falls back.
+/// character does not jump between frames, then moved the little it takes to lie over the neutral pose, because the
+/// player fades from one pose to the next and a pose that sits a few pixels off shows as a double edge. A pose that
+/// came out empty, or unlike the neutral one, shows the neutral pose instead. A sheet with too few usable poses is refused, and the caller asks again or falls back.
 /// </summary>
 internal static class PoseSheet
 {
@@ -79,6 +90,9 @@ internal static class PoseSheet
     private const int MinimumUsablePoses = 6;
 
     private const int MaxMeanColourDistance = 48;
+
+    // What a point costs where one pose has the character and the other does not: as much as two unlike colours.
+    private const int MissingCost = 255;
 
     #endregion
 
@@ -139,6 +153,11 @@ internal static class PoseSheet
         }
 
         var bust = neutral.Bounds.Bottom >= neutral.Area.Bottom - Math.Max(2, neutral.Area.Height / 50);
+        foreach (var cell in kept.Distinct().Where(cell => !ReferenceEquals(cell, neutral)))
+        {
+            Settle(drawn[cell], drawn[neutral], bust);
+        }
+
         return new PoseSheetResult(new LookPoses([.. kept.Select(cell => drawn[cell])], true, bust, cells.Count - usable));
     }
 
@@ -383,6 +402,80 @@ internal static class PoseSheet
         canvas.DrawImage(image, new SKRect(left, top, left + (bounds.Width * scale), edge), sampling);
         canvas.Flush();
         return frame;
+    }
+
+    #endregion
+
+    #region Settling
+
+    // Moves a pose by whole pixels, a tenth of the frame across at most and less up or down, to where it differs
+    // least from the neutral pose. A hand raised to the chin or a tilted head changes where a pose's footing is
+    // found, and this puts the shoulders and the face back over the neutral ones. A pose that already lies best
+    // where it is stays there. A head and shoulders moved up is carried on down to the frame's edge, where it was
+    // cut, so no gap opens under it.
+    private static void Settle(SKBitmap pose, SKBitmap neutral, bool bust)
+    {
+        var edge = neutral.Width;
+        var across = Math.Max(1, edge / 10);
+        var upOrDown = Math.Max(1, edge / 24);
+        var step = Math.Max(1, edge / 96);
+        var (still, moved) = (neutral.Pixels, pose.Pixels);
+        var (best, bestX, bestY) = (Difference(still, moved, edge, 0, 0, step), 0, 0);
+        for (var y = -upOrDown; y <= upOrDown; y++)
+        {
+            for (var x = -across; x <= across; x++)
+            {
+                var difference = Difference(still, moved, edge, x, y, step);
+                if (difference < best)
+                {
+                    (best, bestX, bestY) = (difference, x, y);
+                }
+            }
+        }
+
+        if (bestX == 0 && bestY == 0)
+        {
+            return;
+        }
+
+        var placed = new SKColor[moved.Length];
+        for (var y = Math.Max(0, bestY); y < edge; y++)
+        {
+            var from = y - bestY;
+            if (from >= edge && !bust)
+            {
+                break;
+            }
+
+            for (var x = Math.Max(0, bestX); x < Math.Min(edge, edge + bestX); x++)
+            {
+                placed[(y * edge) + x] = moved[(Math.Min(from, edge - 1) * edge) + x - bestX];
+            }
+        }
+
+        pose.Pixels = placed;
+    }
+
+    // How unlike the neutral pose a pose is when moved by x and y: where one is there and the other is not, and how
+    // far apart their colours are where both are.
+    private static long Difference(SKColor[] still, SKColor[] moved, int edge, int shiftX, int shiftY, int step)
+    {
+        long sum = 0;
+        for (var y = 0; y < edge; y += step)
+        {
+            for (var x = 0; x < edge; x += step)
+            {
+                var (fromX, fromY) = (x - shiftX, y - shiftY);
+                var one = still[(y * edge) + x];
+                var other = fromX < 0 || fromY < 0 || fromX >= edge || fromY >= edge
+                    ? SKColors.Transparent
+                    : moved[(fromY * edge) + fromX];
+                var (here, there) = (one.Alpha >= 128, other.Alpha >= 128);
+                sum += here != there ? MissingCost : here ? BackgroundKey.Distance(one, other) : 0;
+            }
+        }
+
+        return sum;
     }
 
     #endregion

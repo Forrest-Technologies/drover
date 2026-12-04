@@ -21,6 +21,7 @@ internal static class AvatarPictures
 
     private static readonly SemaphoreSlim slots = new(ReadsAtOnce);
 
+    // How long a read may go without a byte arriving. A slow line that keeps sending is waited for.
     private static readonly TimeSpan patience = TimeSpan.FromSeconds(20);
 
     #endregion
@@ -47,8 +48,11 @@ internal static class AvatarPictures
     /// <summary>The picture, when it has been read already.</summary>
     public static AvatarPicture? Find(string address) => shelf.Find(address);
 
-    /// <summary>Reads the picture, or joins the read already under way. Null when it cannot be read or shown.</summary>
-    public static Task<AvatarPicture?> Read(string address)
+    /// <summary>
+    /// Reads the picture, or joins the read already under way. Null when it cannot be read or shown. A sheet is kept
+    /// as pixels the avatar draws itself; a picture is kept for an image control.
+    /// </summary>
+    public static Task<AvatarPicture?> Read(string address, bool sheet = false)
     {
         if (shelf.Find(address) is { } kept)
         {
@@ -62,7 +66,7 @@ internal static class AvatarPictures
 
         if (!reading.TryGetValue(address, out var read))
         {
-            read = ReadOnce(address);
+            read = ReadOnce(address, sheet);
             if (!read.IsCompleted)
             {
                 reading[address] = read;
@@ -76,9 +80,9 @@ internal static class AvatarPictures
 
     #region Private Methods
 
-    private static async Task<AvatarPicture?> ReadOnce(string address)
+    private static async Task<AvatarPicture?> ReadOnce(string address, bool sheet)
     {
-        var read = await ReadAndDecode(address);
+        var read = await ReadAndDecode(address, sheet);
         reading.Remove(address);
         if (read is null)
         {
@@ -97,7 +101,7 @@ internal static class AvatarPictures
         return read;
     }
 
-    private static async Task<AvatarPicture?> ReadAndDecode(string address)
+    private static async Task<AvatarPicture?> ReadAndDecode(string address, bool sheet)
     {
         try
         {
@@ -105,14 +109,17 @@ internal static class AvatarPictures
             try
             {
                 using var timeout = new CancellationTokenSource(patience);
-                var bytes = await ReadBytes(address, timeout.Token);
-                using var pixels = bytes is null ? null : await Task.Run(() => Decode(bytes), timeout.Token);
+                var bytes = await ReadBytes(address, timeout);
+                using var pixels = bytes is null ? null : await Task.Run(() => Decode(bytes));
                 if (pixels is null)
                 {
                     return null;
                 }
 
-                var picture = new AvatarPicture(Shown(pixels), pixels.GetPixel(0, 0).Alpha == 0);
+                var cutOut = pixels.GetPixel(0, 0).Alpha == 0;
+                var picture = sheet
+                    ? new AvatarPicture(null, SKImage.FromBitmap(pixels), cutOut)
+                    : new AvatarPicture(Shown(pixels), null, cutOut);
                 shelf.Keep(address, picture, (long)pixels.Width * pixels.Height);
                 return picture;
             }
@@ -129,8 +136,9 @@ internal static class AvatarPictures
         }
     }
 
-    private static async Task<byte[]?> ReadBytes(string address, CancellationToken cancellationToken)
+    private static async Task<byte[]?> ReadBytes(string address, CancellationTokenSource timeout)
     {
+        var cancellationToken = timeout.Token;
         var api = ((App)Application.Current).Services.GetRequiredService<DroverApi>();
         using var response = await api.OpenConversationFile(address, cancellationToken);
         if (response.Content.Headers.ContentLength > MaxPictureBytes)
@@ -152,6 +160,7 @@ internal static class AvatarPictures
                 }
 
                 await held.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                timeout.CancelAfter(patience);
             }
         }
         finally
@@ -201,6 +210,8 @@ internal static class AvatarPictures
 
 /// <summary>
 /// A decoded picture and whether its background is clear. A cut-out is drawn as it is, with nothing behind it; a
-/// picture with a background is drawn as a disc.
+/// picture with a background is drawn as a disc. A still picture has a <see cref="Source"/> for an image control. A
+/// sheet has <see cref="Pixels"/>, which the avatar draws itself and every head showing the sheet shares, so they
+/// are never disposed here.
 /// </summary>
-internal sealed record AvatarPicture(Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap Source, bool CutOut);
+internal sealed record AvatarPicture(Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap? Source, SKImage? Pixels, bool CutOut);

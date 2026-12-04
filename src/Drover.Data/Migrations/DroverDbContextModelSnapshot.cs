@@ -18,7 +18,7 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261203202012_LookJobs";
+    public override string LastMigrationId => "20261203210000_OutreachFromTheBot";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1342,6 +1342,14 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("kinds")
                     .HasDefaultValueSql("'{\"morning_brief\":true,\"heads_up\":true,\"ready_draft\":true}'::jsonb");
 
+                b.Property<DateTimeOffset?>("LastBriefAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_brief_at");
+
+                b.Property<bool?>("LastBriefSent")
+                    .HasColumnType("boolean")
+                    .HasColumnName("last_brief_sent");
+
                 b.Property<DateTimeOffset?>("LastPassAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("last_pass_at");
@@ -1368,6 +1376,10 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("NextCheckAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("next_check_at");
+
+                b.Property<DateTimeOffset?>("NextOutreachAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("next_outreach_at");
 
                 b.Property<DateTimeOffset?>("PausedUntil")
                     .HasColumnType("timestamp with time zone")
@@ -1441,6 +1453,123 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasName("pk_bot_plans");
 
                 b.ToTable("bot_plans");
+            });
+
+        modelBuilder.Entity("Drover.Domain.Initiative.OutreachItem", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("AudienceUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("audience_user_id");
+
+                b.Property<Guid>("BotId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("bot_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at")
+                    .HasDefaultValueSql("now()");
+
+                b.Property<DateTimeOffset?>("DismissedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("dismissed_at");
+
+                b.Property<Guid?>("DraftThreadId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("draft_thread_id");
+
+                b.Property<string>("Feedback")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("feedback");
+
+                b.Property<string>("Fingerprint")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("fingerprint");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("kind");
+
+                b.Property<Guid?>("MessageId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("message_id");
+
+                b.Property<DateTimeOffset?>("PushAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("push_at");
+
+                b.Property<string>("Ref")
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)")
+                    .HasColumnName("ref");
+
+                b.Property<Guid?>("RunId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("run_id");
+
+                b.Property<DateTimeOffset?>("SendAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("send_at");
+
+                b.Property<DateTimeOffset?>("SentAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("sent_at");
+
+                b.Property<Guid>("SpaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("space_id");
+
+                b.Property<string>("State")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasDefaultValue("held")
+                    .HasColumnName("state");
+
+                b.Property<bool>("Tainted")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false)
+                    .HasColumnName("tainted");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasMaxLength(4000)
+                    .HasColumnType("character varying(4000)")
+                    .HasColumnName("text");
+
+                b.HasKey("Id")
+                    .HasName("pk_initiative_outreach");
+
+                b.HasIndex("MessageId")
+                    .HasDatabaseName("ix_initiative_outreach_message_id")
+                    .HasFilter("message_id IS NOT NULL");
+
+                b.HasIndex("SpaceId", "BotId", "AudienceUserId", "CreatedAt")
+                    .HasDatabaseName("ix_initiative_outreach_space_id_bot_id_audience_user_id_create");
+
+                b.HasIndex("SpaceId", "BotId", "AudienceUserId", "Fingerprint")
+                    .HasDatabaseName("ix_initiative_outreach_space_id_bot_id_audience_user_id_finger");
+
+                b.ToTable("initiative_outreach", t =>
+                    {
+                        t.HasCheckConstraint("ck_initiative_outreach_feedback", "feedback IN ('useful', 'less_of_this')");
+
+                        t.HasCheckConstraint("ck_initiative_outreach_kind", "kind IN ('heads_up', 'prep', 'draft_ready', 'open_loop', 'idea', 'morning_brief')");
+
+                        t.HasCheckConstraint("ck_initiative_outreach_state", "state IN ('held', 'sent', 'dismissed')");
+                    });
             });
 
         modelBuilder.Entity("Drover.Domain.Memory.MemoryForgetRequest", b =>
@@ -3446,6 +3575,11 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("edited_at");
 
+                b.Property<string>("Mark")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("mark");
+
                 b.Property<string>("Model")
                     .HasMaxLength(200)
                     .HasColumnType("character varying(200)")
@@ -3492,6 +3626,12 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("boolean")
                     .HasColumnName("steers");
 
+                b.Property<bool>("Tainted")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false)
+                    .HasColumnName("tainted");
+
                 b.Property<Guid>("ThreadId")
                     .HasColumnType("uuid")
                     .HasColumnName("thread_id");
@@ -3536,6 +3676,8 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("messages", t =>
                     {
                         t.HasCheckConstraint("ck_messages_deleted", "deleted_at IS NULL OR shelved_at IS NOT NULL");
+
+                        t.HasCheckConstraint("ck_messages_mark", "mark IN ('initiative')");
 
                         t.HasCheckConstraint("ck_messages_role", "role IN ('system', 'user', 'assistant', 'tool')");
                     });
@@ -4215,6 +4357,17 @@ partial class DroverDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("fk_bot_plans_bots_space_id_bot_id");
+            });
+
+        modelBuilder.Entity("Drover.Domain.Initiative.OutreachItem", b =>
+            {
+                b.HasOne("Drover.Domain.Bots.Bot", null)
+                    .WithMany()
+                    .HasForeignKey("SpaceId", "BotId")
+                    .HasPrincipalKey("SpaceId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_initiative_outreach_bots_space_id_bot_id");
             });
 
         modelBuilder.Entity("Drover.Domain.Memory.MemoryNote", b =>

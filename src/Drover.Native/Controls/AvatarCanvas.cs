@@ -249,33 +249,185 @@ internal sealed class AvatarCanvas : SKCanvasElement
 }
 
 
-/// <summary>The clock of one animated sheet, kept in the avatar's own animation file so nothing else ticks.</summary>
-internal sealed class AvatarSheetClock
+/// <summary>
+/// Draws a bot's animated look and moves it. The sheet holds each pose once; the player says, for this moment, which
+/// two poses the character is between and where its head is, and this draws them as one picture, so a pose becomes
+/// the next and the head travels instead of one frame replacing another. The clock is here, in the avatar's own
+/// animation file, and runs only while the player says the character moves.
+/// </summary>
+internal sealed class AvatarSheetCanvas : SKCanvasElement
 {
     #region Private Fields
 
-    private readonly DispatcherTimer clock;
+    private static readonly TimeSpan frame = TimeSpan.FromMilliseconds(16);
+
+    // A tick that comes late, as after the app was out of sight, moves the character by no more than this.
+    private static readonly TimeSpan longestStep = TimeSpan.FromMilliseconds(100);
+
+    private static readonly SKSamplingOptions sampling = new(SKFilterMode.Linear, SKMipmapMode.Linear);
+
+    private readonly DispatcherTimer clock = new() { Interval = frame };
+
+    private readonly System.Diagnostics.Stopwatch sinceTick = new();
+
+    private SpriteSheetBody? sheet;
+
+    private SKImage? pixels;
+
+    private SpriteSheetPlayer? player;
+
+    private bool cutOut;
+
+    private bool reduced;
+
+    private int size;
+
+    private AvatarState state;
 
     #endregion
 
     #region Constructors
 
-    public AvatarSheetClock(Action tick)
+    public AvatarSheetCanvas()
     {
-        clock = new() { Interval = Frame };
-        clock.Tick += (_, _) => tick();
+        IsHitTestVisible = false;
+        AutomationProperties.SetAccessibilityView(this, AccessibilityView.Raw);
+        clock.Tick += (_, _) => Tick();
     }
 
     #endregion
 
     #region Public Methods
 
-    /// <summary>The time one frame of a sheet shows between clock ticks.</summary>
-    public static TimeSpan Frame => TimeSpan.FromMilliseconds(33);
+    /// <summary>Shows the look in a state. The same look in a new state moves into it from where it is.</summary>
+    public void Show(SpriteSheetBody description, SKImage picture, bool isCutOut, int edge, AvatarState doing)
+    {
+        var motionReduced = Motion.IsReduced;
+        var sameLook = ReferenceEquals(description, sheet) && ReferenceEquals(picture, pixels) && player is not null;
+        if (sameLook && doing == state && edge == size && motionReduced == reduced)
+        {
+            // Shown again as it was, as when the head comes back into view: the clock picks up where it stopped.
+            Run();
+            return;
+        }
 
-    public void Start() => clock.Start();
+        if (!sameLook)
+        {
+            player = new SpriteSheetPlayer(description);
+        }
 
-    public void Stop() => clock.Stop();
+        (sheet, pixels, cutOut, size, state, reduced) = (description, picture, isCutOut, edge, doing, motionReduced);
+        player!.Show(doing, motionReduced, edge);
+        Run();
+        Invalidate();
+    }
+
+    public void Replay()
+    {
+        player?.Replay(state, Motion.IsReduced, size);
+        Run();
+        Invalidate();
+    }
+
+    public void Stop()
+    {
+        clock.Stop();
+        sinceTick.Reset();
+    }
+
+    #endregion
+
+    #region Drawing
+
+    private void Run()
+    {
+        if (player is not { Moves: true })
+        {
+            Stop();
+        }
+        else if (!clock.IsEnabled)
+        {
+            sinceTick.Restart();
+            clock.Start();
+        }
+    }
+
+    private void Tick()
+    {
+        var passed = sinceTick.Elapsed;
+        sinceTick.Restart();
+        if (player?.Advance(passed < longestStep ? passed : longestStep) is true)
+        {
+            Invalidate();
+        }
+
+        if (player is not { Moves: true })
+        {
+            Stop();
+        }
+    }
+
+    protected override void RenderOverride(SKCanvas canvas, Size area)
+    {
+        if (sheet is null || pixels is null || player?.Current is not { } now)
+        {
+            return;
+        }
+
+        var edge = (float)Math.Min(area.Width, area.Height);
+        canvas.Save();
+        if (cutOut)
+        {
+            canvas.ClipRect(new SKRect(0, 0, edge, edge));
+        }
+        else
+        {
+            // A look that kept its background is a disc, as a picture is.
+            using var disc = new SKRoundRect(new SKRect(0, 0, edge, edge), edge / 2);
+            canvas.ClipRoundRect(disc, SKClipOperation.Intersect, antialias: true);
+        }
+
+        // The character is set from the middle of the frame's bottom edge, where its shoulders are, so a turn is a
+        // tilt of the head and not a spin of the picture.
+        canvas.Translate((0.5f + now.X) * edge, (1 + now.Y) * edge);
+        canvas.RotateDegrees(now.Turn);
+        canvas.Scale(now.Zoom);
+        var place = new SKRect(-edge / 2, -edge, edge / 2, 0);
+        if (now.Mix <= 0 || now.Frame == now.NextFrame)
+        {
+            DrawPose(canvas, now.Frame, place, 1, SKBlendMode.SrcOver);
+        }
+        else
+        {
+            // The two poses are added in a layer of their own, each at its share, so the parts they have in common
+            // stay whole and only what differs between them changes.
+            canvas.SaveLayer();
+            DrawPose(canvas, now.Frame, place, 1 - now.Mix, SKBlendMode.Plus);
+            DrawPose(canvas, now.NextFrame, place, now.Mix, SKBlendMode.Plus);
+            canvas.Restore();
+        }
+
+        canvas.Restore();
+    }
+
+    private void DrawPose(SKCanvas canvas, int cell, SKRect place, float share, SKBlendMode blend)
+    {
+        if (sheet is null || pixels is null)
+        {
+            return;
+        }
+
+        var (width, height) = (Math.Max(1, sheet.FrameWidth), Math.Max(1, sheet.FrameHeight));
+        var columns = Math.Max(1, pixels.Width / width);
+
+        // Half a pixel in from the cell's edge, so the pose beside it never bleeds in when the head is drawn small.
+        var source = SKRect.Create(cell % columns * width, cell / columns * height, width, height);
+        source.Inflate(-0.5f, -0.5f);
+        // A picture keeps its own colours whatever the paint's is; only the paint's strength is used.
+        using var paint = new SKPaint { BlendMode = blend, IsAntialias = true };
+        paint.Color = paint.Color.WithAlpha((byte)Math.Round(Math.Clamp(share, 0, 1) * byte.MaxValue));
+        canvas.DrawImage(pixels, source, place, sampling, paint);
+    }
 
     #endregion
 }

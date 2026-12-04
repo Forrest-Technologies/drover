@@ -166,6 +166,7 @@ public sealed class BotLookTests : WorkspaceTest
         BotLookState.RingToken(AvatarState.Writing).Should().Be("DvIon");
         BotLookState.RingToken(AvatarState.Tool).Should().Be("DvEmber");
         BotLookState.RingToken(AvatarState.Failed).Should().Be("DvDanger");
+        BotLookState.RingToken(AvatarState.Waiting).Should().Be("DvWarn");
         BotLookState.RingToken(AvatarState.Rest).Should().BeNull("at rest there is no ring");
         BotLookState.CanShowPicture("/files/one", "/files/one").Should().BeFalse(
             "a picture that fails to load falls back to the character");
@@ -183,9 +184,91 @@ public sealed class BotLookTests : WorkspaceTest
         BotLookState.PictureName("Scout", AvatarState.Failed).Should().Be("Scout's picture, failed");
     }
 
+    [Fact]
+    public async Task Choosing_picture_or_character_leaves_the_animated_look_and_choosing_animated_again_brings_it_back()
+    {
+        var stillId = Guid.Parse("0196f1a0-0000-7000-8000-000000000007");
+        var sheetId = Guid.Parse("0196f1a0-0000-7000-8000-000000000008");
+        var sheet = new SpriteSheetBody(64, 64, new Dictionary<string, IReadOnlyList<SpriteFrameBody>> { [BotLookStates.Rest] = [new(0, 500)] });
+        var animated = Bot(stillId) with { Avatar = new BotAvatarBody(null, stillId, sheetId, sheet) };
+        var editor = NewEditor(Server.CreateApi(), animated);
+        await editor.Open(botId, null);
+        editor.LookPart.Reset();
+        editor.LookPart.Mode.Should().Be(LookSectionViewModel.Animated);
+
+        editor.LookPart.ChooseMode(LookSectionViewModel.Picture);
+
+        editor.LookPart.HasAnimation.Should().BeFalse("a bot set to Picture is not animated once saved");
+        editor.Draft!.Avatar.Should().Be(new BotAvatarBody(null, stillId), "the still picture of the look stays as the picture");
+        editor.Dirty.Should().BeTrue("the change is saved with the bot");
+
+        editor.LookPart.ChooseMode(LookSectionViewModel.Animated);
+
+        editor.Draft.Avatar.SheetFileId.Should().Be(sheetId, "nothing was saved, so the look is still there to come back to");
+        editor.Dirty.Should().BeFalse();
+
+        editor.LookPart.ChooseMode(LookSectionViewModel.Character);
+        editor.LookPart.ChooseMode(LookSectionViewModel.Animated);
+
+        editor.Draft.Avatar.Should().Be(new BotAvatarBody(null, null), "Character drops the picture and the animation");
+        editor.LookPart.HasAnimation.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_message_that_waits_for_the_person_shows_waiting_before_anything_else()
+    {
+        var asking = new ChatMessage("reply", false, string.Empty, Streaming: true) { Tools = [Call(ToolPhase.Running), Call(ToolPhase.WaitingForYou)] };
+        var running = new ChatMessage("reply", false, string.Empty, Streaming: true) { Tools = [Call(ToolPhase.Running)] };
+
+        BotLookState.Of(asking).Should().Be(AvatarState.Waiting, "nothing else happens until the person answers");
+        BotLookState.Of(running).Should().Be(AvatarState.Tool);
+        BotLookState.Of(new ChatMessage("reply", false, string.Empty, Streaming: true) { Reasoning = "A sample thought" }).Should().Be(AvatarState.Thinking);
+        BotLookState.Of(new ChatMessage("reply", false, "Sample words", Streaming: true)).Should().Be(AvatarState.Writing);
+        BotLookState.Of(new ChatMessage("reply", false, "Sample words")).Should().Be(AvatarState.Rest);
+    }
+
+    [Fact]
+    public void A_timeline_lane_shows_waiting_then_what_is_live_in_it()
+    {
+        var step = Event(TimelineKind.Step, TimelineState.Live);
+        var tool = Event(TimelineKind.Tool, TimelineState.Live);
+
+        BotLookState.Of([step, Event(TimelineKind.Tool, TimelineState.Waiting)]).Should().Be(AvatarState.Waiting);
+        BotLookState.Of([step, tool]).Should().Be(AvatarState.Tool);
+        BotLookState.Of([step with { Writing = true }]).Should().Be(AvatarState.Writing);
+        BotLookState.Of([step]).Should().Be(AvatarState.Thinking);
+        BotLookState.Of([Event(TimelineKind.Tool, TimelineState.Done)]).Should().Be(AvatarState.Rest);
+    }
+
+    [Fact]
+    public void A_bot_in_a_list_and_a_bot_handed_work_show_waiting_when_they_wait_for_the_person()
+    {
+        BotLookState.Of(working: true, Attention.WaitingForYou).Should().Be(AvatarState.Waiting);
+        BotLookState.Of(working: true, Attention.None).Should().Be(AvatarState.Thinking);
+        BotLookState.Of(working: false, Attention.New).Should().Be(AvatarState.Rest);
+        DelegationWords.Head(DelegationPhase.WaitingForYou).Should().Be(AvatarState.Waiting);
+    }
+
+    [Fact]
+    public void A_bot_idles_ten_minutes_after_the_last_word_and_never_in_an_empty_conversation()
+    {
+        var last = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+
+        BotLookState.UntilIdle(last, last.AddMinutes(4)).Should().Be(TimeSpan.FromMinutes(6));
+        BotLookState.UntilIdle(last, last.AddMinutes(10)).Should().Be(TimeSpan.Zero);
+        BotLookState.UntilIdle(last, last.AddHours(3)).Should().Be(TimeSpan.Zero);
+        BotLookState.UntilIdle(null, last).Should().BeNull("a bot that has said nothing has nothing to rest from");
+    }
+
     #endregion
 
     #region Private Methods
+
+    private static ToolCard Call(ToolPhase phase) =>
+        new(Guid.CreateVersion7(), phase, "Sample label", "Sample request", "Sample summary", "{}", true, null, null, []);
+
+    private static TimelineEvent Event(TimelineKind kind, TimelineState state) =>
+        new(Guid.CreateVersion7(), botId, kind, "Sample label", state, DateTimeOffset.UnixEpoch);
 
     private static BotSummary Bot(Guid? fileId) =>
         new(

@@ -54,6 +54,26 @@ public sealed class PushNotifier(
     }
 
     /// <summary>
+    /// Wakes the person's devices about a message a bot posted to them on its own, unless they are watching the space
+    /// right now. The bot's push mute holds it back like any other push. Returns at once; the push is sent in the background.
+    /// </summary>
+    public void Outreach(Guid spaceId, Guid userId, Guid botId, Guid threadId)
+    {
+        if (channel is null || signals.IsWatched(spaceId, userId))
+        {
+            return;
+        }
+
+        var job = new PushJob(spaceId, userId, botId, new PushWakeUp(PushKinds.Outreach, threadId), null, 0);
+
+        // The post can end inside its own tenant transaction. The push must not inherit it, so the context does not flow.
+        using (ExecutionContext.SuppressFlow())
+        {
+            _ = Task.Run(() => Send(job));
+        }
+    }
+
+    /// <summary>
     /// One try at a job: each device the job is for is asked once. Returns the job for the devices whose push service
     /// asked to be tried again, or null when there is nothing more to do.
     /// </summary>

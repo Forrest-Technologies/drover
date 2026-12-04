@@ -110,6 +110,9 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
     /// <summary>A rule this person's message offered to keep, when the server sent one. Only that person is sent it.</summary>
     public RuleSuggestionResponse? Suggestion { get; init; }
 
+    /// <summary>What a message the bot wrote on its own is for the person it was written to, when it is one.</summary>
+    public OutreachResponse? Outreach { get; init; }
+
     /// <summary>
     /// Every version of the message's place, oldest first, this one among them, when there is more than one: the
     /// person edited it, or asked for another reply.
@@ -153,6 +156,7 @@ public sealed record MessageView(Guid Id, string Role, ImmutableList<PartView> P
             Reactions = stored.Reactions ?? [],
             Versions = stored.Versions,
             Suggestion = stored.Suggestion,
+            Outreach = stored.Outreach,
         };
 }
 

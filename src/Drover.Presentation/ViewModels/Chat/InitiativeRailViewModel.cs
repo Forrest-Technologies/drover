@@ -16,6 +16,9 @@ public sealed class InitiativeRailViewModel(
 {
     #region Private Fields
 
+    /// <summary>The line said when the morning brief found nothing worth saying today.</summary>
+    public const string NothingNeededYou = "Nothing needed you today";
+
     private BotInitiativeResponse? response;
 
     private Guid? shownBotId;
@@ -100,6 +103,15 @@ public sealed class InitiativeRailViewModel(
     public string LastPassWords => response?.LastPassAt is { } last
         ? $"{Bot.Name} last thought ahead for you at {last.ToLocalTime():g}."
         : string.Empty;
+
+    /// <summary>
+    /// How today's morning brief went: sent at what time, or that nothing needed the person. Empty before the brief's
+    /// time today, and for a brief from an earlier day.
+    /// </summary>
+    public string BriefWords => response is { LastBriefAt: { } at, LastBriefSent: { } sent }
+        && at.ToLocalTime().Date == DateTimeOffset.Now.Date
+            ? sent ? $"{Bot.Name} sent your morning brief at {at.ToLocalTime():t}." : NothingNeededYou
+            : string.Empty;
 
     public IReadOnlyList<string> MutedTopics { get; private set; } = [];
 

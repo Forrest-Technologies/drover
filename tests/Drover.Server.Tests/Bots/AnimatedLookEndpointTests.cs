@@ -50,6 +50,11 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
         kept.Avatar.FileId.Should().Be(job.PictureFileId);
         kept.Avatar.SheetFileId.Should().Be(job.SheetFileId);
         kept.Avatar.Sheet!.States.Keys.Should().BeEquivalentTo(BotLookStates.All);
+        var thinking = kept.Avatar.Sheet.States[BotLookStates.Thinking];
+        thinking.Select(key => (key.X, key.Y, key.Turn)).Distinct().Count()
+            .Should().BeGreaterThan(1, "the bot keeps where each key puts the head, so the client can move it there");
+        thinking.Should().BeEquivalentTo(job.Sheet.States[BotLookStates.Thinking], "and keeps it as the job made it");
+        kept.Avatar.Sheet.States.Values.SelectMany(keys => keys).Should().OnlyContain(key => key.Zoom > 0);
         (await client.Get($"{Space(spaceId)}/bots/{bot.Id}/look/animation/job")).StatusCode
             .Should().Be(HttpStatusCode.NoContent, "an accepted job is finished with");
         (await Files(spaceId, bot.Id)).Should().Be(2L, "the sheet and its still picture");

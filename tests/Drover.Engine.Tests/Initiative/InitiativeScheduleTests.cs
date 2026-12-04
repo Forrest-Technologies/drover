@@ -77,4 +77,60 @@ public sealed class InitiativeScheduleTests
     }
 
     #endregion
+
+    #region Quiet Hours
+
+    [Fact]
+    public void A_moment_inside_quiet_hours_that_cross_midnight_waits_until_they_end_the_next_morning()
+    {
+        var quiet = new InitiativeQuietHours(new(21, 0), new(7, 0), "UTC");
+        var lateEvening = new DateTimeOffset(2026, 12, 3, 22, 30, 0, TimeSpan.Zero);
+
+        InitiativeSchedule.QuietEnd(quiet, TimeZoneInfo.Utc, lateEvening).Should().Be(new DateTimeOffset(2026, 12, 4, 7, 0, 0, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public void A_moment_after_midnight_inside_quiet_hours_waits_until_they_end_that_morning()
+    {
+        var quiet = new InitiativeQuietHours(new(21, 0), new(7, 0), "UTC");
+        var earlyMorning = new DateTimeOffset(2026, 12, 4, 3, 0, 0, TimeSpan.Zero);
+
+        InitiativeSchedule.QuietEnd(quiet, TimeZoneInfo.Utc, earlyMorning).Should().Be(new DateTimeOffset(2026, 12, 4, 7, 0, 0, TimeSpan.Zero));
+    }
+
+    [Theory]
+    [InlineData(7, 0)]
+    [InlineData(12, 0)]
+    [InlineData(20, 59)]
+    public void A_moment_outside_quiet_hours_is_not_held(int hour, int minute)
+    {
+        var quiet = new InitiativeQuietHours(new(21, 0), new(7, 0), "UTC");
+        var moment = new DateTimeOffset(2026, 12, 3, hour, minute, 0, TimeSpan.Zero);
+
+        InitiativeSchedule.QuietEnd(quiet, TimeZoneInfo.Utc, moment).Should().BeNull();
+    }
+
+    [Fact]
+    public void Quiet_hours_that_start_and_end_together_hold_nothing()
+    {
+        var none = new InitiativeQuietHours(new(0, 0), new(0, 0), "UTC");
+
+        InitiativeSchedule.QuietEnd(none, TimeZoneInfo.Utc, new DateTimeOffset(2026, 12, 3, 2, 0, 0, TimeSpan.Zero)).Should().BeNull();
+    }
+
+    [Fact]
+    public void Quiet_hours_are_the_persons_own_in_their_zone()
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Pacific/Auckland");
+        var quiet = new InitiativeQuietHours(new(21, 0), new(7, 0), "Pacific/Auckland");
+        var noonInAuckland = new DateTimeOffset(2026, 12, 2, 23, 0, 0, TimeSpan.Zero);
+        var lateInAuckland = new DateTimeOffset(2026, 12, 3, 9, 30, 0, TimeSpan.Zero);
+
+        InitiativeSchedule.QuietEnd(quiet, zone, noonInAuckland).Should().BeNull("it is noon where the person is");
+        InitiativeSchedule.QuietEnd(quiet, zone, lateInAuckland).Should().Be(
+            new DateTimeOffset(2026, 12, 3, 18, 0, 0, TimeSpan.Zero),
+            "20:30 in Auckland waits for 07:00 there, which is 18:00 UTC");
+    }
+
+    #endregion
 }
