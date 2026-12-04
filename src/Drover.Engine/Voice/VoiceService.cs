@@ -250,8 +250,9 @@ public sealed class VoiceService(
 
     /// <summary>
     /// Works out one read-aloud answer without asking for it yet: the words (a message's text parts, read as the
-    /// person who asked so row-level security decides whether they may, or the sample text), the model, the voice
-    /// and the pieces. Exactly one of <paramref name="messageId"/> and <paramref name="text"/> is given.
+    /// person who asked so row-level security decides whether they may, or the sample text), the model and voice (the
+    /// writing bot's own where it has one, else the space's) and the pieces. Exactly one of
+    /// <paramref name="messageId"/> and <paramref name="text"/> is given.
     /// </summary>
     public async Task<VoiceOutcome<SpeechPlan>> PrepareSpeech(
         Guid spaceId,
@@ -280,9 +281,11 @@ public sealed class VoiceService(
         var read = await scopes.For(spaceId, userId).Transact(
             async services =>
             {
-                var words = messageId is { } id ? await ReadMessageText(services, id, cancellationToken) : text!.Trim();
+                var message = messageId is { } id ? await services.GetRequiredService<MessageRepository>().FindMessage(id, cancellationToken) : null;
+                var words = messageId is null ? text!.Trim() : message is null ? null : SpeechText.Plain(TextOf(message));
                 var loaded = await Load(services, spaceId, cancellationToken);
-                var pick = VoiceChoices.Resolve(VoiceSlot.Speak, loaded.Settings, loaded.Sources, server);
+                var bot = message?.AuthorBotId is { } author ? await services.GetRequiredService<BotRepository>().FindBot(author, cancellationToken) : null;
+                var pick = VoiceChoices.Resolve(VoiceSlot.Speak, loaded.Settings, loaded.Sources, server, bot?.Voice);
                 return (Words: words, Call: pick is null ? null : await Prepare(services, pick.Candidate, pick.Voice, spaceId, cancellationToken));
             },
             cancellationToken);
@@ -553,7 +556,7 @@ public sealed class VoiceService(
                 }
 
                 var loaded = await Load(services, spaceId, cancellationToken);
-                var pick = VoiceChoices.Resolve(VoiceSlot.Live, loaded.Settings, loaded.Sources, server);
+                var pick = VoiceChoices.Resolve(VoiceSlot.Live, loaded.Settings, loaded.Sources, server, bot.Voice);
                 var call = pick is null ? null : await Prepare(services, pick.Candidate, pick.Voice, spaceId, cancellationToken);
 
                 if (call is null)
@@ -1077,14 +1080,9 @@ public sealed class VoiceService(
     #region Words
 
     /// <summary>
-    /// The text parts of a message, as the caller may read it: null when row-level security shows them no such
-    /// message. Reasoning, tool calls, tool results and files are never read aloud.
+    /// The text parts of a message. A message row-level security hides from the caller is never found, so never read.
+    /// Reasoning, tool calls, tool results and files are never read aloud.
     /// </summary>
-    private static async Task<string?> ReadMessageText(IServiceProvider services, Guid messageId, CancellationToken cancellationToken) =>
-        await services.GetRequiredService<MessageRepository>().FindMessage(messageId, cancellationToken) is { } message
-            ? SpeechText.Plain(TextOf(message))
-            : null;
-
     private static string TextOf(Message message) =>
         string.Join("\n\n", message.Parts.OfType<TextPart>().Select(part => part.Text.Trim()).Where(text => text.Length > 0));
 

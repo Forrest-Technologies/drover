@@ -56,6 +56,7 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
         Names<BuildLimitsBody>().Should().BeEquivalentTo(Names<BuildLimits>());
         Names<RunLimitsBody>().Should().BeEquivalentTo(Names<RunLimits>());
         Names<BotAvatarBody>().Should().BeEquivalentTo(Names<BotAvatar>());
+        Names<BotVoiceBody>().Should().BeEquivalentTo(Names<BotVoice>());
     }
 
     [Fact]
@@ -69,6 +70,8 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
         var fileId = await SeedFile(alice.SpaceId, alice.UserId, bot.Id);
         await SeedCatalogEntry(alice.SpaceId, alice.UserId, second.Id, "seeing", new ModelCapabilities { Vision = true });
         await SeedCatalogEntry(alice.SpaceId, alice.UserId, second.Id, "backup-model", new ModelCapabilities());
+        await SeedCatalogEntry(alice.SpaceId, alice.UserId, second.Id, "reader", new ModelCapabilities { TextToSpeech = true });
+        await SeedCatalogEntry(alice.SpaceId, alice.UserId, second.Id, "caller", new ModelCapabilities { RealtimeVoice = true });
         var untouched = await GetFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition");
         var edit = new UpdateBotRequest(
             "Atlas",
@@ -87,7 +90,8 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
             new RunLimitsBody(12, 400_000, 0),
             AcceptsBotRequests: false,
             SuggestRules: false,
-            InitiativeAllowed: false);
+            InitiativeAllowed: false,
+            Voice: new BotVoiceBody(new VoiceChoiceBody(second.Id, "reader", " nova "), new VoiceChoiceBody(second.Id, "caller")));
 
         var saved = await PutFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition", edit);
         var read = await GetFor<BotDetail>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition");
@@ -113,6 +117,7 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
                 edit.RunLimits,
                 AcceptsBotRequests = false,
                 InitiativeAllowed = false,
+                Voice = new BotVoiceBody(new VoiceChoiceBody(second.Id, "reader", "nova"), new VoiceChoiceBody(second.Id, "caller")),
                 Status = "active",
                 Depth = 0,
                 CreatedByUserId = (Guid?)alice.UserId,
@@ -125,6 +130,32 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
             var readPart = typeof(BotDetail).GetProperty(part.Name)!;
             JsonSerializer.Serialize(readPart.GetValue(read)).Should().NotBe(JsonSerializer.Serialize(readPart.GetValue(untouched)), $"{part.Name} was edited");
         }
+    }
+
+    [Fact]
+    public async Task A_bots_own_voice_must_be_a_model_marked_for_it_and_both_slots_empty_return_it_to_the_spaces()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice);
+        var bot = await CreateBot(client, alice.SpaceId);
+        var connection = bot.ModelConnectionId;
+        await SeedCatalogEntry(alice.SpaceId, alice.UserId, connection, "reader", new ModelCapabilities { TextToSpeech = true });
+        var route = $"{Space(alice.SpaceId)}/bots/{bot.Id}/definition";
+
+        var unmarked = await client.Put(route, Nothing() with { Voice = new BotVoiceBody(null, new VoiceChoiceBody(connection, "reader")) });
+        var elsewhere = await client.Put(route, Nothing() with { Voice = new BotVoiceBody(new VoiceChoiceBody(Guid.CreateVersion7(), "reader"), null) });
+        var saved = await PutFor<BotDetail>(client, route, Nothing() with { Voice = new BotVoiceBody(new VoiceChoiceBody(connection, "reader", "nova"), null) });
+        await InSpace(alice.SpaceId, alice.UserId, async services =>
+            (await services.GetRequiredService<DroverDbContext>().ModelCatalog.SingleAsync(entry => entry.Model == "reader", Token)).Capabilities = new ModelCapabilities());
+        var kept = await PutFor<BotDetail>(client, route, Nothing() with { Name = "Renamed" });
+        var cleared = await PutFor<BotDetail>(client, route, Nothing() with { Voice = new BotVoiceBody(null, null) });
+
+        unmarked.StatusCode.Should().Be(HttpStatusCode.BadRequest, "reader is not marked as holding live calls");
+        (await unmarked.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("title").GetString().Should().Contain("holding live calls");
+        elsewhere.StatusCode.Should().Be(HttpStatusCode.BadRequest, "the connection is not this space's");
+        saved.Voice.Should().BeEquivalentTo(new BotVoiceBody(new VoiceChoiceBody(connection, "reader", "nova"), null));
+        kept.Voice.Should().BeEquivalentTo(saved.Voice, "an update that leaves the voice out keeps it, even when its model was unmarked since");
+        cleared.Voice.Should().BeNull("a bot with neither slot chosen speaks as its space does");
     }
 
     [Fact]

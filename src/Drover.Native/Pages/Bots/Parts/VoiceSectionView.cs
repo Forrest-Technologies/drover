@@ -1,0 +1,89 @@
+namespace Drover.Native.Pages;
+
+/// <summary>
+/// The Voice section of the bot editor: the model and voice that read this bot's replies aloud and that hold a live
+/// call with it, each left on the space's voice until a person picks one.
+/// </summary>
+public sealed class VoiceSectionView : EditorPart
+{
+    #region Private Fields
+
+    private readonly TextBlock waiting = BotParts.Hint();
+
+    private readonly StatusNote failed = new() { Kind = NoteKind.Danger };
+
+    private readonly Button retry;
+
+    private readonly StatusNote nothing = new() { Text = VoiceWords.NeedsModel };
+
+    private readonly Link connect = new() { Text = VoiceWords.ConnectOne, Address = Addresses.Models };
+
+    private readonly Dictionary<VoiceSlot, (StackPanel Row, Select Model, Select Voice)> rows = [];
+
+    #endregion
+
+    #region Constructors
+
+    public VoiceSectionView(BotEditorViewModel editor)
+        : base(editor)
+    {
+        var part = editor.VoicePart;
+        waiting.Text = VoiceWords.BotVoiceLoading;
+        retry = BotParts.Action(BotEditorViewModel.TryAgain, async () => await part.Load());
+        Parts.Add(new StatusNote { Text = VoiceWords.BotVoiceNote });
+        Parts.Add(new Link { Text = VoiceWords.SpaceVoiceSettings, Address = Addresses.Voice });
+        Parts.Add(waiting);
+        Parts.Add(failed);
+        Parts.Add(retry);
+        Parts.Add(nothing);
+        Parts.Add(connect);
+
+        foreach (var slot in (VoiceSlot[])[VoiceSlot.Speak, VoiceSlot.Live])
+        {
+            var model = new Select().OnChanged(Quiet, async value => await part.ChooseModel(slot, value));
+            var voice = new Select().OnChanged(Quiet, value => part.ChooseVoice(slot, value));
+            AutomationProperties.SetAutomationId(model, $"BotVoice{slot}Model");
+            AutomationProperties.SetAutomationId(voice, $"BotVoice{slot}Voice");
+            var row = new StackPanel { Spacing = Tokens.Number("DvSpace2") };
+            row.Children.Add(model);
+            row.Children.Add(voice);
+            rows[slot] = (row, model, voice);
+            Parts.Add(row);
+        }
+    }
+
+    #endregion
+
+    #region Private Methods
+
+    protected override void Update()
+    {
+        var part = Editor.VoicePart;
+        waiting.Shown(part.Loading);
+        failed.Text = part.LoadProblem;
+        failed.Shown(part.LoadProblem is not null);
+        retry.Shown(part.LoadProblem is not null);
+        nothing.Shown(part.NothingToChoose);
+        connect.Shown(part.NothingToChoose);
+        var shown = part.Rows;
+
+        foreach (var (slot, (row, model, voice)) in rows)
+        {
+            var wanted = shown.FirstOrDefault(candidate => candidate.Slot == slot);
+            row.Shown(wanted is not null);
+
+            if (wanted is null)
+            {
+                continue;
+            }
+
+            model.Label = wanted.Title;
+            model.Show(wanted.Models, wanted.Model);
+            voice.Label = wanted.VoiceTitle;
+            voice.Show(wanted.Voices, wanted.Voice);
+            voice.Shown(wanted.Voices.Count > 0);
+        }
+    }
+
+    #endregion
+}

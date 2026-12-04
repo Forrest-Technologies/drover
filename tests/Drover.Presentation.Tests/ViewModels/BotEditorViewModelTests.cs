@@ -58,6 +58,7 @@ public sealed class BotEditorViewModelTests : ViewModelTest
         Server.Answer("GET", $"{bot}/sandbox/options", new BotSandboxOptions(Available: true, OpenNetwork: true, MaxIdleMinutes: 60, Desktop: true));
         Server.Answer("GET", $"{bot}/limits/options", new BotRunLimitOptions(MaxSteps: null, MaxTokens: 5_000_000, MaxDelegations: 49));
         Server.Answer("GET", $"{space}/bots/{Guid.Empty}/limits/options", new BotRunLimitOptions(MaxSteps: null, MaxTokens: 5_000_000, MaxDelegations: 49));
+        Server.Answer("GET", $"{space}/voice/options", new VoiceOptionsResponse(new([], null), new([], null), new([], null), new(null, null, null)));
     }
 
     #endregion
@@ -217,7 +218,7 @@ public sealed class BotEditorViewModelTests : ViewModelTest
     }
 
     [Fact]
-    public async Task The_editor_shows_who_the_bot_is_and_nine_closed_sections_each_with_its_summary_in_its_name()
+    public async Task The_editor_shows_who_the_bot_is_and_ten_closed_sections_each_with_its_summary_in_its_name()
     {
         var editor = await OpenEditor();
 
@@ -230,6 +231,7 @@ public sealed class BotEditorViewModelTests : ViewModelTest
         BotEditorViewModel.Sections.Select(section => $"{section}, {editor.Summary(section)}").Should().Equal(
             "Model, Sample connection · sample-large",
             "Look, Character",
+            "Voice, The space's voice",
             "Tools, 1 allowed",
             "Rules, No rules",
             "Memory, Does not remember · summarizes older messages",
@@ -2746,6 +2748,66 @@ public sealed class BotEditorViewModelTests : ViewModelTest
 
     private static BotSummary BotSummaryOf(Guid id, string name) =>
         new(id, name, name.ToLowerInvariant(), "Sample instructions", connectionId, "sample-large", "active");
+
+    [Fact]
+    public async Task The_voice_section_follows_the_space_until_a_model_is_picked_and_saves_the_bots_own_voice()
+    {
+        var speech = new VoiceSourceResponse(connectionId, "Sample connection", "sample-tts", false, false);
+        var live = new VoiceSourceResponse(connectionId, "Sample connection", "sample-realtime", false, false);
+        Server.Answer(
+            "GET",
+            $"{space}/voice/options",
+            new VoiceOptionsResponse(
+                new([], null),
+                new([new(null, "This server", "sample-kokoro", true, false), speech], new(null, "This server", "sample-kokoro", "sample-voice", true, false, true)),
+                new([live], new(connectionId, "Sample connection", "sample-realtime", null, false, false, true)),
+                new(null, null, null)));
+        Server.Answer("GET", $"{space}/voice/voices", new List<VoiceOptionResponse> { new("sample-nova", "Sample nova"), new("sample-ash", "Sample ash") });
+        Server.Answer("PUT", $"{bot}/definition", Marshal);
+        var editor = await OpenEditor();
+        var part = editor.VoicePart;
+
+        editor.Summary(BotEditorViewModel.VoiceSection).Should().Be("The space's voice");
+        part.Rows.Select(row => row.Title).Should().Equal("Speaks with", "Live calls with");
+        part.Rows[0].Models.Select(option => option.Label).Should().Equal("Space voice: sample-kokoro", "Sample connection: sample-tts");
+        part.Rows[0].Model.Should().Be(VoiceSectionViewModel.SpaceValue);
+        part.Rows[0].Voices.Should().BeEmpty("the space's voice is chosen on the Voice page");
+        editor.Dirty.Should().BeFalse();
+
+        await part.ChooseModel(VoiceSlot.Speak, $"{connectionId}|sample-tts");
+        part.Rows[0].Voices.Select(voice => voice.Label).Should().Equal("Sample nova", "Sample ash");
+        part.Rows[0].Voice.Should().Be("sample-nova", "a model of its own starts on its first voice");
+        part.ChooseVoice(VoiceSlot.Speak, "sample-ash");
+
+        editor.Dirty.Should().BeTrue();
+        editor.Summary(BotEditorViewModel.VoiceSection).Should().Be("Reads aloud with sample-tts");
+        part.Rows[1].Model.Should().Be(VoiceSectionViewModel.SpaceValue, "live calls still follow the space");
+        await editor.Save();
+        Server.Sent("PUT", $"{bot}/definition").Should().ContainSingle().Which.Should()
+            .Contain($"\"voice\":{{\"speak\":{{\"connectionId\":\"{connectionId}\",\"model\":\"sample-tts\",\"voice\":\"sample-ash\"}},\"live\":null}}");
+    }
+
+    [Fact]
+    public async Task The_voice_section_says_what_is_missing_when_no_connection_can_speak()
+    {
+        var editor = await OpenEditor();
+        var part = editor.VoicePart;
+
+        part.NothingToChoose.Should().BeTrue();
+        part.Rows.Should().BeEmpty();
+        VoiceWords.NeedsModel.Should().Be("Voice needs a speech model.");
+    }
+
+    [Fact]
+    public async Task The_voice_section_that_cannot_load_says_so_and_leaves_the_editor_working()
+    {
+        Server.Answer("GET", $"{space}/voice/options", HttpStatusCode.InternalServerError);
+        var editor = await OpenEditor();
+
+        editor.State.Should().Be(BotEditorState.Shown);
+        editor.VoicePart.LoadProblem.Should().Be(VoiceWords.BotVoiceNotLoaded);
+        editor.VoicePart.Rows.Should().BeEmpty();
+    }
 
     private async Task<BotEditorViewModel> OpenEditor(string loaded = "Rules, No rules")
     {

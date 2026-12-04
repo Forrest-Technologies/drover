@@ -281,6 +281,27 @@ public sealed class VoiceApiTests(PostgresServer postgres) : VoiceTestBase(postg
     }
 
     [Fact]
+    public async Task A_bots_reply_is_read_in_the_bots_own_voice_and_a_sample_in_the_spaces()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var seeded = await SeedBotWithSpeech(client, alice.SpaceId, alice.UserId);
+        await SeedModels(alice.SpaceId, alice.UserId, seeded.Connection.Id, ("tts-2", new ModelCapabilities { TextToSpeech = true }));
+        var own = new BotVoiceBody(new VoiceChoiceBody(seeded.Connection.Id, "tts-2", "verse"), null);
+        await client.Put($"{Space(alice.SpaceId)}/bots/{seeded.Bot.Id}/definition", new UpdateBotRequest(null, null, null, null, null, null, null, null, null, null, null, null, null, Voice: own));
+        var reply = new Message { Role = MessageRole.Assistant, AuthorBotId = seeded.Bot.Id, CreatedAt = Time.GetUtcNow(), Parts = [new TextPart("Hello.")] };
+        await SeedMessages(alice.SpaceId, alice.UserId, seeded.Thread.Id, reply);
+        var path = $"{Space(alice.SpaceId)}/voice/speak";
+
+        var spoken = await client.Post(path, new SpeakRequest(reply.Id));
+        var sample = await client.Post(path, new SpeakRequest(Text: "Good morning."));
+
+        (await spoken.Content.ReadAsStringAsync(Token)).Should().Be("[mp3:verse:Hello.]");
+        (await sample.Content.ReadAsStringAsync(Token)).Should().Be("[mp3:alloy:Good morning.]", "text that is no bot's reply speaks as the space does");
+        Speech.Spoken.Select(entry => entry.Request.Model).Should().Equal("tts-2", "tts-1");
+    }
+
+    [Fact]
     public async Task A_message_in_another_persons_private_conversation_or_another_space_is_not_found()
     {
         var alice = await SeedPerson("alice");

@@ -30,6 +30,9 @@ public sealed record BotEdit(
     public bool? AcceptsBotRequests { get; init; }
     public bool? SuggestRules { get; init; }
     public bool? InitiativeAllowed { get; init; }
+
+    /// <summary>The bot's own voice as it will be stored. Null speaks as the space's voice settings say.</summary>
+    public BotVoice? Voice { get; init; }
 }
 
 /// <summary>

@@ -16,6 +16,8 @@ public sealed partial class BotEditorViewModel : ObservableObject
 
     public const string LookSection = "Look";
 
+    public const string VoiceSection = "Voice";
+
     public const string ToolsSection = "Tools";
 
     public const string RulesSection = "Rules";
@@ -82,6 +84,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
         RulesPart = new(this, api, session, logger);
         RoutinesPart = new(this, api, session, logger);
         SandboxPart = new(this);
+        VoicePart = new(this, api, logger);
     }
 
     #endregion
@@ -92,6 +95,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
         [
             ModelSection,
             LookSection,
+            VoiceSection,
             ToolsSection,
             RulesSection,
             MemorySection,
@@ -192,6 +196,8 @@ public sealed partial class BotEditorViewModel : ObservableObject
     public RoutinesSectionViewModel RoutinesPart { get; }
 
     public SandboxSectionViewModel SandboxPart { get; }
+
+    public VoiceSectionViewModel VoicePart { get; }
 
     public BotEditorState State => this switch
     {
@@ -479,6 +485,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
     {
         ModelSection => BotSummaries.Model(Draft!, ConnectionName),
         LookSection => LookPart.Summary,
+        VoiceSection => VoiceWords.BotSummary(Draft!.SpeaksWith, Draft.CallsWith),
         ToolsSection => BotSummaries.Tools(Tools, ModelCallsTools),
         RulesSection => RuleWords.Summary(Rules),
         MemorySection => BotSummaries.Memory(Draft!),
@@ -578,6 +585,7 @@ public sealed partial class BotEditorViewModel : ObservableObject
             SandboxStatus = await ReadSandbox();
             GitAccess = await ListGitAccess();
             Readers = await ListReaders();
+            await VoicePart.Load();
         }
         catch (DroverApiException refused) when (refused.StatusCode is HttpStatusCode.Forbidden)
         {
@@ -951,6 +959,11 @@ public sealed partial class BotEditorViewModel : ObservableObject
         {
             open.Add(LookSection);
             openedSection = LookSection;
+        }
+        else if (string.Equals(section, VoiceSection, StringComparison.OrdinalIgnoreCase))
+        {
+            open.Add(VoiceSection);
+            openedSection = VoiceSection;
         }
         else if (string.Equals(section, MemorySection, StringComparison.OrdinalIgnoreCase))
         {

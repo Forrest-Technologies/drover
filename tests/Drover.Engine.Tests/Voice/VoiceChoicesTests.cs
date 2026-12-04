@@ -83,6 +83,40 @@ public sealed class VoiceChoicesTests
         VoiceChoices.Resolve(VoiceSlot.Live, settings, [first, chosen], noServer).Should().BeNull();
     }
 
+    [Fact]
+    public void A_bots_own_voice_comes_before_the_spaces_and_falls_back_to_it_when_its_model_is_no_longer_marked()
+    {
+        var space = Source("Space", ConnectionStatus.Ready, ("tts-space", Speaks), ("live-space", Calls));
+        var own = Source("Own", ConnectionStatus.Ready, ("tts-own", Speaks), ("live-own", Calls));
+        var settings = new VoiceSettings
+        {
+            Speak = new VoiceChoice(space.Connection.Id, "tts-space", "alloy"),
+            Live = new VoiceChoice(space.Connection.Id, "live-space", "verse"),
+        };
+        var bot = new BotVoice
+        {
+            Speak = new VoiceChoice(own.Connection.Id, "tts-own", "nova"),
+            Live = new VoiceChoice(own.Connection.Id, "unmarked", "ash"),
+        };
+
+        VoiceChoices.Resolve(VoiceSlot.Speak, settings, [space, own], noServer, bot)
+            .Should().Match<VoicePick>(pick => pick.Candidate.Model == "tts-own" && pick.Voice == "nova" && !pick.Automatic);
+        VoiceChoices.Resolve(VoiceSlot.Live, settings, [space, own], noServer, bot)
+            .Should().Match<VoicePick>(pick => pick.Candidate.Model == "live-space" && pick.Voice == "verse" && !pick.Automatic);
+        VoiceChoices.Resolve(VoiceSlot.Speak, settings, [space, own], noServer, new BotVoice())
+            .Should().Match<VoicePick>(pick => pick.Candidate.Model == "tts-space", "a bot with no choice of its own speaks as its space does");
+    }
+
+    [Fact]
+    public void A_bot_never_chooses_what_listens()
+    {
+        var source = Source("A", ConnectionStatus.Ready, ("whisper-a", Listens), ("whisper-b", Listens));
+        var bot = new BotVoice { Speak = new VoiceChoice(source.Connection.Id, "whisper-b", null) };
+
+        VoiceChoices.Resolve(VoiceSlot.Listen, null, [source], noServer, bot)
+            .Should().Match<VoicePick>(pick => pick.Candidate.Model == "whisper-a" && pick.Automatic);
+    }
+
     #endregion
 
     #region Addresses
@@ -105,6 +139,8 @@ public sealed class VoiceChoicesTests
     private static ModelCapabilities Speaks => new() { TextToSpeech = true };
 
     private static ModelCapabilities Listens => new() { SpeechToText = true };
+
+    private static ModelCapabilities Calls => new() { RealtimeVoice = true };
 
     private static VoiceSource Source(string name, ConnectionStatus status, params (string Model, ModelCapabilities Capabilities)[] models)
     {

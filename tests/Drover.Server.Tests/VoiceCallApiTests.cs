@@ -47,6 +47,27 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
     }
 
     [Fact]
+    public async Task A_call_with_a_bot_that_has_its_own_live_voice_uses_it_instead_of_the_spaces()
+    {
+        var alice = await SeedPerson("alice");
+        var client = await SignIn(alice.Email, alice.Password);
+        var seeded = await SeedBotWithSpeech(client, alice.SpaceId, alice.UserId);
+        await SeedModels(alice.SpaceId, alice.UserId, seeded.Connection.Id, ("realtime-2", new ModelCapabilities { RealtimeVoice = true }));
+        var space = new VoiceSettingsRequest(null, null, new VoiceChoiceBody(seeded.Connection.Id, "realtime-1", "sage"));
+        (await client.Put($"{Space(alice.SpaceId)}/voice/settings", space)).EnsureSuccessStatusCode();
+        var own = new BotVoiceBody(null, new VoiceChoiceBody(seeded.Connection.Id, "realtime-2", "ash"));
+        var update = new UpdateBotRequest(null, null, null, null, null, null, null, null, null, null, null, null, null, Voice: own);
+        (await client.Put($"{Space(alice.SpaceId)}/bots/{seeded.Bot.Id}/definition", update)).EnsureSuccessStatusCode();
+
+        using var socket = await Call(client, alice.SpaceId, seeded.Thread.Id, origin: "https://localhost");
+        await NextFrame(socket);
+        var call = Speech.Calls.Single();
+
+        call.Options.Model.Should().Be("realtime-2");
+        call.Options.Voice.Should().Be("ash");
+    }
+
+    [Fact]
     public async Task A_call_carries_audio_both_ways_and_leaves_its_words_in_the_conversation()
     {
         var alice = await SeedPerson("alice");

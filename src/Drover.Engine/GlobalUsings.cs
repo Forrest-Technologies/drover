@@ -49,6 +49,7 @@ global using Drover.Contracts.Sandboxes;
 global using Drover.Contracts.Themes;
 global using Drover.Contracts.Threads;
 global using Drover.Contracts.Tools;
+global using Drover.Contracts.Voice;
 global using Drover.Data;
 global using Drover.Data.Identity;
 global using Drover.Data.Repositories;

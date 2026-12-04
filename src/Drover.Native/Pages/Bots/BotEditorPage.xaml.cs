@@ -284,6 +284,7 @@ public sealed partial class BotEditorPage : Screen
             {
                 BotEditorViewModel.ModelSection => new ModelSectionView(Model),
                 BotEditorViewModel.LookSection => new LookSectionView(Model),
+                BotEditorViewModel.VoiceSection => new VoiceSectionView(Model),
                 BotEditorViewModel.ToolsSection => new ToolsSectionView(Model),
                 BotEditorViewModel.RulesSection => new RulesSectionView(Model),
                 BotEditorViewModel.MemorySection => new MemorySectionView(Model),
