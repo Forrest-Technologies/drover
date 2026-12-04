@@ -267,7 +267,8 @@ internal sealed partial class DialogSurface
 
     private void CloseOnEscape(KeyRoutedEventArgs key)
     {
-        if (key.Key is VirtualKey.Escape)
+        // A key something inside took for itself, such as Escape to empty a search box, is not a request to close.
+        if (key.Key is VirtualKey.Escape && !key.Handled)
         {
             key.Handled = true;
             Close(FocusState.Keyboard);

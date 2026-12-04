@@ -322,6 +322,7 @@ Native only, because the web does these in CSS:
 | `Facet` | The frame, and the only place corners are drawn: `Role` (a control or a larger frame), `Fill`, `Edge`, `Ring`, and `Cut` where a faceted frame needs a size of its own. The theme's corner language decides what it draws: cut corners, rounded corners, or ticks. A panel; what is put in it sits on the surface |
 | `Yard` | The texture behind the working area: dots, lines, a grid, or nothing, as the theme says |
 | `Link` | An anchor: `Text`, `Address`. An in-app address goes through the navigator. External links and markdown links share `OpenOutside`: the browser navigates the current tab directly, since popup blockers can report a successful new window without opening one. Native devices use the platform launcher |
+| `SearchBox` | One line to search a list in: the search icon inside a framed pill and `Label` as its placeholder and accessible name, with no visible label above. `Value`, `ValueChanged` (every change, at once, with no wait and no submit), `HasFocus`, `TakeFocus()` and `Append(text)` for a key pressed while a list had the focus. The input is the platform's own `TextBox` |
 | `PlainButton` | The base of every pressable control on a plain surface. Colors are token names |
 | `FlowPanel` | A row that wraps: `Gap`, and `FlowPanel.FullRow` on a child |
 | `LiveTrail` | The trail at the live edge: one tick per step of the run, a new tick laid once over 220 ms. At most `LiveWork.MostMarks` ticks |
@@ -443,7 +444,7 @@ Differences from the web client in these pieces, each seen in the pictures in `d
 | Output of a tool | Error output is tagged `stderr: ` in the error color. The web draws the tag in an outlined box, which text here cannot hold |
 | `FileCard` on a device | "Save" and "Share" show when the app registers an `IFileDelivery`. None is registered yet, so a device shows "Download", which opens the file's address outside the app, where the person is not signed in. In a browser "Download" asks the server for the file as one to keep. For a bot-shared HTML file, the browser target opens the server's single-use preview grant in a sandboxed, credentialless iframe (`HtmlPreview`), whereas desktop and Android targets refuse in-app HTML preview before requesting a grant and leave Download or Save as the fallback (ADR 0017) |
 | State badge in a card's title | Regular weight. On the web it takes the title's weight |
-| A conversation's model | The model button below the composer opens a searchable picker named "Model for this conversation". The first action restores the bot's default. The remaining models come from the space's eligible connections, grouped by provider under quiet provider labels. Models load as the person scrolls to the end of the list; there is no cap on how many are offered and no page buttons. Search matches name, id and provider. A choice the server refuses is said in a toast and the choice goes back. A finished reply's usage line starts with "Written by" and the model that wrote it, when the server kept it |
+| A conversation's model | The model button below the composer opens the model picker (#1278): on a wide window a flyout with a rail of connections, one list and the options of the highlighted model, on a phone a sheet with a search box, an options strip and a row of section chips. `Use the bot's default` is the first row. Models load as the person scrolls toward either end of the list; there is no cap on how many are offered and no page buttons. Search matches name, id, vendor, connection and kind. A choice the server refuses is said in a toast and the choice goes back. A finished reply's usage line starts with "Written by" and the model that wrote it, when the server kept it |
 | A reply's reasoning and sources | Only this client shows them. A reply's reasoning is a closed `ReplyReasoning` section above its words, with the live edge while it arrives; a reply whose reasoning arrives before any words speaks from the bot's head and says "Thinking", in place of the list's own thinking line (`MessageListViewModel.ShowsThinking`). Its sources are a `ReplySources` list under the words: each the source's title as a link that opens outside the app, and the site beside it. The web client keeps its thinking line and shows neither |
 
 ## The shell
@@ -649,8 +650,8 @@ technology (`Tokens in: 100 on its own`), and the drawn column names and phone l
 
 Opening reads what does not depend on something else at the same time: the model connections and the bots, then
 every bot's threads; the conversation starts loading as soon as the bots are known, beside the question of whether the
-bot has a screen; a conversation's messages and its tool calls are read together; and the conversation is shown before
-the server is told it was seen. Until the conversation has been read the screen says it is loading, never that nothing
+bot has a screen; a conversation's newest page is read beside the models it may answer with, then the tool calls of
+that page's runs; and the conversation is shown before the server is told it was seen. Until the conversation has been read the screen says it is loading, never that nothing
 was said. If the read fails, the screen says so in place of the messages and offers "Try again"; it says nothing into
 which a person can write until the read succeeds.
 
@@ -721,6 +722,32 @@ details by event the same way, so a node or a control in its details keeps the f
 
 **The message list shows a page of the conversation, not all of it.** The newest messages are on the page and the
 rest are shown as the reader comes to them; nothing is cut from the conversation. See [Long lists](#long-lists).
+
+**The conversation is read a page at a time, too.** A bot's main conversation is one thread that grows for as long as
+the bot is used, so `ConversationViewModel` never reads all of it ([03-run-lifecycle.md](03-run-lifecycle.md#reading-a-conversation-a-page-at-a-time)).
+What it transfers and works out stays bounded however old the thread is:
+
+| When | What is read |
+| --- | --- |
+| The conversation opens | The newest page (`messages/page?limit=50`), and the tool events of the runs its messages name (`tool-events?runs=`) |
+| A signal says the thread changed, a run being watched ends, a version is shown, a message is edited, asked for again, deleted, put back, or changed, a card's answer is checked, or a reply offers a rule | What was read, again: `messages/page?from=` the id of the first message read. Tool events only for runs the page names that have not been read, and for the run that just ended. A run still working is never named: its calls come from its own view until it ends |
+| "Show earlier messages" with every message read already on the page, or the reader scrolling there | The page before the first message read (`before=` its id), put in front of it, and its runs' tool events. The action stands while the server says more comes before (`MessageListViewModel.MoreBefore`) |
+| A link to a message that has not been read | `messages/page?around=` its id, once per link: the conversation from that message's turn to its end, joined to what was read so the range read has no gap. A message the conversation does not show answers 404 and is not asked for again |
+
+The cursor is always a message id, because a deletion renumbers every message after it (see
+[03-run-lifecycle.md](03-run-lifecycle.md#reading-a-conversation-a-page-at-a-time)). When the first message read has
+left the conversation (deleted, edited, or in a version moved away from), the server answers 404 and the read is tried
+from the next message read, up to three, so the reader keeps their place; only then is the newest page read instead. A
+link whose read fails for any other reason than 404 is tried again when it is followed again. What is read again replaces what had
+been read, from the first message on; a page put in front keeps a message once even if two reads hold it. Tool calls
+read are added to those already known (`ConversationViewModel.historyRuns` names the runs read).
+
+Scrolling near the top reads the page before by itself (`MessageListViewModel.ReachEarlier`). When that read fails, the
+person is told once and scrolling stops reading earlier messages (`CanReachEarlier` turns false); the "Show earlier
+messages" action stays and tries again when pressed, so a server that keeps failing is never asked in a loop. The conversation is worked out once for each change of
+what it is made from (`ConversationViewModel.Build` keeps the last one), so telling the screen around it about a waiting
+takeover costs nothing more. A bot's side of handed work is one task and is still read whole. The activity panel reads
+the main conversation whole to find a run's tool results; search lands on any message through the same moment link.
 
 Message timestamps default to a 12-hour local clock for today's messages and calendar age for older messages.
 Appearance offers 24-hour clock and relative time as alternatives. The timestamp sits alongside short text or at
@@ -794,7 +821,26 @@ and `ReachedEnd()` as the reader nears either edge, `JumpTo(sectionKey)` lands a
 `ShowingFrom(rowKey)` says which section is in view. There is no "show more" row and no button for one. The keyboard
 moves (`MoveNext`, `NextSection`, `PageDown` and the others) extend the page at its edge, so the highlight never stops
 at a page boundary. It has no Uno or WinUI type, and is unit tested without a screen (`ModelPickerViewModelTests`).
-Its behavior and strings are in [the model picker spec](../ux/model-picker.md). The views are part of #1278.
+Its behavior and strings are in [the model picker spec](../ux/model-picker.md).
+
+The views that draw it are part of #1278 and add no rule of their own. `ModelPicker` is the host in the conversation
+pane and in the bot editor's Model section: it opens a `Flyout` from the opener on a window of 640 px and wider (the
+tokens `DvPickerWidth` and `DvPickerHeight` bound it) and a `Sheet` under that, and builds a fresh `ModelPickerView` for
+each opening. The view composes `SearchBox` (the search icon in a framed pill, one line, no visible label), the
+`ModelPickerRail` (tiles on a wide window, chips on a phone), the `ModelPickerList` and the `ModelPickerOptions`.
+`ModelPickerList` draws `ModelPickerViewModel.Shown` through `Keyed.Sync`, keeps the row the reader was looking at where
+it is when rows arrive above it, calls `ReachedStart` and `ReachedEnd` within a viewport of either end, and carries the
+keyboard. A model row is two sibling buttons, the line and its star, because a button holds no other button, and only the
+highlighted row is a tab stop. The view model's changes are drawn once for however many arrive, and a key that moves the
+highlight draws them first so the row it focuses exists. A row is a group named for its model, so that in a browser
+the buttons inside it are placed with the row and not as if it had not moved (see `SemanticTree`). The view derives two things the view
+model does not state: the chip's name and effort, split at the last separator of `ChipLabel`, and the count a search
+announces, which is the entries of the list less its headers and unavailable connections. The bot editor's
+`ModelTrigger` replaces the Connection, Model, Reasoning effort and Web search controls and calls
+`ModelSectionViewModel.ChooseFromPicker`. `ModelPickerViewTests` keeps the page rule, the missing show more control, the
+single trigger and the cut-style stars; `scripts/check-native-browser.mjs` draws it at 1280 and 360 px in both themes
+(`conversation-model-picker` and its `-scroll`, `-jump`, `-search`, `-effort` and `-unavailable` scenes, and
+`bot-editor-model-picker`).
 
 Every other list kept by `Keyed.Sync` is named in `NativeInterfaceRuleTests.keyedLists` with what keeps it short: a
 message's cards, a turn's steps, a run's moments. A new keyed list fails that test until it is listed with its

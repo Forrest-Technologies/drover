@@ -257,8 +257,9 @@ internal static class ChatSamples
 
     public static StackPanel ComposerAndStatus(ComposerViewModel composer, ConversationStatusViewModel status)
     {
-        var picker = new ConversationModelPicker();
+        var picker = new ModelPicker();
         var footer = new StackPanel();
+        footer.Children.Add(picker);
         footer.Children.Add(new Composer { Model = composer, Picker = picker });
         footer.Children.Add(new ConversationStatus { Model = status, Composer = composer, Picker = picker });
         return footer;
@@ -351,15 +352,30 @@ internal static class ChatSamples
         return list;
     }
 
-    /// <summary>A sample conversation offering the bot's default and one more model.</summary>
+    /// <summary>
+    /// A sample conversation offering the bot's default, models on two sample connections with sample efforts, one
+    /// starred, and a sample connection that needs a sign in.
+    /// </summary>
     public static ComposerViewModel ChoosingModel()
     {
+        var first = Guid.Parse("00000000-0000-7000-8000-0000000000a1");
+        var second = Guid.Parse("00000000-0000-7000-8000-0000000000a2");
+        string[] efforts = ["low", "medium", "high"];
         var composer = new ComposerViewModel { BotName = "Sample lead bot" };
         composer.ShowModels(new ConversationModelChoice(
             "sample-model",
             "Sample model",
-            "sample-stronger-model",
-            [new("sample-model", "Sample model"), new("sample-stronger-model", "Sample stronger model")]));
+            null,
+            [
+                new("sample-model", "Sample model", first, "Sample connection", efforts, WebSearch: true, Favorite: true),
+                new("sample-fast-model", "Sample fast model", first, "Sample connection"),
+                new("sample-stronger-model", "Sample stronger model", second, "Sample other connection", efforts),
+            ],
+            first,
+            ReasoningEffort: "high")
+        {
+            Unavailable = [new(Guid.Parse("00000000-0000-7000-8000-0000000000a3"), "Sample sign in connection", "Sample kind", "Sign in to use it.", "sign-in")],
+        });
         return composer;
     }
 

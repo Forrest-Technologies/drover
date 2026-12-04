@@ -4,9 +4,9 @@ Issues: #1277 (the data, the stored options and the view model), #1278 (the view
 
 Wording follows the [copy guide](copy-guide.md).
 
-**The screen's job:** a person chooses which model answers, and the options that model supports, from one list of every model they may use.
+**The screen's job:** choose the model and the reasoning effort a bot answers with.
 
-One picker serves two places. In the conversation footer it chooses for this conversation. In the bot editor it chooses the bot's default. Both read the same view model (`ModelPickerViewModel`, `src/Drover.Presentation/ViewModels/ModelPicker/`), which has no drawing of its own. This file is the behavior the views draw. The native views, the rail, the options panel, the phone sheet and the star icon come with #1278. Until then the footer keeps the picker it has today.
+One picker serves two places. In the conversation footer it chooses for this conversation. In the bot editor it chooses the bot's default. Both read the same view model (`ModelPickerViewModel`, `src/Drover.Presentation/ViewModels/ModelPicker/`), which has no drawing of its own. This file is the behavior the views draw. The native views are in `src/Drover.Native/Chat` (`ModelPicker`, `ModelPickerView`, `ModelPickerList`, `ModelPickerRail`, `ModelPickerOptions`, `ModelPickerRowView`) and the search line is `Controls/SearchBox`. They add no rule of their own: what a choice closes, what the highlight does and what a state says all come from the view model.
 
 ## What the picker is given
 
@@ -73,7 +73,72 @@ While there is text, Favorites and Recent models are hidden, so no model is show
 
 ## Keyboard
 
-One row is highlighted. The view model moves it by one model (`MoveNext`, `MovePrevious`), to the next or the previous section (`NextSection`, `PreviousSection`), to the first or the last model (`First`, `Last`), and about ten models at a time (`PageDown`, `PageUp`). The keys that call them are chosen with the views in #1278. Moves skip headers, unavailable lines and the add line. A move that reaches the edge of the page extends the page, so the highlight never stops at the edge of a page. Opening the picker puts the highlight on the current model and jumps the page to it, or on the first model when the current one is not listed.
+One row is highlighted. The view model moves it by one model (`MoveNext`, `MovePrevious`), to the next or the previous section (`NextSection`, `PreviousSection`), to the first or the last model (`First`, `Last`), and about ten models at a time (`PageDown`, `PageUp`). The keys that call them are in the table below. Moves skip headers, unavailable lines and the add line. A move that reaches the edge of the page extends the page, so the highlight never stops at the edge of a page. Opening the picker puts the highlight on the current model and jumps the page to it, or on the first model when the current one is not listed.
+
+| Key | Where | What it does |
+| --- | --- | --- |
+| Up, Down | The list | Move the highlight by one model |
+| Page up, Page down | The list | Move it about ten models |
+| Home, End | The list | Move it to the first or the last model |
+| Ctrl+Up, Ctrl+Down | The list | Move it to the previous or the next section |
+| Right | A model row | Go in to the options of that model |
+| Left | The options | Come back to the model row |
+| Enter | A model row, or the search box | Choose the highlighted model |
+| A letter, a digit, `-`, `.` or `/` | The list | Goes to the search box, which takes the cursor |
+| Down | The search box | Goes to the highlighted row |
+| Escape | Anywhere in the picker | Empties the search box when it has text. With no text it closes the picker, and the cursor goes back to the control that opened it |
+| Tab | The list | Goes from the highlighted row to its star, then on to the rail and the options |
+
+Only the highlighted row and its star are tab stops, so Tab does not walk a list of thousands. Choosing a row with a press or with Enter does the same, and each group of options is one arrow key group.
+
+## The views
+
+### A wide window
+
+At 640 px and wider the picker is a flyout. In the conversation it opens above the model chip. In the bot editor it opens below the Model trigger. It is at most 720 px wide, never wider than the window less a margin, and as high as the smaller of 520 px and half the window while it holds a list. A message with no list (the models could not be read, or there are none) takes only the room it needs. It has three parts side by side:
+
+- the rail, 48 px wide, one tile for each section;
+- the body: the search box over the one list;
+- the options panel, 220 px wide, drawn only while the highlighted model has an option.
+
+The sizes are the tokens `DvPickerWidth`, `DvPickerHeight`, `DvPickerRail` and `DvPickerOptions`. The search box has the cursor when the picker opens.
+
+### A phone
+
+Under 640 px the picker is a sheet from below, with its title and the sheet's own `Close` button. It holds, from the top:
+
+- the search box;
+- the options strip, one line naming the highlighted model and its choices as small segments that wrap, drawn only while it has an option;
+- a row of section chips that scrolls sideways;
+- the list, with rows 44 px high.
+
+The search box does not take the cursor on open, so the keyboard of a phone does not cover the list.
+
+### The search box
+
+One line: the search icon inside a framed pill, the placeholder `Search models`, and no visible label. A screen reader reads `Search models`. Every change filters at once, with no wait and no submit. The text is the platform's own input.
+
+### The rail and the chips
+
+One tile for each section, in the order of the list, as a monogram of the connection's name, or a star for Favorites. On a phone the same sections are chips with the section's name. A tile or chip is named `Go to {connection}`, and one that is not available is named `Go to {connection}, not available` and is drawn in the quiet ink. The one whose section is in view is marked. Choosing one puts its header at the top of the list at once, and the page is built around it.
+
+### A model row
+
+Two buttons side by side: the row, which chooses, and the star, which is a toggle. The accessible name of the row is `{model}, {connection}`, and its status is `Current model` and `Favorite` when they apply. The highlighted row has the raised surface. Rows are 32 px high with a pointer and 44 px with touch. The provider label sits after the name when it fits and under it when it does not.
+
+The star is `Star` when the model is not a favorite and `StarFilled` when it is, both drawn in the cut style of the other icons. Its accessible name is `Add {model} to favorites` or `Remove {model} from favorites`, and it reports whether it is pressed.
+
+### The options
+
+For the highlighted model, a heading with its name and, in the panel, its connection's name, then one group for `Reasoning effort` and one for `Built-in web search`, each only when the model has it. A group is named `Reasoning effort for {model}` and `Built-in web search for {model}`. The choice in effect has a check, the raised surface and the label weight, so it never shows by color alone. Arrow keys move inside a group.
+
+### An unavailable connection
+
+Its header, then the sentence the server gave and one action, as a link. For an owner or an admin the last line of the list is `Add a model connection`. A link of the list closes the picker when it is followed.
+
+### Motion
+
+The picker adds no motion. The sheet and the flyout open as the platform opens them, and a jump moves the list with no animation.
 
 ## Options for the highlighted model
 
@@ -131,7 +196,13 @@ A favorite belongs to one person in one space and follows them across devices. T
 
 ## The chip
 
-The model name in the footer is the chip. It shows `{model name} · {Level}` when an effort is in effect and the model takes it, and the model name alone otherwise. With the bot's own model and the bot's effort it shows the bot's effort.
+The model name in the footer is the chip. It shows `{model name} · {Level}` when an effort is in effect and the model takes it, and the model name alone otherwise. With the bot's own model and the bot's effort it shows the bot's effort. The name is cut with an ellipsis before the effort ever is. The chip's accessible name is `Model for this conversation: {model}, reasoning effort {Level}`, or `Model for this conversation: {model}` when no effort shows.
+
+The chip opens the picker. A conversation with only one model to choose still opens it when that model takes an effort or web search, and a conversation whose models could not be read opens it on the failed state, where `Try again` reads them again.
+
+## The bot editor
+
+The Model section has one trigger in place of the Connection list, the Model list, the Reasoning effort list and the Web search control. The trigger shows `{model name} · {Level}` and the connection's name after it, and opens the picker below it. Where no model is offered or the models could not be read, it names the bot's model by its ID. A choice puts the connection, the model, the effort and the web search into the draft together (`ModelSectionViewModel.ChooseFromPicker`). The section keeps `Enter a model ID`, which shows the Connection list and the model field again, the hint for a model the connection does not list, the screen reader choice, structured output, temperature, the longest answer and the link to the model connections.
 
 ## States
 
@@ -154,13 +225,18 @@ This spec adds no setting. Favorites are stored per person per space on the serv
 
 ## Accessibility
 
-- Each model row's accessible name is its name, its provider, and `Current` and `Favorite` when they apply.
-- An unavailable line's accessible name is the connection's name, the sentence and the action.
-- The keyboard reaches every action. A screen reader reads the checked option of each group.
+- Each model row's accessible name is `{model}, {connection}`, and its status says `Current model` and `Favorite` when they apply.
+- The rail and the chips are named `Go to {connection}`. A group of options is named `Reasoning effort for {model}`.
+- The count of a search is announced politely: `12 models match`, or `1 model matches`.
+- The keyboard reaches every action, and a screen reader reads the checked option of each group.
+- Every target is 32 px or more with a pointer and 44 px with touch.
 
 ## Acceptance checks
 
 - [ ] Every sentence in this file appears exactly as written.
 - [ ] 2,000 models on five connections are all reached by scrolling, and the page never holds more than 200 rows (`ModelPickerViewModelTests`).
-- [ ] The footer keeps working on the picker it has today until #1278 replaces it.
+- [ ] The picker draws a page of the view model and never the whole list, and has no show more control (`ModelPickerViewTests`, and `conversation-model-picker-scroll` in the browser check).
+- [ ] The Model section of the bot editor has one trigger and no Connection list followed by a Model list (`ModelPickerViewTests`, and `bot-editor-model-picker` in the browser check).
+- [ ] The stars are cut-style icons (`ModelPickerViewTests`).
+- [ ] The picker works on a wide window and on a phone, in both themes: `conversation-model-picker`, `conversation-model-picker-jump`, `conversation-model-picker-search`, `conversation-model-picker-effort` and `conversation-model-picker-unavailable` in the browser check, each at 1280 and 360.
 - [ ] A conversation stored before the options existed follows its bot's effort and web search.

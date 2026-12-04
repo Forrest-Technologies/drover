@@ -349,6 +349,11 @@
   <x:Double x:Key="DvSheetWidth">400</x:Double>
   <x:Double x:Key="DvMenuWidth">200</x:Double>
   <x:Double x:Key="DvToastWidth">360</x:Double>
+  <!-- The model picker: its flyout, the rail of sections, and the options beside the list -->
+  <x:Double x:Key="DvPickerWidth">720</x:Double>
+  <x:Double x:Key="DvPickerHeight">520</x:Double>
+  <x:Double x:Key="DvPickerRail">48</x:Double>
+  <x:Double x:Key="DvPickerOptions">220</x:Double>
   <x:Double x:Key="DvImageWidth">480</x:Double>
   <x:Double x:Key="DvImageRatio">1.7777777777777777</x:Double>
   <x:Double x:Key="DvTooltipWidth">240</x:Double>

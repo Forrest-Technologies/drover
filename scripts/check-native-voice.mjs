@@ -257,6 +257,7 @@ async function checkVoice(theme, width) {
         else if (address.endsWith('/stream')) { await route.fulfill({ contentType: 'text/event-stream', body: ': connected\n\n' }); return; }
         else if (address.endsWith('/attachment-rules')) { body = { maxFileBytes: 26214400, maxFilesPerMessage: 10, modelReadsImages: true, hasSandbox: false }; }
         else if (address.endsWith('/messages')) { body = address.includes(sideThreadId) ? [] : [reply]; }
+        else if (address.endsWith('/messages/page')) { body = { messages: address.includes(sideThreadId) ? [] : [reply], hasEarlier: false }; }
         else if (address.endsWith('/tool-events')) { body = []; }
         else { await route.fulfill({ status: 404, body: '' }); return; }
         await route.fulfill({ json: body });

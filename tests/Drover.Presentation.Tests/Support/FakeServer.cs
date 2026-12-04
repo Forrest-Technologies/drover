@@ -12,6 +12,8 @@ public sealed class FakeServer : HttpMessageHandler
 
     private const string ClientName = "fake-server";
 
+    private const string PageSuffix = "/messages/page";
+
     private readonly Dictionary<string, Func<HttpResponseMessage>> answers = [];
 
     private readonly Dictionary<string, TaskCompletionSource> holds = [];
@@ -193,16 +195,69 @@ public sealed class FakeServer : HttpMessageHandler
             throw new HttpRequestException("The server cannot be reached.");
         }
 
-        var held = $"{request.Method.Method} {request.RequestUri.AbsolutePath}";
+        var asked = $"{request.Method.Method} {request.RequestUri.AbsolutePath}";
+        var paged = !answers.ContainsKey(asked) && asked.EndsWith(PageSuffix, StringComparison.Ordinal);
+        var held = paged ? asked[..^"/page".Length] : asked;
 
         if (holds.TryGetValue(held, out var gate))
         {
             await (uncancellable.Contains(held) ? gate.Task : gate.Task.WaitAsync(cancellationToken));
         }
 
-        return answers.TryGetValue($"{request.Method.Method} {request.RequestUri.AbsolutePath}", out var answer)
-            ? answer()
-            : new(HttpStatusCode.NotFound);
+        if (!answers.TryGetValue(held, out var answer))
+        {
+            return new(HttpStatusCode.NotFound);
+        }
+
+        return paged ? await PageOf(answer(), request.RequestUri, cancellationToken) : answer();
+    }
+
+    #endregion
+
+    #region Conversation Pages
+
+    // The person's message that opens the turn the index stands in, never more than the server reaches back from the
+    // end of the page.
+    private static int TurnStart(List<MessageResponse> placed, int index, int end)
+    {
+        var floor = Math.Max(0, end - ConversationPages.MostMessages);
+        while (index > floor && index < placed.Count && placed[index].Role != "user")
+        {
+            index--;
+        }
+
+        return index;
+    }
+
+    // A thread's messages answer its pages too, cut as the server cuts them, so a test says what a conversation holds
+    // once and the screen may read it whole or a page at a time.
+    private static async Task<HttpResponseMessage> PageOf(HttpResponseMessage whole, Uri address, CancellationToken cancellationToken)
+    {
+        if (whole.StatusCode is not HttpStatusCode.OK || whole.Content.Headers.ContentType?.MediaType != "application/json")
+        {
+            return whole;
+        }
+
+        var messages = await whole.Content.ReadFromJsonAsync<List<MessageResponse>>(json, cancellationToken) ?? [];
+        var query = HttpUtility.ParseQueryString(address.Query);
+        Guid? Cursor(string name) => Guid.TryParse(query[name], out var id) ? id : null;
+        var (before, from, around) = (Cursor("before"), Cursor("from"), Cursor("around"));
+        var limit = int.TryParse(query["limit"], CultureInfo.InvariantCulture, out var asked) ? asked : 50;
+        List<MessageResponse> placed = [.. messages.Where(message => message.Position is not null)];
+        List<MessageResponse> pending = [.. messages.Where(message => message.Position is null)];
+        var cursor = (before ?? from ?? around) is { } named ? placed.FindIndex(message => message.Id == named) : placed.Count;
+        if (cursor < 0)
+        {
+            return new(HttpStatusCode.NotFound);
+        }
+
+        var first = from is not null ? cursor
+            : around is not null ? TurnStart(placed, cursor, cursor + 1)
+            : TurnStart(placed, Math.Max(0, cursor - Math.Min(limit, ConversationPages.MostMessages)), cursor);
+        var end = before is null ? placed.Count : cursor;
+        List<MessageResponse> page = [.. placed.Skip(first).Take(end - first), .. before is null ? pending : []];
+        var earlier = first > 0;
+        return new(HttpStatusCode.OK) { Content = JsonContent.Create(new MessagePageResponse(page, earlier), options: json) };
     }
 
     #endregion

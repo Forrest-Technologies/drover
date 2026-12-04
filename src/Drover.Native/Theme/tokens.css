@@ -120,6 +120,10 @@
   --dv-sheet-width: 400px;
   --dv-menu-width: 200px;
   --dv-toast-width: 360px;
+  --dv-picker-width: 720px;
+  --dv-picker-height: 520px;
+  --dv-picker-rail: 48px;
+  --dv-picker-options: 220px;
   --dv-image-width: 480px;
   --dv-image-ratio: 16 / 9;
   --dv-tooltip-width: 240px;
