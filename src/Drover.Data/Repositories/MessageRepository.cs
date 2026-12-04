@@ -20,6 +20,61 @@ public sealed class MessageRepository(DroverDbContext db)
             .ToListAsync(cancellationToken);
 
     /// <summary>
+    /// One page of the conversation, oldest first: at least the last <paramref name="count"/> messages before the
+    /// message <paramref name="before"/> (before the end when null), widened back to the person's message that opens
+    /// the turn the page would start inside, or to the first message, so a turn is not cut. It never reaches more than
+    /// <paramref name="reach"/> messages back: a turn longer than that is cut. Pending messages are not in it. Null when
+    /// <paramref name="before"/> is not a message of the conversation shown.
+    /// </summary>
+    public async Task<MessagePage?> ListPage(Guid threadId, Guid? before, int count, int reach, CancellationToken cancellationToken)
+    {
+        int? end = null;
+        if (before is { } beforeId)
+        {
+            if (await PositionOf(threadId, beforeId, cancellationToken) is not { } position)
+            {
+                return null;
+            }
+
+            end = position;
+        }
+
+        var shown = Shown(threadId).Where(message => end == null || message.Position < end);
+        var start = await NthBack(shown, count, cancellationToken) is { } reached
+            ? await TurnStart(shown, reached, await NthBack(shown, reach, cancellationToken), cancellationToken)
+            : 0;
+        return await PageFrom(threadId, shown, start, cancellationToken);
+    }
+
+    /// <summary>
+    /// The conversation from the message <paramref name="from"/> on, oldest first, and whether messages come before
+    /// it. Pending messages are not in it. Null when <paramref name="from"/> is not a message of the conversation
+    /// shown.
+    /// </summary>
+    public async Task<MessagePage?> ListFrom(Guid threadId, Guid from, CancellationToken cancellationToken) =>
+        await PositionOf(threadId, from, cancellationToken) is { } position
+            ? await PageFrom(threadId, Shown(threadId), position, cancellationToken)
+            : null;
+
+    /// <summary>
+    /// The conversation from the turn the message <paramref name="around"/> stands in on, oldest first: from the
+    /// person's message that opens that turn, but never more than <paramref name="reach"/> messages back from it.
+    /// Pending messages are not in it. Null when <paramref name="around"/> is not a message of the conversation shown.
+    /// </summary>
+    public async Task<MessagePage?> ListAround(Guid threadId, Guid around, int reach, CancellationToken cancellationToken)
+    {
+        if (await PositionOf(threadId, around, cancellationToken) is not { } position)
+        {
+            return null;
+        }
+
+        var shown = Shown(threadId);
+        var upTo = shown.Where(message => message.Position <= position);
+        var start = await TurnStart(shown, position, await NthBack(upTo, reach, cancellationToken), cancellationToken);
+        return await PageFrom(threadId, shown, start, cancellationToken);
+    }
+
+    /// <summary>
     /// The last <paramref name="count"/> messages of the conversation that is shown, oldest first.
     /// When requested, only include user and assistant messages that a model may read.
     /// </summary>
@@ -167,26 +222,26 @@ public sealed class MessageRepository(DroverDbContext db)
     /// The versions of each place in the conversation that has more than one, by the id of every version: the ids of
     /// the messages that share its parent, oldest first. A place with one version is left out.
     /// </summary>
-    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<Guid>>> ListVersions(Guid threadId, CancellationToken cancellationToken)
+    public Task<IReadOnlyDictionary<Guid, IReadOnlyList<Guid>>> ListVersions(Guid threadId, CancellationToken cancellationToken) =>
+        Versions(
+            db.Messages.Where(message => message.ThreadId == threadId && message.Position != null && message.DeletedAt == null),
+            cancellationToken);
+
+    /// <summary>
+    /// <see cref="ListVersions(Guid, CancellationToken)"/> for the places of <paramref name="messages"/> alone: the
+    /// versions of each place one of them stands in.
+    /// </summary>
+    public Task<IReadOnlyDictionary<Guid, IReadOnlyList<Guid>>> ListVersions(
+        Guid threadId,
+        IReadOnlyCollection<Message> messages,
+        CancellationToken cancellationToken)
     {
-        var placed = await db.Messages
-            .AsNoTracking()
-            .Where(message => message.ThreadId == threadId && message.Position != null && message.DeletedAt == null)
-            .Select(message => new { message.Id, message.ParentId, message.CreatedAt })
-            .ToListAsync(cancellationToken);
-        Dictionary<Guid, IReadOnlyList<Guid>> versions = [];
-
-        foreach (var place in placed.GroupBy(message => message.ParentId).Where(place => place.Count() > 1))
-        {
-            List<Guid> ids = [.. place.OrderBy(message => message.CreatedAt).ThenBy(message => message.Id).Select(message => message.Id)];
-
-            foreach (var id in ids)
-            {
-                versions[id] = ids;
-            }
-        }
-
-        return versions;
+        List<Guid> parents = [.. messages.Select(message => message.ParentId).OfType<Guid>().Distinct()];
+        var first = messages.Any(message => message.ParentId is null);
+        return Versions(
+            db.Messages.Where(message => message.ThreadId == threadId && message.Position != null && message.DeletedAt == null
+                && ((message.ParentId == null && first) || (message.ParentId != null && parents.Contains(message.ParentId.Value)))),
+            cancellationToken);
     }
 
     /// <summary>
@@ -837,6 +892,67 @@ public sealed class MessageRepository(DroverDbContext db)
 
     #region Private Methods
 
+    // The versions of each place among the candidates that has more than one, by the id of every version.
+    private static async Task<IReadOnlyDictionary<Guid, IReadOnlyList<Guid>>> Versions(
+        IQueryable<Message> candidates,
+        CancellationToken cancellationToken)
+    {
+        var placed = await candidates
+            .AsNoTracking()
+            .Select(message => new { message.Id, message.ParentId, message.CreatedAt })
+            .ToListAsync(cancellationToken);
+        Dictionary<Guid, IReadOnlyList<Guid>> versions = [];
+
+        foreach (var place in placed.GroupBy(message => message.ParentId).Where(place => place.Count() > 1))
+        {
+            List<Guid> ids = [.. place.OrderBy(message => message.CreatedAt).ThenBy(message => message.Id).Select(message => message.Id)];
+
+            foreach (var id in ids)
+            {
+                versions[id] = ids;
+            }
+        }
+
+        return versions;
+    }
+
+    // Where a message stands in the conversation shown; null when it is not in it, or not yet placed.
+    private Task<int?> PositionOf(Guid threadId, Guid id, CancellationToken cancellationToken) =>
+        Shown(threadId).Where(message => message.Id == id).Select(message => message.Position).FirstOrDefaultAsync(cancellationToken);
+
+    // The position of the n-th message counting back from the last of these; null when there are fewer.
+    private static Task<int?> NthBack(IQueryable<Message> messages, int n, CancellationToken cancellationToken) =>
+        messages
+            .OrderByDescending(message => message.Position)
+            .Skip(n - 1)
+            .Select(message => message.Position)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    // Where the turn that holds the position starts: the person's message that opens it, not before the floor. With
+    // none there, the turn is cut at the floor, or starts with the conversation when there is no floor.
+    private static async Task<int> TurnStart(IQueryable<Message> shown, int reached, int? floor, CancellationToken cancellationToken) =>
+        await shown
+            .Where(message => message.Role == MessageRole.User && message.Position <= reached && (floor == null || message.Position >= floor))
+            .MaxAsync(message => message.Position, cancellationToken) ?? floor ?? 0;
+
+    // These messages from the position on, and whether the conversation holds messages before the first of them.
+    private async Task<MessagePage> PageFrom(Guid threadId, IQueryable<Message> messages, int start, CancellationToken cancellationToken)
+    {
+        var page = await messages
+            .Where(message => message.Position >= start)
+            .OrderBy(message => message.Position)
+            .ToListAsync(cancellationToken);
+        var hasEarlier = page is [{ Position: { } first }, ..]
+            && await Shown(threadId).AnyAsync(message => message.Position < first, cancellationToken);
+        return new(page, hasEarlier);
+    }
+
+    // The messages of the version shown that have a place in the conversation.
+    private IQueryable<Message> Shown(Guid threadId) =>
+        db.Messages
+            .AsNoTracking()
+            .Where(message => message.ThreadId == threadId && message.Position != null && message.ShelvedAt == null);
+
     /// <summary>
     /// The position and id of the last message of the version shown, counting messages placed in this unit of work
     /// and not yet saved; (0, null) for an empty conversation.
@@ -914,6 +1030,12 @@ public sealed record MessageMatch(
     bool FromBot,
     DateTimeOffset CreatedAt,
     string Snippet);
+
+
+/// <summary>
+/// One run of a conversation's messages, oldest first, and whether the conversation has messages before it.
+/// </summary>
+public sealed record MessagePage(IReadOnlyList<Message> Messages, bool HasEarlier);
 
 
 /// <summary>A place in a space's messages, newest first: when a message was sent, and which message it was.</summary>

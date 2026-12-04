@@ -447,7 +447,7 @@ public sealed class MessageList : Grid
             start: 2,
             tail: 5);
 
-        earlier.Visibility = Shown(list.Earlier > 0);
+        earlier.Visibility = Shown(list.HasEarlier);
         newest.Visibility = Shown(list.Later > 0);
 
         LayThinking();
@@ -639,9 +639,9 @@ public sealed class MessageList : Grid
             return;
         }
 
-        if (list.Earlier > 0 && scroller.VerticalOffset < scroller.ViewportHeight && !HasFocus(earlier))
+        if (list.CanReachEarlier && scroller.VerticalOffset < scroller.ViewportHeight && !HasFocus(earlier))
         {
-            list.ShowEarlier();
+            _ = list.ReachEarlier();
         }
         else if (list.Later > 0 && scroller.VerticalOffset > scroller.ScrollableHeight - scroller.ViewportHeight && !HasFocus(newest))
         {
@@ -654,7 +654,7 @@ public sealed class MessageList : Grid
     // After a draw is laid out, the page may still end too near the reader: one step did not fill a view.
     private void QueueExtend()
     {
-        if (extendQueued || model is not { } list || (list.Earlier == 0 && list.Later == 0))
+        if (extendQueued || model is not { } list || (!list.CanReachEarlier && list.Later == 0))
         {
             return;
         }
@@ -669,10 +669,10 @@ public sealed class MessageList : Grid
 
     private void ShowEarlier()
     {
-        model?.ShowEarlier();
+        _ = model?.ShowEarlier();
 
         // The action goes when nothing comes before the page; the focus it held stays in the list.
-        if (model is { Earlier: 0 } && HasFocus(earlier))
+        if (model is { HasEarlier: false } && HasFocus(earlier))
         {
             scroller.Focus(FocusState.Programmatic);
         }

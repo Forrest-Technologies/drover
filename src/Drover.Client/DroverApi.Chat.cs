@@ -142,11 +142,56 @@ public sealed partial class DroverApi
         Get<List<MessageResponse>>($"{Space(spaceId)}/threads/{threadId}/messages", cancellationToken);
 
     /// <summary>
+    /// One page of the conversation, oldest first: the newest one, with the messages still pending, or the one
+    /// before the message <paramref name="before"/>. It holds at least <paramref name="limit"/> messages, up to what
+    /// the server allows, and starts where a turn starts. Not found when <paramref name="before"/> has left the
+    /// conversation.
+    /// </summary>
+    public Task<MessagePageResponse> ListMessagePage(
+        Guid spaceId,
+        Guid threadId,
+        Guid? before,
+        int limit,
+        CancellationToken cancellationToken = default) =>
+        Get<MessagePageResponse>(
+            before is { } beforeId
+                ? $"{Space(spaceId)}/threads/{threadId}/messages/page?before={beforeId}&limit={limit}"
+                : $"{Space(spaceId)}/threads/{threadId}/messages/page?limit={limit}",
+            cancellationToken);
+
+    /// <summary>
+    /// The conversation from the message <paramref name="from"/> on, with the messages still pending. Not found when
+    /// that message has left the conversation.
+    /// </summary>
+    public Task<MessagePageResponse> ListMessagesFrom(Guid spaceId, Guid threadId, Guid from, CancellationToken cancellationToken = default) =>
+        Get<MessagePageResponse>($"{Space(spaceId)}/threads/{threadId}/messages/page?from={from}", cancellationToken);
+
+    /// <summary>
+    /// The conversation from the turn the message <paramref name="around"/> stands in on, with the messages still
+    /// pending. Not found when that message is not in the conversation shown.
+    /// </summary>
+    public Task<MessagePageResponse> ListMessagesAround(Guid spaceId, Guid threadId, Guid around, CancellationToken cancellationToken = default) =>
+        Get<MessagePageResponse>($"{Space(spaceId)}/threads/{threadId}/messages/page?around={around}", cancellationToken);
+
+    /// <summary>
     /// The tool events of the thread's runs, each run's oldest first, already redacted. Feed them to
     /// <see cref="ToolHistory.From"/> to show past tool calls as they were shown live.
     /// </summary>
     public Task<List<RunEventResponse>> ListToolEvents(Guid spaceId, Guid threadId, CancellationToken cancellationToken = default) =>
         Get<List<RunEventResponse>>($"{Space(spaceId)}/threads/{threadId}/tool-events", cancellationToken);
+
+    /// <summary>
+    /// <see cref="ListToolEvents(Guid, Guid, CancellationToken)"/> for the root runs named alone, and the work they
+    /// handed down. At most <see cref="ConversationPages.MostToolEventRuns"/> runs are named in one request.
+    /// </summary>
+    public Task<List<RunEventResponse>> ListToolEvents(
+        Guid spaceId,
+        Guid threadId,
+        IReadOnlyCollection<Guid> rootRunIds,
+        CancellationToken cancellationToken = default) =>
+        Get<List<RunEventResponse>>(
+            $"{Space(spaceId)}/threads/{threadId}/tool-events?runs={string.Join(',', rootRunIds)}",
+            cancellationToken);
 
     /// <summary>
     /// The conversation as a file to keep, exactly as the server wrote it: <see cref="ExportFormats.Markdown"/> to

@@ -95,6 +95,14 @@ public sealed class RunRepository(DroverDbContext db)
             .Select(run => run.Id)
             .ToListAsync(cancellationToken);
 
+    /// <summary>The ids among <paramref name="among"/> that are root runs of the thread, oldest first.</summary>
+    public Task<List<Guid>> ListRootRunIds(Guid threadId, IReadOnlyCollection<Guid> among, CancellationToken cancellationToken) =>
+        db.Runs.AsNoTracking()
+            .Where(run => run.ThreadId == threadId && run.ParentRunId == null && among.Contains(run.Id))
+            .OrderBy(run => run.Id)
+            .Select(run => run.Id)
+            .ToListAsync(cancellationToken);
+
     /// <summary>Whether another completed root run on this thread already answered <paramref name="triggerMessageId"/>.</summary>
     public Task<bool> HasEarlierCompletedRunForTrigger(
         Guid threadId,

@@ -305,11 +305,11 @@ const unusableMessages = [
         parts: [{ kind: 'text', text: 'List the workspace files.' }], createdAt: thread.lastActivityAt,
     },
     {
-        id: unusableReplyId, threadId: thread.id, position: 4, role: 'assistant',
+        id: unusableReplyId, threadId: thread.id, position: 4, role: 'assistant', runId: handoffParentRunId,
         parts: [{ kind: 'text', text: rawDsmlEnvelope }], createdAt: thread.lastActivityAt,
     },
     {
-        id: '0196f1a0-0000-7000-8000-00000000020c', threadId: thread.id, position: 5, role: 'assistant',
+        id: '0196f1a0-0000-7000-8000-00000000020c', threadId: thread.id, position: 5, role: 'assistant', runId: handoffParentRunId,
         parts: [{ kind: 'tool_call', toolCallId: handoffCallId, toolName: 'delegate', arguments: handoffArguments }],
         createdAt: thread.lastActivityAt,
     },
@@ -705,7 +705,7 @@ try {
                     && message.text().includes('404 (Not Found)')) {
                     return;
                 } else if (current === 'conversation-load-failed'
-                    && message.location().url === `${origin}/api/spaces/${spaceId}/threads/${thread.id}/messages`
+                    && message.location().url.startsWith(`${origin}/api/spaces/${spaceId}/threads/${thread.id}/messages/page?`)
                     && message.text().includes('500 (Internal Server Error)')) {
                     // The first read of this scene fails on purpose, so the retry state can be checked.
                     return;
@@ -772,9 +772,12 @@ try {
             let finishOlderSideChatRead;
             const olderSideChatReadGate = new Promise(resolve => { finishOlderSideChatRead = resolve; });
             await page.route('**/api/**', async route => {
-                const address = new URL(route.request().url()).pathname;
-                let body;
                 const method = route.request().method();
+                // A page of a conversation is the conversation's messages, all on one page.
+                const requested = new URL(route.request().url()).pathname;
+                const pagedMessages = method === 'GET' && requested.endsWith('/messages/page');
+                const address = pagedMessages ? requested.slice(0, -'/page'.length) : requested;
+                let body;
                 if (address.includes('/rules')) {
                     rulesSeen.push(`${method} ${address}`);
                 }
@@ -1411,6 +1414,10 @@ try {
                 else if (address.endsWith(`/bots/${botId}/tools`)
                     || ['/rules', '/schedules'].some(suffix => address.endsWith(suffix))) { body = []; }
                 else if (address.endsWith('/status')) { body = { serverRowsShown: true, rows: [{ area: 'server', name: 'Sample database', state: 'ok', summary: 'Sample: working.', checkedAt: null }, { area: 'space', name: 'Sample model', state: 'problem', summary: 'Sample: not answering.', checkedAt: null }] }; }
+                // A run's own usage, for a reply that names its run.
+                else if (/\/runs\/[0-9a-f-]+\/usage$/.test(address)) {
+                    body = { runId: address.split('/').at(-2), currency: 'usd', own: { inputTokens: 0, outputTokens: 0 }, tree: null };
+                }
                 else if (address.endsWith('/usage')) {
                     body = { period: current === 'usage' ? '30d' : '7d', since: thread.lastActivityAt, currency: 'usd', crew: current === 'usage' ? [usage] : [] };
                 }
@@ -1470,7 +1477,7 @@ try {
                 // The themes a space's extensions offer, read when a person signs in and when the appearance choices open.
                 else if (address.endsWith('/themes')) { body = []; }
                 else { await route.fulfill({ status: 404, body: '' }); return; }
-                await route.fulfill({ json: body });
+                await route.fulfill({ json: pagedMessages ? { messages: body, hasEarlier: false } : body });
             });
             current = 'bot-editor-scroll-tools';
             const visibleTools = page.getByRole('group', { name: 'Every tool in Built in for Sample bot', exact: true });
@@ -1906,7 +1913,7 @@ try {
                 await page.screenshot({ path: path.join(pictures, `${name}-${width}-${theme}.png`) });
                 if (name === 'conversation-load-failed') {
                     const reread = page.waitForResponse(reply => reply.request().method() === 'GET'
-                        && new URL(reply.url()).pathname === `/api/spaces/${spaceId}/threads/${thread.id}/messages`
+                        && new URL(reply.url()).pathname === `/api/spaces/${spaceId}/threads/${thread.id}/messages/page`
                         && reply.status() === 200);
                     // Enter on a wide window, Space on a phone: both keys take the one action.
                     await page.getByRole('button', { name: 'Try again', exact: true }).press(width === 360 ? 'Space' : 'Enter');
