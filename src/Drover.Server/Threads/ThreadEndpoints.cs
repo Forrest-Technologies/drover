@@ -26,6 +26,12 @@ public static class ThreadEndpoints
             .WithSummary("The caller's own unarchived conversations across bots in this space, newest activity first.");
         threads.MapGet("/{threadId:guid}", GetThread).WithName("GetThread");
         threads.MapGet("/{threadId:guid}/messages", ListMessages).WithName("ListMessages");
+        threads.MapPut("/{threadId:guid}/messages/{messageId:guid}/outreach/feedback", GiveOutreachFeedback)
+            .WithName("GiveOutreachFeedback")
+            .WithSummary("Records whether a message a bot wrote on its own was useful or wanted less of, for the person it was written to. A null answer takes it back. The counts per kind are given to the bot's next planning pass.");
+        threads.MapPost("/{threadId:guid}/messages/{messageId:guid}/outreach/dismiss", DismissOutreach)
+            .WithName("DismissOutreach")
+            .WithSummary("Puts a message a bot wrote on its own down for the person it was written to: it is not raised again until its words change. With stopReminding its topic joins their muted topics for the bot.");
         threads.MapGet("/{threadId:guid}/messages/page", ListMessagePage)
             .WithName("ListMessagePage")
             .WithSummary("One page of the conversation, oldest first. Cursors are message ids. The newest page, or the one before the message in before: at least limit messages, widened back to the person's message that opens its first turn, never more than 200 messages back. With from, the conversation from that message on; with around, from the turn that message stands in on. A page that reaches the end ends with the pending messages. 404 when a cursor names no message of the conversation shown.");
@@ -218,10 +224,40 @@ public static class ThreadEndpoints
         };
     }
 
+    private static async Task<Results<Ok<OutreachResponse>, NotFound, ProblemHttpResult>> GiveOutreachFeedback(
+        Guid threadId,
+        Guid messageId,
+        OutreachFeedbackRequest request,
+        HttpContext context,
+        OutreachService outreach)
+    {
+        OutreachFeedback? feedback = null;
+
+        if (request.Feedback is not null && (feedback = Words.Read<OutreachFeedback>(request.Feedback)) is null)
+        {
+            return TypedResults.Problem(title: "The answer is useful or less_of_this.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        return await outreach.GiveFeedback(threadId, messageId, feedback, context.RequestAborted) is { } item
+            ? TypedResults.Ok(item.ToResponse())
+            : TypedResults.NotFound();
+    }
+
+    private static async Task<Results<Ok<OutreachResponse>, NotFound>> DismissOutreach(
+        Guid threadId,
+        Guid messageId,
+        OutreachDismissRequest request,
+        HttpContext context,
+        OutreachService outreach) =>
+        await outreach.Dismiss(threadId, messageId, request.StopReminding, context.RequestAborted) is { } item
+            ? TypedResults.Ok(item.ToResponse())
+            : TypedResults.NotFound();
+
     private static async Task<Results<Ok<List<MessageResponse>>, NotFound>> ListMessages(
         Guid threadId,
         HttpContext context,
-        ThreadService threads)
+        ThreadService threads,
+        OutreachService outreach)
     {
         if (await threads.ListMessages(threadId, context.RequestAborted) is not { } messages)
         {
@@ -229,7 +265,7 @@ public static class ThreadEndpoints
         }
 
         var versions = await threads.ListVersions(threadId, context.RequestAborted);
-        return TypedResults.Ok(await Responses(messages, versions, context, threads));
+        return TypedResults.Ok(await Responses(messages, versions, context, threads, outreach));
     }
 
     private static async Task<Results<Ok<MessagePageResponse>, NotFound, ProblemHttpResult>> ListMessagePage(
@@ -239,7 +275,8 @@ public static class ThreadEndpoints
         Guid? around,
         int? limit,
         HttpContext context,
-        ThreadService threads)
+        ThreadService threads,
+        OutreachService outreach)
     {
         Guid?[] cursors = [before, from, around];
         if (cursors.Count(cursor => cursor is not null) > 1)
@@ -259,7 +296,7 @@ public static class ThreadEndpoints
         }
 
         var versions = await threads.ListVersions(threadId, page.Messages, context.RequestAborted);
-        return TypedResults.Ok(new MessagePageResponse(await Responses(page.Messages, versions, context, threads), page.HasEarlier));
+        return TypedResults.Ok(new MessagePageResponse(await Responses(page.Messages, versions, context, threads, outreach), page.HasEarlier));
     }
 
     private static async Task<Results<Ok<List<RunEventResponse>>, NotFound, ProblemHttpResult>> ListToolEvents(
@@ -518,18 +555,23 @@ public static class ThreadEndpoints
     #region Message Responses
 
     // What the reader sees of each message: the suggestion it carries for them, the schedule that sent it, whom its
-    // run acts for, its versions, and its reactions, each read for these messages alone.
+    // run acts for, its versions, its reactions, and the outreach it carries when a bot wrote it on its own, each read
+    // for these messages alone.
     private static async Task<List<MessageResponse>> Responses(
         IReadOnlyList<Message> messages,
         IReadOnlyDictionary<Guid, IReadOnlyList<Guid>> versions,
         HttpContext context,
-        ThreadService threads)
+        ThreadService threads,
+        OutreachService outreach)
     {
         var access = context.GetSpaceAccess();
         var briefs = await threads.SuggestionBriefs(messages, access.UserId, context.RequestAborted);
         var crons = await threads.ListScheduleCrons(messages, context.RequestAborted);
         var principals = await threads.ListRunPrincipals(messages, context.RequestAborted);
         var reactions = await threads.ListReactions(messages, access.UserId, context.RequestAborted);
+        var outreached = await outreach.ListForMessages(
+            [.. messages.Where(message => message.Mark is not null).Select(message => message.Id)],
+            context.RequestAborted);
         return
         [
             .. messages.Select(message => message.ToResponse(
@@ -539,6 +581,7 @@ public static class ThreadEndpoints
             {
                 Suggestion = briefs.GetValueOrDefault(message.Id),
                 Reactions = reactions.GetValueOrDefault(message.Id) ?? [],
+                Outreach = outreached.TryGetValue(message.Id, out var said) ? said.ToResponse() : null,
             }),
         ];
     }

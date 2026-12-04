@@ -109,7 +109,7 @@ internal sealed class PushWakeFlow(DroverApi api, ILogger logger)
         var root = document.RootElement;
         if (root.ValueKind == JsonValueKind.Object
             && root.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String
-            && kind.GetString() is ("device.test" or "run.finished" or "run.failed" or "approval.waiting") and var name
+            && kind.GetString() is ("device.test" or "run.finished" or "run.failed" or "approval.waiting" or "outreach.message") and var name
             && root.TryGetProperty("thread", out var thread) && thread.ValueKind == JsonValueKind.String
             && thread.TryGetGuid(out var id) && (id != Guid.Empty || name == "device.test")
             && (!root.TryGetProperty("user", out var intended)

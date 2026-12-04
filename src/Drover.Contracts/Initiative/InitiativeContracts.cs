@@ -56,7 +56,9 @@ public sealed record BotInitiativeResponse(
     DateTimeOffset? NextBriefAt = null,
     DateTimeOffset? PausedUntil = null,
     DateTimeOffset? LastPassAt = null,
-    IReadOnlyList<FeedChoiceBody>? ChangeFeeds = null);
+    IReadOnlyList<FeedChoiceBody>? ChangeFeeds = null,
+    DateTimeOffset? LastBriefAt = null,
+    bool? LastBriefSent = null);
 
 
 public sealed record UpdateInitiativeRequest(

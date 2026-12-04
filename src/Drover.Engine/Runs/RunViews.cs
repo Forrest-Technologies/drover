@@ -83,6 +83,14 @@ public static class RunViews
             message.EditedAt is not null,
             message.Role is MessageRole.User ? message.AuthorUserId : null);
 
+    /// <summary>What a message a bot wrote on its own stands at for the person it was written to.</summary>
+    public static OutreachResponse ToResponse(this OutreachItem item) =>
+        new(
+            Words.Of(item.Kind),
+            Words.Of(item.State),
+            item.Feedback is { } feedback ? Words.Of(feedback) : null,
+            item.DraftThreadId);
+
     /// <summary>A stored file as the API shows it.</summary>
     public static FileResponse ToResponse(this StoredFile file) =>
         new(file.Id, file.Name, file.ContentType, KindName(file.ContentType), file.Size, file.Width, file.Height, file.Preview, file.ReadingNote);

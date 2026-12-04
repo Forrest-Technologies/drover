@@ -1,5 +1,13 @@
 namespace Drover.Domain.Threads;
 
+/// <summary>What a message is, beyond who wrote it, when that decides how it is shown and how the runs that read it are treated.</summary>
+public enum MessageMark
+{
+    /// <summary>A bot wrote it on its own, to a person who did not ask: outreach. It is shown as "On its own".</summary>
+    Initiative,
+}
+
+
 /// <summary>One message of a thread. The audience is inherited from the thread through the foreign key.</summary>
 public sealed class Message : ISpaceOwned, IAudienceScoped
 {
@@ -68,6 +76,15 @@ public sealed class Message : ISpaceOwned, IAudienceScoped
     /// the message still reads as sent by a schedule.
     /// </summary>
     public Guid? ScheduleId { get; set; }
+
+    /// <summary>Set on a message a bot wrote on its own (<see cref="MessageMark.Initiative"/>). Null on every other message.</summary>
+    public MessageMark? Mark { get; set; }
+
+    /// <summary>
+    /// The message was made from text the bot read from outside Drover. A run whose history holds a tainted message is
+    /// recorded as tainted, as if it had read the source itself.
+    /// </summary>
+    public bool Tainted { get; set; }
 
     public IReadOnlyList<MessagePart> Parts { get; set; } = [];
 

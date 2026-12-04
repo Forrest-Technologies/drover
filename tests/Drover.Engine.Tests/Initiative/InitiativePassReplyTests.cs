@@ -106,4 +106,50 @@ public sealed class InitiativePassReplyTests
     }
 
     #endregion
+
+    #region The Brief
+
+    [Fact]
+    public void A_reply_with_a_brief_gives_its_calendar_and_its_suggestions_each_cut_to_one_line()
+    {
+        const string Reply =
+            """
+            {"candidates":[],"brief":{
+              "calendar":["Ten: sample review","  Noon:\n sample lunch  ",""],
+              "suggestions":["Book the sample flights","Read the sample budget","Write to the sample supplier","A fourth one that is left out"]}}
+            """;
+
+        var brief = InitiativePass.ReadBrief(Reply);
+
+        brief.Should().NotBeNull();
+        brief!.Calendar.Should().Equal("Ten: sample review", "Noon: sample lunch");
+        brief.Suggestions.Should().HaveCount(3, "a brief holds at most three suggestions");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Nothing to say.")]
+    [InlineData("""{"candidates":[]}""")]
+    [InlineData("""{"brief":"none"}""")]
+    [InlineData("""{"brief":[]}""")]
+    public void A_reply_without_a_brief_object_gives_none(string? reply) => InitiativePass.ReadBrief(reply).Should().BeNull();
+
+    [Fact]
+    public void The_start_message_of_a_brief_pass_is_known_and_another_is_not()
+    {
+        InitiativePass.IsBriefStart(InitiativePass.StartText(PassReasons.BriefTime)).Should().BeTrue();
+        InitiativePass.IsBriefStart(InitiativePass.StartText(PassReasons.Inputs)).Should().BeFalse();
+    }
+
+    [Fact]
+    public void The_instructions_ask_for_the_brief_only_at_brief_time_and_carry_what_the_person_said_about_past_messages()
+    {
+        var words = InitiativePass.Instructions(InitiativeLevel.Draft, "heads-ups: 0 useful, 2 less of this");
+
+        words.Should().Contain("\"brief\"").And.Contain("heads-ups: 0 useful, 2 less of this");
+        InitiativePass.Instructions(InitiativeLevel.Draft).Should().NotContain("less of this", "nothing was answered yet, so there is nothing to give");
+    }
+
+    #endregion
 }

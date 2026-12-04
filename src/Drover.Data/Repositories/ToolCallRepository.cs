@@ -1,5 +1,13 @@
 namespace Drover.Data.Repositories;
 
+/// <summary>A tool call that waits for a person to approve it, as a message may describe it: its tool, never its arguments.</summary>
+public sealed record WaitingCall(Guid ToolCallId, string ToolName, string? Title);
+
+
+/// <summary>A call that waits for a person, and since when.</summary>
+public sealed record WaitingApproval(string ToolName, string? Title, DateTimeOffset? Since);
+
+
 /// <summary>Stores tool calls as rows, for the activity view, the approval inbox, and restart recovery.</summary>
 public sealed class ToolCallRepository(DroverDbContext db)
 {
@@ -31,6 +39,33 @@ public sealed class ToolCallRepository(DroverDbContext db)
         await db.ToolCalls
             .Where(call => call.ThreadId == threadId && call.Status == ToolCallStatus.PendingApproval)
             .ToListAsync(cancellationToken);
+
+    /// <summary>
+    /// The calls of one conversation that wait for a person, each with its tool's title when it has one. Never the
+    /// arguments: a title is all a message about the call may say.
+    /// </summary>
+    public async Task<IReadOnlyList<WaitingCall>> ListWaitingCalls(Guid threadId, CancellationToken cancellationToken) =>
+        await (
+            from call in db.ToolCalls.AsNoTracking()
+            join tool in db.Tools.AsNoTracking() on call.ToolId equals tool.Id
+            where call.ThreadId == threadId && call.Status == ToolCallStatus.PendingApproval
+            orderby call.Id
+            select new WaitingCall(call.Id, call.ToolName, tool.Title))
+        .ToListAsync(cancellationToken);
+
+    /// <summary>
+    /// The person's calls with this bot that wait for them, in any conversation, each with its tool's title and the
+    /// moment its run began to wait. Never the arguments.
+    /// </summary>
+    public async Task<IReadOnlyList<WaitingApproval>> ListWaitingFor(Guid botId, Guid userId, CancellationToken cancellationToken) =>
+        await (
+            from call in db.ToolCalls.AsNoTracking()
+            join run in db.Runs.AsNoTracking() on call.RunId equals run.Id
+            join tool in db.Tools.AsNoTracking() on call.ToolId equals tool.Id
+            where call.Status == ToolCallStatus.PendingApproval && run.BotId == botId && run.PrincipalUserId == userId
+            orderby run.WaitingSince
+            select new WaitingApproval(call.ToolName, tool.Title, run.WaitingSince))
+        .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<ToolCall>> ListUnfinishedHumanCalls(
         Guid threadId,

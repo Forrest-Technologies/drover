@@ -356,6 +356,9 @@ public sealed partial class RunExecutor(
         var passGate = bot is not null && run.Trigger is RunTrigger.Initiative && thread?.Origin is ThreadOrigin.Initiative
             ? await services.GetRequiredService<InitiativeService>().FindGate(bot, run.PrincipalUserId, cancellationToken)
             : null;
+        var passFeedback = passGate is not null && bot is not null
+            ? await services.GetRequiredService<OutreachService>().FeedbackWords(bot.Id, run.PrincipalUserId, cancellationToken)
+            : null;
 
         if (passGate is { } gate && !gate.Sources.Contains(InitiativeSource.Notes))
         {
@@ -410,7 +413,8 @@ public sealed partial class RunExecutor(
             recipients,
             project,
             reviewsConversation ? await DailyReview.ReadContext(services, run, time.GetUtcNow(), cancellationToken) : null,
-            passGate);
+            passGate,
+            passFeedback);
     }
 
     private static async Task<string?> ReadLatestPersonMessage(
@@ -1129,7 +1133,7 @@ public sealed partial class RunExecutor(
 
         if (loaded.PassGate is { } gate)
         {
-            instructions = JoinInstructions(instructions, InitiativePass.Instructions(gate.Level));
+            instructions = JoinInstructions(instructions, InitiativePass.Instructions(gate.Level, loaded.PassFeedback));
         }
         var cardToolName = BuiltinTool.ModelName(ConversationCards.ShowName);
 
@@ -1484,7 +1488,7 @@ public sealed partial class RunExecutor(
         }
 
         var changed = new RunStatusChanged(status.ToWireName(), reason, error is null ? null : new RunProblem(error.Code, error.Message), session.Attempt, session.Usage.ToTotals());
-        (Run Run, ChatThread Thread, Message? Handoff)? ended = null;
+        (Run Run, ChatThread Thread, Message? Handoff, OutreachDelivery? Outreach)? ended = null;
         QueuedRun? next = null;
         IReadOnlyList<RunEvent> swept = [];
         await session.Writer.Write(
@@ -1503,6 +1507,11 @@ public sealed partial class RunExecutor(
             });
         logger.LogInformation("Run {RunId} is {Status} ({Reason})", session.RunId, status, reason);
         hub.Publish(session.RootRunId, swept);
+
+        if (ended?.Outreach is { } outreach)
+        {
+            Announce(outreach, session.Thread.Id);
+        }
 
         if (ended?.Handoff is { } handoff)
         {
@@ -1549,7 +1558,7 @@ public sealed partial class RunExecutor(
     /// The fenced status change. Returns the run and its thread, both locked, or null when the run's person cannot
     /// see the thread any more. The run row is locked first and the thread second, as everywhere a run is ended.
     /// </summary>
-    private async Task<(Run Run, ChatThread Thread, Message? Handoff)?> SetStatus(
+    private async Task<(Run Run, ChatThread Thread, Message? Handoff, OutreachDelivery? Outreach)?> SetStatus(
         IServiceProvider services,
         RunSession session,
         RunStatus status,
@@ -1588,14 +1597,17 @@ public sealed partial class RunExecutor(
             await FinishQuietRoutine(services.GetRequiredService<MessageRepository>(), run, thread);
         }
 
+        OutreachDelivery? outreach = null;
+
         if (session.IsInitiativePass)
         {
             await services.GetRequiredService<InitiativeService>().AcceptPlan(run.BotId, run.PrincipalUserId, CancellationToken.None);
+            outreach = await services.GetRequiredService<OutreachService>().PassEnded(run, thread, session.Tainted, CancellationToken.None);
         }
 
         thread.LastActivityAt = now;
         var handoff = await services.GetRequiredService<HandoffNotes>().Append(run, CancellationToken.None);
-        return (run, thread, handoff);
+        return (run, thread, handoff, outreach);
     }
 
     private static async Task FinishQuietRoutine(MessageRepository messages, Run run, ChatThread thread)
@@ -1612,6 +1624,25 @@ public sealed partial class RunExecutor(
         }
 
         thread.ArchivedAt = null;
+    }
+
+    /// <summary>
+    /// Tells the person's open views that what a pass posted is there, and wakes their devices when a push is due. Run after
+    /// the transaction that posted it has committed, so the push is never ahead of the message it is about.
+    /// </summary>
+    private void Announce(OutreachDelivery outreach, Guid passThreadId)
+    {
+        signals.Publish(outreach.SpaceId, outreach.UserId, new UserSignal(UserSignalKinds.ThreadChanged, passThreadId, null));
+
+        if (outreach.ThreadId is { } main)
+        {
+            signals.Publish(outreach.SpaceId, outreach.UserId, new UserSignal(UserSignalKinds.ThreadChanged, main, null));
+
+            if (outreach.Push)
+            {
+                push.Outreach(outreach.SpaceId, outreach.UserId, outreach.BotId, main);
+            }
+        }
     }
 
     /// <summary>
@@ -1772,7 +1803,8 @@ public sealed partial class RunExecutor(
         IReadOnlyList<Bot> Recipients,
         Project? Project,
         string? ReviewContext,
-        InitiativeGate? PassGate);
+        InitiativeGate? PassGate,
+        string? PassFeedback);
 
     #endregion
 }

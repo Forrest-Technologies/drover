@@ -11,6 +11,8 @@ public sealed class MessageMapping : IEntityTypeConfiguration<Message>
         builder.Property(message => message.Id).ValueGeneratedNever();
         builder.Property(message => message.Parts).HasJsonRecord("'[]'::jsonb");
         builder.Property(message => message.Withheld).HasDefaultValue(false);
+        builder.Property(message => message.Tainted).HasDefaultValue(false);
+        builder.HasEnumColumn(message => message.Mark);
         builder.Property(message => message.Model).HasMaxLength(200);
         builder.Property(message => message.CreatedAt).HasDefaultValueSql("now()");
         builder.HasEnumColumn(message => message.Role);

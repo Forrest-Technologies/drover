@@ -45,6 +45,8 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     // One card per suggestion, kept across redraws so a press updates it in place.
     private readonly Dictionary<Guid, RuleSuggestionCardViewModel> suggestionCards = [];
 
+    private readonly Dictionary<Guid, OutreachCardViewModel> outreachCards = [];
+
     private ConversationParameters parameters;
 
     private IReadOnlyList<MessageResponse> stored = [];
@@ -2050,7 +2052,54 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
                 session.Current is { } person ? new CardReader(person.UserId, ReadOnly, thread?.IsShared is true) : null)
             .OfferingVersions(idle: !ReadOnly && !loading && !LoadFailed && !sending && !changing && !Working && thread is not null)
             .InTurns();
-        return AttachSuggestions(timeline, messages);
+        return AttachOutreach(timeline, AttachSuggestions(timeline, messages));
+    }
+
+
+    // A message the bot wrote on its own carries its row of chips. It stands under the bot's words, never under a person's.
+    private IReadOnlyList<ChatMessage> AttachOutreach(
+        IReadOnlyList<MessageView> timeline,
+        IReadOnlyList<ChatMessage> messages)
+
+    {
+        Dictionary<string, MessageView> said = [];
+
+        foreach (var message in timeline)
+        {
+            if (message.Outreach is not null)
+            {
+                said[message.Id.ToString()] = message;
+            }
+        }
+
+        if (said.Count == 0 || thread is null)
+        {
+            return messages;
+        }
+
+        var threadId = thread.Id;
+        return
+        [
+            .. messages.Select(message =>
+                !message.FromPerson && said.TryGetValue(message.Key, out var found)
+                    ? message with { Outreach = OutreachCardFor(threadId, found.Id, found.Outreach!) }
+                    : message),
+        ];
+    }
+
+
+    private OutreachCardViewModel OutreachCardFor(Guid threadId, Guid messageId, OutreachResponse stored)
+
+    {
+        if (outreachCards.TryGetValue(messageId, out var card))
+        {
+            card.ApplyStored(stored);
+            return card;
+        }
+
+        var made = new OutreachCardViewModel(api, SpaceId, threadId, messageId, stored, logger);
+        outreachCards[messageId] = made;
+        return made;
     }
 
     // The server already sends a suggestion only to the person who wrote the message. The card is still kept to that

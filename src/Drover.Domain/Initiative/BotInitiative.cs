@@ -72,6 +72,18 @@ public sealed class BotInitiative : ISpaceOwned, IAudienceScoped
     public DateTimeOffset? PausedUntil { get; set; }
 
     /// <summary>
+    /// The earliest moment a held outreach message or push of this person's may go out, kept in step with the outreach
+    /// rows so the server finds the people who have something waiting. Null when nothing waits.
+    /// </summary>
+    public DateTimeOffset? NextOutreachAt { get; set; }
+
+    /// <summary>When the last morning brief pass finished. Null before the first.</summary>
+    public DateTimeOffset? LastBriefAt { get; set; }
+
+    /// <summary>Whether that brief said anything. False is "Nothing needed you today". Null before the first.</summary>
+    public bool? LastBriefSent { get; set; }
+
+    /// <summary>
     /// The granted read tools the person marked as cheap change feeds. A change check reads each as the person, with no
     /// model, and a pass starts only when what they answer, or anything else the check compares, changed.
     /// </summary>

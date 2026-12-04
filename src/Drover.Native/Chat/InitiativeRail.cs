@@ -44,6 +44,8 @@ public sealed class InitiativeRail : Grid
 
     private readonly TextBlock lastPass = Styles.Text(null, "DvTextSecondary");
 
+    private readonly TextBlock brief = Styles.Text(null, "DvTextSecondary");
+
     private readonly PairPanel quiet = new();
 
     private readonly Field quietStart = new() { Label = "Quiet hours start" };
@@ -209,6 +211,7 @@ public sealed class InitiativeRail : Grid
         column.Children.Add(pause);
         column.Children.Add(paused);
         column.Children.Add(lastPass);
+        column.Children.Add(brief);
         column.Children.Add(level);
         column.Children.Add(afterUntrusted);
         column.Children.Add(conversations);
@@ -283,6 +286,8 @@ public sealed class InitiativeRail : Grid
             pause.Visibility = Shown(model.Level is not "off");
             paused.Text = model.PausedWords;
             lastPass.Text = model.LastPassWords;
+            brief.Text = model.BriefWords;
+            brief.Visibility = Shown(model.BriefWords.Length > 0);
             DrawFeeds();
             conversations.Value = model.Conversations;
             notes.Value = model.Notes;

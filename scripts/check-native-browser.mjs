@@ -169,6 +169,9 @@ const initiative = {
     kinds: { morningBrief: true, headsUp: true, readyDraft: true },
     dreamApply: 'review',
     plan: initiativePlan,
+    // Today's brief found nothing worth saying, so the card says so.
+    lastBriefAt: new Date().toISOString(),
+    lastBriefSent: false,
 };
 const longBotInstructions = Array.from({ length: 45 }, (_, index) => `Sample instruction ${index + 1}.`).join('\n');
 // The picker fixture: three connections the person can use (the second with 120 models, to prove the one list needs no
@@ -236,6 +239,28 @@ const reactionMessages = [
         id: reactionPersonId, threadId: thread.id, position: 2, role: 'user',
         parts: [{ kind: 'text', text: 'Show me the plan.' }], createdAt: thread.lastActivityAt,
         authorUserId: person.userId, reactions: [],
+    },
+];
+// Messages a bot wrote on its own, as the server lists them: each carries what the person has said about it.
+const outreachDraftThreadId = '0196f1a0-0000-7000-8000-0000000000f9';
+const outreachMessages = [
+    {
+        id: '0196f1a0-0000-7000-8000-0000000000f1', threadId: thread.id, position: 1, role: 'assistant',
+        parts: [{ kind: 'text', text: 'Sample heads-up: the sample review moves to 3 pm.' }], createdAt: thread.lastActivityAt,
+        runPrincipalUserId: person.userId, reactions: [],
+        outreach: { kind: 'heads_up', state: 'sent', feedback: 'useful', draftThreadId: null },
+    },
+    {
+        id: '0196f1a0-0000-7000-8000-0000000000f2', threadId: thread.id, position: 2, role: 'assistant',
+        parts: [{ kind: 'text', text: 'Sample open loop: the sample report is still waiting on a reply.' }], createdAt: thread.lastActivityAt,
+        runPrincipalUserId: person.userId, reactions: [],
+        outreach: { kind: 'open_loop', state: 'sent', feedback: null, draftThreadId: null },
+    },
+    {
+        id: '0196f1a0-0000-7000-8000-0000000000f3', threadId: thread.id, position: 3, role: 'assistant',
+        parts: [{ kind: 'text', text: 'Sample draft: a reply to the sample report is ready for you to look at.' }], createdAt: thread.lastActivityAt,
+        runPrincipalUserId: person.userId, reactions: [],
+        outreach: { kind: 'draft_ready', state: 'sent', feedback: null, draftThreadId: outreachDraftThreadId },
     },
 ];
 const reactionOrder = ['love', 'good', 'bad', 'laugh', 'emphasis', 'question'];
@@ -576,6 +601,7 @@ const screens = [
     ['conversation-picker-answered-elsewhere', `/talk/${botId}`, 'Sample bot'],
     ['conversation-quick-replies', `/talk/${botId}`, 'Sample bot'],
     ['conversation-reactions', `/talk/${botId}`, 'Sample bot'],
+    ['conversation-outreach', `/talk/${botId}`, 'Sample bot'],
     ['conversation-reply', `/talk/${botId}`, 'Sample bot'],
     ['conversation-card-answer-quote', `/talk/${botId}`, 'Sample bot'],
     ['conversation-load-failed', `/talk/${botId}`, 'Sample bot'],
@@ -768,6 +794,8 @@ try {
             let cardAnsweredElsewhere = false;
             let reactionState = new Map();
             let reactionFailed = false;
+            let outreachAnswers = [];
+            let outreachStored = new Map();
             let heldRoute;
             let botCreates = 0;
             let acceptsBotRequests;
@@ -1317,6 +1345,18 @@ try {
                     });
                     return;
                 }
+                else if (current === 'conversation-outreach' && /\/messages\/[0-9a-f-]+\/outreach\/(?:feedback|dismiss)$/.test(address)) {
+                    const sent = JSON.parse(route.request().postData() ?? '{}');
+                    outreachAnswers.push({ address, sent });
+                    const answered = outreachMessages.find(message => address.includes(`/messages/${message.id}/`));
+                    const stored = {
+                        ...answered.outreach,
+                        ...(outreachStored.get(answered.id) ?? {}),
+                        ...(address.endsWith('/dismiss') ? { state: 'dismissed' } : { feedback: sent.feedback ?? null }),
+                    };
+                    outreachStored.set(answered.id, stored);
+                    body = stored;
+                }
                 else if (current === 'conversation-reactions' && /\/messages\/[0-9a-f-]+\/reactions(?:\/[a-z]+)?$/.test(address)) {
                     const match = address.match(/\/messages\/([0-9a-f-]+)\/reactions(?:\/([a-z]+))?$/);
                     const messageId = match[1];
@@ -1382,6 +1422,8 @@ try {
                             ? (unusableRegenerateRequests > 0 ? unusableMessages.slice(0, 3) : unusableMessages)
                             : current === 'conversation-search' ? searchMessages
                                 : current === 'conversation-approval' ? approvalMessages
+                                : current === 'conversation-outreach'
+                                    ? outreachMessages.map(message => ({ ...message, outreach: outreachStored.get(message.id) ?? message.outreach }))
                                 : current === 'conversation-reactions'
                                     ? reactionMessages.map(message => ({ ...message, reactions: reactionState.get(message.id) ?? [] }))
                                     : messages;
@@ -1589,6 +1631,7 @@ try {
                 }
                 if (name === 'project' || name === 'project-member') { projectMoved = false; }
                 if (name === 'conversation-load-failed') { conversationLoadRequests = 0; }
+                if (name === 'conversation-outreach') { outreachAnswers = []; outreachStored = new Map(); }
                 if (name === 'conversation-reactions') {
                     reactionState = new Map();
                     reactionFailed = false;
@@ -1611,7 +1654,7 @@ try {
                     || name.startsWith('model-sign-in-') || name === 'bot-editor-model-picker'
                     || name === 'conversation-load-failed'
                     || name === 'conversation-picker' || name === 'conversation-quick-replies'
-                    || name === 'conversation-reactions' || name === 'conversation-card-answer-quote' || name === 'conversation-reply'
+                    || name === 'conversation-reactions' || name === 'conversation-outreach' || name === 'conversation-card-answer-quote' || name === 'conversation-reply'
                     || name === 'conversation-picker-answered-elsewhere' || name === 'conversation-approval' || name === 'conversation-form'
                     || Object.hasOwn(displayCalls, name)) {
                     // A fresh runtime, so the conversation reads from the start and meets the failed answer.
@@ -1893,6 +1936,26 @@ try {
                     await page.getByText('Sample goal 45', { exact: true }).waitFor({ state: 'attached', timeout: 10000 });
                     assert.equal(await page.getByRole('button', { name: 'Show earlier entries', exact: true }).count(), 0);
                     assert.equal(await page.getByRole('button', { name: 'Show later entries', exact: true }).count(), 0);
+                    await page.getByText('Nothing needed you today', { exact: true }).waitFor({ state: 'attached', timeout: 10000 });
+                }
+                if (name === 'conversation-outreach') {
+                    const labels = page.locator('[aria-label="On its own"]');
+                    await labels.first().waitFor({ state: 'attached', timeout: 20000 });
+                    assert.equal(await labels.count(), 3, 'Each message the bot wrote on its own carries the small label.');
+                    assert.equal(await page.getByRole('button', { name: 'Stop reminding me about this topic', exact: true }).count(), 1,
+                        'Only the open loop offers to stop reminding.');
+                    await page.getByRole('link', { name: 'Open the draft', exact: true }).waitFor({ state: 'attached', timeout: 10000 });
+                    await page.screenshot({ path: path.join(pictures, `conversation-outreach-open-${width}-${theme}.png`) });
+                    await page.getByRole('button', { name: 'Ask for fewer messages like this', exact: true }).first().dispatchEvent('click');
+                    await page.getByRole('button', { name: 'Less of this, chosen. Press to take it back', exact: true })
+                        .waitFor({ state: 'attached', timeout: 10000 });
+                    await page.getByRole('button', { name: 'Not now: do not raise this again unless it changes', exact: true }).dispatchEvent('click');
+                    await page.getByText('Not raised again unless it changes', { exact: true }).waitFor({ state: 'attached', timeout: 10000 });
+                    assert.deepEqual(outreachAnswers.map(answer => answer.address.split('/outreach/')[1]), ['feedback', 'dismiss'],
+                        'Each press records one answer.');
+                    assert.equal(outreachAnswers[0].sent.feedback, 'less_of_this');
+                    assert.equal(outreachAnswers[1].sent.stopReminding, false);
+                    await page.screenshot({ path: path.join(pictures, `conversation-outreach-answered-${width}-${theme}.png`) });
                 }
                 if (name === 'rule-checks-loading') {
                     await waitForShown(page, 'Loading rule checks.');
