@@ -2043,7 +2043,8 @@ try {
                         'Only the open loop offers to stop reminding.');
                     const reviewApproval = page.getByRole('link', { name: 'Review approval in side chat', exact: true });
                     await reviewApproval.waitFor({ state: 'visible', timeout: 10000 });
-                    const draftText = page.getByText(outreachMessages.at(-1).parts[0].text, { exact: true });
+                    const draftText = page.locator('[data-uno-standalone-text="true"]')
+                        .filter({ hasText: outreachMessages.at(-1).parts[0].text });
                     await draftText.waitFor({ state: 'visible', timeout: 10000 });
                     const [textBounds, actionBounds] = await Promise.all([draftText.boundingBox(), reviewApproval.boundingBox()]);
                     assert.ok(textBounds && actionBounds && Math.abs(actionBounds.x - textBounds.x) < 2,
