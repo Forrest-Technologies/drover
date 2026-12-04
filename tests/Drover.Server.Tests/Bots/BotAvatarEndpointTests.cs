@@ -234,7 +234,7 @@ public sealed class BotAvatarEndpointTests(PostgresServer postgres) : ServerTest
         generator.Prompt.Should().Contain("magenta");
         using var picture = SKBitmap.Decode(Convert.FromBase64String(generated.Options.Single().Data));
         picture.GetPixel(0, 0).Alpha.Should().Be(0);
-        picture.GetPixel(4, 4).Should().Be(SKColors.Black);
+        picture.GetPixel(8, 8).Should().Be(SKColors.Black);
     }
 
     [Fact]
@@ -546,9 +546,9 @@ public sealed class BotAvatarEndpointTests(PostgresServer postgres) : ServerTest
         {
             Calls++;
             Prompt = request.Prompt;
-            using var bitmap = new SKBitmap(8, 8, SKColorType.Bgra8888, SKAlphaType.Premul);
+            using var bitmap = new SKBitmap(16, 16, SKColorType.Bgra8888, SKAlphaType.Premul);
             bitmap.Erase(Background);
-            bitmap.Erase(SKColors.Black, new SKRectI(2, 2, 6, 6));
+            bitmap.Erase(SKColors.Black, new SKRectI(4, 4, 12, 12));
             using var image = SKImage.FromBitmap(bitmap);
             using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
             return Task.FromResult(

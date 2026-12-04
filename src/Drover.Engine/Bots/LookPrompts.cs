@@ -2,8 +2,7 @@ namespace Drover.Engine.Bots;
 
 /// <summary>
 /// The words sent to an image model for a bot's look. A person describes a character; these say how it must be
-/// drawn so the server can use it: one subject, framed like a headshot, on a flat colour that can be taken out.
-/// The person's description is quoted inside the prompt as the character and never replaces these rules.
+/// framed as one subject. When the server needs a cutout, the prompt asks for a flat colour it can take out.
 /// </summary>
 internal static class LookPrompts
 {
@@ -24,7 +23,9 @@ internal static class LookPrompts
                 $"Draw one character: {Sentence(description)}",
                 Framing,
                 "Show only one character.",
-                key is null ? "Follow the description for the background." : Background(key),
+                key is null
+                    ? "Follow the description for the background."
+                    : $"{Background(key)} Use this backdrop even if the description asks for another.",
             ]);
 
     /// <summary>
