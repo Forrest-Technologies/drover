@@ -18,9 +18,7 @@ internal sealed class AvatarConnectionView : Grid
         MaxLength = FieldLimits.AvatarApiKey,
     };
 
-    private readonly Link dashboard = new() { OpensBeside = true };
-
-    private readonly TextBlock? billing;
+    private readonly StackPanel setup = PageParts.Column();
 
     private readonly Button save = new();
 
@@ -42,23 +40,22 @@ internal sealed class AvatarConnectionView : Grid
         this.provider = provider;
         disclosure.Title = $"{provider} live avatars";
         key.Label = $"{provider} API key";
-        dashboard.Text = $"Open {provider} dashboard for your API key";
-        dashboard.Address = dashboardUrl;
         disconnect.Content = $"Disconnect {provider}";
         retry.Content = $"Retry {provider} connection";
-        billing = price is null ? null : Styles.Text(price, "DvTextSecondary");
-        if (billing is not null)
+        if (price is not null)
         {
+            var billing = Styles.Text(price, "DvTextSecondary");
             billing.TextWrapping = TextWrapping.Wrap;
+            setup.Children.Add(billing);
         }
 
-        var body = PageParts.Column(dashboard, key, save, disconnect, loading, problem, retry);
-        if (billing is not null)
+        setup.Children.Add(new Link
         {
-            body.Children.Insert(0, billing);
-        }
-
-        disclosure.Body = body;
+            Text = $"Open {provider} dashboard for your API key",
+            Address = dashboardUrl,
+            OpensBeside = true,
+        });
+        disclosure.Body = PageParts.Column(setup, key, save, disconnect, loading, problem, retry);
         Children.Add(disclosure);
         disclosure.RegisterPropertyChangedCallback(Disclosure.OpenProperty, async (_, _) =>
         {
@@ -100,12 +97,7 @@ internal sealed class AvatarConnectionView : Grid
             { Available: true } => "Connect an account",
             _ => null,
         };
-        dashboard.Visibility = key.Visibility = save.Visibility = Shown(enabled);
-        if (billing is not null)
-        {
-            billing.Visibility = Shown(enabled);
-        }
-
+        setup.Visibility = key.Visibility = save.Visibility = Shown(enabled);
         key.Disabled = model.Busy;
         save.Content = settings is { Connected: true } ? "Replace key" : $"Connect {provider}";
         save.IsEnabled = !model.Busy && !string.IsNullOrWhiteSpace(key.Value);

@@ -268,13 +268,13 @@ public sealed class BotService(
 
         if (edit.TalkingAvatarId is { } suppliedAvatar)
         {
-            var id = suppliedAvatar.Trim();
-            if (!TalkingAvatarSelection.IsValid(id))
+            var avatarId = suppliedAvatar.Trim();
+            if (!TalkingAvatarSelection.IsValid(avatarId))
             {
                 return new BotChange(null, TalkingAvatarSelection.InvalidId);
             }
 
-            talkingAvatarId = id.Length == 0 ? null : id;
+            talkingAvatarId = avatarId.Length == 0 ? null : avatarId;
             if (talkingAvatarId is not null)
             {
                 simliFaceId = null;
