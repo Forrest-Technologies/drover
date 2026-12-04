@@ -465,7 +465,10 @@ const approvalInitialEvents = [
         }),
     ]),
 ];
-const outreachApprovalEvents = approvalInitialEvents.slice(0, 3).map(event => ({ ...event, runId: outreachRunId }));
+const outreachApprovalEvents = [
+    ...approvalInitialEvents.slice(0, 3),
+    approvalEvent(4, 'run.waiting', { status: 'waiting', reason: 'awaiting_approval', error: null, attempt: 1, usage: null }),
+].map(event => ({ ...event, runId: outreachRunId }));
 const outreachApprovalMessage = {
     ...approvalMessages.at(-1), threadId: outreachDraftThreadId, position: 1, runId: outreachRunId,
     parts: [{ kind: 'text', text: 'Sample command awaiting approval.' }, approvalMessages.at(-1).parts[1]],
@@ -2055,6 +2058,7 @@ try {
                     await reviewApproval.click({ timeout: 10000 });
                     await page.waitForURL(`${origin}/talk/${botId}/side/${outreachDraftThreadId}`, { timeout: 10000 });
                     await page.getByRole('button', { name: 'Approve', exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+                    await page.getByRole('link', { name: 'Close side chat', exact: true }).waitFor({ state: 'visible', timeout: 10000 });
                     assert.equal(approvalDecisions.length, decisionsBeforeReview, 'Opening a side chat does not approve the tool call.');
                     await page.screenshot({ path: path.join(pictures, `conversation-outreach-review-${width}-${theme}.png`) });
                     await page.goBack();

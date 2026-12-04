@@ -724,6 +724,9 @@ Left and Right move it in 16-pixel steps. The workspace keeps those widths while
 panels, and limits them to leave room for the conversation. The header holds one menu, at every width, for everything
 that opens beside the conversation; the item of what is open says so (its item status is "Open").
 
+A side chat opened directly from the bot's main conversation closes back to that address. A side chat opened from
+the list goes back to the list.
+
 Escape anywhere inside an open rail closes it, as its close control does, and the focus goes back to the way that
 opened it: the bot menu in the conversation's header, which holds every way in (handed work opens from its card,
 and the menu is the nearest control for it too). A key a dialog or a menu inside the rail takes for itself closes that first, and a composer
