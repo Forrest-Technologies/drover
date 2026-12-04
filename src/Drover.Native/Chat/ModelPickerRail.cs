@@ -44,8 +44,11 @@ internal sealed class ModelPickerRail : ScrollViewer
             HorizontalScrollMode = ScrollMode.Auto;
             VerticalScrollMode = ScrollMode.Disabled;
 
+#if !ANDROID && !__IOS__
             // The row of chips scrolls sideways, and a wheel with no sideways turn would otherwise do nothing over it.
+            // A touch screen has no wheel, and the platform does not report one.
             PointerWheelChanged += (_, wheel) => ScrollSideways(wheel);
+#endif
         }
     }
 
@@ -88,6 +91,7 @@ internal sealed class ModelPickerRail : ScrollViewer
 
     #region Private Methods
 
+#if !ANDROID && !__IOS__
     private void ScrollSideways(PointerRoutedEventArgs wheel)
     {
         var turn = wheel.GetCurrentPoint(this).Properties;
@@ -95,6 +99,7 @@ internal sealed class ModelPickerRail : ScrollViewer
         ChangeView(Math.Clamp(HorizontalOffset + step, 0, ScrollableWidth), null, null, disableAnimation: true);
         wheel.Handled = true;
     }
+#endif
 
     private FacetLink Create(ModelPickerSection section)
     {
