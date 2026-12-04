@@ -1749,7 +1749,11 @@ try {
                     assert.equal(await faceId.inputValue(), assigned);
                     const provider = page.getByRole('combobox', { name: 'Live avatar provider', exact: true });
                     await provider.press('Enter');
-                    await page.getByRole('option', { name: 'Talking Avatar', exact: true }).dispatchEvent('click');
+                    const talkingAvatar = page.getByRole('option', { name: 'Talking Avatar', exact: true });
+                    await talkingAvatar.waitFor({ state: 'attached' });
+                    await focusSettled(page);
+                    await page.keyboard.press('End');
+                    await talkingAvatar.press('Enter');
                     const avatarId = page.getByRole('textbox', { name: 'Talking Avatar ID', exact: true });
                     await avatarId.fill('ava4');
                     assert.equal(await avatarId.inputValue(), 'ava4');
@@ -2047,7 +2051,7 @@ try {
                         await page.getByRole('button', { name, exact: true }).waitFor({ state: 'attached', timeout: 5000 });
                     }
                     const disclosure = page.getByRole('button', { name: /^Talking Avatar live avatars/ });
-                    await disclosure.click();
+                    await disclosure.press('Enter');
                     await waitForShown(page, 'Loading Talking Avatar connection.');
                     await disclosure.scrollIntoViewIfNeeded();
                     await page.screenshot({ path: path.join(pictures, `talking-avatar-loading-${width}-${theme}.png`) });
@@ -2059,18 +2063,18 @@ try {
                     await key.scrollIntoViewIfNeeded();
                     await page.screenshot({ path: path.join(pictures, `talking-avatar-disconnected-${width}-${theme}.png`) });
                     await key.fill('sample-rejected-key');
-                    await connect.click();
+                    await connect.press('Enter');
                     await waitForShown(page, 'Talking Avatar rejected the API key. Check it in your Talking Avatar account.');
                     await page.screenshot({ path: path.join(pictures, `talking-avatar-error-${width}-${theme}.png`) });
 
                     await key.fill('sample-accepted-key');
-                    await connect.click();
+                    await connect.press('Enter');
                     const disconnect = page.getByRole('button', { name: 'Disconnect Talking Avatar', exact: true });
                     await disconnect.waitFor({ state: 'visible' });
                     assert.equal(await key.inputValue(), '');
                     await disconnect.scrollIntoViewIfNeeded();
                     await page.screenshot({ path: path.join(pictures, `talking-avatar-connected-${width}-${theme}.png`) });
-                    await disconnect.click();
+                    await disconnect.press('Enter');
                     await connect.waitFor({ state: 'visible' });
                 }
                 if (name.startsWith('sentence-rule')) {

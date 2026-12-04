@@ -33,11 +33,7 @@ internal sealed class AvatarVideo
         }
     }
 
-    #endregion
-
-    #region Private Methods
-
-    private byte[]? Decode(EncodedVideoFrame packet)
+    internal byte[]? Decode(EncodedVideoFrame packet)
     {
         if (packet.Codec is not VideoCodec.H264)
         {
@@ -60,6 +56,10 @@ internal sealed class AvatarVideo
 
         return latest;
     }
+
+    #endregion
+
+    #region Private Methods
 
     private static byte[] Encode(VideoFrame frame)
     {

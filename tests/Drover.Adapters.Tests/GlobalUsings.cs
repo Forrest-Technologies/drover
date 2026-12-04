@@ -115,4 +115,5 @@ global using Xunit;
 global using AgentSession = Microsoft.Agents.AI.AgentSession;
 
 [assembly: AssemblyFixture(typeof(PostgresServer))]
+global using SkiaSharp;
 global using tryAGI.WebRTC;
