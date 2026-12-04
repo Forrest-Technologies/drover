@@ -88,6 +88,8 @@ with a test keyboard that composes, commits, and deletes text and with hardware 
 that the hosted `EditText` views carry those hints and `ImportantForAutofill.Yes` (filling with a real Android password
 manager was not tried). Run the same check with
 `bash scripts/check-native-android-text-editing.sh` on a fresh emulator with the DroverHand development APK installed.
+Number fields do not host an editor: they use the app's own text box with the `CurrencyAmount` input scope, which opens
+a number keypad with a decimal point on Android and in a phone's browser. The gated field check asserts both.
 
 On Android, the edge-to-edge window draws its background behind the system bars. The shell and custom popup
 panels use Uno's visible bounds to keep controls clear of the bars and display cutouts. The emulator check
