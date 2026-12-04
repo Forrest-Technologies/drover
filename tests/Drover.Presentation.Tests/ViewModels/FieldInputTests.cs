@@ -18,11 +18,13 @@ public sealed class FieldInputTests
         FieldInput.DesktopScope("email").Should().Be("EmailSmtpAddress");
         FieldInput.DesktopScope("password").Should().Be("Password");
         FieldInput.DesktopScope("url").Should().Be("Url");
+        FieldInput.DesktopScope("number").Should().Be("CurrencyAmount", "a price needs a keypad with a decimal point");
 
         var field = Repository.NativeFiles(".cs").Single(file => file.Path == "Controls/Field.cs").Text;
         field.Should().Contain("FieldInput.AndroidHint");
         field.Should().Contain("FieldInput.DesktopScope");
         field.Should().Contain("FieldInput.Within");
+        field.Should().NotContain("ClassNumber", "a number is typed in the app's own text box, not a hosted Android editor");
     }
 
     [Fact]

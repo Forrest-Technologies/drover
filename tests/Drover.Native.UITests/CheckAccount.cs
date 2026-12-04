@@ -79,9 +79,11 @@ internal sealed class CheckAccount
         account.BotId = bot.Id;
         account.ProjectId = project.Id;
 
+        // The model picker offers the models of the catalog, so the check bot's model is listed in every mode.
+        await ListModel(server, session, connection.Id, readsPictures: desktop);
+
         if (desktop)
         {
-            await MarkAsReadingPictures(server, session, connection.Id);
             var sandbox = new SandboxSettingsBody("off", [], null, Desktop: true);
             await Put(
                 http,
@@ -147,11 +149,12 @@ internal sealed class CheckAccount
         }
     }
 
-    // A picture has nowhere to go when the bot's model cannot read pictures, so the check bot's model is marked as one
-    // that can. The API takes this mark only for a compatible endpoint, and the check bot's model is a scripted one, so
-    // the catalog row is written directly. DRV0008 exempts assemblies named ".Tests", and this harness is not one.
+    // The model picker lists what the catalog holds, and the check bot's model is a scripted one that no provider reports,
+    // so its catalog row is written directly. A picture has nowhere to go when the bot's model cannot read pictures, so
+    // where pictures are sent the row is marked as one that can; the API takes this mark only for a compatible endpoint.
+    // DRV0008 exempts assemblies named ".Tests", and this harness is not one.
 #pragma warning disable DRV0008
-    private static async Task MarkAsReadingPictures(CheckServer server, SessionResponse session, Guid connectionId)
+    private static async Task ListModel(CheckServer server, SessionResponse session, Guid connectionId, bool readsPictures)
     {
         await using var scope = server.Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<TenantContext>().Set(session.Spaces[0].Id, session.UserId);
@@ -163,7 +166,7 @@ internal sealed class CheckAccount
             ModelConnectionId = connectionId,
             Model = "scripted",
             DisplayName = "scripted",
-            OperatorCapabilities = new ModelCapabilityOverrides { Vision = true },
+            OperatorCapabilities = readsPictures ? new ModelCapabilityOverrides { Vision = true } : null,
             LastSeenAt = DateTimeOffset.UtcNow,
         });
         await db.SaveChangesAsync();

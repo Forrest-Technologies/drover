@@ -5,11 +5,13 @@ public sealed class ModelSectionView : EditorPart
 {
     #region Private Fields
 
+    private readonly ModelTrigger trigger = new();
+
+    private readonly ModelPicker picker = new();
+
     private readonly Select connection;
 
     private readonly TextBlock loading = BotParts.Hint(ModelSectionViewModel.LoadingModels);
-
-    private readonly Select model;
 
     private readonly Field modelName;
 
@@ -27,17 +29,13 @@ public sealed class ModelSectionView : EditorPart
 
     private readonly StackPanel needsScreen;
 
-    private readonly Select reasoning;
-
-    private readonly StackPanel webSearchChoice;
-
-    private readonly SegmentedControl webSearch;
-
     private readonly Switch structured;
 
     private readonly Field temperature;
 
     private readonly Field maxOutput;
+
+    private bool pickerRequested;
 
     #endregion
 
@@ -50,7 +48,6 @@ public sealed class ModelSectionView : EditorPart
         AutomationProperties.SetLiveSetting(loading, AutomationLiveSetting.Polite);
         AutomationProperties.SetLiveSetting(readersNotKnown, AutomationLiveSetting.Polite);
         connection = new Select { Label = ModelSectionViewModel.ConnectionLabel }.OnChanged(Quiet, async value => await part.ChooseConnection(value));
-        model = new Select { Label = ModelSectionViewModel.ModelLabel }.OnChanged(Quiet, part.ChooseModel);
         modelName = new Field { Label = ModelSectionViewModel.ModelNameLabel }.OnChanged(Quiet, part.ChooseModel);
         entryToggle = BotParts.Action(string.Empty, part.ToggleModelEntry);
         reader = new Select { Label = ModelSectionViewModel.ReaderLabel }.OnChanged(Quiet, part.ChooseReader);
@@ -58,22 +55,22 @@ public sealed class ModelSectionView : EditorPart
             "DvSpace2",
             BotParts.Hint(ModelSectionViewModel.NeedsScreen),
             BotParts.Action(ModelSectionViewModel.OpenSandbox, () => Editor.Toggle(BotEditorViewModel.SandboxSection, true)));
-        reasoning = new Select { Label = ModelSectionViewModel.ReasoningLabel }.OnChanged(Quiet, value => Editor.Edit(draft => draft.ReasoningEffort = value));
-        webSearch = new SegmentedControl { Label = ModelSectionViewModel.WebSearchLabel }.OnChanged(Quiet, value => Editor.Edit(draft => draft.WebSearch = value));
-        webSearchChoice = BotParts.Column("DvSpace1", BotParts.ChoiceLabel(ModelSectionViewModel.WebSearchLabel), webSearch);
         structured = new Switch { Label = ModelSectionViewModel.StructuredOutputLabel }.OnChanged(Quiet, on => Editor.Edit(draft => draft.StructuredOutput = on));
         temperature = DraftField(
             ModelSectionViewModel.TemperatureLabel, (draft, value) => draft.Temperature = value, ModelSectionViewModel.LeftToModel, ModelSectionViewModel.TemperatureHint);
         maxOutput = DraftField(ModelSectionViewModel.MaxOutputLabel, (draft, value) => draft.MaxOutputTokens = value, ModelSectionViewModel.LeftToModel);
         var manage = new Link { Text = ModelSectionViewModel.ManageConnections, Address = ModelSectionViewModel.ManageConnectionsAddress, FontSize = Tokens.Number("DvText13") };
+        trigger.Click += (_, _) => picker.Open(trigger.Button, part.Picker, ModelSectionViewModel.ModelLabel, FlyoutPlacementMode.BottomEdgeAlignedLeft);
+        part.Picker.PropertyChanged += (_, _) => ShowTrigger();
+        Beside(picker);
         var pair = new PairPanel();
         pair.Children.Add(temperature);
         pair.Children.Add(maxOutput);
 
         foreach (var child in new UIElement[]
         {
-            connection, loading, model, modelName, entryToggle, manage, unknown, readersNotKnown, noReaders, reader, readerHint, needsScreen, reasoning,
-            webSearchChoice, structured, pair,
+            trigger, connection, loading, modelName, entryToggle, manage, unknown, readersNotKnown, noReaders, reader, readerHint, needsScreen,
+            structured, pair,
         })
         {
             Parts.Add(child);
@@ -88,14 +85,25 @@ public sealed class ModelSectionView : EditorPart
     {
         var part = Editor.ModelPart;
         var loaded = !part.LoadingShown;
-        connection.Show(part.ConnectionOptions, part.ConnectionValue);
-        loading.Shown(!loaded);
-        model.Shown(loaded && part.ModelChosenFromList);
-        modelName.Shown(loaded && !part.ModelChosenFromList);
 
-        if (loaded && part.ModelChosenFromList)
+        // The picker reads the models of every connection once, so the trigger can say the effort the bot has.
+        if (!pickerRequested)
         {
-            model.Show(part.ModelOptions, Draft.Model);
+            pickerRequested = true;
+            _ = part.LoadPicker();
+        }
+
+        // A connection that lists no models, or a model typed by its ID, brings back the connection and the name of the model.
+        var manual = loaded && !part.ModelChosenFromList;
+        trigger.Shown(!manual);
+        connection.Shown(manual);
+        loading.Shown(!loaded);
+        modelName.Shown(manual);
+        ShowTrigger();
+
+        if (manual)
+        {
+            connection.Show(part.ConnectionOptions, part.ConnectionValue);
         }
 
         modelName.Hint = part.ModelFieldHint;
@@ -103,19 +111,30 @@ public sealed class ModelSectionView : EditorPart
         entryToggle.Shown(part.EntryToggleShown).Content = part.EntryToggleLabel;
         unknown.Shown(part.UnknownModelShown);
         ShowReader(part);
-        reasoning.Shown(part.ReasoningOptions is not null);
-
-        if (part.ReasoningOptions is { } efforts)
-        {
-            reasoning.Show(efforts, Draft.ReasoningEffort);
-        }
-
-        webSearchChoice.Shown(part.WebSearchShown);
-        webSearch.Show(ModelSectionViewModel.WebSearchOptions, Draft.WebSearch);
         structured.Shown(part.StructuredOutputShown).Show(Draft.StructuredOutput);
         temperature.Show(Draft.Temperature);
         maxOutput.Hint = part.MaxOutputHint;
         maxOutput.Show(Draft.MaxOutputTokens);
+    }
+
+    // The trigger says what the picker says: the model and its effort, and the connection the model is on.
+    private void ShowTrigger()
+    {
+        if (Editor.Draft is null)
+        {
+            return;
+        }
+
+        var part = Editor.ModelPart;
+        var name = part.ConnectionOptions.FirstOrDefault(option => option.Value == part.ConnectionValue)?.Label ?? string.Empty;
+        // Where no model is offered or the models could not be read, the bot's model is still the one it has, named by its ID.
+        var label = part.Picker.ChipLabel;
+        if (label.Length == 0 && part.Picker.State is ModelPickerState.Empty or ModelPickerState.Failed)
+        {
+            label = Draft.Model;
+        }
+
+        trigger.Show(label, name);
     }
 
     // A model that cannot see images uses a screen through another model that reads it, with the centre of each thing to click.

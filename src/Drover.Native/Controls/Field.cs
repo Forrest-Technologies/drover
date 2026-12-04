@@ -95,7 +95,7 @@ public sealed class Field : StackPanel
         set => SetValue(ValueProperty, value);
     }
 
-    /// <summary>What the text is: "text", "email", "url", "number", which opens a number keyboard, or "password", which hides it.</summary>
+    /// <summary>What the text is: "text", "email", "url", "number", which opens a number keypad with a decimal point, or "password", which hides it.</summary>
     public string Type
     {
         get => (string)GetValue(TypeProperty);
@@ -271,13 +271,14 @@ public sealed class Field : StackPanel
         "Password" => InputScopeNameValue.Password,
         "EmailSmtpAddress" => InputScopeNameValue.EmailSmtpAddress,
         "Url" => InputScopeNameValue.Url,
-        "Number" => InputScopeNameValue.Number,
+        "CurrencyAmount" => InputScopeNameValue.CurrencyAmount,
         _ => InputScopeNameValue.Default,
     };
 
 #if ANDROID
     // Android's autofill service reads hints from a real field only, so a field it may fill is one. An address is one
-    // too, so input methods compose it as they do elsewhere.
+    // too, so input methods compose it as they do elsewhere. A number is not: a hosted number editor in the model
+    // settings sheet stopped taking keys, and the app's own text box opens the same decimal keypad from its scope.
     private AndroidTextEditor? AndroidEditor()
     {
         const Android.Text.InputTypes PlainText = Android.Text.InputTypes.ClassText;
@@ -285,11 +286,6 @@ public sealed class Field : StackPanel
         if (Type is "url")
         {
             return new(PlainText | Android.Text.InputTypes.TextVariationUri | NoSuggestions);
-        }
-
-        if (Type is "number")
-        {
-            return new(Android.Text.InputTypes.ClassNumber | Android.Text.InputTypes.NumberFlagDecimal);
         }
 
         var hint = FieldInput.AndroidHint(Type, Autofill);

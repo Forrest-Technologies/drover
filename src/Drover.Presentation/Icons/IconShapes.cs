@@ -117,6 +117,12 @@ public static class IconShapes
             """<path d="M4 9h5V4"/><path d="M15 4v5h5"/><path d="M20 15h-5v5"/><path d="M9 20v-5H4"/>""",
         [IconName.Speaker] =
             """<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9v6"/><path d="M20 6v12"/>""",
+        // A five point star in straight lines. Its points are cut where the stroke is mitered.
+        [IconName.Star] =
+            """<path d="M12 3 14.5 9.6 21.5 9.9 16 14.3 17.9 21.1 12 17.2 6.1 21.1 8 14.3 2.5 9.9 9.5 9.6z"/>""",
+        // The star with a smaller one inside it: the set draws with strokes only, so filled is a second outline.
+        [IconName.StarFilled] =
+            """<path d="M12 3 14.5 9.6 21.5 9.9 16 14.3 17.9 21.1 12 17.2 6.1 21.1 8 14.3 2.5 9.9 9.5 9.6z"/><path d="M12 8 13.2 11.3 16.8 11.5 14 13.7 14.9 17.1 12 15.1 9.1 17.1 10 13.7 7.2 11.5 10.8 11.3z"/>""",
         [IconName.Stop] =
             """<path d="M8 5h11v11l-3 3H5V8z"/>""",
         [IconName.Thought] =

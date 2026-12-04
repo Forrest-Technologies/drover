@@ -22,6 +22,9 @@ internal sealed class FacetLink : Pressable
 
     #region Properties
 
+    /// <summary>What assistive technology calls it: a link by default, a button for one that opens something in place.</summary>
+    public AutomationControlType Role { get; init; } = AutomationControlType.Hyperlink;
+
     /// <summary>Where the link goes: an address inside the app.</summary>
     public string? Address { get; set; }
 
@@ -68,7 +71,7 @@ internal sealed class FacetLink : Pressable
 
     #region Private Methods
 
-    protected override AutomationPeer OnCreateAutomationPeer() => new RoleButtonPeer(this, AutomationControlType.Hyperlink);
+    protected override AutomationPeer OnCreateAutomationPeer() => new RoleButtonPeer(this, Role);
 
     protected override void Paint()
     {

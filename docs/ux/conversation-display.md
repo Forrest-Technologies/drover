@@ -26,14 +26,16 @@ runs it handed to other bots, including replies that contain only a card or tool
 visible when cost is unknown; only the unknown cost is omitted. A run with no recorded usage shows no cost.
 
 Choose the model name to open the model picker, where the bot's default is a separate action. The picker
-shows favorites first, then recently selected models, then the models from every connected provider the
-person may use, each under its provider's name, in one list that grows as the person scrolls in either direction.
-Search matches the model's name, id, provider and kind of provider, and the current choice has a checkmark. The
-picker, its options and its strings are specified in [model-picker.md](model-picker.md).
+shows favorites first, then recently selected models, then the models from every connection the person may use,
+each under the connection's name, in one list that grows as the person scrolls in either direction, with a rail
+of the connections beside it and the options of the highlighted model. Search matches the model's name, id,
+connection and kind of connection, and the current choice has a checkmark. The picker, its options and its strings
+are specified in [model-picker.md](model-picker.md).
 
 The model name is the chip. When an effort is in effect and the model takes it, the chip names it:
 `{model name} · {Level}`, for example `Sample model · High`. Otherwise it is the model name alone. With the
-bot's own model and the bot's effort, it shows the bot's effort.
+bot's own model and the bot's effort, it shows the bot's effort. The name is cut short before the effort is, so
+`High` is always readable. The chip's accessible name is `Model for this conversation: {model}, reasoning effort {Level}`.
 
 The composer's plus button opens Attach file in a popup above the button. Opening it leaves the composer
 in place. Selecting an action closes its popup. Escape and a press outside dismiss it as well.
@@ -95,13 +97,14 @@ The planned **Conversation** group on the Settings screen (#600) will also hold 
 
 ## Layout at each width
 
-The status bar stays on one line and the model name truncates first. The picker is bounded by the window size and
-loads more models as the person scrolls to the end; there is no cap on how many models it offers. The popups use the
-same theme tokens as the conversation.
+The status bar stays on one line and the model name truncates first, never the effort. On a wide window the picker is
+a flyout above the chip, at most 720 px wide and the smaller of 520 px and half the window high. On a phone it is a
+sheet from below. Either way it draws a page of the list and loads more models as the person scrolls toward either
+end; there is no cap on how many models it offers. The popups use the same theme tokens as the conversation.
 
 ## Accessibility
 
-- The model and usage buttons have distinct accessible names. The model button exposes the full name when truncated.
+- The model and usage buttons have distinct accessible names. The model button exposes the full name and the effort when the name is truncated.
 - Working state remains available in the conversation's announcements.
 - The keyboard reaches all actions and can dismiss the popups with Escape.
 - The switch has the same visible and accessible name.
@@ -111,7 +114,8 @@ same theme tokens as the conversation.
 - [ ] No model name, token count, cost or elapsed time is drawn between or under messages, in any setting.
 - [ ] With the status line off, the composer has the same height and focus order as today.
 - [ ] Each row of the Settings table exists with its exact label, default and stored name (`tests/Drover.Presentation.Tests`, one case per row).
-- [ ] The line is one line at 360 px with a 60 character model name.
+- [ ] The line is one line at 360 px with a 60 character model name, and the effort stays whole.
+- [ ] The picker opens from the chip and from the plus menu, in a flyout at 1280 px and in a sheet at 360 px (`conversation-model-picker` in `scripts/check-native-browser.mjs`).
 - [ ] Nothing in the line animates, and the elapsed time is not announced.
 - [ ] A card that waits for the person shows in full under every value of `A bot's work in the conversation`.
 - [ ] Every sentence in this file appears exactly as written.

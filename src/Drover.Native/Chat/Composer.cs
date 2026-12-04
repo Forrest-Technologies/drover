@@ -144,7 +144,7 @@ public sealed class Composer : Grid
         {
             if (model is { } shown)
             {
-                Picker?.Open(more, shown);
+                Picker?.Open(more, shown.Picker, ComposerViewModel.ModelLabel, FlyoutPlacementMode.TopEdgeAlignedLeft);
             }
         };
         stop.Click += async (_, _) => await (model?.Cancel() ?? Task.CompletedTask);
@@ -204,7 +204,7 @@ public sealed class Composer : Grid
         }
     }
 
-    internal ConversationModelPicker? Picker { get; init; }
+    internal ModelPicker? Picker { get; init; }
 
     internal bool ModelPickerInMenu
     {
@@ -423,8 +423,8 @@ public sealed class Composer : Grid
     private void ShowMenu()
     {
         attach.IsEnabled = model?.TakesFiles is true;
-        var offersModel = modelPickerInMenu && Picker is not null && model is { HasModelChoice: true };
-        pickModel.IsEnabled = model is { Disabled: false, ChoosingModel: false };
+        var offersModel = modelPickerInMenu && Picker is not null && model is not null && ModelPicker.Offers(model);
+        pickModel.IsEnabled = model is { Disabled: false };
 
         if (offersModel && !options.Items.Contains(pickModel))
         {

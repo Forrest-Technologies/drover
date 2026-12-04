@@ -75,6 +75,7 @@ internal sealed partial class ScreenChecks(Window window, CheckSettings settings
                 await Step("open a conversation", OpenConversation);
                 await Step("sentence rule", SentenceRule);
                 await Step("composer bounds", ComposerBounds);
+                await Step("model picker", ModelPicker);
                 await Step("send a message", SendMessage);
                 await Step("suggested rule card", SuggestedRuleCard);
                 await Step("stop while working", StopWhileWorking);
@@ -726,6 +727,31 @@ internal sealed partial class ScreenChecks(Window window, CheckSettings settings
     /// The add form opens as a sheet from the header action and takes the focus into its Name field. The check then
     /// takes the keyboard close path Escape uses and requires the focus to go back to the action that opened it.
     /// </summary>
+    /// <summary>
+    /// The model chip opens the picker as a sheet at phone width. Its search box and its first row have accessible
+    /// names, and the sheet closes from the keyboard.
+    /// </summary>
+    private async Task ModelPicker()
+    {
+        await Press("ConversationModel");
+        await Shown("ModelPickerSearch");
+        Require(Named("Search models"), "the picker's search box has no accessible name");
+        Require(
+            Roots()
+                .SelectMany(root => Descendants(root).Prepend(root))
+                .Any(element => AutomationProperties.GetName(element).StartsWith("Use the bot's default", StringComparison.Ordinal)),
+            "the bot's default row has no accessible name");
+
+        var sheet = Roots()
+            .SelectMany(root => Descendants(root).Prepend(root))
+            .OfType<Sheet>()
+            .FirstOrDefault(element => element.Open)
+            ?? throw new CheckFailedException("the picker's sheet is not open");
+        sheet.CloseFromKeyboardForCheck();
+
+        await Until("the picker to close", () => Find("ModelPickerSearch") is null ? window.Content : null);
+    }
+
     private async Task ToolServerSheet()
     {
         var navigator = ((App)Application.Current).Services.GetRequiredService<Navigator>();

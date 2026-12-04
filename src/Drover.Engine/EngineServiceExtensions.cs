@@ -121,6 +121,7 @@ public static class EngineServiceExtensions
         services.AddScoped<UsageService>();
         services.AddScoped<InitiativeService>();
         services.AddScoped<InitiativeChecks>();
+        services.AddScoped<OutreachService>();
         services.AddSingleton<InitiativeRunner>();
         services.AddScoped<ApprovalService>();
         services.AddScoped<SecretInputService>();

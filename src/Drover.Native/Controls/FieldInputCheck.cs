@@ -62,12 +62,14 @@ internal static class FieldInputCheck
         var password = new Field { Label = "Password", Type = "password", Autofill = "current-password" };
         var created = new Field { Label = "New password", Type = "password", Autofill = "new-password" };
         var address = new Field { Label = "Address", Type = "url" };
+        var price = new Field { Label = "Price", Type = "number" };
         var name = new Field { Label = "Name", MaxLength = FieldLimits.BotName };
         var panel = new StackPanel();
         panel.Children.Add(email);
         panel.Children.Add(password);
         panel.Children.Add(created);
         panel.Children.Add(address);
+        panel.Children.Add(price);
         panel.Children.Add(name);
         window.Content = panel;
 
@@ -79,6 +81,12 @@ internal static class FieldInputCheck
         Expect("Password", secondHint, "password", "Password");
         Expect("New password", thirdHint, "newPassword", "Password");
         Expect("Address", fourthHint, "none", "Url");
+        if (Input(price) is not TextBox)
+        {
+            throw new InvalidOperationException("The price field is not the app's own text box.");
+        }
+
+        Expect("Price", Read(price), "CurrencyAmount", "CurrencyAmount");
 
         var over = new string('n', FieldLimits.BotName + 1);
         if (Input(name) is not TextBox box)
