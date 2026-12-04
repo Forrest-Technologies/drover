@@ -1414,6 +1414,10 @@ try {
                 else if (address.endsWith(`/bots/${botId}/tools`)
                     || ['/rules', '/schedules'].some(suffix => address.endsWith(suffix))) { body = []; }
                 else if (address.endsWith('/status')) { body = { serverRowsShown: true, rows: [{ area: 'server', name: 'Sample database', state: 'ok', summary: 'Sample: working.', checkedAt: null }, { area: 'space', name: 'Sample model', state: 'problem', summary: 'Sample: not answering.', checkedAt: null }] }; }
+                // A run's own usage, for a reply that names its run.
+                else if (/\/runs\/[0-9a-f-]+\/usage$/.test(address)) {
+                    body = { runId: address.split('/').at(-2), currency: 'usd', own: { inputTokens: 0, outputTokens: 0 }, tree: null };
+                }
                 else if (address.endsWith('/usage')) {
                     body = { period: current === 'usage' ? '30d' : '7d', since: thread.lastActivityAt, currency: 'usd', crew: current === 'usage' ? [usage] : [] };
                 }
