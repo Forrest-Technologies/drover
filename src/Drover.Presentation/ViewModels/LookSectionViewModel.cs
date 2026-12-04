@@ -1,8 +1,7 @@
 namespace Drover.Presentation.ViewModels;
 
 /// <summary>
-/// The three ways to choose a bot's look, held in the draft until the editor's save. An animated look is made by the
-/// server: this part starts it, shows how far it is whenever the page is open, and keeps or discards the result.
+/// Makes picture changes in the bot draft and loads the space's available Simli faces.
 /// </summary>
 public sealed class LookSectionViewModel(
     BotEditorViewModel editor,
@@ -28,6 +27,8 @@ public sealed class LookSectionViewModel(
     private BotAvatarBody? setAside;
 
     private bool loaded;
+
+    private int simliRequest;
 
     private LookJobBody? job;
 
@@ -168,7 +169,13 @@ public sealed class LookSectionViewModel(
 
     public bool Dirty => HasPendingPicture;
 
-    public string Summary => MakingAnimation ? "Making a look" : LookReady ? "Look ready" : HasAnimation ? "Animated" : HasPicture ? "Picture" : "Character";
+    public IReadOnlyList<SimliFace>? SimliFaces { get; private set; }
+
+    public bool LoadingSimliFaces { get; private set; }
+
+    public string? SimliProblem { get; private set; }
+
+    public string Summary => HasPicture ? "Picture" : "Character";
 
     #endregion
 
@@ -193,16 +200,44 @@ public sealed class LookSectionViewModel(
             Problem = Failures.Sentence(exception, "Check that the server is running.");
         }
 
-        try
+        editor.Notify();
+    }
+
+    public async Task LoadSimliFaces()
+    {
+        if (LoadingSimliFaces)
         {
-            Show(await api.GetBotLookJob(editor.SpaceId, editor.BotId));
-        }
-        catch (Exception exception) when (Failures.IsReportable(exception))
-        {
-            logger.LogWarning(exception, "The bot's animated look could not be checked");
+            return;
         }
 
+        var space = editor.SpaceId;
+        var request = ++simliRequest;
+        (LoadingSimliFaces, SimliProblem, SimliFaces) = (true, null, null);
         editor.Notify();
+        try
+        {
+            var faces = await api.ListSimliFaces(space);
+            if (request == simliRequest)
+            {
+                SimliFaces = faces;
+            }
+        }
+        catch (Exception failure) when (Failures.IsReportable(failure))
+        {
+            logger.LogWarning("Simli faces request failed ({Reason})", failure.GetType().Name);
+            if (request == simliRequest)
+            {
+                SimliProblem = Failures.Sentence(failure, "Try again.");
+            }
+        }
+        finally
+        {
+            if (request == simliRequest)
+            {
+                LoadingSimliFaces = false;
+                editor.Notify();
+            }
+        }
     }
 
     public void ChooseImageModel(BotLookModel model)
@@ -216,6 +251,8 @@ public sealed class LookSectionViewModel(
 
     public void Reset()
     {
+        simliRequest++;
+        (LoadingSimliFaces, SimliFaces, SimliProblem) = (false, null, null);
         pending = null;
         uploaded = null;
         uploadedBytes = null;
@@ -231,7 +268,7 @@ public sealed class LookSectionViewModel(
         startingAnimation = false;
         animationProblem = null;
         setAside = null;
-        Mode = HasAnimation ? Animated : HasPicture ? Picture : Character;
+        Mode = HasPicture ? Picture : Character;
     }
 
     /// <summary>

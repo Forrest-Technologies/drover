@@ -135,6 +135,7 @@ try {
     await fs.mkdir(pictures, { recursive: true });
     for (const [theme, width] of combinations) {
         await checkVoice(theme, width);
+        await checkVoice(theme, width, true);
     }
     assert.equal(errors.length, 0, errors.join('\n'));
     progress('voice check passed');
@@ -144,13 +145,16 @@ try {
     clearTimeout(stallTimer);
 }
 
-async function checkVoice(theme, width) {
+async function checkVoice(theme, width, avatarOnly = false) {
     const scene = { options: 'all', role: 'owner', transcribe: 'ok', callRefusal: null };
     const requests = { transcribe: [], speak: [], sent: 0 };
+    let simliConnected = false;
     let releaseTranscript = null;
     const call = { line: null, frames: [], audioBytes: 0, loudest: 0, odd: 0 };
 
-    const context = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
+    const context = await browser.newContext({
+        viewport: { width, height: 800 }, reducedMotion: avatarOnly ? 'no-preference' : 'reduce', serviceWorkers: 'block',
+    });
     await context.addInitScript(theme => {
         if (window === window.top) {
             localStorage.setItem('drover.theme', theme);
@@ -199,6 +203,21 @@ async function checkVoice(theme, width) {
         if (address === '/api/session') { await route.fulfill({ json: person(scene.role) }); return; }
         if (address === '/api/antiforgery') {
             await route.fulfill({ status: 204, headers: { 'Set-Cookie': 'XSRF-TOKEN=sample; Path=/; SameSite=Strict' } });
+            return;
+        }
+        if (address === `${space}/voice/simli`) {
+            await route.fulfill({ json: { available: true, connected: simliConnected } });
+            return;
+        }
+        if (address === `${space}/voice/simli/key` && method === 'PUT') {
+            assert.deepEqual(request.postDataJSON(), { apiKey: 'sample-local-test-value' });
+            simliConnected = true;
+            await route.fulfill({ json: { available: true, connected: true } });
+            return;
+        }
+        if (address === `${space}/voice/simli/key` && method === 'DELETE') {
+            simliConnected = false;
+            await route.fulfill({ json: { available: true, connected: false } });
             return;
         }
         if (address === `${space}/voice/options`) { await route.fulfill({ json: options[scene.options] }); return; }
@@ -314,7 +333,11 @@ async function checkVoice(theme, width) {
     };
 
     try {
-        await steps();
+        if (avatarOnly) {
+            await checkAvatar();
+        } else {
+            await steps();
+        }
     } catch (failure) {
         // What the screen showed where the check stopped, beside the pictures of the states it reached.
         await page.screenshot({ path: path.join(pictures, `stopped-${width}-${theme}.png`) }).catch(() => { });
@@ -323,6 +346,32 @@ async function checkVoice(theme, width) {
 
     progress(`closing the ${width} ${theme} context`);
     await context.close();
+
+    async function checkAvatar() {
+        progress(`live avatar ${width} ${theme}`);
+        await open(`/talk/${botId}`);
+        await press('Call');
+        await until(() => call.line !== null, 'the call socket that requests an avatar');
+        assert.equal(new URL(call.line.url()).searchParams.get('avatar'), '1');
+        await snap('avatar-connecting');
+        call.line.send(JSON.stringify({ type: 'ready', model: 'sample-realtime', voice: 'sample-voice' }));
+        // A solid-color JPEG sample checks that an actual frame survives the call socket and image path.
+        const jpeg = '/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYxLjE5LjEwMQD/2wBDAAgMDA4MDhAQEBAQEBMSExQUFBMTExMUFBQVFRUZGRkVFRUUFBUVGBgZGRscGxoaGRocHB4eHiQkIiIqKiszMz7/xABNAAEBAAAAAAAAAAAAAAAAAAAABQEBAQEAAAAAAAAAAAAAAAAAAAQFEAEAAAAAAAAAAAAAAAAAAAAAEQEAAAAAAAAAAAAAAAAAAAAA/8AAEQgAoACgAwEiAAIRAAMRAP/aAAwDAQACEQMRAD8AjgIWiAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//9k=';
+        call.line.send(JSON.stringify({ type: 'avatar_frame', jpeg }));
+        const face = page.locator('[xamlautomationid="CallLiveAvatar"]');
+        await face.waitFor({ state: 'visible' });
+        await snap('avatar-live');
+        await press('Shrink the call');
+        await face.waitFor({ state: 'hidden' });
+        await press('Expand the call');
+        await face.waitFor({ state: 'visible' });
+        call.line.send(JSON.stringify({ type: 'avatar_unavailable' }));
+        await face.waitFor({ state: 'hidden' });
+        await said('The live avatar is unavailable. You can keep talking.');
+        await snap('avatar-unavailable');
+        await press('Hang up');
+        await said('Call ended');
+    }
 
     async function steps() {
     // Recording a message.
@@ -412,6 +461,7 @@ async function checkVoice(theme, width) {
     await press('Call');
     await state('Connecting');
     await until(() => call.line !== null, 'the call socket');
+    assert.equal(new URL(call.line.url()).searchParams.get('avatar'), null, 'Reduced motion requests voice only.');
     await both('connecting');
     tell({ type: 'ready', model: 'sample-realtime', voice: 'sample-voice' });
     await state('Listening');
@@ -528,6 +578,20 @@ async function checkVoice(theme, width) {
     await open('/voice');
     await said('sample-tts, Sample speech');
     await snap('voice-page-chosen');
+
+    const simli = page.getByRole('button', { name: /^Simli live avatars/ });
+    await simli.dispatchEvent('click');
+    const simliKey = page.getByLabel('Simli API key', { exact: true });
+    await simliKey.waitFor({ state: 'visible' });
+    await simliKey.fill('sample-local-test-value');
+    await until(() => button('Connect Simli').isEnabled(), 'the Simli key to be ready to save');
+    await button('Connect Simli').press('Enter');
+    await button('Replace key').waitFor({ state: 'visible' });
+    assert.equal(await simliKey.inputValue(), '', 'The connected API key field is cleared.');
+    await snap('voice-simli-connected');
+    await button('Disconnect Simli').scrollIntoViewIfNeeded();
+    await press('Disconnect Simli');
+    await button('Connect Simli').waitFor({ state: 'visible' });
 
     scene.role = 'member';
     await open('/voice');

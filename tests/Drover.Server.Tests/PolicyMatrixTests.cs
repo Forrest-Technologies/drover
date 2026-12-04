@@ -375,6 +375,7 @@ public abstract class PolicyMatrixTests(PostgresServer postgres, string preset) 
     {
         var rules = Services.GetRequiredService<IOptions<DeploymentPolicyOptions>>().Value.Rules;
 
+        rules.AllowLiveAvatars.Should().Be(Setting(nameof(DeploymentPolicy.AllowLiveAvatars)) == "true");
         rules.AllowPhoneCalls.Should().Be(Setting(nameof(DeploymentPolicy.AllowPhoneCalls)) == "true");
         rules.MaxPhoneCallMinutes.ToString(CultureInfo.InvariantCulture)
             .Should().Be(Setting(nameof(DeploymentPolicy.MaxPhoneCallMinutes)));

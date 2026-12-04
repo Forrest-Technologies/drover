@@ -80,6 +80,26 @@ public sealed class CallViewModelTests : VoiceTest
     }
 
     [Fact]
+    public async Task Avatar_frames_and_unavailability_preserve_the_live_voice_call()
+    {
+        var model = await Connected();
+        line.Say(new(VoiceCallMessages.Ready) { Model = "sample-realtime", Voice = "sample-voice" });
+        line.Say(new(VoiceCallMessages.AvatarFrame) { Jpeg = [1, 2, 3] });
+        line.Play(1, 2, 3, 4);
+
+        await Until(() => model.AvatarFrame is not null && model.State is CallState.Speaking);
+        model.AvatarFrame.Should().Equal(1, 2, 3);
+        Playback.Output!.Queued.Should().ContainSingle();
+
+        line.Say(new(VoiceCallMessages.AvatarUnavailable));
+        await Until(() => model.AvatarNote is not null);
+        model.AvatarFrame.Should().BeNull();
+        model.AvatarNote.Should().Be(VoiceWords.AvatarUnavailable);
+        model.InCall.Should().BeTrue();
+        model.Problem.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Each_state_has_its_word_and_is_announced_once()
     {
         var model = await Connected();

@@ -1,8 +1,7 @@
 namespace Drover.Server.Tests;
 
 /// <summary>
-/// The animated look over the API: the server makes it as a job that nobody has to wait on, from one drawing of the
-/// character in nine poses, and the bot changes only when the finished look is accepted.
+/// The public retirement of sprite animation and the retained behavior of its legacy job service.
 /// </summary>
 public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerTestBase(postgres)
 {
@@ -21,19 +20,44 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
     #region Public Methods
 
     [Fact]
+    public async Task The_public_api_retires_animation_and_preserves_a_saved_sheet_when_editing_the_picture()
+    {
+        var (client, userId, spaceId) = await SeedOwner("retired-animation");
+        var bot = await CreateBot(client, spaceId);
+        var look = $"{Space(spaceId)}/bots/{bot.Id}/look";
+        var definition = $"{Space(spaceId)}/bots/{bot.Id}/definition";
+        var sheet = await UploadSheet(spaceId, userId, bot.Id, Png(256, 128));
+
+        (await client.PostContent($"{look}/sheet", new ByteArrayContent(Png(256, 128)))).StatusCode
+            .Should().Be(HttpStatusCode.Gone);
+        (await client.Post($"{look}/animation", new StartLookJobRequest("A sample robot", null, null))).StatusCode
+            .Should().Be(HttpStatusCode.Gone);
+        (await client.Get($"{look}/animation/job")).StatusCode.Should().Be(HttpStatusCode.Gone);
+        (await client.Post($"{look}/animation/job/accept", null)).StatusCode.Should().Be(HttpStatusCode.Gone);
+        (await client.Put(definition, AvatarChange(sheet, ValidSheet()))).StatusCode.Should().Be(HttpStatusCode.Gone);
+
+        (await SetLegacyLook(spaceId, userId, bot.Id, AvatarChange(sheet, ValidSheet()))).Problem.Should().BeNull();
+        var picture = await Upload(client, spaceId, bot.Id, Png(96, 96));
+        var update = AvatarChange(null, null) with { Avatar = new BotAvatarBody(null, picture.Id) };
+        var saved = await Read<BotDetail>(await client.Put(definition, update));
+
+        saved.Avatar.FileId.Should().Be(picture.Id);
+        saved.Avatar.SheetFileId.Should().Be(sheet);
+        (await client.Get($"{Space(spaceId)}/files/{sheet}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        generator.Requests.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_described_look_is_made_from_one_drawing_and_changes_the_bot_only_when_accepted()
     {
-        var (client, _, spaceId) = await SeedOwner("animated-describe");
+        var (client, userId, spaceId) = await SeedOwner("animated-describe");
         var bot = await CreateBot(client, spaceId);
         var description = "a cheerful made-up robot";
 
-        var started = await client.Post(
-            $"{Space(spaceId)}/bots/{bot.Id}/look/animation",
-            new StartLookJobRequest(description, null, null));
+        var started = await OpenJob(spaceId, userId, bot.Id, new StartLookJobRequest(description, null, null));
 
-        started.StatusCode.Should().Be(HttpStatusCode.Accepted, "the answer does not wait for the look");
-        (await Read<LookJobBody>(started)).Status.Should().Be(LookJobStatuses.Working);
-        var job = await Finished(client, spaceId, bot.Id);
+        started.Job!.Status.Should().Be(LookJobStatuses.Working, "the service does not wait for the look");
+        var job = await Finished(spaceId, userId, bot.Id);
         job.Status.Should().Be(LookJobStatuses.Ready, job.Problem);
         job.Note.Should().BeNull();
         job.Sheet!.States.Keys.Should().BeEquivalentTo(BotLookStates.All);
@@ -44,8 +68,7 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
         (await client.Get($"{Space(spaceId)}/files/{job.SheetFileId}")).StatusCode.Should().Be(HttpStatusCode.OK);
         (await Definition(client, spaceId, bot.Id)).Avatar.SheetFileId.Should().BeNull("nothing is accepted yet");
 
-        var kept = await Read<BotDetail>(
-            await client.Post($"{Space(spaceId)}/bots/{bot.Id}/look/animation/job/accept", null));
+        var kept = (await Legacy(spaceId, userId, jobs => jobs.Accept(bot.Id, userId, Token))).Detail!;
 
         kept.Avatar.FileId.Should().Be(job.PictureFileId);
         kept.Avatar.SheetFileId.Should().Be(job.SheetFileId);
@@ -55,8 +78,7 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
             .Should().BeGreaterThan(1, "the bot keeps where each key puts the head, so the client can move it there");
         thinking.Should().BeEquivalentTo(job.Sheet.States[BotLookStates.Thinking], "and keeps it as the job made it");
         kept.Avatar.Sheet.States.Values.SelectMany(keys => keys).Should().OnlyContain(key => key.Zoom > 0);
-        (await client.Get($"{Space(spaceId)}/bots/{bot.Id}/look/animation/job")).StatusCode
-            .Should().Be(HttpStatusCode.NoContent, "an accepted job is finished with");
+        (await Legacy(spaceId, userId, jobs => jobs.Find(bot.Id, Token))).Should().BeNull("an accepted job is finished");
         (await Files(spaceId, bot.Id)).Should().Be(2L, "the sheet and its still picture");
         (await Cutout(client, spaceId, kept.Avatar.FileId!.Value)).Should().BeTrue("the background is removed");
     }
@@ -64,12 +86,12 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
     [Fact]
     public async Task A_look_from_a_picture_sends_the_picture_to_a_model_that_keeps_it()
     {
-        var (client, _, spaceId) = await SeedOwner("animated-picture");
+        var (client, userId, spaceId) = await SeedOwner("animated-picture");
         var bot = await CreateBot(client, spaceId);
         var picture = await Upload(client, spaceId, bot.Id, Png(96, 96));
 
-        await Start(client, spaceId, bot.Id, new StartLookJobRequest(null, null, picture.Id));
-        var job = await Finished(client, spaceId, bot.Id);
+        await Start(spaceId, userId, bot.Id, new StartLookJobRequest(null, null, picture.Id));
+        var job = await Finished(spaceId, userId, bot.Id);
 
         job.Status.Should().Be(LookJobStatuses.Ready, job.Problem);
         job.Note.Should().BeNull();
@@ -81,7 +103,7 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
     [Fact]
     public async Task A_model_that_cannot_keep_a_picture_is_not_asked_and_the_picture_is_moved_instead()
     {
-        var (client, _, spaceId) = await SeedOwner("animated-plain");
+        var (client, userId, spaceId) = await SeedOwner("animated-plain");
         var bot = await CreateBot(client, spaceId);
         var picture = await Upload(client, spaceId, bot.Id, Png(96, 96));
         var offer = await Read<BotLookOffer>(await client.Get($"{Space(spaceId)}/bots/{bot.Id}/look/options"));
@@ -90,11 +112,11 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
         offer.ImageModels.Single(candidate => candidate.Model == ImageModel).KeepsPicture.Should().BeTrue();
 
         await Start(
-            client,
             spaceId,
+            userId,
             bot.Id,
             new StartLookJobRequest(null, null, picture.Id) { ConnectionId = plain.ConnectionId, Model = plain.Model });
-        var job = await Finished(client, spaceId, bot.Id);
+        var job = await Finished(spaceId, userId, bot.Id);
 
         job.Status.Should().Be(LookJobStatuses.Ready, job.Problem);
         job.Note.Should().Contain("cannot copy a picture");
@@ -105,45 +127,44 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
     [Fact]
     public async Task Poses_that_cannot_be_used_are_drawn_once_more_and_then_the_picture_is_moved_or_the_job_fails()
     {
-        var (client, _, spaceId) = await SeedOwner("animated-scenery");
+        var (client, userId, spaceId) = await SeedOwner("animated-scenery");
         var bot = await CreateBot(client, spaceId);
         var picture = await Upload(client, spaceId, bot.Id, Png(96, 96));
         generator.DrawsScenery = true;
 
-        await Start(client, spaceId, bot.Id, new StartLookJobRequest(null, null, picture.Id));
-        var moved = await Finished(client, spaceId, bot.Id);
+        await Start(spaceId, userId, bot.Id, new StartLookJobRequest(null, null, picture.Id));
+        var moved = await Finished(spaceId, userId, bot.Id);
 
         moved.Status.Should().Be(LookJobStatuses.Ready, moved.Problem);
         moved.Note.Should().Contain("moves the picture instead");
         generator.Requests.Should().HaveCount(2);
 
-        await Start(client, spaceId, bot.Id, new StartLookJobRequest("a made-up robot", null, null));
-        var failed = await Finished(client, spaceId, bot.Id);
+        await Start(spaceId, userId, bot.Id, new StartLookJobRequest("a made-up robot", null, null));
+        var failed = await Finished(spaceId, userId, bot.Id);
 
         failed.Status.Should().Be(LookJobStatuses.Failed);
         failed.Problem.Should().Contain("flat background").And.EndWith("Try again, or choose another image model.");
         failed.SheetFileId.Should().BeNull();
         generator.Requests.Should().HaveCount(4);
         (await Files(spaceId, bot.Id)).Should().Be(1L, "the look the first job made was replaced and removed");
-        (await client.Post($"{Space(spaceId)}/bots/{bot.Id}/look/animation/job/accept", null)).StatusCode
-            .Should().Be(HttpStatusCode.BadRequest);
+        (await Legacy(spaceId, userId, jobs => jobs.Accept(bot.Id, userId, Token))).Problem.Should().NotBeNull();
     }
 
     [Fact]
     public async Task Discarding_removes_what_the_job_made_and_keeps_the_bots_own_picture()
     {
-        var (client, _, spaceId) = await SeedOwner("animated-discard");
+        var (client, userId, spaceId) = await SeedOwner("animated-discard");
         var bot = await CreateBot(client, spaceId);
         var picture = await Upload(client, spaceId, bot.Id, Png(96, 96));
-        await Start(client, spaceId, bot.Id, new StartLookJobRequest(null, null, picture.Id));
-        (await Finished(client, spaceId, bot.Id)).Status.Should().Be(LookJobStatuses.Ready);
+        await Start(spaceId, userId, bot.Id, new StartLookJobRequest(null, null, picture.Id));
+        (await Finished(spaceId, userId, bot.Id)).Status.Should().Be(LookJobStatuses.Ready);
         (await Files(spaceId, bot.Id)).Should().Be(3L);
 
         (await client.Delete($"{Space(spaceId)}/bots/{bot.Id}/look/animation/job")).StatusCode
             .Should().Be(HttpStatusCode.NoContent);
 
         (await Files(spaceId, bot.Id)).Should().Be(1L, "only the picture that was already stored remains");
-        (await client.Get($"{Space(spaceId)}/bots/{bot.Id}/look/animation/job")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await Legacy(spaceId, userId, jobs => jobs.Find(bot.Id, Token))).Should().BeNull();
         (await client.Delete($"{Space(spaceId)}/bots/{bot.Id}/look/animation/job")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await Definition(client, spaceId, bot.Id)).Avatar.SheetFileId.Should().BeNull();
     }
@@ -172,7 +193,7 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
             await work.Commit(Token);
         }
 
-        var job = await Read<LookJobBody>(await client.Get($"{Space(spaceId)}/bots/{bot.Id}/look/animation/job"));
+        var job = (await Legacy(spaceId, userId, jobs => jobs.Find(bot.Id, Token)))!;
 
         job.Status.Should().Be(LookJobStatuses.Failed);
         job.Problem.Should().Be("The server stopped while this look was being made. Start it again.");
@@ -181,25 +202,25 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
     [Fact]
     public async Task A_job_is_not_seen_from_another_space()
     {
-        var (alice, _, aliceSpace) = await SeedOwner("animated-job-a");
+        var (alice, aliceId, aliceSpace) = await SeedOwner("animated-job-a");
         var (bob, _, _) = await SeedOwner("animated-job-b");
         var aliceBot = await CreateBot(alice, aliceSpace);
-        await Start(alice, aliceSpace, aliceBot.Id, new StartLookJobRequest("a made-up robot", null, null));
-        (await Finished(alice, aliceSpace, aliceBot.Id)).Status.Should().Be(LookJobStatuses.Ready);
+        await Start(aliceSpace, aliceId, aliceBot.Id, new StartLookJobRequest("a made-up robot", null, null));
+        (await Finished(aliceSpace, aliceId, aliceBot.Id)).Status.Should().Be(LookJobStatuses.Ready);
 
         (await bob.Get($"{Space(aliceSpace)}/bots/{aliceBot.Id}/look/animation/job")).IsSuccessStatusCode.Should().BeFalse();
         (await bob.Delete($"{Space(aliceSpace)}/bots/{aliceBot.Id}/look/animation/job")).IsSuccessStatusCode.Should().BeFalse();
         (await bob.Post($"{Space(aliceSpace)}/bots/{aliceBot.Id}/look/animation/job/accept", null)).IsSuccessStatusCode
             .Should().BeFalse();
-        (await Finished(alice, aliceSpace, aliceBot.Id)).Status.Should().Be(LookJobStatuses.Ready);
+        (await Finished(aliceSpace, aliceId, aliceBot.Id)).Status.Should().Be(LookJobStatuses.Ready);
     }
 
     [Fact]
     public async Task A_sheet_over_a_policy_rule_is_refused_with_the_rule_named()
     {
-        var (client, _, spaceId) = await SeedOwner("animated-over-rule");
+        var (client, userId, spaceId) = await SeedOwner("animated-over-rule");
         var bot = await CreateBot(client, spaceId);
-        var sheet = await UploadSheet(client, spaceId, bot.Id, Png(320, 320));
+        var sheet = await UploadSheet(spaceId, userId, bot.Id, Png(320, 320));
         var description = ValidSheet();
         var states = description.States.ToDictionary(entry => entry.Key, entry => entry.Value);
         states[BotLookStates.Thinking] =
@@ -208,58 +229,53 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
         ];
         description = description with { States = states };
 
-        var refused = await client.Put(
-            $"{Space(spaceId)}/bots/{bot.Id}/definition",
-            AvatarChange(sheet.Id, description));
+        var refused = await SetLegacyLook(spaceId, userId, bot.Id, AvatarChange(sheet, description));
 
-        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await refused.Content.ReadAsStringAsync(Token)).Should().Contain("MaxLookFramesPerState");
+        refused.Problem.Should().Contain("MaxLookFramesPerState");
         (await Definition(client, spaceId, bot.Id)).Avatar.SheetFileId.Should().BeNull();
     }
 
     [Fact]
     public async Task A_sheet_from_another_space_cannot_be_set()
     {
-        var (alice, _, aliceSpace) = await SeedOwner("animated-sheet-a");
-        var (bob, _, bobSpace) = await SeedOwner("animated-sheet-b");
+        var (alice, aliceId, aliceSpace) = await SeedOwner("animated-sheet-a");
+        var (bob, bobId, bobSpace) = await SeedOwner("animated-sheet-b");
         var aliceBot = await CreateBot(alice, aliceSpace);
         var bobBot = await CreateBot(bob, bobSpace);
-        var sheet = await UploadSheet(alice, aliceSpace, aliceBot.Id, Png(256, 128));
+        var sheet = await UploadSheet(aliceSpace, aliceId, aliceBot.Id, Png(256, 128));
 
-        var refused = await bob.Put(
-            $"{Space(bobSpace)}/bots/{bobBot.Id}/definition",
-            AvatarChange(sheet.Id, ValidSheet()));
+        var refused = await SetLegacyLook(bobSpace, bobId, bobBot.Id, AvatarChange(sheet, ValidSheet()));
 
-        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        refused.Problem.Should().Contain("PNG picture of this space");
         (await Definition(bob, bobSpace, bobBot.Id)).Avatar.SheetFileId.Should().BeNull();
     }
 
     [Fact]
     public async Task A_real_named_person_is_refused_for_an_animated_look()
     {
-        var (client, _, spaceId) = await SeedOwner("animated-named-person");
+        var (client, userId, spaceId) = await SeedOwner("animated-named-person");
         var bot = await CreateBot(client, spaceId);
         var picture = await Upload(client, spaceId, bot.Id, Png(96, 96));
 
-        var refused = await client.Post(
-            $"{Space(spaceId)}/bots/{bot.Id}/look/animation",
-            new StartLookJobRequest("a realistic portrait of Ada Lovelace", null, picture.Id));
+        var refused = await OpenJob(
+            spaceId, userId, bot.Id, new StartLookJobRequest("a realistic portrait of Ada Lovelace", null, picture.Id));
 
-        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await refused.Content.ReadAsStringAsync(Token)).Should().Contain(
+        refused.Problem.Should().Contain(
             "cannot generate a likeness of a real, named person");
         generator.Requests.Should().BeEmpty();
-        (await client.Get($"{Space(spaceId)}/bots/{bot.Id}/look/animation/job")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await Legacy(spaceId, userId, jobs => jobs.Find(bot.Id, Token))).Should().BeNull();
     }
 
     #endregion
 
     #region Overrides
 
-    protected override void ConfigureServices(IServiceCollection services) =>
-        services
-            .AddSingleton<IModelClientProvider>(model)
-            .AddSingleton<IModelImageGenerator>(generator);
+    protected override void ConfigureServices(IServiceCollection services)
+    {
+        services.AddSingleton<IModelClientProvider>(model);
+        services.AddSingleton<IModelImageGenerator>(generator);
+        services.AddHostedService<Drover.Server.Bots.LookJobWorker>();
+    }
 
     #endregion
 
@@ -324,17 +340,31 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
         return count;
     }
 
-    private static async Task Start(ApiClient client, Guid spaceId, Guid botId, StartLookJobRequest request) =>
-        (await client.Post($"{Space(spaceId)}/bots/{botId}/look/animation", request)).StatusCode
-            .Should().Be(HttpStatusCode.Accepted);
+    private Task<(LookJobBody? Job, string? Problem)> OpenJob(
+        Guid spaceId, Guid userId, Guid botId, StartLookJobRequest request) =>
+        Legacy(spaceId, userId, jobs => jobs.Start(botId, request, userId, Token));
+
+    private async Task Start(Guid spaceId, Guid userId, Guid botId, StartLookJobRequest request)
+    {
+        var (job, problem) = await OpenJob(spaceId, userId, botId, request);
+        job.Should().NotBeNull(problem);
+    }
+
+    private async Task<T> Legacy<T>(Guid spaceId, Guid userId, Func<LookJobService, Task<T>> run)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        services.GetRequiredService<TenantContext>().Set(spaceId, userId);
+        return await run(services.GetRequiredService<LookJobService>());
+    }
 
     // The worker makes the look on its own. The job is read until it is no longer being worked on.
-    private static async Task<LookJobBody> Finished(ApiClient client, Guid spaceId, Guid botId)
+    private async Task<LookJobBody> Finished(Guid spaceId, Guid userId, Guid botId)
     {
         for (var turn = 0; turn < 600; turn++)
         {
-            var job = await Read<LookJobBody>(await client.Get($"{Space(spaceId)}/bots/{botId}/look/animation/job"));
-            if (job.Status != LookJobStatuses.Working)
+            var job = await Legacy(spaceId, userId, jobs => jobs.Find(botId, Token));
+            if (job is not null && job.Status != LookJobStatuses.Working)
             {
                 return job;
             }
@@ -365,17 +395,27 @@ public sealed class AnimatedLookEndpointTests(PostgresServer postgres) : ServerT
         return (await response.Content.ReadFromJsonAsync<FileResponse>(Token))!;
     }
 
-    private static async Task<FileResponse> UploadSheet(
-        ApiClient client,
-        Guid spaceId,
-        Guid botId,
-        byte[] bytes)
+    private async Task<Guid> UploadSheet(Guid spaceId, Guid userId, Guid botId, byte[] bytes)
     {
-        var response = await client.PostContent(
-            $"{Space(spaceId)}/bots/{botId}/look/sheet",
-            new ByteArrayContent(bytes));
-        response.StatusCode.Should().Be(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(Token));
-        return (await response.Content.ReadFromJsonAsync<FileResponse>(Token))!;
+        await using var scope = Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        services.GetRequiredService<TenantContext>().Set(spaceId, userId);
+        await using var content = new MemoryStream(bytes);
+        var upload = await services.GetRequiredService<BotAvatarService>().UploadSheet(botId, content, spaceId, userId, Token);
+        return upload.File!.Id;
+    }
+
+    private async Task<BotChange> SetLegacyLook(Guid spaceId, Guid userId, Guid botId, UpdateBotRequest update)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        services.GetRequiredService<TenantContext>().Set(spaceId, userId);
+        var bots = services.GetRequiredService<BotService>();
+        await using var work = await services.GetRequiredService<TenantScope>().Begin(Token);
+        var bot = await bots.FindBotView(botId, Token);
+        var change = await bots.Update(botId, update.ToEdit(bot!), AuditActor.Person(userId), Token);
+        await work.Commit(Token);
+        return change;
     }
 
     private static async Task<BotDetail> Definition(ApiClient client, Guid spaceId, Guid botId) =>

@@ -298,3 +298,14 @@ Upgrading a server that runs the `hosted` preset, or sets `ModelProviders` to `O
 
 - [Deployment design](architecture/13-deployment-and-push.md)
 - [Secrets and the key ring](architecture/08-auth-and-secrets.md)
+
+
+## Live avatars
+
+1. Copy an API key from the [Simli dashboard](https://app.simli.com/). In DroverHand, open **Voice → Simli live avatars** and select **Connect Simli**. A space owner or admin can connect, replace, or disconnect the key. The server checks and encrypts the key for that space.
+2. Create an avatar in Simli and wait until it is ready. In DroverHand, open the bot’s **Look → Live avatar** settings, choose **Load Simli faces**, select the face, and save the bot. You can also paste a face ID directly. Repeat for each bot that should have an avatar.
+3. Configure a live voice model in the space, then choose **Call** in that bot’s conversation.
+
+The expanded call shows the selected face when Simli starts returning video. DroverHand sends the assistant’s speech audio to Simli for lip sync and plays the original audio from the voice model. The server needs outbound HTTPS, secure WebSockets, and WebRTC UDP connectivity to Simli. There is one active avatar session per server process.
+
+An empty face ID, a disconnected account, a provider failure, or reduced motion leaves the call audio-only with the bot’s still picture or character. The hosted preset keeps live avatars off. The Look card still supports static pictures.

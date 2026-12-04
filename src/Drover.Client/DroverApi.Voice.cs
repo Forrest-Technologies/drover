@@ -13,6 +13,18 @@ public sealed partial class DroverApi
     public Task<VoiceOptionsResponse> SaveVoiceSettings(Guid spaceId, VoiceSettingsRequest settings, CancellationToken cancellationToken = default) =>
         Send<VoiceOptionsResponse>(HttpMethod.Put, $"{Space(spaceId)}/voice/settings", settings, cancellationToken);
 
+    public Task<SimliSettings> GetSimliSettings(Guid spaceId, CancellationToken cancellationToken = default) =>
+        Get<SimliSettings>($"{Space(spaceId)}/voice/simli", cancellationToken);
+
+    public Task<SimliSettings> SaveSimliKey(Guid spaceId, string key, CancellationToken cancellationToken = default) =>
+        Send<SimliSettings>(HttpMethod.Put, $"{Space(spaceId)}/voice/simli/key", new SetSimliKeyRequest(key), cancellationToken);
+
+    public Task<SimliSettings> DeleteSimliKey(Guid spaceId, CancellationToken cancellationToken = default) =>
+        Send<SimliSettings>(HttpMethod.Delete, $"{Space(spaceId)}/voice/simli/key", null, cancellationToken);
+
+    public Task<List<SimliFace>> ListSimliFaces(Guid spaceId, CancellationToken cancellationToken = default) =>
+        Get<List<SimliFace>>($"{Space(spaceId)}/voice/simli/faces", cancellationToken);
+
     /// <summary>The voices a speech model offers. A null <paramref name="connectionId"/> asks the server's own speech service.</summary>
     public Task<List<VoiceOptionResponse>> ListVoices(Guid spaceId, Guid? connectionId, string model, CancellationToken cancellationToken = default) =>
         Get<List<VoiceOptionResponse>>(
@@ -87,10 +99,19 @@ public sealed partial class DroverApi
     /// host whose sign-in is not a browser cookie passes one that adds its own credentials. Left null, a plain
     /// socket is opened, which is what a browser needs.
     /// </summary>
-    public async Task<VoiceCall> OpenCall(
+    public Task<VoiceCall> OpenCall(
         Guid spaceId,
         Guid threadId,
         Func<Uri, CancellationToken, Task<WebSocket>>? connect = null,
+        CancellationToken cancellationToken = default) =>
+        OpenCall(spaceId, threadId, connect, liveAvatar: false, cancellationToken);
+
+    /// <summary>Opens a live call, optionally requesting live avatar frames alongside its speech.</summary>
+    public async Task<VoiceCall> OpenCall(
+        Guid spaceId,
+        Guid threadId,
+        Func<Uri, CancellationToken, Task<WebSocket>>? connect,
+        bool liveAvatar,
         CancellationToken cancellationToken = default)
     {
         var path = $"{Space(spaceId)}/threads/{threadId}/call";
@@ -105,6 +126,10 @@ public sealed partial class DroverApi
 
         var address = new UriBuilder(new Uri(http.BaseAddress!, path));
         address.Scheme = address.Scheme == Uri.UriSchemeHttp ? "ws" : "wss";
+        if (liveAvatar)
+        {
+            address.Query = "avatar=1";
+        }
 
         try
         {

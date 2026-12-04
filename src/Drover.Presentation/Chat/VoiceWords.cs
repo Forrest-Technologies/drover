@@ -8,6 +8,8 @@ public static class VoiceWords
 {
     #region Recording A Message
 
+    public const string AvatarUnavailable = "The live avatar is unavailable. You can keep talking.";
+
     public const string Record = "Record a message";
 
     public const string StopRecording = "Stop recording";

@@ -1,14 +1,25 @@
 namespace Drover.Native.Pages;
 
 /// <summary>
-/// The bot editor's section for the bot's look: a character, a picture, or an animated head. The server makes an
-/// animated head, so this section starts it, shows how far it is, and offers the finished one to keep.
+/// The bot editor's still picture and the face this bot uses in live calls.
 /// </summary>
 public sealed class LookSectionView : EditorPart
 {
     #region Private Fields
 
     private readonly SegmentedControl way = new() { Label = "Look", Fills = true };
+
+    private readonly Disclosure liveAvatar = new() { Title = "Live avatar" };
+
+    private readonly Field simliFaceId;
+
+    private readonly Select simliFaces = new() { Label = "Faces in your Simli account" };
+
+    private readonly Button loadSimliFaces = new() { Content = "Load Simli faces" };
+
+    private readonly StatusNote simliNote = new();
+
+    private IReadOnlyList<SimliFace>? shownFaces;
 
     private readonly Avatar character = new() { Size = 96 };
 
@@ -160,6 +171,24 @@ public sealed class LookSectionView : EditorPart
     public LookSectionView(BotEditorViewModel editor)
         : base(editor)
     {
+        simliFaceId = DraftField("Simli face ID", (draft, value) => draft.SimliFaceId = value,
+            hint: "Paste a face ID or choose a face from your account. Leave it empty to turn off video for this bot.");
+        simliFaces.OnChanged(Quiet, value =>
+        {
+            if (value.Length > 0)
+            {
+                Editor.Edit(draft => draft.SimliFaceId = value);
+            }
+        });
+        loadSimliFaces.Click += async (_, _) => await Editor.LookPart.LoadSimliFaces();
+        var instructions = Styles.Text("Create an avatar in Simli, wait until it is ready, then return here and load your faces.",
+            "DvTextSecondary");
+        instructions.TextWrapping = TextWrapping.Wrap;
+        liveAvatar.Body = PageParts.Column(
+            instructions,
+            new Link { Text = "Create an avatar in Simli", Address = "https://app.simli.com/", OpensBeside = true },
+            new Link { Text = "Connect Simli in Voice settings", Address = Addresses.Voice },
+            loadSimliFaces, simliFaces, simliFaceId, simliNote);
         way.OnChanged(Quiet, Editor.LookPart.ChooseMode);
         description.OnChanged(Quiet, value =>
         {
@@ -178,7 +207,6 @@ public sealed class LookSectionView : EditorPart
         useLook.Click += (_, _) => _ = Editor.LookPart.AcceptAnimation();
         discardLook.Click += (_, _) => _ = Editor.LookPart.DiscardAnimation();
         dismiss.Click += (_, _) => _ = Editor.LookPart.DiscardAnimation();
-        Loaded += (_, _) => _ = Editor.LookPart.Refresh();
         Unloaded += (_, _) => Editor.LookPart.StopWatching();
         removeAnimation.Click += (_, _) => _ = Editor.LookPart.RemoveAnimation();
         tryAgain.Click += (_, _) => _ = Editor.LookPart.TryAgain();
@@ -231,23 +259,18 @@ public sealed class LookSectionView : EditorPart
         Parts.Add(choose);
         Parts.Add(notAllowed);
         Parts.Add(missing);
-        Parts.Add(makingPanel);
-        Parts.Add(readyPanel);
-        Parts.Add(sheetInUse);
         Parts.Add(hint);
         Parts.Add(description);
         Parts.Add(background);
         Parts.Add(madeWith);
         Parts.Add(madeWithOnly);
-        Parts.Add(onlyMoves);
-        Parts.Add(animationActions);
         Parts.Add(generate);
         Parts.Add(generating);
         Parts.Add(options);
         Parts.Add(use);
         Parts.Add(problem);
         Parts.Add(tryAgain);
-        Parts.Add(dismiss);
+        Parts.Add(liveAvatar);
         Beside(CropDialog());
         Beside(modelChooser);
     }
@@ -260,21 +283,18 @@ public sealed class LookSectionView : EditorPart
     {
         var part = Editor.LookPart;
         _ = part.Load();
+        ShowLiveAvatar(part);
         way.Show(
             [
                 new(LookSectionViewModel.Character, "Character"),
                 new(LookSectionViewModel.Picture, "Picture"),
-                new(LookSectionViewModel.Animated, "Animated"),
             ],
             part.Mode);
         character.BotName = Editor.ShownName;
         character.Hue = Editor.Hue;
         character.Visibility = Shown(part.IsCharacter);
 
-        // An animated look is started from a picture, a description, or both, so the picture is shown there too,
-        // until the bot has a look of its own or the server is busy with one.
-        var starting = part.IsAnimated && !part.MakingAnimation && !part.LookReady;
-        var showsPicture = part.IsPicture || (starting && !part.HasAnimation);
+        var showsPicture = part.IsPicture;
         var hasKept = Draft.Avatar.FileId is not null;
         keptPicture.BotName = Editor.ShownName;
         keptPicture.Hue = Editor.Hue;
@@ -303,9 +323,8 @@ public sealed class LookSectionView : EditorPart
         }
 
         var canGenerate = part.CanGenerate;
-        var canAnimate = part.CanAnimate && starting;
-        var describes = canGenerate || canAnimate;
-        hint.Visibility = Shown(showsPicture || canAnimate);
+        var describes = canGenerate;
+        hint.Visibility = Shown(showsPicture);
         madeWithWords.Text = part.MadeWith ?? string.Empty;
         AutomationProperties.SetName(madeWith, part.MadeWith ?? "Choose an image model");
         madeWith.Visibility = Shown(describes && part.CanChooseImageModel);
@@ -328,6 +347,38 @@ public sealed class LookSectionView : EditorPart
         ShowOptions();
         use.Visibility = Shown(part.IsPicture && part.SelectedOption is not null && !part.Generating);
 
+        problem.Show(part.IsPicture ? part.Problem : null);
+        tryAgain.Visibility = Shown(part.IsPicture && part.Problem is not null && !part.Generating);
+    }
+
+    #endregion
+
+    #region Private Methods
+
+    private void ShowLiveAvatar(LookSectionViewModel part)
+    {
+        liveAvatar.Summary = string.IsNullOrWhiteSpace(Draft.SimliFaceId) ? "Choose a face" : "Face ID selected";
+        simliFaceId.Show(Draft.SimliFaceId);
+        if (!ReferenceEquals(shownFaces, part.SimliFaces))
+        {
+            shownFaces = part.SimliFaces;
+            // Simli discovery returns at most 100 faces. A face ID may also be entered directly.
+            simliFaces.Options = [new(string.Empty, "Choose a face"),
+                .. (shownFaces ?? []).Select(face => new SelectOption(face.Id.ToString(), face.Name))];
+        }
+
+        simliFaces.Visibility = Shown(shownFaces is { Count: > 0 });
+        simliFaces.Value = shownFaces?.Any(face => face.Id.ToString() == Draft.SimliFaceId) is true
+            ? Draft.SimliFaceId
+            : string.Empty;
+        loadSimliFaces.IsEnabled = !part.LoadingSimliFaces;
+        simliNote.Show(part.SimliProblem ?? (part.LoadingSimliFaces ? "Loading Simli faces."
+            : shownFaces is { Count: 0 } ? "Create a face in Simli, then load your faces again." : null));
+    }
+
+    private void ShowLegacyAnimation(LookSectionViewModel part)
+    {
+        var canAnimate = part.CanAnimate && !part.MakingAnimation && !part.LookReady;
         animationActions.Visibility = Shown(canAnimate);
         makeFromPicture.Visibility = Shown(part.HasPicture);
         makeFromPicture.IsEnabled = part.CanStartFromPicture;
@@ -353,14 +404,8 @@ public sealed class LookSectionView : EditorPart
         reducedMotion.Visibility = Shown(Motion.IsReduced);
         ShowTiles(readyTiles, part.ReadySheet, part.ReadySheetAddress, BotLookStates.All, ref readyKey);
 
-        problem.Show(part.IsAnimated ? part.AnimationProblem : part.IsPicture ? part.Problem : null);
-        tryAgain.Visibility = Shown(part.IsPicture && part.Problem is not null && !part.Generating);
         dismiss.Visibility = Shown(part.IsAnimated && part.LookFailed);
     }
-
-    #endregion
-
-    #region Private Methods
 
     private async Task ChoosePicture()
     {

@@ -271,14 +271,8 @@ A new theme is a new file in that folder that passes the checks. A theme that sh
 A bot with a picture has no visor. While it works, the picture has a static ring in the state color and the state
 remains in words; at rest there is no ring. If the picture fails to load, the seeded character takes its place.
 
-A bot with an animated look plays the motion of its current state from its sheet. The sheet holds the character in
-a few poses, and a state is keys over them: which pose, where the head is, and how long the way to the next key takes.
-The head travels between keys, eased at both ends, and one pose becomes the next, so the character moves the way a
-person does and no picture is replaced by another. A change of state is a short move from where the head is. The run
-states are Rest, Thinking, Writing, Tool, Waiting, Idle and Failed; the expression states Talking, Yes, No, Excited,
-Curious and Sorry fall back to Writing and Rest when a sheet leaves one out. Nothing loops while nothing happens. Idle
-and Failed play once and then hold a still frame. Below 24 px it shows one still frame. Under reduced motion each
-state shows one still frame and the state remains in words.
+A configured live avatar is drawn in an expanded voice call. Reduced motion and the compact call use the bot’s still
+picture or seeded character. The call state and captions remain available with either look.
 
 ## Key screens
 

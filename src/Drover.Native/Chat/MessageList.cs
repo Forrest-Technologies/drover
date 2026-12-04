@@ -433,8 +433,6 @@ public sealed class MessageList : Grid
         startHead.BotName = thinkingHead.BotName = list.BotName;
         startHead.Hue = thinkingHead.Hue = list.BotHue;
         startHead.ImageUrl = thinkingHead.ImageUrl = list.BotPicture;
-        startHead.SheetUrl = thinkingHead.SheetUrl = list.BotSheetAddress;
-        startHead.Sheet = thinkingHead.Sheet = list.BotSheet;
         startHint.Text = list.StartHint;
 
         // The messages stand between the hint that opens an empty conversation and what follows the newest of them.

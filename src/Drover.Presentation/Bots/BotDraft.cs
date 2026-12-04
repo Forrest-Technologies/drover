@@ -10,6 +10,8 @@ public sealed class BotDraft
 
     private string handle = string.Empty;
 
+    private string savedSimliFaceId = string.Empty;
+
     #endregion
 
     #region Properties
@@ -38,6 +40,8 @@ public sealed class BotDraft
     public bool HandleChosen { get; set; }
 
     public BotAvatarBody Avatar { get; set; } = new(null, null);
+
+    public string SimliFaceId { get; set; } = string.Empty;
 
     public string DescriptionForBots { get; set; } = string.Empty;
 
@@ -134,6 +138,8 @@ public sealed class BotDraft
         Handle = bot.Handle,
         HandleChosen = bot.HandleChosen,
         Avatar = bot.Avatar,
+        SimliFaceId = bot.SimliFaceId?.ToString() ?? string.Empty,
+        savedSimliFaceId = bot.SimliFaceId?.ToString() ?? string.Empty,
         DescriptionForBots = bot.DescriptionForBots,
         Instructions = bot.Instructions,
         ModelConnectionId = bot.ModelConnectionId,
@@ -189,6 +195,12 @@ public sealed class BotDraft
     /// <summary>What a number field holds that is not a number, as a sentence, or null when every one reads.</summary>
     public string? FindProblem()
     {
+        if (SimliFaceId.Trim() is { Length: > 0 } face
+            && (!Guid.TryParseExact(face, "D", out var faceId) || faceId == Guid.Empty))
+        {
+            return "Paste the face ID from Simli, or leave it empty.";
+        }
+
         if (UnlimitedTokens && !UncappedUsageAcknowledged)
         {
             return "Confirm that you understand the API spending risk before saving.";
@@ -260,7 +272,10 @@ public sealed class BotDraft
             HandleFollowsName: !HandleChosen,
             AcceptsBotRequests: AcceptsBotRequests,
             SuggestRules: SuggestRules,
-            InitiativeAllowed: InitiativeAllowed);
+            InitiativeAllowed: InitiativeAllowed)
+        {
+            SimliFaceId = SimliFaceId.Trim() == savedSimliFaceId ? null : SimliFaceId.Trim(),
+        };
 
     /// <summary>
     /// Clears the model settings the chosen model does not have, so a setting made for another model is not sent

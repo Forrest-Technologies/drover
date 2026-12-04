@@ -100,6 +100,8 @@ public sealed class CallPlan
 
     public required Guid BotId { get; init; }
 
+    public Guid? SimliFaceId { get; init; }
+
     public required string Model { get; init; }
 
     public required string Voice { get; init; }

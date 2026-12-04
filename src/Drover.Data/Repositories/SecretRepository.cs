@@ -11,7 +11,23 @@ public sealed record SecretMetadata(
 /// <summary>Stores and retrieves secret rows. The caller owns the tenant scope and commits it.</summary>
 public sealed class SecretRepository(DroverDbContext db)
 {
+    #region Private Fields
+
+    private const long SimliKeyLockSeed = 0x44524F56_45520031L;
+
+    #endregion
+
     #region Public Methods
+
+    public Task LockSimliKey(CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended(sys.current_space()::text, {SimliKeyLockSeed}))",
+            cancellationToken);
+
+    public Task<Guid?> FindSimliKey(CancellationToken cancellationToken) =>
+        db.Secrets.Where(secret => secret.Kind == SecretKind.SimliKey)
+            .Select(secret => (Guid?)secret.Id)
+            .SingleOrDefaultAsync(cancellationToken);
 
     public void Add(Secret secret) => db.Secrets.Add(secret);
 

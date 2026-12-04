@@ -38,6 +38,7 @@ global using Drover.Contracts.Runs;
 global using Drover.Contracts.Sandboxes;
 global using Drover.Contracts.Themes;
 global using Drover.Contracts.Threads;
+global using Drover.Contracts.Voice;
 global using Drover.Native.Bots;
 global using Drover.Native.Chat;
 global using Drover.Native.Controls;

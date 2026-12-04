@@ -27,7 +27,11 @@ public sealed record BotDetail(
     bool HandleChosen = false,
     bool AcceptsBotRequests = true,
     bool SuggestRules = true,
-    bool InitiativeAllowed = true);
+    bool InitiativeAllowed = true)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? SimliFaceId { get; init; }
+}
 
 /// <summary>A bot's picture and animated sheet: a file, a short symbol, or neither. With neither, the bot's drawn character is shown.</summary>
 public sealed record BotAvatarBody(

@@ -212,7 +212,11 @@ public sealed class BotService(
     }
 
     /// <summary>Replaces a bot's definition with the edit, when every part of the edit holds.</summary>
-    public async Task<BotChange> Update(Guid id, BotEdit edit, AuditActor actor, CancellationToken cancellationToken)
+    public Task<BotChange> Update(Guid id, BotEdit edit, AuditActor actor, CancellationToken cancellationToken) =>
+        Update(id, edit, actor, keepRetiredSheet: false, cancellationToken);
+
+    public async Task<BotChange> Update(
+        Guid id, BotEdit edit, AuditActor actor, bool keepRetiredSheet, CancellationToken cancellationToken)
     {
         if (await bots.GetBotForUpdate(id, cancellationToken) is not { } bot)
         {
@@ -235,7 +239,31 @@ public sealed class BotService(
             edit = edit with { Handle = await FindFreeHandle(edit.Name, bot.Id, cancellationToken) };
         }
 
-        if (await FindProblem(bot, edit, cancellationToken) is { } problem)
+        if (keepRetiredSheet)
+        {
+            edit = edit with { Avatar = edit.Avatar with { Sheet = bot.Avatar.Sheet, SheetFileId = bot.Avatar.SheetFileId } };
+        }
+
+        var simliFaceId = bot.Avatar.SimliFaceId;
+        if (edit.SimliFaceId is { } supplied)
+        {
+            var face = supplied.Trim();
+            if (face.Length == 0)
+            {
+                simliFaceId = null;
+            }
+            else if (Guid.TryParseExact(face, "D", out var idFromSimli) && idFromSimli != Guid.Empty)
+            {
+                simliFaceId = idFromSimli;
+            }
+            else
+            {
+                return new BotChange(null, "Paste the face ID from Simli, or leave it empty.");
+            }
+        }
+
+        edit = edit with { Avatar = edit.Avatar with { SimliFaceId = simliFaceId } };
+        if (await FindProblem(bot, edit, keepRetiredSheet, cancellationToken) is { } problem)
         {
             return new BotChange(null, problem);
         }
@@ -334,7 +362,7 @@ public sealed class BotService(
         {
             Name = name,
             Handle = await FindFreeHandle(name, null, cancellationToken),
-            Avatar = source.Avatar,
+            Avatar = source.Avatar with { SimliFaceId = null },
             DescriptionForBots = source.DescriptionForBots,
             Instructions = source.Instructions,
             ModelConnectionId = source.ModelConnectionId,
@@ -759,10 +787,11 @@ public sealed class BotService(
         return new BotChange(bot, null) { SandboxSharedWith = await bots.ListSandboxShares(id, cancellationToken) };
     }
 
-    private async Task<string?> FindProblem(Bot bot, BotEdit edit, CancellationToken cancellationToken) =>
+    private async Task<string?> FindProblem(
+        Bot bot, BotEdit edit, bool keepRetiredSheet, CancellationToken cancellationToken) =>
         FindTextProblem(edit)
         ?? await FindHandleProblem(bot, edit, cancellationToken)
-        ?? await FindAvatarProblem(edit.Avatar, cancellationToken)
+        ?? await FindAvatarProblem(edit.Avatar, keepRetiredSheet, cancellationToken)
         ?? await FindModelProblem(edit, cancellationToken)
         ?? FindMemoryProblem(edit.MemorySettings)
         ?? FindNoteProblem(edit.MemorySettings!)
@@ -807,6 +836,7 @@ public sealed class BotService(
 
     private async Task<string?> FindAvatarProblem(
         BotAvatar avatar,
+        bool keepRetiredSheet,
         CancellationToken cancellationToken)
     {
         if (avatar.Emoji is { Length: > MaxSymbolLength })
@@ -825,6 +855,11 @@ public sealed class BotService(
             {
                 return "The avatar picture must be a square PNG, JPEG, or WebP file.";
             }
+        }
+
+        if (keepRetiredSheet)
+        {
+            return null;
         }
 
         if (avatar.SheetFileId is not { } sheetFileId)

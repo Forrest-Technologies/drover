@@ -280,15 +280,10 @@ Notes on `files`:
   the upload and writing it again at no more than 256 pixels on each edge, so source metadata cannot reach a client
   and a phone photo does not become a large stored file. PNG, JPEG and WebP are the only accepted formats. The upload,
   decode, and file-store read or write run with no tenant scope open.
-- A bot's animation sheet has `bot_id` set and the space-wide audience, and `avatar.sheet_file_id` names it. It is a
-  clean PNG laid out as a grid of frames, so every frame index lies inside the image. The server checks the sheet and
-  its description when the bot is saved: every run state is present, an optional expression state falls back to its run
-  state, a frame lasts at least 40 ms, and the frame count and edge stay within the deployment and space rules.
-- `look_jobs` holds the one animated look the server is making, or has made and not yet had accepted, for a bot. The
-  row is the whole state of that work, so any client reads the same progress and nothing depends on a client staying
-  connected. The sheet and still picture a job made are ordinary bot look files that no bot names yet. Accepting the
-  job puts them in `bots.avatar` and deletes the row; discarding it, or starting another, deletes the row and those
-  files. A job left `Working` by a server that stopped is reported as failed the next time it is read.
+- Legacy bot animation sheets have `bot_id` set and a space-wide audience. `avatar.sheet_file_id` names the
+  stored PNG and the avatar row describes its frame layout. Current bot edits preserve saved sheets.
+- `look_jobs` retains jobs from the retired sprite animation feature. The legacy delete operation can discard a job
+  and release its unassigned files. No worker starts or advances these jobs in the current server.
 - At most one of `thread_id`, `project_id`, and `bot_id` is present. Removing a bot-owned picture row records the
   same durable deletion receipt as another upload. Its quota is released in the database transaction, and the blob is
   removed after commit.

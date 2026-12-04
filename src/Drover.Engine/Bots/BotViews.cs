@@ -53,7 +53,10 @@ public static class BotViews
             bot.HandleChosen,
             bot.AcceptsBotRequests,
             bot.SuggestRules,
-            bot.InitiativeAllowed);
+            bot.InitiativeAllowed)
+        {
+            SimliFaceId = bot.Avatar.SimliFaceId,
+        };
     }
 
     /// <summary>
@@ -91,6 +94,7 @@ public static class BotViews
             AcceptsBotRequests = request.AcceptsBotRequests,
             SuggestRules = request.SuggestRules,
             InitiativeAllowed = request.InitiativeAllowed,
+            SimliFaceId = request.SimliFaceId,
         };
     }
 

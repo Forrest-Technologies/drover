@@ -577,8 +577,6 @@ internal sealed class TalkWorkspace : Grid
         {
             crew.Crew = model.Crew;
             crew.PictureOf = model.PictureOf;
-            crew.SheetAddressOf = model.SheetAddressOf;
-            crew.SheetOf = model.SheetOf;
             crew.SelectedId = model.Shown?.Id;
             crew.Working = model.WorkingBots;
             crew.ForYou = model.ForYou;
@@ -615,8 +613,6 @@ internal sealed class TalkWorkspace : Grid
         head.BotName = shown.Name;
         head.Hue = BotIdentity.Hue(shown.Id);
         head.ImageUrl = model.PictureOf(shown);
-        head.SheetUrl = model.SheetAddressOf(shown);
-        head.Sheet = model.SheetOf(shown);
         head.State = model.MainPane?.LookState ?? AvatarState.Rest;
         title.Text = shown.Name;
         AutomationProperties.SetName(botSettings, $"Open {shown.Name} settings");

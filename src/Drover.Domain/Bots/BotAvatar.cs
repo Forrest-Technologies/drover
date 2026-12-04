@@ -17,5 +17,7 @@ public sealed record BotAvatar
 
     public SpriteSheet? Sheet { get; init; }
 
+    public Guid? SimliFaceId { get; init; }
+
     #endregion
 }

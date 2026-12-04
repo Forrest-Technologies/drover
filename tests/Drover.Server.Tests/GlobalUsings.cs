@@ -1,4 +1,6 @@
 global using System;
+global using Drover.Server.Voice.Avatars;
+global using tryAGI.RealtimeAvatar;
 global using System.Buffers.Binary;
 global using System.Buffers.Text;
 global using System.Collections.Concurrent;
@@ -33,6 +35,7 @@ global using Drover.Adapters.Gemini;
 global using Drover.Adapters.LocalFiles;
 global using Drover.Adapters.OpenAICompatible;
 global using Drover.Adapters.SearXng;
+global using Drover.Adapters.Simli;
 global using Drover.Adapters.SystemOne;
 global using Drover.Client;
 global using Drover.Client.Runs;
