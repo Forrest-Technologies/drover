@@ -29,7 +29,7 @@ internal sealed class SimliConnection(
             return SimliEndpoints.Unavailable;
         }
 
-        if (apiKey?.Trim() is not { Length: > 0 and <= 1024 } key || key.Any(character => character is < '!' or > '~'))
+        if (apiKey?.Trim() is not { Length: > 0 and <= FieldLimits.SimliApiKey } key || key.Any(character => character is < '!' or > '~'))
         {
             return "Paste a Simli API key.";
         }

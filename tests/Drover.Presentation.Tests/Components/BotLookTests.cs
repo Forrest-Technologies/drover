@@ -192,7 +192,7 @@ public sealed class BotLookTests : WorkspaceTest
     }
 
     [Fact]
-    public async Task Choosing_picture_or_character_leaves_the_animated_look_and_choosing_animated_again_brings_it_back()
+    public async Task A_saved_animated_look_opens_as_a_picture_and_keeps_its_assets_until_edited()
     {
         var stillId = Guid.Parse("0196f1a0-0000-7000-8000-000000000007");
         var sheetId = Guid.Parse("0196f1a0-0000-7000-8000-000000000008");
@@ -201,12 +201,14 @@ public sealed class BotLookTests : WorkspaceTest
         var editor = NewEditor(Server.CreateApi(), animated);
         await editor.Open(botId, null);
         editor.LookPart.Reset();
-        editor.LookPart.Mode.Should().Be(LookSectionViewModel.Animated);
+        editor.LookPart.Mode.Should().Be(LookSectionViewModel.Picture);
+        editor.Draft!.Avatar.Should().Be(animated.Avatar);
+        editor.Dirty.Should().BeFalse();
 
         editor.LookPart.ChooseMode(LookSectionViewModel.Picture);
 
         editor.LookPart.HasAnimation.Should().BeFalse("a bot set to Picture is not animated once saved");
-        editor.Draft!.Avatar.Should().Be(new BotAvatarBody(null, stillId), "the still picture of the look stays as the picture");
+        editor.Draft.Avatar.Should().Be(new BotAvatarBody(null, stillId), "the still picture of the look stays as the picture");
         editor.Dirty.Should().BeTrue("the change is saved with the bot");
 
         editor.LookPart.ChooseMode(LookSectionViewModel.Animated);

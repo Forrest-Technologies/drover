@@ -27,7 +27,7 @@ public sealed class VoicePage : Screen
         Label = "Simli API key",
         Type = "password",
         Hint = "Stored encrypted for this space.",
-        MaxLength = 1024,
+        MaxLength = FieldLimits.SimliApiKey,
     };
 
     private readonly Button saveSimliKey = new() { Content = "Connect Simli" };
