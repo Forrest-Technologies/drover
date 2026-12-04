@@ -259,6 +259,7 @@ const outreachRunId = '0196f1a0-0000-7000-8000-0000000000fa';
 const outreachDraft = {
     ...sideLinkThread, id: outreachDraftThreadId, title: 'Sample approval side chat', activeRunId: outreachRunId,
 };
+const conversationThreadIds = [thread.id, sideLinkThread.id, outreachDraftThreadId];
 const outreachMessages = [
     {
         id: '0196f1a0-0000-7000-8000-0000000000f1', threadId: thread.id, position: 1, role: 'assistant',
@@ -1123,7 +1124,7 @@ try {
                 else if (address.endsWith('/main-thread') || address.endsWith(`/threads/${thread.id}`)) {
                     body = current === 'conversation-approval' ? { ...thread, activeRunId: approvalRunId } : thread;
                 }
-                else if ([thread.id, sideLinkThread.id].some(id => address === `/api/spaces/${spaceId}/threads/${id}/models`)
+                else if (conversationThreadIds.some(id => address === `/api/spaces/${spaceId}/threads/${id}/models`)
                     && method === 'GET') {
                     if (current === 'conversation-status' && pickerMode === 'failed') {
                         await route.fulfill({ status: 500, json: { title: 'The sample models could not load.', status: 500 } });
@@ -1266,7 +1267,7 @@ try {
                     activeConcurrentPictureRequests--;
                     body = { image: samplePng };
                 }
-                else if ([thread.id, sideLinkThread.id].some(id => address.endsWith(`/threads/${id}/attachment-rules`))) {
+                else if (conversationThreadIds.some(id => address.endsWith(`/threads/${id}/attachment-rules`))) {
                     body = { maxFileBytes: 26214400, maxFilesPerMessage: 10, modelReadsImages: true, hasSandbox: true };
                 }
                 else if (address.endsWith(`/threads/${thread.id}/files`) && route.request().method() === 'POST') {
