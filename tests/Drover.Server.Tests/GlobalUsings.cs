@@ -1,6 +1,4 @@
 global using System;
-global using Drover.Server.Voice.Avatars;
-global using tryAGI.RealtimeAvatar;
 global using System.Buffers.Binary;
 global using System.Buffers.Text;
 global using System.Collections.Concurrent;
@@ -120,6 +118,7 @@ global using Drover.Server.Security;
 global using Drover.Server.Spaces;
 global using Drover.Server.Tests.Support;
 global using Drover.Server.Voice;
+global using Drover.Server.Voice.Avatars;
 global using Drover.Server.Web;
 global using Drover.Tests.Common;
 global using Markdig;
@@ -150,6 +149,7 @@ global using ModelContextProtocol.Server;
 global using Npgsql;
 global using SkiaSharp;
 global using Testcontainers.PostgreSql;
+global using tryAGI.RealtimeAvatar;
 global using Xunit;
 global using YamlDotNet.RepresentationModel;
 

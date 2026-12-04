@@ -129,6 +129,7 @@ global using Drover.Server.Spaces;
 global using Drover.Server.Threads;
 global using Drover.Server.Tools;
 global using Drover.Server.Voice;
+global using Drover.Server.Voice.Avatars;
 global using Drover.Server.Web;
 global using Microsoft.AspNetCore.Antiforgery;
 global using Microsoft.AspNetCore.Authentication;
@@ -157,8 +158,7 @@ global using Microsoft.Extensions.Hosting;
 global using Microsoft.Extensions.Logging;
 global using Microsoft.Extensions.Options;
 global using Npgsql;
+global using tryAGI.RealtimeAvatar;
 // Its namespace also names a SameSiteMode, which would clash with the one cookies use.
 global using ContentDispositionHeaderValue = Microsoft.Net.Http.Headers.ContentDispositionHeaderValue;
 global using HeaderNames = Microsoft.Net.Http.Headers.HeaderNames;
-global using Drover.Server.Voice.Avatars;
-global using tryAGI.RealtimeAvatar;
