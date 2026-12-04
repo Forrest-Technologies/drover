@@ -1,7 +1,7 @@
 namespace Drover.Server.Voice.Avatars;
 
-/// <summary>Opens the bot’s optional avatar with the space’s Simli connection.</summary>
-internal sealed class CallAvatars(SimliConnection connection, SimliProvider provider)
+/// <summary>Opens the bot's selected live face with the space's matching provider credential.</summary>
+internal sealed class CallAvatars(AvatarKeys keys, SimliProvider simli, TalkingAvatarProvider talkingAvatar)
 {
     #region Private Fields
 
@@ -13,12 +13,33 @@ internal sealed class CallAvatars(SimliConnection connection, SimliProvider prov
 
     public CallAvatar? ForCall(CallPlan plan, ILogger logger)
     {
-        if (!connection.Available || plan.SimliFaceId is not { } face)
+        if (!keys.Available)
         {
             return null;
         }
 
-        return new CallAvatar(async (show, cancellationToken) =>
+        if (plan.TalkingAvatarId is { } avatar)
+        {
+            return Create(plan, SecretKind.TalkingAvatarKey,
+                (key, token) => talkingAvatar.Open(key, avatar, address => !PrivateAddresses.Contains(address), token),
+                logger);
+        }
+
+        return plan.SimliFaceId is { } face
+            ? Create(plan, SecretKind.SimliKey, (key, token) => simli.Open(key, face, token), logger)
+            : null;
+    }
+
+    #endregion
+
+    #region Private Methods
+
+    private CallAvatar Create(
+        CallPlan plan,
+        SecretKind kind,
+        Func<string, CancellationToken, Task<ILiveAvatar>> open,
+        ILogger logger) =>
+        new(async (show, cancellationToken) =>
         {
             if (Interlocked.CompareExchange(ref occupied, 1, 0) != 0)
             {
@@ -27,14 +48,14 @@ internal sealed class CallAvatars(SimliConnection connection, SimliProvider prov
 
             try
             {
-                if (await connection.Key(plan.SpaceId, plan.UserId, cancellationToken) is not { } key)
+                if (await keys.Reveal(plan.SpaceId, plan.UserId, kind, cancellationToken) is not { } key)
                 {
                     return;
                 }
 
                 using var opening = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 opening.CancelAfter(TimeSpan.FromSeconds(15));
-                await using var avatar = await provider.Open(key, face, opening.Token);
+                await using var avatar = await open(key, opening.Token);
                 await show(avatar, cancellationToken);
             }
             finally
@@ -42,7 +63,6 @@ internal sealed class CallAvatars(SimliConnection connection, SimliProvider prov
                 Volatile.Write(ref occupied, 0);
             }
         }, logger);
-    }
 
     #endregion
 }

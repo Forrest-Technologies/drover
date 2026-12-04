@@ -33,7 +33,7 @@
     <ProjectReference Include="..\Drover.Adapters.GitHub\Drover.Adapters.GitHub.csproj" />
     <ProjectReference Include="..\Drover.Adapters.SearXng\Drover.Adapters.SearXng.csproj" />
     <ProjectReference Include="..\Drover.Adapters.Bland\Drover.Adapters.Bland.csproj" />
-    <ProjectReference Include="..\Drover.Adapters.Simli\Drover.Adapters.Simli.csproj" />
+    <ProjectReference Include="..\Drover.Adapters.LiveAvatars\Drover.Adapters.LiveAvatars.csproj" />
     <ProjectReference Include="..\Drover.Adapters.SystemOne\Drover.Adapters.SystemOne.csproj" />
   </ItemGroup>
 

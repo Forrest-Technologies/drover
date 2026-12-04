@@ -1,6 +1,7 @@
 extern alias SimliSdk;
 
 global using System;
+global using System.Buffers.Binary;
 global using System.Collections.Generic;
 global using System.IO;
 global using System.Linq;
@@ -16,11 +17,11 @@ global using System.Text.Json.Serialization;
 global using System.Threading;
 global using System.Threading.Tasks;
 global using Drover.Contracts.Voice;
+global using Drover.Domain.Voice;
 global using ManagedCodecs;
 global using ManagedCodecs.H264;
 global using Microsoft.Extensions.Logging;
 global using SkiaSharp;
-global using tryAGI.RealtimeAvatar;
 global using tryAGI.WebRTC;
 global using SimliEventType = SimliSdk::Simli.Realtime.SimliServerEventType;
 global using SimliPeerSocket = SimliSdk::Simli.Realtime.SimliPeerToPeerRealtimeClient;

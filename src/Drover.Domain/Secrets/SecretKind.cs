@@ -14,4 +14,5 @@ public enum SecretKind
     GitToken,
     PhoneCallerKey,
     SimliKey,
+    TalkingAvatarKey,
 }

@@ -45,7 +45,6 @@
     <PackageVersion Include="PdfPig" Version="0.1.16" />
     <PackageVersion Include="ManagedCodecs.H264" Version="0.19.0" />
     <PackageVersion Include="Simli" Version="1.0.0" />
-    <PackageVersion Include="tryAGI.RealtimeAvatar.Abstractions" Version="1.0.0" />
     <PackageVersion Include="tryAGI.WebRTC" Version="0.2.9" />
     <PackageVersion Include="SkiaSharp" Version="$(SkiaSharpVersion)" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="$(SkiaSharpVersion)" />

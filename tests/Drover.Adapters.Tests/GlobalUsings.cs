@@ -48,6 +48,7 @@ global using Drover.Adapters.Mcp;
 global using Drover.Adapters.OpenAICompatible;
 global using Drover.Adapters.SearXng;
 global using Drover.Adapters.SystemOne;
+global using Drover.Adapters.LiveAvatars;
 global using Drover.Adapters.Tests.Agents;
 global using Drover.Adapters.Tests.Mcp;
 global using Drover.Adapters.Tests.Support;
@@ -114,3 +115,4 @@ global using Xunit;
 global using AgentSession = Microsoft.Agents.AI.AgentSession;
 
 [assembly: AssemblyFixture(typeof(PostgresServer))]
+global using tryAGI.WebRTC;

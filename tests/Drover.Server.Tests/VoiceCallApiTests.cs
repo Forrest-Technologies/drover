@@ -12,6 +12,8 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
 
     private readonly RefusingAvatar avatarProvider = new();
 
+    private readonly TalkingAvatarAccount account = new();
+
     #endregion
 
     #region Overrides
@@ -25,6 +27,7 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
     {
         base.ConfigureServices(services);
         services.AddHttpClient(SimliProvider.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => avatarProvider);
+        services.AddHttpClient(TalkingAvatarProvider.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => account);
     }
 
     #endregion
@@ -104,6 +107,65 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
         (await SetFace(client, space, second.Id, string.Empty)).SimliFaceId.Should().BeNull();
         (await Read<SimliSettings>(await client.Delete($"{settings}/key"))).Connected.Should().BeFalse();
         (await client.Get($"{settings}/faces")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Talking_Avatar_has_a_separate_encrypted_key_and_a_per_bot_face()
+    {
+        var alice = await SeedPerson("talking-avatar-owner");
+        var member = await SeedMember(alice.SpaceId, "talking-avatar-member", MembershipRole.Member);
+        var other = await SeedPerson("talking-avatar-other");
+        var client = await SignIn(alice.Email, alice.Password);
+        var regular = await SignIn(member.Email, member.Password);
+        var outsider = await SignIn(other.Email, other.Password);
+        var space = Space(alice.SpaceId);
+        var settings = $"{space}/voice/talking-avatar";
+        var seeded = await SeedBotWithSpeech(client, alice.SpaceId, alice.UserId);
+        var edit = $"{space}/bots/{seeded.Bot.Id}/definition";
+        var replacement = Guid.NewGuid().ToString("N");
+
+        (await regular.Put($"{settings}/key", new SetTalkingAvatarKeyRequest(avatarKey)))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await client.Put($"{space}/voice/simli/key", new SetSimliKeyRequest(avatarKey))).EnsureSuccessStatusCode();
+        account.Accepted = avatarKey;
+        var saved = await client.Put($"{settings}/key", new SetTalkingAvatarKeyRequest(avatarKey));
+        (await Read<LiveAvatarSettings>(saved)).Connected.Should().BeTrue();
+        (await saved.Content.ReadAsStringAsync(Token)).Should().NotContain(avatarKey);
+        account.Path.Should().Be("/api/talking-avatar/account");
+        account.Version.Should().Be("1");
+        (await Read<LiveAvatarSettings>(await outsider.Get($"{Space(other.SpaceId)}/voice/talking-avatar")))
+            .Connected.Should().BeFalse();
+
+        var rejected = await client.Put($"{settings}/key", new SetTalkingAvatarKeyRequest(replacement));
+        rejected.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await rejected.Content.ReadAsStringAsync(Token)).Should().NotContain(replacement);
+        account.Accepted = replacement;
+        (await client.Put($"{settings}/key", new SetTalkingAvatarKeyRequest(replacement))).EnsureSuccessStatusCode();
+        await InSpace(alice.SpaceId, alice.UserId, async services =>
+        {
+            var row = await services.GetRequiredService<DroverDbContext>().Secrets
+                .SingleAsync(item => item.Kind == SecretKind.TalkingAvatarKey, Token);
+            Encoding.UTF8.GetString(row.Ciphertext).Should().NotContain(replacement);
+        });
+
+        var face = Guid.NewGuid();
+        (await SetFace(client, space, seeded.Bot.Id, face.ToString())).SimliFaceId.Should().Be(face);
+        var changed = await Read<BotDetail>(await client.Put(edit, new { TalkingAvatarId = " ava4 " }));
+        changed.TalkingAvatarId.Should().Be("ava4");
+        changed.SimliFaceId.Should().BeNull();
+        (await client.Put(edit, new { TalkingAvatarId = "invalid id" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await SetFace(client, space, seeded.Bot.Id, null)).TalkingAvatarId.Should().Be("ava4");
+        (await SetFace(client, space, seeded.Bot.Id, face.ToString())).TalkingAvatarId.Should().BeNull();
+        (await Read<BotDetail>(await client.Put(edit, new { TalkingAvatarId = "ava7" }))).TalkingAvatarId.Should().Be("ava7");
+
+        (await Read<LiveAvatarSettings>(await client.Delete($"{settings}/key"))).Connected.Should().BeFalse();
+        (await Read<SimliSettings>(await client.Get($"{space}/voice/simli"))).Connected.Should().BeTrue();
+        using var socket = await Call(client, alice.SpaceId, seeded.Thread.Id, avatar: true);
+        (await NextFrame(socket)).Type.Should().Be(VoiceCallMessages.Ready);
+        (await NextFrame(socket)).Type.Should().Be(VoiceCallMessages.AvatarUnavailable);
+        Speech.Calls.Single().Does(new RealtimeAudioOut(new byte[] { 1, 2, 3, 4 }));
+        (await NextAudio(socket)).Should().Equal(1, 2, 3, 4);
+        Logs.AllText().Should().NotContain(avatarKey).And.NotContain(replacement);
     }
 
     private static async Task<BotDetail> SetFace(ApiClient client, string space, Guid botId, string? faceId) =>
@@ -708,6 +770,36 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
     #endregion
 
     #region Nested Types
+
+    private sealed class TalkingAvatarAccount : HttpMessageHandler
+    {
+        #region Properties
+
+        public string? Accepted { get; set; }
+
+        public string? Path { get; private set; }
+
+        public string? Version { get; private set; }
+
+        #endregion
+
+        #region Overrides
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Path = request.RequestUri?.AbsolutePath;
+            Version = request.Headers.GetValues("API-Version").Single();
+            var auth = request.Headers.Authorization;
+            return Task.FromResult(request.Method == HttpMethod.Get && auth?.Scheme == "Bearer"
+                && auth.Parameter == Accepted
+                ? new HttpResponseMessage(HttpStatusCode.OK)
+                : new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                { Content = new StringContent(auth?.Parameter ?? string.Empty) });
+        }
+
+        #endregion
+    }
 
     private sealed class RefusingAvatar : HttpMessageHandler
     {

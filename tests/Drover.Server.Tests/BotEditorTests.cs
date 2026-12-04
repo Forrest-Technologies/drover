@@ -55,8 +55,9 @@ public sealed class BotEditorTests(PostgresServer postgres) : ServerTestBase(pos
         Names<ScreenReaderBody>().Should().BeEquivalentTo(Names<ScreenReader>());
         Names<BuildLimitsBody>().Should().BeEquivalentTo(Names<BuildLimits>());
         Names<RunLimitsBody>().Should().BeEquivalentTo(Names<RunLimits>());
-        Names<BotAvatarBody>().Append(nameof(BotDetail.SimliFaceId)).Should().BeEquivalentTo(Names<BotAvatar>());
-        request.Should().Contain(nameof(BotDetail.SimliFaceId));
+        Names<BotAvatarBody>().Concat([nameof(BotDetail.SimliFaceId), nameof(BotDetail.TalkingAvatarId)])
+            .Should().BeEquivalentTo(Names<BotAvatar>());
+        request.Should().Contain([nameof(BotDetail.SimliFaceId), nameof(BotDetail.TalkingAvatarId)]);
         Names<BotVoiceBody>().Should().BeEquivalentTo(Names<BotVoice>());
     }
 

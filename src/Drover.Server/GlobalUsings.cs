@@ -31,7 +31,7 @@ global using Drover.Adapters.LocalFiles;
 global using Drover.Adapters.Mcp;
 global using Drover.Adapters.OpenAICompatible;
 global using Drover.Adapters.SearXng;
-global using Drover.Adapters.Simli;
+global using Drover.Adapters.LiveAvatars;
 global using Drover.Adapters.SystemOne;
 global using Drover.Adapters.Venice;
 global using Drover.Adapters.WebPush;
@@ -158,7 +158,6 @@ global using Microsoft.Extensions.Hosting;
 global using Microsoft.Extensions.Logging;
 global using Microsoft.Extensions.Options;
 global using Npgsql;
-global using tryAGI.RealtimeAvatar;
 // Its namespace also names a SameSiteMode, which would clash with the one cookies use.
 global using ContentDispositionHeaderValue = Microsoft.Net.Http.Headers.ContentDispositionHeaderValue;
 global using HeaderNames = Microsoft.Net.Http.Headers.HeaderNames;

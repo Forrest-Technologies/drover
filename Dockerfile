@@ -22,7 +22,7 @@ COPY src/Drover.Engine/Drover.Engine.csproj src/Drover.Engine/
 COPY src/Drover.Agents/Drover.Agents.csproj src/Drover.Agents/
 COPY src/Drover.Adapters.Anthropic/Drover.Adapters.Anthropic.csproj src/Drover.Adapters.Anthropic/
 COPY src/Drover.Adapters.Bland/Drover.Adapters.Bland.csproj src/Drover.Adapters.Bland/
-COPY src/Drover.Adapters.Simli/Drover.Adapters.Simli.csproj src/Drover.Adapters.Simli/
+COPY src/Drover.Adapters.LiveAvatars/Drover.Adapters.LiveAvatars.csproj src/Drover.Adapters.LiveAvatars/
 COPY src/Drover.Adapters.E2B/Drover.Adapters.E2B.csproj src/Drover.Adapters.E2B/
 COPY src/Drover.Adapters.Gemini/Drover.Adapters.Gemini.csproj src/Drover.Adapters.Gemini/
 COPY src/Drover.Adapters.DataProtection/Drover.Adapters.DataProtection.csproj src/Drover.Adapters.DataProtection/

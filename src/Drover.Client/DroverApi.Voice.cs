@@ -22,6 +22,15 @@ public sealed partial class DroverApi
     public Task<SimliSettings> DeleteSimliKey(Guid spaceId, CancellationToken cancellationToken = default) =>
         Send<SimliSettings>(HttpMethod.Delete, $"{Space(spaceId)}/voice/simli/key", null, cancellationToken);
 
+    public Task<LiveAvatarSettings> GetTalkingAvatarSettings(Guid spaceId, CancellationToken cancellationToken = default) =>
+        Get<LiveAvatarSettings>($"{Space(spaceId)}/voice/talking-avatar", cancellationToken);
+
+    public Task<LiveAvatarSettings> SaveTalkingAvatarKey(Guid spaceId, string key, CancellationToken cancellationToken = default) =>
+        Send<LiveAvatarSettings>(HttpMethod.Put, $"{Space(spaceId)}/voice/talking-avatar/key", new SetTalkingAvatarKeyRequest(key), cancellationToken);
+
+    public Task<LiveAvatarSettings> DeleteTalkingAvatarKey(Guid spaceId, CancellationToken cancellationToken = default) =>
+        Send<LiveAvatarSettings>(HttpMethod.Delete, $"{Space(spaceId)}/voice/talking-avatar/key", null, cancellationToken);
+
     public Task<List<SimliFace>> ListSimliFaces(Guid spaceId, CancellationToken cancellationToken = default) =>
         Get<List<SimliFace>>($"{Space(spaceId)}/voice/simli/faces", cancellationToken);
 

@@ -1,13 +1,9 @@
-namespace Drover.Adapters.Simli;
+namespace Drover.Adapters.LiveAvatars;
 
 /// <summary>Decodes the provider's H.264 and sends small JPEG frames every client can display.</summary>
-public sealed class AvatarVideo
+internal sealed class AvatarVideo
 {
     #region Private Fields
-
-    private const int Edge = 256;
-
-    private const int MinFrameTicks = 6000; // At most 15 frames per second on a 90 kHz RTP clock.
 
     private readonly H264Decoder decoder = new([]) { ConcealErrors = true };
 
@@ -15,17 +11,41 @@ public sealed class AvatarVideo
 
     #endregion
 
+    #region Constants
+
+    private const int Edge = 256;
+
+    private const int MinFrameTicks = 6000; // At most 15 frames per second on a 90 kHz RTP clock.
+
+    #endregion
+
     #region Public Methods
 
-    public byte[]? Decode(AvatarVideoFrame packet)
+    public async IAsyncEnumerable<byte[]> Read(
+        PeerConnection peer, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        if (!string.Equals(packet.Codec, "H264", StringComparison.OrdinalIgnoreCase))
+        await foreach (var frame in peer.ReceiveVideoAsync(cancellationToken))
+        {
+            if (Decode(frame) is { } jpeg)
+            {
+                yield return jpeg;
+            }
+        }
+    }
+
+    #endregion
+
+    #region Private Methods
+
+    private byte[]? Decode(EncodedVideoFrame packet)
+    {
+        if (packet.Codec is not VideoCodec.H264)
         {
             throw new NotSupportedException("The avatar video must be H.264.");
         }
 
         byte[]? latest = null;
-        foreach (var frame in decoder.Decode(packet.Data, packet.Timestamp))
+        foreach (var frame in decoder.Decode(packet.Payload, packet.Timestamp))
         {
             using (frame)
             {
@@ -40,10 +60,6 @@ public sealed class AvatarVideo
 
         return latest;
     }
-
-    #endregion
-
-    #region Private Methods
 
     private static byte[] Encode(VideoFrame frame)
     {

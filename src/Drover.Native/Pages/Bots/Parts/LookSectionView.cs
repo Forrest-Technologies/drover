@@ -11,6 +11,18 @@ public sealed class LookSectionView : EditorPart
 
     private readonly Disclosure liveAvatar = new() { Title = "Live avatar" };
 
+    private readonly Select avatarProvider = new()
+    {
+        Label = "Live avatar provider",
+        Options = [new("simli", "Simli"), new("talking-avatar", "Talking Avatar")],
+    };
+
+    private readonly StackPanel simliOptions;
+
+    private readonly StackPanel talkingAvatarOptions;
+
+    private readonly Field talkingAvatarId;
+
     private readonly Field simliFaceId;
 
     private readonly Select simliFaces = new() { Label = "Faces in your Simli account" };
@@ -184,11 +196,20 @@ public sealed class LookSectionView : EditorPart
         var instructions = Styles.Text("Create an avatar in Simli, wait until it is ready, then return here and load your faces.",
             "DvTextSecondary");
         instructions.TextWrapping = TextWrapping.Wrap;
-        liveAvatar.Body = PageParts.Column(
+        avatarProvider.OnChanged(Quiet, value => Editor.Edit(draft => draft.UsesTalkingAvatar = value == "talking-avatar"));
+        talkingAvatarId = DraftField("Talking Avatar ID", (draft, value) => draft.TalkingAvatarId = value,
+            placeholder: "ava4", hint: "Use an ID from the avatar library. Leave it empty to turn off video for this bot.");
+        talkingAvatarId.MaxLength = FieldLimits.TalkingAvatarId;
+        talkingAvatarOptions = PageParts.Column(
+            new Link { Text = "Browse Talking Avatar faces", Address = "https://docs.talking-avatar.dev/realistic-avatars/avatars", OpensBeside = true },
+            new Link { Text = "Connect Talking Avatar in Voice settings", Address = Addresses.Voice },
+            talkingAvatarId);
+        simliOptions = PageParts.Column(
             instructions,
             new Link { Text = "Create an avatar in Simli", Address = "https://app.simli.com/", OpensBeside = true },
             new Link { Text = "Connect Simli in Voice settings", Address = Addresses.Voice },
             loadSimliFaces, simliFaces, simliFaceId, simliNote);
+        liveAvatar.Body = PageParts.Column(avatarProvider, simliOptions, talkingAvatarOptions);
         way.OnChanged(Quiet, Editor.LookPart.ChooseMode);
         description.OnChanged(Quiet, value =>
         {
@@ -357,7 +378,12 @@ public sealed class LookSectionView : EditorPart
 
     private void ShowLiveAvatar(LookSectionViewModel part)
     {
-        liveAvatar.Summary = string.IsNullOrWhiteSpace(Draft.SimliFaceId) ? "Choose a face" : "Face ID selected";
+        avatarProvider.Value = Draft.UsesTalkingAvatar ? "talking-avatar" : "simli";
+        simliOptions.Visibility = Shown(!Draft.UsesTalkingAvatar);
+        talkingAvatarOptions.Visibility = Shown(Draft.UsesTalkingAvatar);
+        talkingAvatarId.Show(Draft.TalkingAvatarId);
+        var selected = Draft.UsesTalkingAvatar ? Draft.TalkingAvatarId : Draft.SimliFaceId;
+        liveAvatar.Summary = string.IsNullOrWhiteSpace(selected) ? "Choose a face" : "Face ID selected";
         simliFaceId.Show(Draft.SimliFaceId);
         if (!ReferenceEquals(shownFaces, part.SimliFaces))
         {

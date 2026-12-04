@@ -32,6 +32,8 @@ public sealed record BotDetail(
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? SimliFaceId { get; init; }
+
+    public string? TalkingAvatarId { get; init; }
 }
 
 /// <summary>

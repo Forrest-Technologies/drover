@@ -12,6 +12,8 @@ public sealed class BotDraft
 
     private string savedSimliFaceId = string.Empty;
 
+    private string savedTalkingAvatarId = string.Empty;
+
     #endregion
 
     #region Properties
@@ -42,6 +44,10 @@ public sealed class BotDraft
     public BotAvatarBody Avatar { get; set; } = new(null, null);
 
     public string SimliFaceId { get; set; } = string.Empty;
+
+    public string TalkingAvatarId { get; set; } = string.Empty;
+
+    public bool UsesTalkingAvatar { get; set; }
 
     public string DescriptionForBots { get; set; } = string.Empty;
 
@@ -146,6 +152,9 @@ public sealed class BotDraft
         Avatar = bot.Avatar,
         SimliFaceId = bot.SimliFaceId?.ToString() ?? string.Empty,
         savedSimliFaceId = bot.SimliFaceId?.ToString() ?? string.Empty,
+        TalkingAvatarId = bot.TalkingAvatarId ?? string.Empty,
+        savedTalkingAvatarId = bot.TalkingAvatarId ?? string.Empty,
+        UsesTalkingAvatar = bot.TalkingAvatarId is not null,
         DescriptionForBots = bot.DescriptionForBots,
         Instructions = bot.Instructions,
         ModelConnectionId = bot.ModelConnectionId,
@@ -203,10 +212,15 @@ public sealed class BotDraft
     /// <summary>What a number field holds that is not a number, as a sentence, or null when every one reads.</summary>
     public string? FindProblem()
     {
-        if (SimliFaceId.Trim() is { Length: > 0 } face
+        if (!UsesTalkingAvatar && SimliFaceId.Trim() is { Length: > 0 } face
             && (!Guid.TryParseExact(face, "D", out var faceId) || faceId == Guid.Empty))
         {
             return "Paste the face ID from Simli, or leave it empty.";
+        }
+
+        if (UsesTalkingAvatar && !TalkingAvatarSelection.IsValid(TalkingAvatarId.Trim()))
+        {
+            return TalkingAvatarSelection.InvalidId;
         }
 
         if (UnlimitedTokens && !UncappedUsageAcknowledged)
@@ -283,7 +297,8 @@ public sealed class BotDraft
             InitiativeAllowed: InitiativeAllowed,
             Voice: new BotVoiceBody(SpeaksWith, CallsWith))
         {
-            SimliFaceId = SimliFaceId.Trim() == savedSimliFaceId ? null : SimliFaceId.Trim(),
+            SimliFaceId = ChangedAvatar(UsesTalkingAvatar ? string.Empty : SimliFaceId, savedSimliFaceId),
+            TalkingAvatarId = ChangedAvatar(UsesTalkingAvatar ? TalkingAvatarId : string.Empty, savedTalkingAvatarId),
         };
 
     /// <summary>
@@ -321,6 +336,8 @@ public sealed class BotDraft
     #endregion
 
     #region Private Methods
+
+    private static string? ChangedAvatar(string value, string saved) => value.Trim() == saved ? null : value.Trim();
 
     private IReadOnlyList<string> Hosts =>
         [.. AllowedHosts.Split(['\n', ',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];

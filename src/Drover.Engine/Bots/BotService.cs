@@ -247,6 +247,7 @@ public sealed class BotService(
         }
 
         var simliFaceId = bot.Avatar.SimliFaceId;
+        var talkingAvatarId = bot.Avatar.TalkingAvatarId;
         if (edit.SimliFaceId is { } supplied)
         {
             var face = supplied.Trim();
@@ -257,6 +258,7 @@ public sealed class BotService(
             else if (Guid.TryParseExact(face, "D", out var idFromSimli) && idFromSimli != Guid.Empty)
             {
                 simliFaceId = idFromSimli;
+                talkingAvatarId = null;
             }
             else
             {
@@ -264,7 +266,22 @@ public sealed class BotService(
             }
         }
 
-        edit = edit with { Avatar = edit.Avatar with { SimliFaceId = simliFaceId } };
+        if (edit.TalkingAvatarId is { } suppliedAvatar)
+        {
+            var id = suppliedAvatar.Trim();
+            if (!TalkingAvatarSelection.IsValid(id))
+            {
+                return new BotChange(null, TalkingAvatarSelection.InvalidId);
+            }
+
+            talkingAvatarId = id.Length == 0 ? null : id;
+            if (talkingAvatarId is not null)
+            {
+                simliFaceId = null;
+            }
+        }
+
+        edit = edit with { Avatar = edit.Avatar with { SimliFaceId = simliFaceId, TalkingAvatarId = talkingAvatarId } };
         if (await FindProblem(bot, edit, keepRetiredSheet, cancellationToken) is { } problem)
         {
             return new BotChange(null, problem);
@@ -365,7 +382,7 @@ public sealed class BotService(
         {
             Name = name,
             Handle = await FindFreeHandle(name, null, cancellationToken),
-            Avatar = source.Avatar with { SimliFaceId = null },
+            Avatar = source.Avatar with { SimliFaceId = null, TalkingAvatarId = null },
             DescriptionForBots = source.DescriptionForBots,
             Instructions = source.Instructions,
             ModelConnectionId = source.ModelConnectionId,

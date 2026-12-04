@@ -199,7 +199,7 @@ phone call**, **Check a phone call**, and **Read a call transcript** to a bot. C
 asking** for placing calls. The [phone setup guide](docs/phone-calls.md) covers connecting Bland and making the first
 call. Calls are off in the hosted preset.
 
-**Set up a live avatar.** Connect Simli under Voice and choose a face for each bot in its Look settings. See the [live avatar setup](docs/self-hosting.md#live-avatars).
+**Set up a live avatar.** Connect Simli or Talking Avatar under Voice and choose a face for each bot in its Look settings. See the [live avatar setup](docs/self-hosting.md#live-avatars).
 
 **Reach it from another device.** Point a domain at the machine, open ports 80 and 443, and start DroverHand behind the bundled HTTPS proxy:
 
