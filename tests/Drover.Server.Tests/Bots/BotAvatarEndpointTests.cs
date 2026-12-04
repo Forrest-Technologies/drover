@@ -548,7 +548,7 @@ public sealed class BotAvatarEndpointTests(PostgresServer postgres) : ServerTest
             Prompt = request.Prompt;
             using var bitmap = new SKBitmap(8, 8, SKColorType.Bgra8888, SKAlphaType.Premul);
             bitmap.Erase(Background);
-            bitmap.SetPixel(4, 4, SKColors.Black);
+            bitmap.Erase(SKColors.Black, new SKRectI(2, 2, 6, 6));
             using var image = SKImage.FromBitmap(bitmap);
             using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
             return Task.FromResult(
