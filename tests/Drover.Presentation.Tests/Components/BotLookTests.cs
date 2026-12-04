@@ -64,7 +64,14 @@ public sealed class BotLookTests : WorkspaceTest
             {
                 ConnectionId = models[1].ConnectionId,
                 Model = models[1].Model,
+                TransparentBackground = false,
             });
+
+        editor.LookPart.TransparentBackground = true;
+        await editor.LookPart.TryAgain();
+        var retried = Server.Requests.Last(request => request.Method == "POST");
+        JsonSerializer.Deserialize<GenerateBotLookRequest>(retried.Body, JsonSerializerOptions.Web)!
+            .TransparentBackground.Should().BeTrue();
     }
 
     [Theory]

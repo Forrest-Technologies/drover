@@ -152,6 +152,8 @@ public sealed class LookSectionViewModel(
 
     public string Description { get; set; } = string.Empty;
 
+    public bool TransparentBackground { get; set; }
+
     public bool Generating { get; private set; }
 
     public string? Problem { get; private set; }
@@ -332,6 +334,7 @@ public sealed class LookSectionViewModel(
                 {
                     ConnectionId = ImageModel?.ConnectionId,
                     Model = ImageModel?.Model,
+                    TransparentBackground = TransparentBackground,
                 });
             Options = generated.Options;
         }
