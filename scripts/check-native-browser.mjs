@@ -1715,7 +1715,12 @@ try {
                 });
                 await page.waitForTimeout(600);
                 const pageHeading = page.getByRole('heading', { name: heading, exact: true });
-                await (name === 'conversation' ? pageHeading.first() : pageHeading).waitFor({ state: 'attached', timeout: 5000 });
+                // The Look route scrolls directly to the picture. Its editor heading can be outside
+                // the browser's accessibility tree by the time the fixture is ready.
+                const screenReady = name === 'bot-look-saved-picture'
+                    ? page.getByRole('button', { name: 'Remove picture', exact: true })
+                    : (name === 'conversation' ? pageHeading.first() : pageHeading);
+                await screenReady.waitFor({ state: 'attached', timeout: 10000 });
                 if (name === 'bot-editor') {
                     await editorLoaded;
                     await page.getByRole('textbox', { name: 'Instructions', exact: true }).waitFor({ state: 'attached' });
@@ -1738,7 +1743,6 @@ try {
                     await serverTools.scrollIntoViewIfNeeded();
                 }
                 if (name === 'bot-look-saved-picture') {
-                    await page.getByRole('button', { name: 'Remove picture', exact: true }).waitFor({ state: 'attached' });
                     assert.equal(await page.getByRole('radio', { name: 'Animated', exact: true }).count(), 0);
                     assert.equal(legacySheetReads, 0, 'the editor never requests a saved animation sheet');
                     await page.getByRole('button', { name: /^Live avatar/ }).dispatchEvent('click');

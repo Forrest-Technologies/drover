@@ -18,6 +18,8 @@ public sealed class TalkingAvatarConformanceTests : LiveAvatarConformance
         var provider = WebSocket.CreateFromStream(accepted.GetStream(), isServer: true, subProtocol: null,
             keepAliveInterval: Timeout.InfiniteTimeSpan);
         var key = Guid.NewGuid().ToString("N");
+        using var stun = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        var stunPort = ((IPEndPoint)stun.Client.LocalEndPoint!).Port;
         var peer = new PeerConnection(new PeerConnectionOptions
         {
             LocalEndPoint = new IPEndPoint(IPAddress.Loopback, 0),
@@ -30,11 +32,15 @@ public sealed class TalkingAvatarConformanceTests : LiveAvatarConformance
                     H264PacketizationMode = 1, H264LevelAsymmetryAllowed = true },
             ],
         });
-        var wire = new ProviderWire(provider, peer);
+        var log = new AvatarLog();
+        var wire = new ProviderWire(provider, peer, log);
         try
         {
             var opening = TalkingAvatarSession.Start(client, new IPEndPoint(IPAddress.Loopback, 0), key, "ava4",
-                IPAddress.IsLoopback, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, cancellationToken);
+                IPAddress.IsLoopback, log, cancellationToken,
+                IceServerUri.Parse($"stun:127.0.0.1:{stunPort}"));
+            await RejectStunCandidate(stun, cancellationToken);
+            await log.InvalidStun.Task.WaitAsync(cancellationToken);
             await wire.Connect(key, cancellationToken);
             var avatar = await opening;
             return new(avatar, wire, wire.Speech, wire.Interrupted, wire.ProduceFrame);
@@ -49,9 +55,61 @@ public sealed class TalkingAvatarConformanceTests : LiveAvatarConformance
 
     #endregion
 
+    #region Private Methods
+
+    private static async Task RejectStunCandidate(UdpClient stun, CancellationToken cancellationToken)
+    {
+        var binding = await stun.ReceiveAsync(cancellationToken);
+        var response = new byte[24];
+        binding.Buffer.AsSpan(0, 20).CopyTo(response);
+        BinaryPrimitives.WriteUInt16BigEndian(response, 0x0101);
+        BinaryPrimitives.WriteUInt16BigEndian(response.AsSpan(2), 4);
+        // A comprehension-required attribute the WebRTC library doesn't recognize.
+        BinaryPrimitives.WriteUInt16BigEndian(response.AsSpan(20), 0x0003);
+        await stun.SendAsync(response, binding.RemoteEndPoint, cancellationToken);
+    }
+
+    #endregion
+
     #region Nested Types
 
-    private sealed class ProviderWire(WebSocket socket, PeerConnection peer) : IAsyncDisposable
+    private sealed class AvatarLog : ILogger
+    {
+        #region Properties
+
+        public TaskCompletionSource InvalidStun { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource InvalidFrame { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        #endregion
+
+        #region Interface Implementations
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            var message = formatter(state, exception);
+            if (message.StartsWith("Talking Avatar will continue without a STUN candidate", StringComparison.Ordinal)
+                && message.Contains(nameof(InvalidDataException), StringComparison.Ordinal))
+            {
+                InvalidStun.TrySetResult();
+            }
+
+            if (message.StartsWith("Live avatar could not decode a frame", StringComparison.Ordinal)
+                && message.Contains(nameof(InvalidDataException), StringComparison.Ordinal))
+            {
+                InvalidFrame.TrySetResult();
+            }
+        }
+
+        #endregion
+    }
+
+    private sealed class ProviderWire(WebSocket socket, PeerConnection peer, AvatarLog log) : IAsyncDisposable
     {
         #region Public Methods
 
@@ -101,8 +159,14 @@ public sealed class TalkingAvatarConformanceTests : LiveAvatarConformance
         {
             // A synthetic 32 × 32 red IDR with its parameter sets in one STAP-A packet.
             var packet = Convert.FromBase64String("eAAVZ0LACtkJbARAAAADAEAAAAejxImSAAVoy4PLIAAWZYiEBLxGKAAKi8cAASjY4AAvrSddeA==");
-            // The first RTP marker establishes the access-unit boundary on a fresh WebRTC connection.
-            for (var timestamp = 0u; timestamp <= 12_000; timestamp += 3000)
+            // The first RTP marker establishes the access-unit boundary. An access-unit delimiter
+            // by itself has no picture and must not stop the subsequent keyframes from arriving.
+            byte[] delimiter = [0x09, 0xf0];
+            await peer.SendVideoRtpAsync(delimiter, 0, marker: true, cancellationToken: cancellationToken);
+            await Task.Delay(TimeSpan.FromMilliseconds(20), cancellationToken);
+            await peer.SendVideoRtpAsync(delimiter, 3000, marker: true, cancellationToken: cancellationToken);
+            await log.InvalidFrame.Task.WaitAsync(cancellationToken);
+            for (var timestamp = 6000u; timestamp <= 18_000; timestamp += 3000)
             {
                 await peer.SendVideoRtpAsync(packet, timestamp, marker: true, cancellationToken: cancellationToken);
                 await Task.Delay(TimeSpan.FromMilliseconds(20), cancellationToken);

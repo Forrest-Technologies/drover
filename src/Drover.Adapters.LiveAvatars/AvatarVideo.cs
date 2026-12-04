@@ -22,11 +22,35 @@ internal sealed class AvatarVideo
     #region Public Methods
 
     public async IAsyncEnumerable<byte[]> Read(
-        PeerConnection peer, [EnumeratorCancellation] CancellationToken cancellationToken)
+        PeerConnection peer, ILogger logger, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        var waitingForKeyFrame = false;
         await foreach (var frame in peer.ReceiveVideoAsync(cancellationToken))
         {
-            if (Decode(frame) is { } jpeg)
+            if (waitingForKeyFrame && !frame.IsKeyFrame)
+            {
+                continue;
+            }
+
+            var jpeg = (byte[]?)null;
+            try
+            {
+                jpeg = Decode(frame);
+                waitingForKeyFrame = false;
+            }
+            catch (Exception error) when (error is InvalidDataException or EndOfStreamException)
+            {
+                if (!waitingForKeyFrame)
+                {
+                    logger.LogWarning("Live avatar could not decode a frame and requested a keyframe ({Reason})",
+                        error.GetType().Name);
+                }
+
+                waitingForKeyFrame = true;
+                peer.RequestVideoKeyFrame(frame.SynchronizationSource);
+            }
+
+            if (jpeg is not null)
             {
                 yield return jpeg;
             }
