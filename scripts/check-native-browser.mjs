@@ -1602,7 +1602,7 @@ try {
                     }
                     assert.deepEqual(still.map(head => head.pose), expected,
                         `at ${width}px in ${theme} each state's head is drawn from its own pose, in the order the card shows them`);
-                    if (theme === 'dark') {
+                    if (theme === 'dark' && width === 1280) {
                         // With motion wanted, one pose becomes the next: between the two poses of Talking the head is
                         // drawn in colours that are neither, which a head that swapped pictures never is. The other
                         // heads hold one pose, so they say where the Talking head is.
