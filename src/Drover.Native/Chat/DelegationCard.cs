@@ -164,8 +164,6 @@ public sealed class DelegationCard : Grid
         head.BotName = model.Item.ChildName;
         head.Hue = model.Hue;
         head.ImageUrl = model.Item.ChildPicture;
-        head.SheetUrl = model.Item.ChildSheetAddress;
-        head.Sheet = model.Item.ChildSheet;
         head.State = model.Head;
         section.Title = model.Title;
         section.Summary = model.ClosedTask;

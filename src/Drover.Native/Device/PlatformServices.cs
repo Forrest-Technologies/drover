@@ -23,7 +23,8 @@ internal static class PlatformServices
             .AddSingleton<AppRequests>()
             .AddSingleton<IServerChoice, DeviceServerChoice>()
             .AddSingleton(PlatformShell.Incoming)
-            .AddSingleton(provider => new CallConnection(provider.GetRequiredService<AppRequests>().OpenSocket))
+            .AddSingleton(provider => new CallConnection(
+                provider.GetRequiredService<AppRequests>().OpenSocket, () => !Motion.IsReduced))
             .AddDevice()
             .AddModelSignInListener()
             .AddSingleton(provider => new DroverApi(

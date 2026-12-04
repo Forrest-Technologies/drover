@@ -14,7 +14,7 @@ public sealed class ContractsCarryNoSecretsTests
 
     private static readonly string[] allowedWords = ["hasvalue", "requirescode", "usercode"];
 
-    private static readonly string[] inboundCredentialForms = ["SignInRequest", "SetupRequest", "RegisterRequest", "CreateModelConnectionRequest", "UpdateModelKeyRequest", "CreateToolConnectionRequest", "ConnectExtensionRequest", "ReplaceToolHeaderRequest", "ChangePasswordRequest", "ResetPasswordRequest", "PushDeviceRequest", "MovePushDeviceRequest", "FinishToolSignInRequest", "CreateSandboxSecretRequest", "RotateSandboxSecretRequest", "SetDecisionModelRequest", "ReplaceDecisionKeyRequest", "SetPhoneConnectionRequest", "ReplacePhoneKeyRequest", "CheckGitTokenRequest", "SecretInputRequest"];
+    private static readonly string[] inboundCredentialForms = ["SignInRequest", "SetupRequest", "RegisterRequest", "CreateModelConnectionRequest", "UpdateModelKeyRequest", "CreateToolConnectionRequest", "ConnectExtensionRequest", "ReplaceToolHeaderRequest", "ChangePasswordRequest", "ResetPasswordRequest", "PushDeviceRequest", "MovePushDeviceRequest", "FinishToolSignInRequest", "CreateSandboxSecretRequest", "RotateSandboxSecretRequest", "SetDecisionModelRequest", "ReplaceDecisionKeyRequest", "SetPhoneConnectionRequest", "ReplacePhoneKeyRequest", "CheckGitTokenRequest", "SecretInputRequest", "SetSimliKeyRequest"];
 
     // A card's figure, row and answer values are the words shown on the card, not credentials. Their names are fixed
     // by the card contract; #880 refuses a field label that names a credential, and an answer is the person's message.
@@ -59,6 +59,7 @@ public sealed class ContractsCarryNoSecretsTests
         new Drover.Contracts.Decisions.ReplaceDecisionKeyRequest("a-decision-key-value").ToString().Should().NotContain("a-decision-key-value");
         new Drover.Contracts.Phone.SetPhoneConnectionRequest("bland", "a-phone-key-value").ToString().Should().NotContain("a-phone-key-value");
         new Drover.Contracts.Phone.ReplacePhoneKeyRequest("a-phone-key-value").ToString().Should().NotContain("a-phone-key-value");
+        new Drover.Contracts.Voice.SetSimliKeyRequest("a-simli-key-value").ToString().Should().NotContain("a-simli-key-value");
         new Drover.Contracts.Git.CheckGitTokenRequest("github", "a-git-token-value").ToString().Should().NotContain("a-git-token-value");
         new Drover.Contracts.Tools.CreateToolConnectionRequest("T", "https://tools.example.test/", "header", "X-Api-Key", "a-header-value")
             .ToString().Should().NotContain("a-header-value");

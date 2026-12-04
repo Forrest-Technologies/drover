@@ -684,8 +684,6 @@ public sealed class ChatEntry : ContentControl
         head.BotName = parameters.BotName;
         head.Hue = parameters.BotHue;
         head.ImageUrl = parameters.BotPicture;
-        head.SheetUrl = parameters.BotSheetAddress;
-        head.Sheet = parameters.BotSheet;
         head.State = BotLookState.Of(message);
         name.Text = parameters.BotName;
         run.Address = parameters.RunAddress is { } address && message.ActivityRunId is { } activityRunId ? address(activityRunId) : null;

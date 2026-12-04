@@ -22,8 +22,6 @@ public sealed class CrewRow : StackPanel
             BotName = bot.Name,
             Hue = BotListViewModel.Hue(bot),
             ImageUrl = list.PictureOf(bot),
-            SheetUrl = list.SheetAddressOf(bot),
-            Sheet = list.SheetOf(bot),
             Size = 48,
             VerticalAlignment = VerticalAlignment.Center,
         };

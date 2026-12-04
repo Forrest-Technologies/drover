@@ -26,6 +26,9 @@ public static class FieldLimits
     /// <summary>The name of the header a tool server reads its key from.</summary>
     public const int HeaderName = 100;
 
+    /// <summary>The API key for the space's Simli connection.</summary>
+    public const int SimliApiKey = 1_024;
+
     /// <summary>A person's display name.</summary>
     public const int DisplayName = 200;
 

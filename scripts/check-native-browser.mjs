@@ -90,7 +90,7 @@ const unsettledRequests = new Set();
 const botId = '0196f1a0-0000-7000-8000-000000000004';
 const sheetFileId = '0196f1a0-0000-7000-8000-0000000000c1';
 // How many times the client has read a bot's picture or sheet through its own requests.
-let lookPictureReads = 0;
+let legacySheetReads = 0;
 const lookPictureFileId = '0196f1a0-0000-7000-8000-0000000000c2';
 // The sample look: four poses in one sheet, two across, each one flat colour, so the colour a head is drawn in says
 // which pose it shows. Every state holds one pose but Talking, which goes from one pose to another and back.
@@ -596,9 +596,7 @@ const screens = [
     ['meet-bot-empty', '/setup/bot', 'Create your first bot'],
     ['bots', '/bots', 'Bots'],
     ['bot-editor', `/bots/${botId}`, 'Sample bot'],
-    ['bot-look-animated', `/bots/${botId}?section=look`, 'Sample bot'],
-    ['bot-look-making', `/bots/${botId}?section=look`, 'Sample bot'],
-    ['bot-look-review', `/bots/${botId}?section=look`, 'Sample bot'],
+    ['bot-look-saved-picture', `/bots/${botId}?section=look`, 'Sample bot'],
     ['bot-editor-limits', `/bots/${botId}?section=limits`, 'Sample bot'],
     ['bot-editor-model-picker', `/bots/${botId}`, 'Sample bot'],
     ['bot-initiative', `/bots/${botId}/initiative`, 'Initiative for Sample bot'],
@@ -1029,17 +1027,8 @@ try {
                 else if (address.endsWith('/bots')) { body = current === 'meet-bot-empty' ? [] : current === 'conversation-unusable-tool-request' ? [bot, helperBot] : [bot]; }
                 else if (address.endsWith(`/bots/${botId}`)) { body = bot; }
                 else if (address.endsWith(`/bots/${botId}/initiative`)) { body = initiative; }
-                else if (address.endsWith('/look/animation/job')) {
-                    // The server is making a look, has one ready to keep, or has none.
-                    const job = { id: '0196f1a0-0000-7000-8000-0000000000c3', startedAt: '2026-01-01T00:00:00Z' };
-                    if (current === 'bot-look-making') {
-                        body = { ...job, status: 'Working', step: 'Drawing' };
-                    } else if (current === 'bot-look-review') {
-                        body = { ...job, status: 'Ready', step: 'Building', sheetFileId, sheet: sampleSheet, pictureFileId: lookPictureFileId };
-                    } else {
-                        await route.fulfill({ status: 204 });
-                        return;
-                    }
+                else if (address.endsWith('/voice/simli/faces')) {
+                    body = [{ id: '0196f1a0-0000-7000-8000-0000000000c5', name: 'Sample face' }];
                 }
                 else if (address.endsWith('/look/options')) {
                     const hasImageModel = current !== 'bot-look-missing' && current !== 'bot-look-blocked';
@@ -1064,7 +1053,7 @@ try {
                     }
                     // The editor reads the model it saved back, so it is clean once saved and leaving it asks nothing.
                     body = { ...botDetail, acceptsBotRequests, ...(current === 'bot-editor-model-picker' ? savedModel : {}) };
-                    if (current === 'bot-look-animated') {
+                    if (current === 'bot-look-saved-picture') {
                         body.avatar = { fileId: lookPictureFileId, sheetFileId, sheet: sampleSheet };
                     }
                     if (current === 'bot-editor-scroll-tools' || current === 'bot-editor-scroll-routines') {
@@ -1209,7 +1198,7 @@ try {
                     return;
                 }
                 else if (address.endsWith(`/files/${sheetFileId}`) || address.endsWith(`/files/${lookPictureFileId}`)) {
-                    lookPictureReads++;
+                    if (address.endsWith(`/files/${sheetFileId}`)) { legacySheetReads++; }
                     const picture = address.endsWith(`/files/${sheetFileId}`) ? sampleSheetPng : Buffer.from(samplePng, 'base64');
                     await route.fulfill({ status: 200, contentType: 'image/png', body: picture });
                     return;
@@ -1686,7 +1675,7 @@ try {
                 const target = address;
                 if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'rule-checks-member'
                     || name === 'rule-checks-off' || name === 'sentence-rule-no-model' || name === 'sentence-rule-off'
-                    || name === 'sentence-rule-reply' || name.startsWith('bot-look-')
+                    || name === 'sentence-rule-reply' || name.startsWith('bot-look-') || name === 'bot-editor-limits'
                     || name.startsWith('model-sign-in-') || name === 'bot-editor-model-picker'
                     || name === 'conversation-load-failed'
                     || name === 'conversation-picker' || name === 'conversation-quick-replies'
@@ -1727,87 +1716,21 @@ try {
                     assert(await serverTools.getByRole('radio', { name: 'Allow', exact: true }).isEnabled());
                     await serverTools.scrollIntoViewIfNeeded();
                 }
-                if (name === 'bot-look-animated') {
-                    await page.getByRole('button', { name: 'Remove animation', exact: true }).waitFor({ state: 'attached' });
-                    await page.getByRole('button', { name: 'States', exact: true }).waitFor({ state: 'attached' });
-                }
-                if (name === 'bot-look-making') {
-                    await page.getByText('Drawing the poses. Step 2 of 4.', { exact: true }).waitFor({ state: 'attached' });
-                    await page.getByText('The server keeps working if you leave. Come back to this page to see the look.', { exact: true }).waitFor({ state: 'attached' });
-                    await page.getByRole('button', { name: 'Stop', exact: true }).waitFor({ state: 'attached' });
-                }
-                if (name === 'bot-look-review') {
-                    await page.getByRole('button', { name: 'Use this look', exact: true }).waitFor({ state: 'attached' });
-                    await page.getByRole('button', { name: 'Discard', exact: true }).waitFor({ state: 'attached' });
-                    await page.getByRole('button', { name: 'Play Talking again', exact: true }).waitFor({ state: 'attached' });
-                    // The heads are read through the client's own requests, then decoded and drawn.
-                    const headsDeadline = Date.now() + 5000;
-                    while (lookPictureReads === 0 && Date.now() < headsDeadline) {
-                        await new Promise(resolve => setTimeout(resolve, 50));
-                    }
-                    assert(lookPictureReads > 0, 'the client reads the sheet itself, as it must on a device');
-                    await new Promise(resolve => setTimeout(resolve, 500));
-                    // Each state's head is drawn from its own pose, wherever that pose is in the sheet. The heads are
-                    // found by their colour on the canvas itself, on a screen tall enough to show them all.
-                    const shownAt = (await lookHeads(page))[0]?.y ?? null;
-                    await page.setViewportSize({ width, height: 2400 });
-                    await page.waitForTimeout(800);
-                    const still = await lookHeads(page);
-                    const expected = lookStates.map(state => sampleSheet.states[state][0].frame);
-                    if (still.map(head => head.pose).join() !== expected.join()) {
-                        await page.screenshot({ path: path.join(pictures, `${name}-failed-${width}-${theme}.png`) });
-                    }
-                    assert.deepEqual(still.map(head => head.pose), expected,
-                        `at ${width}px in ${theme} each state's head is drawn from its own pose, in the order the card shows them`);
-                    if (theme === 'dark' && width === 1280) {
-                        // With motion wanted, one pose becomes the next: between the two poses of Talking the head is
-                        // drawn in colours that are neither, which a head that swapped pictures never is. The other
-                        // heads hold one pose, so they say where the Talking head is.
-                        await page.emulateMedia({ reducedMotion: 'no-preference' });
-                        await page.reload();
-                        await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
-                        await page.getByRole('button', { name: 'Play Talking again', exact: true }).waitFor({ state: 'attached' });
-                        const talking = lookStates.indexOf('Talking');
-                        const [from, to] = sampleSheet.states.Talking.map(key => sheetColours[key.frame]);
-                        let place = null;
-                        const placeDeadline = Date.now() + 15000;
-                        while (place === null && Date.now() < placeDeadline) {
-                            await page.waitForTimeout(250);
-                            const rest = (await lookHeads(page))[0];
-                            if (rest?.pose === expected[0]) {
-                                place = { x: still[talking].x, y: still[talking].y + rest.y - still[0].y };
-                            }
-                        }
-                        assert(place, `the heads are drawn at ${width}px with motion wanted`);
-                        const seen = [];
-                        const movingDeadline = Date.now() + 15000;
-                        while (Date.now() < movingDeadline
-                            && !(seen.length >= 12 && seen.some(colour => !nearColour(colour, from) && !nearColour(colour, to)))) {
-                            seen.push(await colourAt(page, place.x, place.y));
-                        }
-                        const between = seen.filter(colour => !nearColour(colour, from) && !nearColour(colour, to));
-                        assert(between.length > 0,
-                            `Talking at ${width}px never showed one pose becoming the other: ${seen.map(colour => `rgb(${colour})`).join(' ')}`);
-                        for (const colour of between) {
-                            assert(colour.every((channel, index) =>
-                                channel >= Math.min(from[index], to[index]) - 12 && channel <= Math.max(from[index], to[index]) + 12),
-                                `Talking at ${width}px drew rgb(${colour}), which is not between its two poses`);
-                        }
-                        await page.emulateMedia({ reducedMotion: 'reduce' });
-                        await page.reload();
-                        await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
-                        await page.getByRole('button', { name: 'Play Talking again', exact: true }).waitFor({ state: 'attached' });
-                    }
-                    await page.setViewportSize({ width, height: 1000 });
-                    await page.waitForTimeout(1000);
-                    // The card is put back where the page had it, so the picture of the scene shows the look.
-                    await page.mouse.move(width / 2, 500);
-                    for (let turn = 0; shownAt !== null && turn < 12; turn++) {
-                        const at = (await lookHeads(page))[0]?.y ?? null;
-                        if (at !== null && Math.abs(at - shownAt) <= 8) { break; }
-                        await page.mouse.wheel(0, at === null ? 300 : at - shownAt);
-                        await page.waitForTimeout(400);
-                    }
+                if (name === 'bot-look-saved-picture') {
+                    await page.getByRole('button', { name: 'Remove picture', exact: true }).waitFor({ state: 'attached' });
+                    assert.equal(await page.getByRole('radio', { name: 'Animated', exact: true }).count(), 0);
+                    assert.equal(legacySheetReads, 0, 'the editor never requests a saved animation sheet');
+                    await page.getByRole('button', { name: /^Live avatar/ }).dispatchEvent('click');
+                    await page.getByRole('link', { name: 'Create an avatar in Simli', exact: true }).waitFor({ state: 'attached' });
+                    await page.getByRole('button', { name: 'Load Simli faces', exact: true }).dispatchEvent('click');
+                    const faces = page.getByRole('combobox', { name: 'Faces in your Simli account', exact: true });
+                    await faces.press('Enter');
+                    await page.getByRole('option', { name: 'Sample face', exact: true }).waitFor({ state: 'attached' });
+                    await page.keyboard.press('Escape');
+                    const faceId = page.getByRole('textbox', { name: 'Simli face ID', exact: true });
+                    const assigned = '0196f1a0-0000-7000-8000-0000000000c5';
+                    await faceId.fill(assigned);
+                    assert.equal(await faceId.inputValue(), assigned);
                 }
                 if (['bot-look-ready', 'bot-look-chooser', 'bot-look-missing', 'bot-look-blocked'].includes(name)) {
                     try {
@@ -1822,16 +1745,14 @@ try {
                             assert(box && box.x >= 0 && box.x + box.width <= width + 0.5, `Background fits at ${width} px`);
                             await page.screenshot({ path: path.join(pictures, `bot-picture-background-${width}-${theme}.png`) });
                         }
-                        await page.getByRole('radio', { name: 'Picture', exact: true }).press('ArrowRight');
                         if (name === 'bot-look-missing') {
                             await page.getByRole('link', { name: 'Venice', exact: true }).waitFor({ state: 'attached' });
                         } else if (name === 'bot-look-blocked') {
                             await page.getByText('This server does not allow generating pictures.', { exact: true }).waitFor({ state: 'attached' });
                         } else {
                             await page.getByRole('textbox', { name: 'Description', exact: true }).waitFor({ state: 'attached' });
-                            await page.getByRole('button', { name: 'Animate from the description', exact: true }).waitFor({ state: 'attached' });
-                            // The three choices fit a phone: none of them is cut short.
-                            for (const choice of ['Character', 'Picture', 'Animated']) {
+                            await page.getByRole('button', { name: 'Draw options', exact: true }).waitFor({ state: 'attached' });
+                            for (const choice of ['Character', 'Picture']) {
                                 const radio = page.getByRole('radio', { name: choice, exact: true });
                                 const box = await radio.boundingBox();
                                 assert(box && box.x >= 0 && box.x + box.width <= width + 0.5, `${choice} is on the screen at ${width} px`);
@@ -4344,7 +4265,7 @@ async function checkModelPicker(page, width, theme, { button, model, click, capt
     await rowOf('Sample batch 007', secondConnectionName).waitFor({ state: 'visible' });
     assert.equal(await heading('Favorites').count(), 0, 'Favorites are hidden while searching.');
     await capture('conversation-model-picker-search');
-    await typeInto(page, search, 'no-such-model');
+    await fillInto(page, search, 'no-such-model');
     await page.getByText('No model matches', { exact: false }).first().waitFor({ state: 'attached', timeout: 10000 });
     const clear = named('Clear the search');
     await clear.waitFor({ state: 'visible' });
@@ -4477,7 +4398,7 @@ async function checkBotEditorModelPicker(page, width, theme, fixture) {
 
     // The next screen is reached by history, which a dirty editor answers with a prompt, so the scene ends once the save
     // is read back and the bar of unsaved changes has gone.
-    await page.getByRole('button', { name: /^Save changes/ }).waitFor({ state: 'hidden', timeout: 15000 });
+    await page.getByRole('button', { name: /^(?:Save changes|Saving)/ }).waitFor({ state: 'hidden', timeout: 15000 });
 }
 
 async function checkConversationSearch(page, width) {

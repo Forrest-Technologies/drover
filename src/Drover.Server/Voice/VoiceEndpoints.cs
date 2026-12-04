@@ -14,6 +14,7 @@ public static class VoiceEndpoints
     {
         var rules = ((IEndpointRouteBuilder)space).ServiceProvider.GetRequiredService<IOptions<DeploymentPolicyOptions>>().Value.Rules;
         var voice = space.MapGroup("/voice");
+        voice.MapSimliEndpoints();
         voice.MapGet("/options", GetOptions)
             .WithName("GetVoiceOptions")
             .WithSummary("The models that can write down speech, read aloud and hold a live call in this space, the one each uses now, and the server's limits.");

@@ -1,6 +1,6 @@
 namespace Drover.Server.Bots;
 
-/// <summary>Uploads and removes a bot's picture and sheet, and starts, shows and settles its look job.</summary>
+/// <summary>Manages a bot's still picture and retires the legacy animation routes.</summary>
 public static class BotLookEndpoints
 {
     #region Public Methods
@@ -15,18 +15,14 @@ public static class BotLookEndpoints
         looks.MapPost("/picture", UploadPicture)
             .WithBodyLimit(rules.MaxFileBytes, declared => FileWords.TooLarge(declared, rules.MaxFileBytes))
             .WithName("UploadBotPicture");
-        looks.MapPost("/sheet", UploadSheet)
-            .WithBodyLimit(rules.MaxFileBytes, declared => FileWords.TooLarge(declared, rules.MaxFileBytes))
-            .WithName("UploadBotSheet");
+        looks.MapPost("/sheet", AnimationRetired).WithName("UploadBotSheet");
         looks.MapDelete("/", RemovePicture).WithName("RemoveBotPicture");
         looks.MapDelete("/files/{fileId:guid}", RemoveUnkeptPicture).WithName("RemoveUnkeptBotPicture");
         looks.MapGet("/options", GetGenerationOptions).WithName("GetBotLookOptions");
         looks.MapPost("/generate", GenerateOptions).WithName("GenerateBotLookOptions");
-        looks.MapPost("/animation", StartAnimation)
-            .WithBodyLimit(rules.MaxFileBytes * 2L, declared => FileWords.TooLarge(declared, rules.MaxFileBytes * 2L))
-            .WithName("StartBotAnimation");
-        looks.MapGet("/animation/job", GetAnimationJob).WithName("GetBotAnimationJob");
-        looks.MapPost("/animation/job/accept", AcceptAnimation).WithName("AcceptBotAnimation");
+        looks.MapPost("/animation", AnimationRetired).WithName("StartBotAnimation");
+        looks.MapGet("/animation/job", AnimationRetired).WithName("GetBotAnimationJob");
+        looks.MapPost("/animation/job/accept", AnimationRetired).WithName("AcceptBotAnimation");
         looks.MapDelete("/animation/job", DiscardAnimation).WithName("DiscardBotAnimation");
         looks.MapDelete("/animation", RemoveAnimation).WithName("RemoveBotAnimation");
         return space;
@@ -35,6 +31,10 @@ public static class BotLookEndpoints
     #endregion
 
     #region Endpoints
+
+    internal static ProblemHttpResult AnimationRetired() => TypedResults.Problem(
+        title: "Sprite animation has been retired. Live avatars are configured on the server.",
+        statusCode: StatusCodes.Status410Gone);
 
     private static async Task<Results<Created<FileResponse>, NotFound, ProblemHttpResult>> UploadPicture(
         Guid botId,

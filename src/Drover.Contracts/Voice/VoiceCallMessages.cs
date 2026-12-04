@@ -27,6 +27,10 @@ public static class VoiceCallMessages
 
     public const string BotSaid = "bot_said";
 
+    public const string AvatarFrame = "avatar_frame";
+
+    public const string AvatarUnavailable = "avatar_unavailable";
+
     public const string Failed = "failed";
 
     public const string Ended = "ended";
@@ -82,6 +86,9 @@ public sealed record VoiceCallFrame(string Type)
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Text { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public byte[]? Jpeg { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Message { get; init; }

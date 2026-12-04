@@ -20,6 +20,24 @@ public sealed class VoicePage : Screen
 
     private readonly TextBlock membersRead = Styles.Text(VoiceWords.MembersRead, "DvTextSecondary");
 
+    private readonly Disclosure simli = new() { Title = "Simli live avatars" };
+
+    private readonly Field simliKey = new()
+    {
+        Label = "Simli API key",
+        Type = "password",
+        Hint = "Stored encrypted for this space.",
+        MaxLength = FieldLimits.SimliApiKey,
+    };
+
+    private readonly Button saveSimliKey = new() { Content = "Connect Simli" };
+
+    private readonly Button disconnectSimli = new() { Content = "Disconnect Simli" };
+
+    private readonly Button retrySimli = new() { Content = "Retry Simli connection" };
+
+    private readonly StatusNote simliProblem = new() { Kind = NoteKind.Danger };
+
     private readonly Disclosure advanced = new() { Title = VoiceWords.Advanced };
 
     // A row is kept while the page is told of a change, so the picker a person just used keeps the focus.
@@ -40,7 +58,32 @@ public sealed class VoicePage : Screen
         layout.Body.Add(rows);
         layout.Body.Add(saveProblem);
         layout.Body.Add(membersRead);
+        layout.Body.Add(simli);
         layout.Body.Add(advanced);
+        simli.Body = PageParts.Column(
+            new Link { Text = "Open Simli dashboard for your API key", Address = "https://app.simli.com/", OpensBeside = true },
+            simliKey, saveSimliKey, disconnectSimli, simliProblem, retrySimli);
+        simli.RegisterPropertyChangedCallback(Disclosure.OpenProperty, async (_, _) =>
+        {
+            if (simli.Open)
+            {
+                await model.LoadSimli();
+            }
+            else
+            {
+                simliKey.Value = string.Empty;
+            }
+        });
+        simliKey.RegisterPropertyChangedCallback(Field.ValueProperty, (_, _) => ShowSimli());
+        saveSimliKey.Click += async (_, _) =>
+        {
+            if (await model.SaveSimliKey(simliKey.Value))
+            {
+                simliKey.Value = string.Empty;
+            }
+        };
+        retrySimli.Click += async (_, _) => await model.LoadSimli();
+        disconnectSimli.Click += async (_, _) => await model.DisconnectSimli();
         model.PropertyChanged += (_, _) => Refresh();
         Unloaded += (_, _) => model.Leave();
         Refresh();
@@ -87,6 +130,31 @@ public sealed class VoicePage : Screen
         }
 
         ShowAdvanced();
+        ShowSimli();
+    }
+
+    private void ShowSimli()
+    {
+        var settings = model.Simli;
+        var enabled = settings is { Available: true };
+        simli.Visibility = Shown(model.CanEdit);
+        simli.Summary = settings switch
+        {
+            { Available: false } => "Disabled on this server",
+            { Connected: true } => "Connected",
+            { Available: true } => "Connect an account",
+            _ => null,
+        };
+        simliKey.Visibility = saveSimliKey.Visibility = Shown(enabled);
+        simliKey.Disabled = model.SimliBusy;
+        saveSimliKey.Content = settings is { Connected: true } ? "Replace key" : "Connect Simli";
+        saveSimliKey.IsEnabled = !model.SimliBusy && !string.IsNullOrWhiteSpace(simliKey.Value);
+        disconnectSimli.Visibility = Shown(settings is { Connected: true });
+        disconnectSimli.IsEnabled = !model.SimliBusy;
+        simliProblem.Text = model.SimliProblem
+            ?? (settings is { Available: false } ? "Live avatars are disabled on this server." : null);
+        retrySimli.Visibility = Shown(settings is null && model.SimliProblem is not null);
+        retrySimli.IsEnabled = !model.SimliBusy;
     }
 
     // The state that takes the rows' place is made once for each state, so its button keeps the focus.

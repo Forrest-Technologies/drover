@@ -58,6 +58,7 @@ public static class DeploymentPolicyExtensions
         policy with
         {
             AllowPhoneCalls = false,
+            AllowLiveAvatars = false,
             MaxPhoneCallMinutes = DeploymentPolicy.HostedMaxPhoneCallMinutes,
         };
 

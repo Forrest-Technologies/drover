@@ -13,4 +13,5 @@ public enum SecretKind
     DecisionKey,
     GitToken,
     PhoneCallerKey,
+    SimliKey,
 }

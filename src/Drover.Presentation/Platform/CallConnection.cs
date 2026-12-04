@@ -5,4 +5,6 @@ namespace Drover.Presentation.Platform;
 /// socket carries its session cookie. A device, whose sign-in is not a cookie, opens the socket to the server its
 /// person chose and adds its own credentials.
 /// </summary>
-public sealed record CallConnection(Func<Uri, CancellationToken, Task<WebSocket>>? Connect);
+public sealed record CallConnection(
+    Func<Uri, CancellationToken, Task<WebSocket>>? Connect,
+    Func<bool>? ShowLiveAvatar = null);

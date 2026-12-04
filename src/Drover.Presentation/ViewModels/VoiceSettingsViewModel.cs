@@ -85,6 +85,12 @@ public sealed class VoiceSettingsViewModel(
     /// <summary>True when no model of the space, and no speech service of the server, can listen, speak or call.</summary>
     public bool NothingConnected => loaded && voice.Options is { Listen.Selected: null, Speak.Selected: null, Live.Selected: null };
 
+    public SimliSettings? Simli { get; private set; }
+
+    public bool SimliBusy { get; private set; }
+
+    public string? SimliProblem { get; private set; }
+
     public bool CanEdit => session.Space?.Role is "owner" or "admin";
 
     /// <summary>Said on a device whose build has no sound yet. The settings are the space's, so they still show.</summary>
@@ -147,6 +153,12 @@ public sealed class VoiceSettingsViewModel(
         Build();
     }
 
+    public Task LoadSimli() => ChangeSimli(space => api.GetSimliSettings(space));
+
+    public Task<bool> SaveSimliKey(string key) => ChangeSimli(space => api.SaveSimliKey(space, key));
+
+    public Task DisconnectSimli() => ChangeSimli(space => api.DeleteSimliKey(space));
+
     /// <summary>Picks the model of a slot, or Automatic. The server may refuse; the row then goes back.</summary>
     public Task ChooseModel(VoiceSlot slot, string value) =>
         Rows.FirstOrDefault(row => row.Slot == slot)?.Model == value
@@ -193,6 +205,39 @@ public sealed class VoiceSettingsViewModel(
     #endregion
 
     #region Private Methods
+
+    private async Task<bool> ChangeSimli(Func<Guid, Task<SimliSettings>> change)
+    {
+        if (!CanEdit || SimliBusy || session.Space?.Id is not { } space)
+        {
+            return false;
+        }
+
+        (SimliBusy, SimliProblem) = (true, null);
+        OnPropertyChanged(string.Empty);
+        try
+        {
+            var settings = await change(space);
+            if (session.Space?.Id != space)
+            {
+                return false;
+            }
+
+            Simli = settings;
+            return true;
+        }
+        catch (Exception failure) when (Failures.IsReportable(failure))
+        {
+            logger.LogWarning("Simli settings request failed ({Reason})", failure.GetType().Name);
+            SimliProblem = Failures.Sentence(failure, "Try again.");
+            return false;
+        }
+        finally
+        {
+            SimliBusy = false;
+            OnPropertyChanged(string.Empty);
+        }
+    }
 
     private async Task Save(VoiceSlot slot, VoiceChoiceBody? choice)
     {

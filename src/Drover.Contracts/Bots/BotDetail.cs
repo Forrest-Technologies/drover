@@ -28,7 +28,11 @@ public sealed record BotDetail(
     bool AcceptsBotRequests = true,
     bool SuggestRules = true,
     bool InitiativeAllowed = true,
-    BotVoiceBody? Voice = null);
+    BotVoiceBody? Voice = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? SimliFaceId { get; init; }
+}
 
 /// <summary>
 /// The model and voice that read a bot's replies aloud and that hold a live call with it. A slot left null follows

@@ -28,4 +28,9 @@ public sealed record UpdateBotRequest(
     bool? AcceptsBotRequests = null,
     bool? SuggestRules = null,
     bool? InitiativeAllowed = null,
-    BotVoiceBody? Voice = null);
+    BotVoiceBody? Voice = null)
+{
+    /// <summary>Null leaves the saved face alone. An empty string clears it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SimliFaceId { get; init; }
+}

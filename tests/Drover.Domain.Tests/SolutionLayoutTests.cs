@@ -29,6 +29,7 @@ public sealed class SolutionLayoutTests
         ["Drover.Adapters.SearXng"] = ["Drover.Domain"],
         ["Drover.Adapters.GitHub"] = ["Drover.Domain"],
         ["Drover.Adapters.SystemOne"] = ["Drover.Domain"],
+        ["Drover.Adapters.Simli"] = ["Drover.Domain"],
         ["Drover.Client"] = ["Drover.Contracts"],
         ["Drover.Presentation"] = ["Drover.Client", "Drover.Contracts"],
         ["Drover.Native"] = ["Drover.Presentation", "Drover.Client", "Drover.Contracts"],
@@ -50,6 +51,7 @@ public sealed class SolutionLayoutTests
             "Drover.Adapters.SearXng",
             "Drover.Adapters.SystemOne",
             "Drover.Adapters.GitHub",
+            "Drover.Adapters.Simli",
         ],
     };
 

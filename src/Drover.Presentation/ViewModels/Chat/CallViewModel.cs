@@ -160,6 +160,10 @@ public sealed class CallViewModel : ObservableObject, IAsyncDisposable
 
     public SpriteSheetBody? Sheet => Bot?.Avatar?.Sheet;
 
+    public byte[]? AvatarFrame { get; private set; }
+
+    public string? AvatarNote { get; private set; }
+
     public Guid? ThreadId { get; private set; }
 
     public bool Muted => muted;
@@ -220,7 +224,8 @@ public sealed class CallViewModel : ObservableObject, IAsyncDisposable
         try
         {
             // Each step's result is kept only if the person has not hung up while it was on its way.
-            var connected = await api.OpenCall(space, thread, connection.Connect, leaving);
+            var connected = await api.OpenCall(
+                space, thread, connection.Connect, liveAvatar: connection.ShowLiveAvatar?.Invoke() is true, leaving);
 
             if (leaving.IsCancellationRequested)
             {
@@ -412,6 +417,15 @@ public sealed class CallViewModel : ObservableObject, IAsyncDisposable
 
                 BotSaid(said.Text);
                 break;
+            case VoiceCallAvatarFrame frame:
+                AvatarFrame = frame.Jpeg;
+                OnPropertyChanged(nameof(AvatarFrame));
+                break;
+            case VoiceCallAvatarUnavailable:
+                AvatarFrame = null;
+                AvatarNote = VoiceWords.AvatarUnavailable;
+                Changed();
+                break;
             case VoiceCallFailed failed:
                 Problem = failed.Message;
                 Changed();
@@ -567,6 +581,8 @@ public sealed class CallViewModel : ObservableObject, IAsyncDisposable
     private async Task Release()
     {
         live = false;
+        AvatarFrame = null;
+        AvatarNote = null;
         clock?.Dispose();
         clock = null;
         Interlocked.Exchange(ref guardedFrom, 0);

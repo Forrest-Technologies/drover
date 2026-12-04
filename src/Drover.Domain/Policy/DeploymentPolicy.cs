@@ -499,6 +499,8 @@ public sealed record DeploymentPolicy
     /// </summary>
     public bool AllowPhoneCalls { get; init; } = true;
 
+    public bool AllowLiveAvatars { get; init; } = true;
+
     /// <summary>
     /// The most minutes one outbound phone call may run before the server ends it. A call holds a connection open on
     /// both sides and is billed by the minute. On a self-hosted server this is a default the operator may raise, to
@@ -972,6 +974,10 @@ public sealed record DeploymentPolicy
             policy => policy.MaxCallMinutes,
             HostedMaxCallMinutes,
             Enforcement.Now("The live call endpoint, which ends a call at this many minutes")),
+        PolicyRule.Permission(
+            nameof(AllowLiveAvatars),
+            policy => policy.AllowLiveAvatars,
+            Enforcement.Now("Simli connection, face discovery, and live call sessions")),
         PolicyRule.Permission(
             nameof(AllowPhoneCalls),
             policy => policy.AllowPhoneCalls,

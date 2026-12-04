@@ -76,6 +76,28 @@ internal static class AvatarPictures
         return read;
     }
 
+    internal static SKBitmap? Decode(byte[] bytes, long maxPixels = MaxPicturePixels)
+    {
+        using var data = SKData.CreateCopy(bytes);
+        using var codec = SKCodec.Create(data);
+        if (codec is null
+            || codec.EncodedFormat is not (SKEncodedImageFormat.Png or SKEncodedImageFormat.Jpeg or SKEncodedImageFormat.Webp)
+            || codec.FrameCount > 1
+            || (long)codec.Info.Width * codec.Info.Height > maxPixels)
+        {
+            return null;
+        }
+
+        var pixels = new SKBitmap(new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Bgra8888, SKAlphaType.Premul));
+        if (pixels.GetPixels() == IntPtr.Zero || codec.GetPixels(pixels.Info, pixels.GetPixels()) is not SKCodecResult.Success)
+        {
+            pixels.Dispose();
+            return null;
+        }
+
+        return pixels;
+    }
+
     #endregion
 
     #region Private Methods
@@ -181,28 +203,6 @@ internal static class AvatarPictures
 
         bitmap.Invalidate();
         return bitmap;
-    }
-
-    private static SKBitmap? Decode(byte[] bytes)
-    {
-        using var data = SKData.CreateCopy(bytes);
-        using var codec = SKCodec.Create(data);
-        if (codec is null
-            || codec.EncodedFormat is not (SKEncodedImageFormat.Png or SKEncodedImageFormat.Jpeg or SKEncodedImageFormat.Webp)
-            || codec.FrameCount > 1
-            || (long)codec.Info.Width * codec.Info.Height > MaxPicturePixels)
-        {
-            return null;
-        }
-
-        var pixels = new SKBitmap(new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Bgra8888, SKAlphaType.Premul));
-        if (pixels.GetPixels() == IntPtr.Zero || codec.GetPixels(pixels.Info, pixels.GetPixels()) is not SKCodecResult.Success)
-        {
-            pixels.Dispose();
-            return null;
-        }
-
-        return pixels;
     }
 
     #endregion

@@ -91,7 +91,19 @@ public static class BotEditorEndpoints
             return TypedResults.NotFound();
         }
 
-        var change = await bots.Update(botId, request.ToEdit(current), AuditActor.Person(context.GetSpaceAccess().UserId), context.RequestAborted);
+        if (request.Avatar is { } avatar)
+        {
+            if (avatar.SheetFileId is { } sheetId && current.Bot.Avatar.SheetFileId != sheetId)
+            {
+                return BotLookEndpoints.AnimationRetired();
+            }
+
+            request = request with { Avatar = avatar with { SheetFileId = null, Sheet = null } };
+        }
+
+        var edit = request.ToEdit(current);
+        var change = await bots.Update(
+            botId, edit, AuditActor.Person(context.GetSpaceAccess().UserId), keepRetiredSheet: true, context.RequestAborted);
         return Answer(change);
     }
 

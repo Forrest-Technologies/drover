@@ -45,6 +45,7 @@ public static class VoiceCallEndpoint
         Guid threadId,
         HttpContext context,
         VoiceService voice,
+        CallAvatars avatars,
         IConfiguration configuration,
         IHostApplicationLifetime lifetime,
         TimeProvider time,
@@ -89,6 +90,11 @@ public static class VoiceCallEndpoint
             await using var guard = SessionGuard.Start(context);
             using var ending = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, lifetime.ApplicationStopping, guard.Ended);
             var call = new VoiceCallSession(plan, session, socket, voice, time, loggers.CreateLogger(typeof(VoiceCallEndpoint)));
+            if (context.Request.Query["avatar"] == "1")
+            {
+                call.UseAvatar(avatars.ForCall(plan, loggers.CreateLogger<CallAvatars>()));
+            }
+
             await call.Run(lifetime.ApplicationStopping, ending.Token);
         }
     }

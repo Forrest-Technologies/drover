@@ -67,9 +67,15 @@ public sealed class VoiceCallSession(
     // After work was handed over, what the model says is about that work until the person speaks again.
     private bool speakingOfWork;
 
+    private CallAvatar? avatar;
+
+    private int avatarFramePending;
+
     #endregion
 
     #region Public Methods
+
+    internal void UseAvatar(CallAvatar? liveAvatar) => avatar = liveAvatar;
 
     /// <summary>
     /// Runs the call until someone hangs up, the provider ends it, the time limit is reached, or
@@ -84,6 +90,7 @@ public sealed class VoiceCallSession(
         Queue(new VoiceCallFrame(VoiceCallMessages.Ready) { Model = plan.Model, Voice = plan.Voice, MaxMinutes = plan.MaxMinutes });
         using var sendStop = new CancellationTokenSource();
         var sending = Send(sendStop.Token);
+        var showingAvatar = avatar?.Run(QueueAvatarFrame, AvatarUnavailable, running.Token) ?? Task.CompletedTask;
         Task[] sides = [Upstream(running.Token), Downstream(running.Token), Limit(began, running.Token)];
 
         try
@@ -109,6 +116,7 @@ public sealed class VoiceCallSession(
 
         await running.CancelAsync();
         await Settle(sides);
+        await Settle([showingAvatar]);
         await Finish(sending, sendStop);
 
         // Waiting for a run stops with the call; the run itself goes on, and its reply is in the conversation.
@@ -180,6 +188,7 @@ public sealed class VoiceCallSession(
 
             if (command.Type is VoiceCallMessages.Interrupt)
             {
+                avatar?.Interrupt();
                 await model.Interrupt(Math.Max(0, command.HeardMs ?? 0), cancellationToken);
             }
         }
@@ -192,7 +201,7 @@ public sealed class VoiceCallSession(
         {
             var goesOn = happened switch
             {
-                RealtimeAudioOut audio => Queue(new Frame(audio.Samples, Binary: true)),
+                RealtimeAudioOut audio => QueueAudio(audio.Samples),
                 RealtimePersonStartedSpeaking => await PersonStarted(cancellationToken),
                 RealtimePersonSaid said => await PersonSaid(said.Text, cancellationToken),
                 RealtimeBotSaying saying => Queue(new VoiceCallFrame(VoiceCallMessages.BotSaying) { Text = saying.Text }),
@@ -245,6 +254,10 @@ public sealed class VoiceCallSession(
                 frame.Binary ? WebSocketMessageType.Binary : WebSocketMessageType.Text,
                 endOfMessage: true,
                 cancellationToken);
+            if (frame.AvatarVideo)
+            {
+                Volatile.Write(ref avatarFramePending, 0);
+            }
         }
     }
 
@@ -527,6 +540,32 @@ public sealed class VoiceCallSession(
 
     #region Frames
 
+    private bool QueueAudio(ReadOnlyMemory<byte> samples)
+    {
+        avatar?.Speak(samples);
+        return Queue(new Frame(samples, Binary: true));
+    }
+
+    private void QueueAvatarFrame(byte[] jpeg)
+    {
+        if (Interlocked.CompareExchange(ref avatarFramePending, 1, 0) != 0)
+        {
+            return;
+        }
+
+        var message = new VoiceCallFrame(VoiceCallMessages.AvatarFrame) { Jpeg = jpeg };
+        if (!outgoing.Writer.TryWrite(new Frame(JsonSerializer.SerializeToUtf8Bytes(message, json), Binary: false, AvatarVideo: true)))
+        {
+            Volatile.Write(ref avatarFramePending, 0);
+        }
+    }
+
+    private void AvatarUnavailable()
+    {
+        var message = new VoiceCallFrame(VoiceCallMessages.AvatarUnavailable);
+        outgoing.Writer.TryWrite(new Frame(JsonSerializer.SerializeToUtf8Bytes(message, json), Binary: false));
+    }
+
     private bool Queue(VoiceCallFrame frame) => Queue(new Frame(JsonSerializer.SerializeToUtf8Bytes(frame, json), Binary: false));
 
     /// <summary>False when the client has fallen so far behind that the queue is full: the call is dropped, not buffered.</summary>
@@ -560,7 +599,7 @@ public sealed class VoiceCallSession(
 
     #region Nested Types
 
-    private readonly record struct Frame(ReadOnlyMemory<byte> Bytes, bool Binary);
+    private readonly record struct Frame(ReadOnlyMemory<byte> Bytes, bool Binary, bool AvatarVideo = false);
 
     #endregion
 }

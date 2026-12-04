@@ -1,7 +1,7 @@
 namespace Drover.Presentation.Tests.Components;
 
 /// <summary>
-/// The animated look as the editor shows it, against a stand-in server: the server makes it, and the page only
+/// The retired animated look workflow, against a stand-in server: the server makes it, and the page only
 /// starts it, follows it, and keeps or discards what was made. Every name and value is made up.
 /// </summary>
 public sealed class LookJobTests : WorkspaceTest
@@ -38,7 +38,7 @@ public sealed class LookJobTests : WorkspaceTest
     #region Public Methods
 
     [Fact]
-    public async Task A_look_the_server_is_making_is_shown_on_opening_the_page_and_followed_until_it_is_ready()
+    public async Task The_retained_workflow_can_explicitly_refresh_and_follow_a_legacy_job()
     {
         Server.AnswerInTurn(
             "GET",
@@ -50,11 +50,14 @@ public sealed class LookJobTests : WorkspaceTest
 
         await look.Load();
 
-        look.Mode.Should().Be(LookSectionViewModel.Animated, "the section opens on the look being made");
+        look.Mode.Should().Be(LookSectionViewModel.Character);
+        Server.Sent("GET", $"{bot}/look/animation/job").Should().BeEmpty();
+        await look.Refresh();
+        look.Mode.Should().Be(LookSectionViewModel.Animated);
         look.MakingAnimation.Should().BeTrue();
         look.MakingStep.Should().Be("Drawing the poses");
         look.MakingStepNumber.Should().Be(2);
-        look.Summary.Should().Be("Making a look");
+        look.Summary.Should().Be("Character");
         Server.Sent("POST", $"{bot}/look/animation").Should().BeEmpty("the page only watches work it did not start");
 
         await Follow(() => look.LookReady);
@@ -100,7 +103,7 @@ public sealed class LookJobTests : WorkspaceTest
         look.HasAnimation.Should().BeTrue();
         editor.Draft!.Avatar.Should().BeEquivalentTo(kept);
         editor.Dirty.Should().BeFalse("the server already stores the accepted look");
-        look.Summary.Should().Be("Animated");
+        look.Summary.Should().Be("Picture");
     }
 
     [Fact]
@@ -135,6 +138,7 @@ public sealed class LookJobTests : WorkspaceTest
 
         look.MakingAnimation.Should().BeFalse();
         look.Mode.Should().Be(LookSectionViewModel.Character, "a look that failed does not take the section over");
+        await look.Refresh();
         look.LookFailed.Should().BeTrue();
         look.AnimationProblem.Should().Be(Why);
 
@@ -151,6 +155,7 @@ public sealed class LookJobTests : WorkspaceTest
         Server.Answer("GET", $"{bot}/look/animation/job", Job(LookJobStatuses.Working, LookJobSteps.Drawing));
         var (_, look, _) = await Open(null);
         await look.Load();
+        await look.Refresh();
         look.StopWatching();
         Server.Answer("GET", $"{bot}/look/animation/job", Ready(null));
         time.Advance(TimeSpan.FromMinutes(1));
@@ -159,7 +164,7 @@ public sealed class LookJobTests : WorkspaceTest
         await look.Refresh();
 
         look.LookReady.Should().BeTrue();
-        look.Summary.Should().Be("Look ready");
+        look.Summary.Should().Be("Character");
     }
 
     #endregion

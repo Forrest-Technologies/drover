@@ -646,6 +646,7 @@ public sealed class VoiceService(
                         UserId = userId,
                         ThreadId = threadId,
                         BotId = bot.Id,
+                        SimliFaceId = bot.Avatar.SimliFaceId,
                         Model = call.Candidate.Model,
                         Voice = voice,
                         MaxMinutes = Rules.MaxCallMinutes == int.MaxValue ? null : Rules.MaxCallMinutes,

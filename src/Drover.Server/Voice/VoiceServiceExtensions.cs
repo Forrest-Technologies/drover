@@ -33,6 +33,16 @@ public static class VoiceServiceExtensions
         var server = ReadServerVoice(configuration);
         services.AddSingleton(server);
         services.AddSingleton<VoiceService>();
+        services.AddSingleton<CallAvatars>();
+        services.AddSingleton<SimliConnection>();
+        services.AddSingleton<SimliProvider>();
+        services.AddHttpClient(SimliProvider.HttpClientName, http =>
+            {
+                http.Timeout = TimeSpan.FromSeconds(10);
+                http.MaxResponseContentBufferSize = 512 * 1024;
+            })
+            .ConfigurePrimaryHttpMessageHandler((handler, _) => OutboundHttp.DisableRedirects(handler))
+            .RemoveAllLoggers();
 
         if (server is { SpeechAddress: null, TranscriptionAddress: null })
         {

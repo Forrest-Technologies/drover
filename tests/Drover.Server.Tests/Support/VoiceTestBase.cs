@@ -115,7 +115,8 @@ public abstract class VoiceTestBase(PostgresServer postgres) : ServerTestBase(po
 
     #region A Call's Socket
 
-    protected async Task<WebSocket> Call(ApiClient client, Guid spaceId, Guid threadId, string? origin = null)
+    protected async Task<WebSocket> Call(
+        ApiClient client, Guid spaceId, Guid threadId, string? origin = null, bool avatar = false)
     {
         var sockets = NewSocketClient();
         sockets.ConfigureRequest = request =>
@@ -127,7 +128,13 @@ public abstract class VoiceTestBase(PostgresServer postgres) : ServerTestBase(po
                 request.Headers.Origin = origin;
             }
         };
-        return await sockets.ConnectAsync(new Uri($"wss://localhost{Space(spaceId)}/threads/{threadId}/call"), Token);
+        var address = new UriBuilder($"wss://localhost{Space(spaceId)}/threads/{threadId}/call");
+        if (avatar)
+        {
+            address.Query = "avatar=1";
+        }
+
+        return await sockets.ConnectAsync(address.Uri, Token);
     }
 
     protected static Task Send(WebSocket socket, VoiceCallFrame frame) =>

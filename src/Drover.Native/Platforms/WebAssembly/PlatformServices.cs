@@ -16,7 +16,7 @@ internal static class PlatformServices
             .AddSingleton(new UiEnvironment(IsDevelopment: BuildKind.IsDevelopment))
             .AddSingleton<IPushRegistration, BrowserPushRegistration>()
             .AddSingleton(new AppSignInReturn(PlatformShell.ClientPath))
-            .AddSingleton(new CallConnection(null))
+            .AddSingleton(new CallConnection(null, () => !Motion.IsReduced))
             .AddSingleton<IModelSignInListener, NoModelSignInListener>()
             .AddSingleton<BrowserAudio>()
             .AddSingleton<IAudioCapture>(provider => provider.GetRequiredService<BrowserAudio>())

@@ -1,10 +1,8 @@
 namespace Drover.Native.Chat;
 
 /// <summary>
-/// A live call with a bot, above its conversation: the bot's head, one word for where the call stands, how long it
-/// has run, and Mute, Show words and Hang up. It shrinks to a bar so the conversation stays in use, and the words
-/// of the exchange under way are shown only when asked for. A call that did not start says why here, with the way
-/// to a model when that is what is missing. Nothing on it moves but the bot's own visor while it thinks.
+/// A live call with a bot above its conversation, with the live avatar when available, call status, and controls
+/// to mute, show words, shrink the call, and hang up.
 /// </summary>
 public sealed class CallSurface : Grid
 {
@@ -15,6 +13,16 @@ public sealed class CallSurface : Grid
     private readonly Grid layout = new();
 
     private readonly Avatar head = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+
+    private readonly Image liveAvatar = new()
+    {
+        HorizontalAlignment = HorizontalAlignment.Center,
+        Stretch = Stretch.Uniform,
+    };
+
+    private byte[]? displayedFrame;
+
+    private readonly TextBlock avatarNote = Styles.Text(null, "DvTextSecondary");
 
     private readonly TextBlock word = Styles.Text(null, "DvTextH3");
 
@@ -61,7 +69,7 @@ public sealed class CallSurface : Grid
     {
         this.model = model;
         word.TextWrapping = clock.TextWrapping = TextWrapping.NoWrap;
-        problem.TextWrapping = personWords.TextWrapping = botWords.TextWrapping = TextWrapping.Wrap;
+        avatarNote.TextWrapping = problem.TextWrapping = personWords.TextWrapping = botWords.TextWrapping = TextWrapping.Wrap;
         state.Children.Add(word);
         state.Children.Add(clock);
         said.Children.Add(personWords);
@@ -71,7 +79,7 @@ public sealed class CallSurface : Grid
         actions.Children.Add(hangUp);
 
         // Every part is a child of the one layout, which places them as the full surface or as the bar.
-        FrameworkElement[] parts = [head, state, problem, connect, said, actions, shrink, close];
+        FrameworkElement[] parts = [head, liveAvatar, state, avatarNote, problem, connect, said, actions, shrink, close];
         foreach (var part in parts)
         {
             layout.Children.Add(part);
@@ -83,6 +91,7 @@ public sealed class CallSurface : Grid
         Children.Add(spoken);
 
         AutomationProperties.SetAutomationId(this, "CallSurface");
+        AutomationProperties.SetAutomationId(liveAvatar, "CallLiveAvatar");
         AutomationProperties.SetAutomationId(word, "CallState");
         AutomationProperties.SetAutomationId(mute, "CallMute");
         AutomationProperties.SetAutomationId(words, "CallWords");
@@ -96,7 +105,17 @@ public sealed class CallSurface : Grid
         hangUp.Click += async (_, _) => await model.HangUp();
         shrink.Click += (_, _) => model.ToggleShrunk();
         close.Click += (_, _) => model.Close();
-        model.PropertyChanged += (_, _) => Show();
+        model.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName == nameof(CallViewModel.AvatarFrame))
+            {
+                ShowAvatarIfVisible();
+            }
+            else
+            {
+                Show();
+            }
+        };
         this.WhenShownOrRethemed(Paint);
         Show();
     }
@@ -127,6 +146,7 @@ public sealed class CallSurface : Grid
 
         if (!model.Active || !belongsHere || model.Bot is not { } bot)
         {
+            ClearAvatar();
             spoken.Say(null);
             return;
         }
@@ -138,8 +158,9 @@ public sealed class CallSurface : Grid
         head.BotName = bot.Name;
         head.Hue = BotIdentity.Hue(bot.Id);
         head.ImageUrl = model.PictureAddress;
-        head.SheetUrl = model.SheetAddress;
-        head.Sheet = model.Sheet;
+        AutomationProperties.SetName(liveAvatar, $"Live avatar of {bot.Name}");
+        avatarNote.Text = model.AvatarNote ?? string.Empty;
+        avatarNote.Visibility = Shown(inCall && !bar && model.AvatarNote is not null);
         head.State = current switch
         {
             CallState.Connecting or CallState.Thinking => AvatarState.Thinking,
@@ -173,6 +194,7 @@ public sealed class CallSurface : Grid
         botWords.Visibility = Shown(model.BotWords.Length > 0);
         said.Visibility = Shown(inCall && model.WordsShown && !bar && (model.PersonWords.Length > 0 || model.BotWords.Length > 0));
 
+        ShowAvatar();
         Place(bar);
 
         // The state is read out when it changes; the clock is never read out by itself.
@@ -180,11 +202,69 @@ public sealed class CallSurface : Grid
         Paint();
     }
 
+    private void ShowAvatarIfVisible()
+    {
+        if (Visibility is Visibility.Visible && !model.Shrunk && model.InCall)
+        {
+            var previous = liveAvatar.Visibility;
+            ShowAvatar();
+            if (previous != liveAvatar.Visibility)
+            {
+                Place(bar: false);
+            }
+        }
+    }
+
+    private void ShowAvatar()
+    {
+        if (model.Shrunk || !model.InCall || Motion.IsReduced || model.AvatarFrame is not { } frame)
+        {
+            ClearAvatar();
+            return;
+        }
+
+        if (ReferenceEquals(frame, displayedFrame))
+        {
+            return;
+        }
+
+        using var pixels = AvatarPictures.Decode(frame, maxPixels: 256 * 256);
+        if (pixels is null)
+        {
+            return;
+        }
+
+        if (liveAvatar.Source is not Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap bitmap
+            || bitmap.PixelWidth != pixels.Width || bitmap.PixelHeight != pixels.Height)
+        {
+            bitmap = new(pixels.Width, pixels.Height);
+            liveAvatar.Source = bitmap;
+        }
+
+        using (var target = bitmap.PixelBuffer.AsStream())
+        {
+            target.Write(pixels.GetPixelSpan());
+        }
+
+        bitmap.Invalidate();
+        displayedFrame = frame;
+        head.Visibility = Visibility.Collapsed;
+        liveAvatar.Visibility = Visibility.Visible;
+    }
+
+    private void ClearAvatar()
+    {
+        displayedFrame = null;
+        liveAvatar.Source = null;
+        liveAvatar.Visibility = Visibility.Collapsed;
+        head.Visibility = Visibility.Visible;
+    }
+
     // The full surface is a column around the bot's head, a row for each part it shows now. The bar is one row:
     // head, state, the actions.
     private void Place(bool bar)
     {
-        FrameworkElement[] stacked = [head, state, problem, connect, actions, said];
+        FrameworkElement[] stacked = [head, liveAvatar, state, avatarNote, problem, connect, actions, said];
         var placed = $"{bar}:{string.Concat(stacked.Select(part => part.Visibility is Visibility.Visible ? '1' : '0'))}";
 
         if (placed == placedAs)
@@ -228,6 +308,9 @@ public sealed class CallSurface : Grid
             layout.RowSpacing = Tokens.Number("DvSpace3");
             box.Padding = Tokens.Space("DvSpace4", "DvSpace4");
             head.Size = (int)Tokens.Number("DvAvatar96");
+            liveAvatar.Width = liveAvatar.Height = 2 * Tokens.Number("DvAvatar96");
+            avatarNote.HorizontalAlignment = HorizontalAlignment.Center;
+            avatarNote.TextAlignment = TextAlignment.Center;
             state.Orientation = Orientation.Vertical;
             state.Spacing = Tokens.Number("DvSpace1");
             state.HorizontalAlignment = word.HorizontalAlignment = clock.HorizontalAlignment = HorizontalAlignment.Center;
