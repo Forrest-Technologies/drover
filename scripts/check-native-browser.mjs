@@ -3799,8 +3799,13 @@ async function checkConversationStatus(page, width, theme, fixture) {
         await click(page.getByRole('link', { name: 'Back to conversations', exact: true }));
     }
     const account = button(width === 360 ? 'Account for Sample person' : 'Sample person');
+    const appearance = page.getByRole('menuitem', { name: 'Appearance', exact: true });
     await click(account);
-    await click(page.getByRole('menuitem', { name: 'Appearance', exact: true }));
+    // The picker has only just closed, and a press that lands while it goes can be lost, so the account is pressed once more when no menu shows.
+    if (!await appearance.waitFor({ state: 'visible', timeout: 6000 }).then(() => true, () => false)) {
+        await click(account);
+    }
+    await click(appearance);
     const setting = page.getByLabel('Show conversation status bar', { exact: true });
     await setting.press('Space');
     await page.waitForFunction(() => localStorage.getItem('drover.conversation.status-line') === 'off');
