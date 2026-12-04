@@ -54,6 +54,8 @@ public enum IconName
     Shrink,
     SideChats,
     Speaker,
+    Star,
+    StarFilled,
     Stop,
     Thought,
     Tool,

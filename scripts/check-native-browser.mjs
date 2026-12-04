@@ -169,11 +169,47 @@ const initiative = {
     plan: initiativePlan,
 };
 const longBotInstructions = Array.from({ length: 45 }, (_, index) => `Sample instruction ${index + 1}.`).join('\n');
+// The picker fixture: three connections the person can use (the second with 120 models, to prove the one list needs no
+// cap), one that needs signing in, two favorites, and efforts and web search on some models. All of it is sample data.
+const signInConnectionId = '0196f1a0-0000-7000-8000-000000000033';
+const pickerEfforts = ['low', 'medium', 'high'];
+const secondConnectionName = 'Sample second connection';
+const thirdConnectionName = 'Sample third connection';
+const longModelName = 'Sample model whose display name runs on far past what a footer chip can hold';
+const pickerBatchSize = 120;
+const batchName = index => `Sample batch ${String(index + 1).padStart(3, '0')}`;
 const conversationModels = [
-    { model: bot.model, name: 'Sample default', connectionId, provider: 'Sample connection' },
-    { model: 'shared-model', name: 'Sample fast model', connectionId: fastConnectionId, provider: 'sample-provider' },
-    { model: 'shared-model', name: 'Sample large model', connectionId: largeConnectionId, provider: 'another-provider' },
+    {
+        model: bot.model, name: 'Sample default', connectionId, provider: 'Sample connection', kindName: 'Sample kind',
+        reasoningEfforts: pickerEfforts, webSearch: true, favorite: true,
+    },
+    { model: 'sample-vendor/sample-quick', name: 'Sample quick', connectionId, provider: 'Sample connection', kindName: 'Sample kind' },
+    ...Array.from({ length: pickerBatchSize }, (_, index) => ({
+        model: `sample-vendor/sample-batch-${String(index + 1).padStart(3, '0')}`, name: batchName(index),
+        connectionId: fastConnectionId, provider: secondConnectionName, kindName: 'Sample kind',
+        reasoningEfforts: index % 3 === 0 ? pickerEfforts : null, favorite: index === 4,
+    })),
+    {
+        model: 'shared-model', name: 'Sample large model', connectionId: largeConnectionId, provider: thirdConnectionName,
+        kindName: 'Sample other kind', reasoningEfforts: pickerEfforts,
+    },
+    { model: 'sample-other/sample-long', name: longModelName, connectionId: largeConnectionId, provider: thirdConnectionName, kindName: 'Sample other kind' },
 ];
+const unavailableConnections = [{
+    connectionId: signInConnectionId, name: 'Sample sign in connection', kindName: 'Sample kind',
+    problem: 'Sign in to use this connection.', action: 'sign-in',
+}];
+// What a connection's own model list says, for the bot editor: the same models, in the catalog's shape.
+const catalogOf = id => conversationModels.filter(model => model.connectionId === id).map(model => ({
+    model: model.model, displayName: model.name,
+    capabilities: {
+        contextSize: 128000, maxOutputSize: 8192, toolCalling: true, streaming: true, vision: false,
+        reasoning: Boolean(model.reasoningEfforts), reasoningEfforts: model.reasoningEfforts ?? [],
+        structuredOutput: true, webSearch: Boolean(model.webSearch),
+    },
+    price: { inputPerMillion: 1, outputPerMillion: 2, cachedInputPerMillion: null, currency: 'USD' },
+    privacyMode: null, traits: [], state: 'available', lastSeenAt: '2026-11-18T00:00:00Z',
+}));
 const thread = { id: '0196f1a0-0000-7000-8000-000000000005', botId, lastActivityAt: '2026-11-18T00:00:00Z', isMain: true };
 const sideLinkThread = {
     ...thread, id: '0196f1a0-0000-7000-8000-000000000098', isMain: false, title: 'Sample side chat',
@@ -510,6 +546,7 @@ const screens = [
     ['bot-editor', `/bots/${botId}`, 'Sample bot'],
     ['bot-look-animated', `/bots/${botId}?section=look`, 'Sample bot'],
     ['bot-editor-limits', `/bots/${botId}?section=limits`, 'Sample bot'],
+    ['bot-editor-model-picker', `/bots/${botId}`, 'Sample bot'],
     ['bot-initiative', `/bots/${botId}/initiative`, 'Initiative for Sample bot'],
     ['sentence-rule', `/bots/${botId}?section=rules`, 'Sample bot'],
     ['sentence-rule-preview', `/bots/${botId}?section=rules`, 'Sample bot'],
@@ -705,6 +742,11 @@ try {
                     && message.text().includes('500 (Internal Server Error)')) {
                     // The first read of this scene fails on purpose, so the retry state can be checked.
                     return;
+                } else if (current === 'conversation-status' && pickerMode === 'failed'
+                    && message.location().url.endsWith(`/threads/${thread.id}/models?allConnections=true`)
+                    && message.text().includes('500 (Internal Server Error)')) {
+                    // The models of this scene fail on purpose, so the failed state and its retry can be checked.
+                    return;
                 } else if (current === 'conversation-reactions'
                     && /\/threads\/[^/]+\/messages\/[^/]+\/reactions\/question$/.test(message.location().url)
                     && message.text().includes('500 (Internal Server Error)')) {
@@ -727,6 +769,26 @@ try {
             let acceptsBotRequests;
             let chosenConversationModel = null;
             let chosenConversationConnection = null;
+            let chosenConversationEffort = null;
+            let chosenConversationWebSearch = null;
+            let pickerMode = 'normal';
+            let modelChoiceRequests = [];
+            let modelFavoriteRequests = [];
+            let definitionSaves = [];
+            const pickerFixture = {
+                choices: () => modelChoiceRequests,
+                favorites: () => modelFavoriteRequests,
+                saves: () => definitionSaves,
+                mode: value => { pickerMode = value; },
+            };
+            // What the conversation says about its model: every model on every connection and the ones to sign in to.
+            const conversationChoice = () => ({
+                botModel: bot.model, botModelName: 'Sample default', chosen: chosenConversationModel,
+                models: pickerMode === 'empty' ? [] : conversationModels, botModelConnectionId: connectionId,
+                chosenConnectionId: chosenConversationConnection, reasoningEffort: chosenConversationEffort,
+                webSearch: chosenConversationWebSearch, botReasoningEffort: 'medium', botWebSearch: 'off',
+                unavailable: pickerMode === 'normal' ? unavailableConnections : [],
+            });
             let modelSignInCancels = 0;
             let modelSignInFinishes = 0;
             // The files the conversation uploaded, in order, by name and bytes: each pasted or dropped file adds one.
@@ -887,8 +949,17 @@ try {
                     decisionConnection = { ...readyDecision, status: 'pending', testedAt: null };
                     body = decisionConnection;
                 }
-                else if (address.endsWith('/model-connections')) { body = current === 'meet-bot-empty' ? [] : [connection]; }
-                else if (address.endsWith(`/model-connections/${connectionId}/models`)) { body = []; }
+                else if (address.endsWith('/model-connections')) {
+                    body = current === 'meet-bot-empty' ? []
+                        : current === 'bot-editor-model-picker'
+                            ? [connection, { ...connection, id: fastConnectionId, name: secondConnectionName },
+                                { ...connection, id: largeConnectionId, name: thirdConnectionName }]
+                            : [connection];
+                }
+                else if ([connectionId, fastConnectionId, largeConnectionId].some(id => address.endsWith(`/model-connections/${id}/models`))) {
+                    const id = [connectionId, fastConnectionId, largeConnectionId].find(known => address.endsWith(`/model-connections/${known}/models`));
+                    body = current === 'bot-editor-model-picker' ? catalogOf(id) : [];
+                }
                 else if (address.endsWith('/bots') && route.request().method() === 'POST') {
                     botCreates++;
                     await route.fulfill({ status: 201, json: bot });
@@ -911,7 +982,9 @@ try {
                 }
                 else if (address.endsWith(`/bots/${botId}/definition`)) {
                     if (method === 'PUT') {
-                        acceptsBotRequests = route.request().postDataJSON().acceptsBotRequests;
+                        const saved = route.request().postDataJSON();
+                        definitionSaves.push(saved);
+                        acceptsBotRequests = saved.acceptsBotRequests;
                     }
                     body = { ...botDetail, acceptsBotRequests };
                     if (current === 'bot-look-animated') {
@@ -978,23 +1051,31 @@ try {
                 }
                 else if ([thread.id, sideLinkThread.id].some(id => address === `/api/spaces/${spaceId}/threads/${id}/models`)
                     && method === 'GET') {
+                    if (current === 'conversation-status' && pickerMode === 'failed') {
+                        await route.fulfill({ status: 500, json: { title: 'The sample models could not load.', status: 500 } });
+                        return;
+                    }
+
                     body = current === 'conversation-status'
-                        ? {
-                            botModel: bot.model, botModelName: 'Sample default', chosen: chosenConversationModel,
-                            models: conversationModels, botModelConnectionId: connectionId,
-                            chosenConnectionId: chosenConversationConnection,
-                        }
+                        ? conversationChoice()
                         : { botModel: bot.model, botModelName: bot.model, chosen: null, models: [{ model: bot.model, name: bot.model }] };
                 }
                 else if (current === 'conversation-status' && address.endsWith(`/threads/${thread.id}/model`) && method === 'PUT') {
                     const choice = route.request().postDataJSON();
+                    modelChoiceRequests.push(choice);
                     chosenConversationModel = choice.model ?? null;
                     chosenConversationConnection = choice.connectionId ?? null;
-                    body = {
-                        botModel: bot.model, botModelName: 'Sample default', chosen: chosenConversationModel,
-                        models: conversationModels, botModelConnectionId: connectionId,
-                        chosenConnectionId: chosenConversationConnection,
-                    };
+                    chosenConversationEffort = choice.reasoningEffort ?? null;
+                    chosenConversationWebSearch = choice.webSearch ?? null;
+                    body = conversationChoice();
+                }
+                else if (address === `/api/spaces/${spaceId}/model-favorites` && method === 'PUT') {
+                    modelFavoriteRequests.push(route.request().postDataJSON());
+                    await route.fulfill({ status: 204 });
+                    return;
+                }
+                else if (address === `/api/spaces/${spaceId}/models` && method === 'GET') {
+                    body = pickerMode === 'empty' ? { models: [], unavailable: [] } : { models: conversationModels, unavailable: unavailableConnections };
                 }
                 else if (current === 'conversation-status' && address.endsWith(`/runs/${heldRun.id}/usage`)) {
                     body = { runId: heldRun.id, currency: 'USD', own: { inputTokens: 148180, outputTokens: 33921, cost: 0.03 } };
@@ -1497,7 +1578,7 @@ try {
                 if (name === 'account' || name === 'sign-in' || name === 'project-member' || name === 'rule-checks-member'
                     || name === 'rule-checks-off' || name === 'sentence-rule-no-model' || name === 'sentence-rule-off'
                     || name === 'sentence-rule-reply' || name.startsWith('bot-look-')
-                    || name.startsWith('model-sign-in-')
+                    || name.startsWith('model-sign-in-') || name === 'bot-editor-model-picker'
                     || name === 'conversation-load-failed'
                     || name === 'conversation-picker' || name === 'conversation-quick-replies'
                     || name === 'conversation-reactions' || name === 'conversation-card-answer-quote' || name === 'conversation-reply'
@@ -2048,6 +2129,9 @@ try {
                 if (name === 'bot-editor-limits') {
                     await checkBotRequests(page, width, theme);
                 }
+                if (name === 'bot-editor-model-picker') {
+                    await checkBotEditorModelPicker(page, width, theme, pickerFixture);
+                }
                 if (name === 'bot-new') {
                     await checkLeavingNewBot(page, titleBefore, () => botCreates);
                 }
@@ -2252,7 +2336,7 @@ try {
 
             current = 'conversation-status';
             await loadLinks();
-            await checkConversationStatus(page, width, theme);
+            await checkConversationStatus(page, width, theme, pickerFixture);
             progress(`conversation status and popups ${width} ${theme}`);
             progress(`closing the ${width} ${theme} context`);
             await context.close();
@@ -3621,14 +3705,14 @@ async function checkCardDisplay(page, name, width, theme) {
     await page.screenshot({ path: path.join(pictures, `card-display-${name}-${width}-${theme}.png`) });
 }
 
-async function checkConversationStatus(page, width, theme) {
+async function checkConversationStatus(page, width, theme, fixture) {
     const button = name => page.getByRole('button', { name, exact: typeof name === 'string' });
-    const model = name => button(`Model for this conversation, ${name}`);
+    // The chip names the model and, when it takes one, the effort in effect.
+    const model = name => button(new RegExp(`^Model for this conversation: ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:,|$)`));
     const click = async target => {
         await target.waitFor({ state: 'visible', timeout: 10000 });
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-        const bounds = await target.boundingBox();
-        assert(bounds, 'The control has pointer bounds.');
+        const bounds = await boxOf(page, target);
         await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
     };
     const search = page.getByRole('textbox', { name: 'Search models', exact: true });
@@ -3662,34 +3746,7 @@ async function checkConversationStatus(page, width, theme) {
     await remove.press('Space');
     await remove.waitFor({ state: 'hidden' });
 
-    await click(model('Sample default'));
-    await search.waitFor({ state: 'visible' });
-    await page.getByRole('heading', { name: 'sample-provider', exact: true }).waitFor({ state: 'visible' });
-    await page.getByRole('heading', { name: 'another-provider', exact: true }).waitFor({ state: 'visible' });
-    await button("Use the bot's default").waitFor({ state: 'visible' });
-    await search.fill('no-such-model');
-    await waitForShown(page, 'No matching models. Try a different search.');
-    await capture('conversation-status-models-empty');
-    await search.fill('another-provider');
-    await button('Sample large model, another-provider').waitFor({ state: 'visible' });
-    await search.fill('fast');
-    await click(button('Sample fast model, sample-provider'));
-    await search.waitFor({ state: 'hidden' });
-    await model('Sample fast model').waitFor({ state: 'visible' });
-
-    await model('Sample fast model').press('Enter');
-    await search.waitFor({ state: 'visible' });
-    await page.getByRole('heading', { name: 'Recent models', exact: true }).waitFor({ state: 'visible' });
-    assert(await page.getByText('sample-provider', { exact: true }).count() >= 2,
-        'A recent model shows its provider below the Recent models heading.');
-    await capture('conversation-status-models');
-    await page.keyboard.press('Escape');
-    await search.waitFor({ state: 'hidden' });
-
-    await click(model('Sample fast model'));
-    await search.waitFor({ state: 'visible' });
-    await click(page.getByRole('main').getByRole('heading', { name: 'Sample bot', exact: true }));
-    await search.waitFor({ state: 'hidden' });
+    await checkModelPicker(page, width, theme, { button, model, click, capture, search }, fixture);
 
     if (width === 360) {
         await click(page.getByRole('link', { name: 'Back to conversations', exact: true }));
@@ -3705,13 +3762,315 @@ async function checkConversationStatus(page, width, theme) {
     if (width === 360) {
         await click(page.getByRole('link', { name: 'Sample bot', exact: true }));
     }
-    await model('Sample fast model').waitFor({ state: 'hidden' });
+    await model('Sample default').waitFor({ state: 'hidden' });
     await click(more);
     await click(page.getByRole('menuitem', { name: 'Model for this conversation', exact: true }));
     await search.waitFor({ state: 'visible' });
-    await click(button("Use the bot's default"));
+    await click(button(/^Use the bot's default/));
     await search.waitFor({ state: 'hidden' });
     await capture('conversation-status-hidden');
+}
+
+// Types words into a box the way a person does: the whole text is replaced, with real key events.
+// The app takes the focus on the next turn of its own loop. Keys sent before that go to the control that had it, and
+// a space pressed on a button is a press.
+async function focusOn(page, locator) {
+    await locator.focus();
+    await page.waitForTimeout(200);
+}
+
+async function typeInto(page, box, words) {
+    await focusOn(page, box);
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type(words);
+}
+
+// What the semantic tree says about an element, as one line, so a state the app marks can be asked for by its words.
+async function attributesOf(locator) {
+    return await locator.first().evaluate(element => [...element.attributes].map(attribute => `${attribute.name}=${attribute.value}`).join(' '));
+}
+
+// The box of a drawn control once it has one: a control that was just drawn has none for a moment.
+async function boxOf(page, locator) {
+    for (let tries = 0; tries < 50; tries++) {
+        const box = await locator.boundingBox();
+        if (box) {
+            return box;
+        }
+        await page.waitForTimeout(100);
+    }
+    throw new Error('The control has no box on the page.');
+}
+
+// A chip of the phone's row can be off to the side: the row is scrolled sideways, with the wheel, until the chip is whole.
+async function revealSideways(page, target, row) {
+    const width = page.viewportSize().width;
+    for (let tries = 0; tries < 30; tries++) {
+        const box = await boxOf(page, target);
+        if (box.x >= 0 && box.x + box.width <= width) {
+            return;
+        }
+        // The pointer goes over the middle of the window at the row's height: the row's own first chip may be scrolled out.
+        const over = await boxOf(page, row);
+        await page.mouse.move(width / 2, over.y + over.height / 2);
+        await page.mouse.wheel(0, box.x < 0 ? -160 : 160);
+        await page.waitForTimeout(150);
+    }
+    throw new Error('The chip could not be scrolled into view.');
+}
+
+async function focusedName(page) {
+    return await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '');
+}
+
+// The model picker of the conversation footer, in the shape of the window: the connection rail or chips, favorites,
+// one continuous list, instant search, the options of the highlighted model, and the states it has instead of a list.
+async function checkModelPicker(page, width, theme, { button, model, click, capture, search }, fixture) {
+    const wide = width >= 640;
+    const named = name => button(name).or(page.getByRole('link', { name }));
+    const heading = name => page.getByRole('heading', { name, exact: true });
+    const open = async () => {
+        await click(model('Sample default'));
+        await search.waitFor({ state: 'visible', timeout: 10000 });
+        await heading('Sample connection').waitFor({ state: 'visible', timeout: 10000 });
+    };
+    const close = async () => {
+        await page.keyboard.press('Escape');
+        await search.waitFor({ state: 'hidden', timeout: 10000 });
+    };
+    const rowOf = (name, connection) => button(`${name}, ${connection}`);
+    const footerChip = button('Model for this conversation: Sample default, reasoning effort Medium');
+
+    // The chip names the model and the effort in effect, and truncates the name before it ever cuts the effort.
+    await footerChip.waitFor({ state: 'visible', timeout: 10000 });
+
+    // conversation-model-picker: the connection rail, favorites, and one list with the bot's own choice first.
+    await open();
+    if (wide) {
+        // The box has the cursor when a wide picker opens: words typed with no click reach it and filter the list.
+        await page.keyboard.type('quick');
+        await waitForShown(page, '1 model matches');
+        await page.keyboard.press('Escape');
+        await waitForShown(page, '1 model matches').catch(() => { });
+        await shown(page, '1 model matches').waitFor({ state: 'detached', timeout: 10000 });
+        await close();
+        await open();
+    }
+    await heading('Favorites').waitFor({ state: 'visible' });
+    for (const name of ['Favorites', 'Sample connection', secondConnectionName, thirdConnectionName]) {
+        await named(`Go to ${name}`).waitFor({ state: 'visible' });
+    }
+    await named(/^Go to Sample sign in connection/).waitFor({ state: 'attached' });
+    const botDefault = button(/^Use the bot's default/);
+    await botDefault.waitFor({ state: 'visible' });
+    const favorite = rowOf('Sample default', 'Sample connection').first();
+    await favorite.waitFor({ state: 'visible' });
+    const [defaultBox, favoriteBox] = [await boxOf(page, botDefault), await boxOf(page, favorite)];
+    assert(defaultBox.y < favoriteBox.y, `The bot's default row stays first: ${JSON.stringify([defaultBox, favoriteBox])}.`);
+    await page.getByRole('radio', { name: 'Medium', exact: true }).first().waitFor({ state: 'visible' });
+    assert.equal(await page.getByText(/show more|load more/i).count(), 0, 'The list has no show more control.');
+    await capture('conversation-model-picker');
+
+    // A star adds a model to the favorites and takes it out again, and each press is saved.
+    const add = button('Add Sample quick to favorites');
+    await click(add);
+    // The model is now in Favorites as well as in its connection's section, so it has two stars.
+    const remove = button('Remove Sample quick from favorites');
+    await remove.first().waitFor({ state: 'visible' });
+    assert.deepEqual(fixture.favorites().at(-1), { connectionId, model: 'sample-vendor/sample-quick', favorite: true });
+    await click(remove.first());
+    await add.waitFor({ state: 'visible' });
+    assert.deepEqual(fixture.favorites().at(-1), { connectionId, model: 'sample-vendor/sample-quick', favorite: false });
+
+    // The keyboard: Escape empties a box that has words and closes the picker when it has none, and the cursor goes back
+    // to the control that opened it.
+    await typeInto(page, search, 'zzz');
+    await page.keyboard.press('Escape');
+    await search.waitFor({ state: 'visible' });
+    assert.equal(await search.inputValue(), '', 'Escape empties the search box first.');
+    await close();
+    assert((await focusedName(page)).startsWith('Model for this conversation'), 'Escape returns the cursor to the chip.');
+
+    // conversation-model-picker-scroll: the end of the list is reached by the wheel and by End, with no show more control.
+    await open();
+    const lastModel = button(new RegExp(`^${longModelName}, ${thirdConnectionName}`));
+    const rowBox = await boxOf(page, favorite);
+    await page.mouse.move(rowBox.x + rowBox.width / 2, rowBox.y + rowBox.height / 2);
+    let reached = false;
+    for (let step = 0; step < 80 && !reached; step++) {
+        await page.mouse.wheel(0, 700);
+        await page.waitForTimeout(80);
+        reached = await named('Sign in to Sample sign in connection').isVisible();
+    }
+    assert(reached, 'The wheel reaches the end of the list.');
+    await lastModel.waitFor({ state: 'attached' });
+    assert.equal(await page.getByText(/show more|load more/i).count(), 0, 'Reaching the end shows no show more control.');
+    await capture('conversation-model-picker-scroll');
+    await focusOn(page, favorite);
+    await page.keyboard.press('Home');
+    await button(/^Use the bot's default/).waitFor({ state: 'visible' });
+    await focusOn(page, favorite);
+    await page.keyboard.press('End');
+    await lastModel.waitFor({ state: 'visible', timeout: 10000 });
+    assert((await focusedName(page)).startsWith(longModelName), 'End moves the highlight to the last model.');
+    await close();
+
+    // conversation-model-picker-jump: a connection's tile or chip brings its header into view and is marked.
+    await open();
+    const tile = named(`Go to ${thirdConnectionName}`);
+    await revealSideways(page, tile, named('Go to Favorites'));
+    // The tile of the connection in view is marked by how it is drawn, which the page's tree does not carry, so the
+    // pixels of the tile before the jump and after it are compared, with the pointer moved off it.
+    const picture = async () => {
+        await page.mouse.move(1, 1);
+        await page.waitForTimeout(300);
+        return await page.screenshot({ clip: await boxOf(page, tile) });
+    };
+    const before = await picture();
+    await click(tile);
+    const header = heading(thirdConnectionName);
+    await header.waitFor({ state: 'visible', timeout: 10000 });
+    const bounds = await boxOf(page, header);
+    const viewport = page.viewportSize();
+    assert(bounds.y >= 0 && bounds.y + bounds.height <= viewport.height, 'A jump brings the connection header into view.');
+    assert(!before.equals(await picture()), 'The tile of the connection in view is marked.');
+    await page.mouse.move(1, 1);
+    await page.waitForTimeout(600);
+    await capture('conversation-model-picker-jump');
+    await close();
+
+    // conversation-model-picker-search: two words in reverse order find the model, Favorites go, and a search with no
+    // match says so with one way out.
+    await open();
+    await typeInto(page, search, '007 batch');
+    await waitForShown(page, '1 model matches');
+    await rowOf('Sample batch 007', secondConnectionName).waitFor({ state: 'visible' });
+    assert.equal(await heading('Favorites').count(), 0, 'Favorites are hidden while searching.');
+    await capture('conversation-model-picker-search');
+    await typeInto(page, search, 'no-such-model');
+    await page.getByText('No model matches', { exact: false }).first().waitFor({ state: 'attached', timeout: 10000 });
+    const clear = named('Clear the search');
+    await clear.waitFor({ state: 'visible' });
+    await capture('conversation-model-picker-no-match');
+    await click(clear);
+    await heading('Favorites').waitFor({ state: 'visible' });
+    assert.equal(await search.inputValue(), '', 'Clear the search empties the box.');
+    await close();
+
+    // conversation-model-picker-effort: High is chosen for the model beside it, the picker closes, the chip says so,
+    // and the server was sent the whole choice.
+    await open();
+    await page.getByRole('radio', { name: 'High', exact: true }).first().waitFor({ state: 'visible' });
+    await click(page.getByRole('radio', { name: 'High', exact: true }).first());
+    await search.waitFor({ state: 'hidden', timeout: 10000 });
+    await button('Model for this conversation: Sample default, reasoning effort High').waitFor({ state: 'visible', timeout: 10000 });
+    // The web search is what the bot already has, so it is sent as following the bot.
+    assert.deepEqual(fixture.choices().at(-1), { model: bot.model, connectionId, reasoningEffort: 'high', webSearch: null },
+        'The server is sent the model, its connection, the effort and the web search together.');
+
+    // conversation-model-picker-unavailable: a connection that needs signing in is a header, its problem and one action.
+    await open();
+    await revealSideways(page, named(/^Go to Sample sign in connection/), named('Go to Favorites'));
+    await click(named(/^Go to Sample sign in connection/));
+    await heading('Sample sign in connection').waitFor({ state: 'visible', timeout: 10000 });
+    await named('Sign in to Sample sign in connection').waitFor({ state: 'visible' });
+    await page.mouse.move(1, 1);
+    await page.waitForTimeout(600);
+    await capture('conversation-model-picker-unavailable');
+    await close();
+
+    // The failed state, with the way to try again: the models of a conversation that could not be read.
+    fixture.mode('failed');
+    await page.goto(`${origin}/talk/${botId}`);
+    await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+    await click(button(/^Model for this conversation/));
+    await page.getByText('DroverHand could not load the models.', { exact: true }).first().waitFor({ state: 'attached', timeout: 10000 });
+    await capture('conversation-model-picker-failed');
+    fixture.mode('normal');
+    await click(named('Try again'));
+    await heading('Sample connection').waitFor({ state: 'visible', timeout: 10000 });
+    // A flyout closes with a press outside it, and the phone's sheet with its Close button.
+    if (width === 360) {
+        await click(button('Close'));
+    }
+    else {
+        await page.mouse.click(5, 5);
+    }
+    await search.waitFor({ state: 'hidden', timeout: 10000 });
+}
+
+// The Model section of the bot editor: one Model trigger that opens the same picker, where the connection, the model,
+// the effort and the web search used to be four controls.
+async function checkBotEditorModelPicker(page, width, theme, fixture) {
+    const search = page.getByRole('textbox', { name: 'Search models', exact: true });
+    const pointer = async target => {
+        await target.waitFor({ state: 'visible', timeout: 10000 });
+        const box = await showOnCanvas(page, target);
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    };
+    // The trigger is the first line of the section, and the page's tree keeps the place it had before the section opened,
+    // so it is opened with the keyboard, which is also how it is reached without a pointer.
+    const open = async target => {
+        await target.waitFor({ state: 'visible', timeout: 10000 });
+        await target.press('Enter');
+    };
+    const capture = name => page.screenshot({ path: path.join(pictures, `${name}-${width}-${theme}.png`) });
+    const openSection = async () => {
+        await page.getByRole('textbox', { name: 'Instructions', exact: true }).waitFor({ state: 'attached', timeout: 15000 });
+        await clickOnCanvas(page, page.getByRole('button', { name: /^Model(?:,|$)/, expanded: false }));
+        await page.getByRole('button', { name: /^Model(?:,|$)/, expanded: true }).waitFor({ state: 'attached' });
+    };
+    const trigger = name => page.getByRole('button', { name, exact: true });
+    const reload = async () => {
+        await page.goto(`${origin}/bots/${botId}`);
+        await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+        await openSection();
+        // The editor reads the bot's models after it opens, and the trigger is the picker's once they are read.
+        await shown(page, 'Loading the models of this connection.').waitFor({ state: 'detached', timeout: 20000 });
+    };
+
+    // A space with no model to offer: the picker says so, and its one action goes to the model connections.
+    fixture.mode('empty');
+    await reload();
+    // With no model offered the trigger can only name the bot's model by its id.
+    await open(trigger(/^Model: sample-model/));
+    await page.getByText('No model can answer yet.', { exact: true }).first().waitFor({ state: 'attached', timeout: 10000 });
+    // The section has a link of its own to the same place, so the picker's is the one in its popup.
+    await page.getByRole('dialog', { name: 'Popup' }).getByRole('link', { name: 'Manage model connections', exact: true }).waitFor({ state: 'visible' });
+    await capture('bot-editor-model-picker-empty');
+    await page.keyboard.press('Escape');
+    await search.waitFor({ state: 'hidden', timeout: 10000 });
+
+    fixture.mode('normal');
+    await reload();
+    for (const old of ['Connection', 'Reasoning effort', 'Web search']) {
+        assert.equal(await page.getByLabel(old, { exact: true }).count(), 0, `The ${old} control is replaced by the Model trigger.`);
+    }
+    const first = trigger('Model: Sample default, Sample connection');
+    await first.waitFor({ state: 'visible', timeout: 10000 });
+    assert.equal(await page.getByRole('button', { name: /^Model: / }).count(), 1, 'The Model section has one trigger.');
+    await capture('bot-editor-model-picker');
+
+    await open(first);
+    await search.waitFor({ state: 'visible', timeout: 10000 });
+    assert.equal(await page.getByRole('button', { name: /^Use the bot's default/ }).count(), 0, 'The bot editor has no default row to fall back to.');
+    await typeInto(page, search, 'large');
+    await page.getByRole('button', { name: `Sample large model, ${thirdConnectionName}`, exact: true }).waitFor({ state: 'visible' });
+    await capture('bot-editor-model-picker-open');
+    await pointer(page.getByRole('radio', { name: 'High', exact: true }).first());
+    await search.waitFor({ state: 'hidden', timeout: 10000 });
+    await trigger(`Model: Sample large model · High, ${thirdConnectionName}`).waitFor({ state: 'visible', timeout: 10000 });
+    await capture('bot-editor-model-picker-chosen');
+
+    await pointer(page.getByRole('button', { name: /^Save changes/ }));
+    const deadline = Date.now() + 10000;
+    while (fixture.saves().length === 0 && Date.now() < deadline) {
+        await page.waitForTimeout(100);
+    }
+    const saved = fixture.saves().at(-1);
+    assert.equal(saved?.modelConnectionId, largeConnectionId, 'The draft holds the connection of the chosen model.');
+    assert.equal(saved?.model, 'shared-model', 'The draft holds the chosen model.');
+    assert.equal(saved?.modelSettings?.reasoningEffort, 'high', 'The draft holds the chosen effort.');
 }
 
 async function checkConversationSearch(page, width) {
