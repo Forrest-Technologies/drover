@@ -2043,6 +2043,11 @@ try {
                         'Only the open loop offers to stop reminding.');
                     const reviewApproval = page.getByRole('link', { name: 'Review approval in side chat', exact: true });
                     await reviewApproval.waitFor({ state: 'visible', timeout: 10000 });
+                    const draftText = page.getByText(outreachMessages.at(-1).parts[0].text, { exact: true });
+                    await draftText.waitFor({ state: 'visible', timeout: 10000 });
+                    const [textBounds, actionBounds] = await Promise.all([draftText.boundingBox(), reviewApproval.boundingBox()]);
+                    assert.ok(textBounds && actionBounds && Math.abs(actionBounds.x - textBounds.x) < 2,
+                        'The approval action shares the message bubble’s left inset.');
                     await page.screenshot({ path: path.join(pictures, `conversation-outreach-open-${width}-${theme}.png`) });
                     await page.getByRole('button', { name: 'Ask for fewer messages like this', exact: true }).first().dispatchEvent('click');
                     await page.getByRole('button', { name: 'Less of this, chosen. Press to take it back', exact: true })

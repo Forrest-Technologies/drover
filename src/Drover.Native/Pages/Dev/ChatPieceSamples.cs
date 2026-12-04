@@ -62,7 +62,7 @@ public static class ChatPieceSamples
             SuggestedRules),
         new(
             "A message the bot wrote on its own",
-            "The quiet row under a message a bot sent without being asked: its label and the chips. Every name and text is a sample.",
+            "The message and its actions share one bubble. Every name and text is a sample.",
             OutreachRows),
         new("File", "A picture keeps its shape while it loads, a text file shows its first lines, and every file has the same way to get it.", Files),
         new("Files panel", "The files a person and a bot exchanged, newest first. The filter appears only when files came from both sides.", FilesPanels),
@@ -466,7 +466,7 @@ public static class ChatPieceSamples
         ];
     }
 
-    private static StackPanel SampleOutreach(
+    private static ChatEntry SampleOutreach(
         string words,
         OutreachPhase phase,
         string kind,
@@ -474,11 +474,13 @@ public static class ChatPieceSamples
         Guid? draftThreadId = null,
         string? problem = null)
     {
-        var row = new OutreachRow();
-        row.Show(OutreachCardViewModel.Sample(phase, kind, feedback, sampleLead, draftThreadId, problem));
-        var sample = new StackPanel { Spacing = Tokens.Number("DvSpace2") };
-        sample.Children.Add(Styles.Text(words));
-        sample.Children.Add(row);
+        var sample = new ChatEntry();
+        sample.Show(
+            Said($"sample-outreach-{kind}-{phase}", words) with
+            {
+                Outreach = OutreachCardViewModel.Sample(phase, kind, feedback, sampleLead, draftThreadId, problem),
+            },
+            new(SampleBot, BotIdentity.Hue(sampleLead)) { BotId = sampleLead });
         return Wide(sample);
     }
 

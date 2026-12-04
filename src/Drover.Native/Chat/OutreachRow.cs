@@ -1,7 +1,7 @@
 namespace Drover.Native.Chat;
 
 /// <summary>
-/// The quiet row under a message the bot wrote on its own: a small "On its own" label, then two chips, Useful and Less
+/// The footer inside a message the bot wrote on its own: a small "On its own" label, then two chips, Useful and Less
 /// of this. On a message about something still open it also has Not now and Stop reminding me about this. A prepared
 /// draft puts the link to its approval ahead of feedback. After the person puts the message down the chips
 /// collapse to one line.
@@ -10,7 +10,7 @@ public sealed class OutreachRow : Grid
 {
     #region Private Fields
 
-    private readonly TextBlock label = Styles.Text(null, "DvTextSecondary");
+    private readonly TextBlock label = Styles.Text(null, "DvTextCaption");
 
     private readonly FlowPanel chips = new()
     {
@@ -55,7 +55,6 @@ public sealed class OutreachRow : Grid
 
     public OutreachRow()
     {
-        HorizontalAlignment = HorizontalAlignment.Left;
         label.TextWrapping = caption.TextWrapping = problem.TextWrapping = line.TextWrapping = TextWrapping.Wrap;
         AutomationProperties.SetAutomationId(this, "OutreachRow");
         AutomationProperties.SetAutomationId(label, "OutreachLabel");
@@ -85,7 +84,14 @@ public sealed class OutreachRow : Grid
         stack.Children.Add(caption);
         stack.Children.Add(problem);
         stack.Children.Add(line);
-        Children.Add(stack);
+        var footer = new Border
+        {
+            Child = stack,
+            BorderThickness = new(0, Tokens.Number("DvBorder"), 0, 0),
+            Padding = new(0, Tokens.Number("DvSpace2"), 0, 0),
+        };
+        footer.WhenShownOrRethemed(() => footer.BorderBrush = Tokens.Brush(footer, "DvLine"));
+        Children.Add(footer);
         Visibility = Visibility.Collapsed;
 
         Loaded += (_, _) =>
