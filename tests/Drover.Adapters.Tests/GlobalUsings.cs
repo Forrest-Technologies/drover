@@ -109,11 +109,11 @@ global using ModelContextProtocol.Server;
 global using Npgsql;
 global using Polly.CircuitBreaker;
 global using Polly.Timeout;
+global using SkiaSharp;
 global using Testcontainers.PostgreSql;
+global using tryAGI.WebRTC;
 global using Xunit;
 // Drover.Domain.Runs.AgentSession is the stored row; in these tests the name means the framework session.
 global using AgentSession = Microsoft.Agents.AI.AgentSession;
 
 [assembly: AssemblyFixture(typeof(PostgresServer))]
-global using SkiaSharp;
-global using tryAGI.WebRTC;
