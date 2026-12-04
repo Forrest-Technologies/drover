@@ -18,7 +18,7 @@ public sealed class VoiceSectionView : EditorPart
 
     private readonly Link connect = new() { Text = VoiceWords.ConnectOne, Address = Addresses.Models };
 
-    private readonly Dictionary<VoiceSlot, (StackPanel Row, Select Model, Select Voice, IconButton Sample)> rows = [];
+    private readonly Dictionary<VoiceSlot, (Grid Row, Select Model, Select Voice, IconButton Sample)> rows = [];
 
     #endregion
 
@@ -48,16 +48,18 @@ public sealed class VoiceSectionView : EditorPart
             AutomationProperties.SetAutomationId(voice, $"BotVoice{slot}Voice");
             AutomationProperties.SetAutomationId(sample, $"BotVoice{slot}Sample");
 
-            // The voice and the button that plays it share a line, as they do on the Voice page.
-            var hearing = new Grid { ColumnSpacing = Tokens.Number("DvSpace2") };
-            hearing.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-            hearing.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            // The button that plays a sample sits at the end of the voice's line, or of the model's when the model
+            // offers no voices to choose from.
+            var row = new Grid { ColumnSpacing = Tokens.Number("DvSpace2") };
+            row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            row.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            row.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            Grid.SetRow(voice, 1);
             Grid.SetColumn(sample, 1);
-            hearing.Children.Add(voice);
-            hearing.Children.Add(sample);
-            var row = new StackPanel { Spacing = Tokens.Number("DvSpace2") };
             row.Children.Add(model);
-            row.Children.Add(hearing);
+            row.Children.Add(voice);
+            row.Children.Add(sample);
             rows[slot] = (row, model, voice, sample);
             Parts.Add(row);
         }
@@ -93,6 +95,9 @@ public sealed class VoiceSectionView : EditorPart
             voice.Label = wanted.VoiceTitle;
             voice.Show(wanted.Voices, wanted.Voice);
             voice.Shown(wanted.Voices.Count > 0);
+            Grid.SetRow(sample, wanted.Voices.Count > 0 ? 1 : 0);
+            Grid.SetColumnSpan(model, wanted.Voices.Count > 0 ? 2 : 1);
+            row.RowSpacing = wanted.Voices.Count > 0 ? Tokens.Number("DvSpace2") : 0;
             sample.Shown(wanted.CanSample);
             sample.Icon = part.SamplePlaying(slot) ? IconName.Stop : IconName.Play;
             sample.Label = part.SampleLabel(slot);
