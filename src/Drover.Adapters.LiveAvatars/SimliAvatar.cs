@@ -20,6 +20,7 @@ internal sealed class SimliAvatar(
     public static async Task<ILiveAvatar> Connect(
         SimliRestClient api,
         string faceId,
+        Func<IPAddress, bool> allowMediaAddress,
         ILogger logger,
         CancellationToken cancellationToken)
     {
@@ -39,6 +40,7 @@ internal sealed class SimliAvatar(
         var peer = new PeerConnection(new PeerConnectionOptions
         {
             LocalEndPoint = bind,
+            CandidateFilter = candidate => allowMediaAddress(candidate.EndPoint.Address),
             DataChannels = false,
             AudioDirection = SdpDirection.ReceiveOnly,
             VideoDirection = SdpDirection.ReceiveOnly,
@@ -54,17 +56,34 @@ internal sealed class SimliAvatar(
                 },
             ],
         });
+        try
+        {
+            await SimliIce.Gather(api, peer, allowMediaAddress, logger, cancellationToken);
+        }
+        catch
+        {
+            await peer.DisposeAsync();
+            throw;
+        }
+
+        return await ConnectPeer(new Uri(SimliPeerSocket.DefaultBaseUrl), token.SessionToken, peer, logger,
+            cancellationToken);
+    }
+
+    internal static async Task<ILiveAvatar> ConnectPeer(
+        Uri address, string sessionToken, PeerConnection peer, ILogger logger, CancellationToken cancellationToken)
+    {
         var wire = new ClientWebSocket();
         var signaling = new SimliPeerSocket(wire);
         var avatar = new SimliAvatar(wire, signaling, peer, logger);
 
         try
         {
-            await signaling.ConnectAsync(token.SessionToken, enableSfu: false, cancellationToken: cancellationToken);
+            await signaling.ConnectAsync(sessionToken, enableSfu: true, uri: address, cancellationToken: cancellationToken);
             await signaling.SendOfferAsync(peer.CreateOffer(), cancellationToken);
-            var connected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            avatar.listening = avatar.Listen(connected);
-            await connected.Task.WaitAsync(cancellationToken);
+            var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            avatar.listening = avatar.Listen(ready);
+            await ready.Task.WaitAsync(cancellationToken);
             return avatar;
         }
         catch
@@ -131,17 +150,21 @@ internal sealed class SimliAvatar(
         }
     }
 
-    private async Task Listen(TaskCompletionSource connected)
+    private async Task Listen(TaskCompletionSource ready)
     {
         try
         {
             await foreach (var message in signaling.ReceiveEventsAsync(ended.Token))
             {
-                if (message.Type is SimliEventType.Answer && message.Sdp is { } answer && !connected.Task.IsCompleted)
+                if (message.Type is SimliEventType.Answer && message.Sdp is { } answer
+                    && peer.State is PeerConnectionState.HaveLocalOffer)
                 {
                     peer.SetRemoteAnswer(answer);
                     await peer.ConnectAsync(ended.Token);
-                    connected.TrySetResult();
+                }
+                else if (message.Type is SimliEventType.Start && peer.State is PeerConnectionState.Connected)
+                {
+                    ready.TrySetResult();
                 }
                 else if (message.IsError || message.Type is SimliEventType.Stop
                     || message.RawText?.StartsWith("STOP ", StringComparison.OrdinalIgnoreCase) is true)
@@ -155,11 +178,11 @@ internal sealed class SimliAvatar(
             or NotSupportedException or TimeoutException or CryptographicException)
         {
             logger.LogDebug("Avatar signaling stopped ({Reason})", error.GetType().Name);
-            connected.TrySetException(error);
+            ready.TrySetException(error);
         }
         finally
         {
-            connected.TrySetException(new IOException("Simli ended the signaling session."));
+            ready.TrySetException(new IOException("Simli ended the signaling session."));
             await ended.CancelAsync();
         }
     }

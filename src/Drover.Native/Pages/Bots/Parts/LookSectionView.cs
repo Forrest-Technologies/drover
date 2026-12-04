@@ -193,7 +193,7 @@ public sealed class LookSectionView : EditorPart
             }
         });
         loadSimliFaces.Click += async (_, _) => await Editor.LookPart.LoadSimliFaces();
-        var instructions = Styles.Text("Create an avatar in Simli, wait until it is ready, then return here and load your faces.",
+        var instructions = Styles.Text("Paste a default face ID or load your own faces. Save the bot, then open a call.",
             "DvTextSecondary");
         instructions.TextWrapping = TextWrapping.Wrap;
         avatarProvider.OnChanged(Quiet, value => Editor.Edit(draft => draft.UsesTalkingAvatar = value == "talking-avatar"));
@@ -206,6 +206,12 @@ public sealed class LookSectionView : EditorPart
             talkingAvatarId);
         simliOptions = PageParts.Column(
             instructions,
+            new Link
+            {
+                Text = "Browse default Simli faces",
+                Address = "https://docs.simli.com/api-reference/preset-faces",
+                OpensBeside = true,
+            },
             new Link { Text = "Create an avatar in Simli", Address = "https://app.simli.com/", OpensBeside = true },
             new Link { Text = "Connect Simli in Voice settings", Address = Addresses.Voice },
             loadSimliFaces, simliFaces, simliFaceId, simliNote);
@@ -399,7 +405,7 @@ public sealed class LookSectionView : EditorPart
             : string.Empty;
         loadSimliFaces.IsEnabled = !part.LoadingSimliFaces;
         simliNote.Show(part.SimliProblem ?? (part.LoadingSimliFaces ? "Loading Simli faces."
-            : shownFaces is { Count: 0 } ? "Create a face in Simli, then load your faces again." : null));
+            : shownFaces is { Count: 0 } ? "Your account has no faces. Paste a default face ID to use a preset." : null));
     }
 
     private void ShowLegacyAnimation(LookSectionViewModel part)

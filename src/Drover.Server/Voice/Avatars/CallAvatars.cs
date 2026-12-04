@@ -26,7 +26,8 @@ internal sealed class CallAvatars(AvatarKeys keys, SimliProvider simli, TalkingA
         }
 
         return plan.SimliFaceId is { } face
-            ? Create(plan, SecretKind.SimliKey, (key, token) => simli.Open(key, face, token), logger)
+            ? Create(plan, SecretKind.SimliKey,
+                (key, token) => simli.Open(key, face, address => !PrivateAddresses.Contains(address), token), logger)
             : null;
     }
 
@@ -54,7 +55,7 @@ internal sealed class CallAvatars(AvatarKeys keys, SimliProvider simli, TalkingA
                 }
 
                 using var opening = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                opening.CancelAfter(TimeSpan.FromSeconds(15));
+                opening.CancelAfter(TimeSpan.FromSeconds(kind is SecretKind.SimliKey ? 20 : 15));
                 await using var avatar = await open(key, opening.Token);
                 await show(avatar, cancellationToken);
             }
