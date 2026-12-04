@@ -8,6 +8,8 @@ public sealed class OutreachCardViewModelTests : ViewModelTest
 {
     #region Private Fields
 
+    private static readonly Guid botId = Guid.Parse("0196f1a0-0000-7000-8000-000000000019");
+
     private static readonly Guid threadId = Guid.Parse("0196f1a0-0000-7000-8000-000000000020");
 
     private static readonly Guid messageId = Guid.Parse("0196f1a0-0000-7000-8000-000000000021");
@@ -54,8 +56,7 @@ public sealed class OutreachCardViewModelTests : ViewModelTest
         var card = Card(new("draft_ready", "sent", null, draftThread));
 
         card.ShowsOpenDraft.Should().BeTrue();
-        card.DraftAddress.Should().Be($"/threads/{draftThread}");
-        card.OpenDraftLabel.Should().Be("Open the draft");
+        card.DraftAddress.Should().Be($"/talk/{botId}/side/{draftThread}");
     }
 
     #endregion
@@ -195,7 +196,7 @@ public sealed class OutreachCardViewModelTests : ViewModelTest
     #region Test Data And Calls
 
     private OutreachCardViewModel Card(OutreachResponse stored) =>
-        new(Server.CreateApi(), SpaceId, threadId, messageId, stored, NullLogger.Instance);
+        new(Server.CreateApi(), SpaceId, botId, threadId, messageId, stored, NullLogger.Instance);
 
     #endregion
 }

@@ -1,16 +1,16 @@
 namespace Drover.Native.Chat;
 
 /// <summary>
-/// The quiet row under a message the bot wrote on its own: a small "On its own" label, then two chips, Useful and Less
+/// The footer inside a message the bot wrote on its own: a small "On its own" label, then two chips, Useful and Less
 /// of this. On a message about something still open it also has Not now and Stop reminding me about this. A prepared
-/// draft adds a link to its approval card, where one tap sends it. After the person puts the message down the chips
-/// collapse to one line. Nothing here sends anything: the row only records what the person thought of the message.
+/// draft puts the link to its approval ahead of feedback. After the person puts the message down the chips
+/// collapse to one line.
 /// </summary>
 public sealed class OutreachRow : Grid
 {
     #region Private Fields
 
-    private readonly TextBlock label = Styles.Text(null, "DvTextSecondary");
+    private readonly TextBlock label = Styles.Text(null, "DvTextCaption");
 
     private readonly FlowPanel chips = new()
     {
@@ -26,7 +26,18 @@ public sealed class OutreachRow : Grid
 
     private readonly Chip stopReminding = new(toggles: false);
 
-    private readonly Link openDraft = new();
+    private readonly FacetLink reviewApproval = new()
+    {
+        Content = new TextBlock { Text = OutreachCardViewModel.ReviewApprovalLabel, TextWrapping = TextWrapping.Wrap },
+        Fill = "DvBg2",
+        HoverFill = "DvBg3",
+        Edge = "DvEmber",
+        HoverEdge = "DvEmber",
+        Ink = "DvEmber",
+        HoverInk = "DvEmber",
+        HorizontalAlignment = HorizontalAlignment.Left,
+        Padding = Tokens.Space("DvSpace3", "DvSpace1"),
+    };
 
     private readonly TextBlock caption = Styles.Text(null, "DvTextSecondary");
 
@@ -44,7 +55,6 @@ public sealed class OutreachRow : Grid
 
     public OutreachRow()
     {
-        HorizontalAlignment = HorizontalAlignment.Left;
         label.TextWrapping = caption.TextWrapping = problem.TextWrapping = line.TextWrapping = TextWrapping.Wrap;
         AutomationProperties.SetAutomationId(this, "OutreachRow");
         AutomationProperties.SetAutomationId(label, "OutreachLabel");
@@ -52,7 +62,8 @@ public sealed class OutreachRow : Grid
         AutomationProperties.SetAutomationId(lessOfThis, "OutreachLessOfThis");
         AutomationProperties.SetAutomationId(notNow, "OutreachNotNow");
         AutomationProperties.SetAutomationId(stopReminding, "OutreachStopReminding");
-        AutomationProperties.SetAutomationId(openDraft, "OutreachOpenDraft");
+        AutomationProperties.SetAutomationId(reviewApproval, "OutreachOpenDraft");
+        AutomationProperties.SetName(reviewApproval, OutreachCardViewModel.ReviewApprovalLabel);
         AutomationProperties.SetAutomationId(line, "OutreachLine");
         AutomationProperties.SetLiveSetting(problem, AutomationLiveSetting.Polite);
         AutomationProperties.SetLiveSetting(line, AutomationLiveSetting.Polite);
@@ -68,12 +79,19 @@ public sealed class OutreachRow : Grid
         chips.Children.Add(stopReminding);
 
         stack.Children.Add(label);
+        stack.Children.Add(reviewApproval);
         stack.Children.Add(chips);
-        stack.Children.Add(openDraft);
         stack.Children.Add(caption);
         stack.Children.Add(problem);
         stack.Children.Add(line);
-        Children.Add(stack);
+        var footer = new Border
+        {
+            Child = stack,
+            BorderThickness = new(0, Tokens.Number("DvBorder"), 0, 0),
+            Padding = new(0, Tokens.Number("DvSpace2"), 0, 0),
+        };
+        footer.WhenShownOrRethemed(() => footer.BorderBrush = Tokens.Brush(footer, "DvLine"));
+        Children.Add(footer);
         Visibility = Visibility.Collapsed;
 
         Loaded += (_, _) =>
@@ -171,9 +189,8 @@ public sealed class OutreachRow : Grid
         notNow.Show(model.NotNowLabel, model.NotNowName, pressed: false, model.ChipsEnabled);
         stopReminding.Show(model.StopRemindingLabel, model.StopRemindingName, pressed: false, model.ChipsEnabled);
         notNow.Visibility = stopReminding.Visibility = Shown(model.ShowsDismissals);
-        openDraft.Text = model.OpenDraftLabel;
-        openDraft.Address = model.DraftAddress;
-        openDraft.Visibility = Shown(model.ShowsOpenDraft);
+        reviewApproval.Address = model.DraftAddress;
+        reviewApproval.Visibility = Shown(model.ShowsOpenDraft);
         caption.Text = model.Caption ?? string.Empty;
         caption.Visibility = Shown(model.Caption is not null);
         problem.Text = model.Problem ?? string.Empty;

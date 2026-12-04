@@ -1046,6 +1046,24 @@ public sealed class TalkViewModelTests : WorkspaceTest
     }
 
     [Fact]
+    public async Task A_step_back_in_a_side_chat_opened_from_the_main_conversation_returns_to_it()
+    {
+        var origin = Addresses.Moment(botId, replyId);
+        Server.Answer("GET", $"{Space}/threads/{sideId}", Side);
+        await Go(origin);
+        await Go(Addresses.SideChat(botId, sideId));
+
+        Talk.RailCloses.Should().BeTrue();
+        Talk.CloseRailName.Should().Be("Close side chat");
+        Talk.RailUp(botId).Should().Be(origin);
+
+        await StepBack(BackStep.Closed);
+
+        await Until(() => Talk.Side.Should().Be(SideView.Closed));
+        Navigator.Current.Should().Be(origin);
+    }
+
+    [Fact]
     public async Task A_bot_with_a_screen_offers_it_beside_the_conversation()
     {
         Server.Answer("GET", $"{Space}/bots/{botId}/sandbox", ScreenStatus(desktop: true));
