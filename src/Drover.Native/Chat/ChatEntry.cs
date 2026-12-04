@@ -685,14 +685,7 @@ public sealed class ChatEntry : ContentControl
         head.ImageUrl = parameters.BotPicture;
         head.SheetUrl = parameters.BotSheetAddress;
         head.Sheet = parameters.BotSheet;
-        head.State = message.Tools.Any(tool => tool.IsLive)
-            ? AvatarState.Tool
-            : message switch
-            {
-                { Thinking: true } => AvatarState.Thinking,
-                { Streaming: true } => AvatarState.Writing,
-                _ => AvatarState.Rest,
-            };
+        head.State = BotLookState.Of(message);
         name.Text = parameters.BotName;
         run.Address = parameters.RunAddress is { } address && message.ActivityRunId is { } activityRunId ? address(activityRunId) : null;
         leads = run.Address is not null && shape is ChatEntryShape.Bot;

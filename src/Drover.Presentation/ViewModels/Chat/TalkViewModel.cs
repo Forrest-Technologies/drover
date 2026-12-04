@@ -13,7 +13,8 @@ public sealed class TalkViewModel(
     ShareInbox inbox,
     IUiThread ui,
     ILoggerFactory loggers,
-    ConversationDisplaySettings? display = null) : ObservableObject, IDisposable
+    ConversationDisplaySettings? display = null,
+    TimeProvider? time = null) : ObservableObject, IDisposable
 {
     #region Private Fields
 
@@ -1119,7 +1120,7 @@ public sealed class TalkViewModel(
         if (current is null || !Equals(key, wanted))
         {
             current?.Dispose();
-            current = new(api, session, toasts, inbox, ui, loggers.CreateLogger<ConversationViewModel>(), next, display);
+            current = new(api, session, toasts, inbox, ui, loggers.CreateLogger<ConversationViewModel>(), next, display, time);
             listen(current);
             key = wanted;
         }

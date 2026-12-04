@@ -34,16 +34,109 @@ public sealed class AnimatedLookTests
         var player = new SpriteSheetPlayer(sheet);
 
         player.Show(AvatarState.Thinking, reducedMotion: false, size: 96);
-        player.CurrentFrame!.Frame.Should().Be(2);
+        player.Current!.Value.Showing.Should().Be(2);
         player.Advance(TimeSpan.FromMilliseconds(200)).Should().BeTrue();
-        player.CurrentFrame!.Frame.Should().Be(3);
+        player.Current!.Value.Showing.Should().Be(3);
+        player.Advance(TimeSpan.FromMilliseconds(200)).Should().BeTrue();
+        player.Current!.Value.Showing.Should().Be(2, "each state loops its own keys");
 
         player.Show(AvatarState.Writing, reducedMotion: false, size: 96);
-        player.CurrentFrame!.Frame.Should().Be(4);
+        player.Advance(TimeSpan.FromMilliseconds(SpriteSheetPlayer.ArrivalMilliseconds));
+        player.Current!.Value.Showing.Should().Be(4);
         player.Advance(TimeSpan.FromMilliseconds(100)).Should().BeTrue();
-        player.CurrentFrame!.Frame.Should().Be(5);
+        player.Current!.Value.Showing.Should().Be(5);
         player.Advance(TimeSpan.FromMilliseconds(100)).Should().BeTrue();
-        player.CurrentFrame!.Frame.Should().Be(4, "each state loops its own frames");
+        player.Current!.Value.Showing.Should().Be(4);
+    }
+
+    [Fact]
+    public void A_pose_becomes_the_next_instead_of_replacing_it()
+    {
+        var player = new SpriteSheetPlayer(sheet);
+        player.Show(AvatarState.Thinking, reducedMotion: false, size: 96);
+
+        player.Advance(TimeSpan.FromMilliseconds(50));
+        var early = player.Current!.Value;
+        player.Advance(TimeSpan.FromMilliseconds(50));
+        var half = player.Current!.Value;
+        player.Advance(TimeSpan.FromMilliseconds(50));
+        var late = player.Current!.Value;
+
+        (early.Frame, early.NextFrame).Should().Be((2, 3), "both poses are drawn while one becomes the other");
+        early.Mix.Should().BeInRange(0.01f, 0.24f, "the change gathers speed");
+        half.Mix.Should().BeApproximately(0.5f, 0.001f);
+        late.Mix.Should().BeInRange(0.76f, 0.99f, "and settles");
+    }
+
+    [Fact]
+    public void The_head_travels_between_keys_and_never_jumps()
+    {
+        var player = new SpriteSheetPlayer(Moving(BotLookStates.Thinking, new(0, 400), new(0, 400, X: 0.04f, Y: -0.02f, Turn: 4, Zoom: 1.04f)));
+        player.Show(AvatarState.Thinking, reducedMotion: false, size: 96);
+
+        var last = player.Current!.Value;
+        var furthest = 0f;
+        for (var step = 0; step < 100; step++)
+        {
+            player.Advance(TimeSpan.FromMilliseconds(16)).Should().BeTrue("a moving head changes on every tick");
+            var now = player.Current!.Value;
+            Math.Abs(now.X - last.X).Should().BeLessThan(0.004f, "the head moves a little each tick");
+            Math.Abs(now.Turn - last.Turn).Should().BeLessThan(0.4f);
+            now.Mix.Should().Be(0, "one pose held through a move is drawn once");
+            furthest = Math.Max(furthest, now.X);
+            last = now;
+        }
+
+        furthest.Should().BeApproximately(0.04f, 0.001f, "the head reaches each key");
+    }
+
+    [Fact]
+    public void A_new_state_starts_from_where_the_head_is()
+    {
+        var player = new SpriteSheetPlayer(Moving(BotLookStates.Thinking, new(0, 400), new(1, 400, X: 0.04f, Turn: 4)));
+        player.Show(AvatarState.Thinking, reducedMotion: false, size: 96);
+        player.Advance(TimeSpan.FromMilliseconds(400));
+        var before = player.Current!.Value;
+
+        player.Show(AvatarState.Writing, reducedMotion: false, size: 96);
+
+        var after = player.Current!.Value;
+        (after.Showing, after.X, after.Turn).Should().Be((before.Showing, before.X, before.Turn));
+        player.Moves.Should().BeTrue("it moves into the new state");
+        player.Advance(TimeSpan.FromMilliseconds(SpriteSheetPlayer.ArrivalMilliseconds / 2));
+        player.Current!.Value.X.Should().BeInRange(0.001f, 0.039f);
+        player.Advance(TimeSpan.FromMilliseconds(SpriteSheetPlayer.ArrivalMilliseconds / 2));
+        (player.Current!.Value.Showing, player.Current!.Value.X).Should().Be((0, 0f));
+    }
+
+    [Fact]
+    public void Coming_to_rest_moves_there_and_then_stops()
+    {
+        var player = new SpriteSheetPlayer(Moving(BotLookStates.Thinking, new(1, 400, X: 0.04f), new(1, 400)));
+        player.Show(AvatarState.Thinking, reducedMotion: false, size: 96);
+
+        player.Show(AvatarState.Rest, reducedMotion: false, size: 96);
+
+        player.Moves.Should().BeTrue();
+        player.Advance(TimeSpan.FromMilliseconds(SpriteSheetPlayer.ArrivalMilliseconds)).Should().BeTrue();
+        player.Moves.Should().BeFalse("nothing moves while nothing happens");
+        player.Advance(TimeSpan.FromSeconds(5)).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_sheet_written_before_keys_could_move_plays_at_its_own_size()
+    {
+        var old = JsonSerializer.Deserialize<SpriteSheetBody>(
+            """{"frameWidth":64,"frameHeight":64,"states":{"Rest":[{"frame":0,"milliseconds":500}],"Thinking":[{"frame":1,"milliseconds":200},{"frame":2,"milliseconds":200}]}}""",
+            JsonSerializerOptions.Web)!;
+        var player = new SpriteSheetPlayer(old);
+
+        player.Show(AvatarState.Thinking, reducedMotion: false, size: 96);
+        player.Advance(TimeSpan.FromMilliseconds(100));
+
+        var now = player.Current!.Value;
+        (now.X, now.Y, now.Turn, now.Zoom).Should().Be((0f, 0f, 0f, 1f));
+        (now.Frame, now.NextFrame).Should().Be((1, 2));
     }
 
     [Fact]
@@ -57,21 +150,27 @@ public sealed class AnimatedLookTests
 
             player.Moves.Should().BeFalse();
             player.Advance(TimeSpan.FromSeconds(5)).Should().BeFalse();
-            player.CurrentFrame.Should().NotBeNull();
+            player.Current.Should().NotBeNull();
+            player.Current!.Value.Mix.Should().Be(0);
         }
+
+        player.Show(AvatarState.Failed, reducedMotion: true, size: 96);
+        player.Current!.Value.Showing.Should().Be(13, "a state that plays once is shown as it ends");
     }
 
-    [Fact]
-    public void Idle_plays_once_then_holds_a_still_frame()
+    [Theory]
+    [InlineData(AvatarState.Idle, 10, 11)]
+    [InlineData(AvatarState.Failed, 12, 13)]
+    public void A_state_that_ends_plays_once_then_holds_a_still_frame(AvatarState state, int first, int last)
     {
         var player = new SpriteSheetPlayer(sheet);
 
-        player.Show(AvatarState.Idle, reducedMotion: false, size: 96);
-        player.CurrentFrame!.Frame.Should().Be(10);
-        player.Advance(TimeSpan.FromMilliseconds(100)).Should().BeTrue();
-        player.CurrentFrame!.Frame.Should().Be(11);
-        player.Advance(TimeSpan.FromMilliseconds(100)).Should().BeFalse();
-        player.CurrentFrame!.Frame.Should().Be(11, "Idle holds its last frame");
+        player.Show(state, reducedMotion: false, size: 96);
+        player.Current!.Value.Showing.Should().Be(first);
+        player.Advance(TimeSpan.FromMilliseconds(300)).Should().BeTrue();
+        player.Current!.Value.Showing.Should().Be(last);
+        player.Advance(TimeSpan.FromMilliseconds(300)).Should().BeFalse();
+        player.Current!.Value.Showing.Should().Be(last, "it holds its last key");
         player.Moves.Should().BeFalse();
     }
 
@@ -84,11 +183,26 @@ public sealed class AnimatedLookTests
 
         player.Moves.Should().BeFalse();
         player.Advance(TimeSpan.FromSeconds(1)).Should().BeFalse();
-        player.CurrentFrame!.Frame.Should().Be(2);
+        player.Current!.Value.Showing.Should().Be(2);
 
         player.Show(AvatarState.Thinking, reducedMotion: false, size: 24);
         player.Moves.Should().BeTrue("24 px and larger play the loop");
     }
+
+    #endregion
+
+    #region Private Methods
+
+    private static SpriteSheetBody Moving(string state, params SpriteFrameBody[] keys) =>
+        new(
+            64,
+            64,
+            new Dictionary<string, IReadOnlyList<SpriteFrameBody>>
+            {
+                [BotLookStates.Rest] = [new(0, 500)],
+                [BotLookStates.Writing] = [new(0, 300), new(0, 300, X: -0.01f)],
+                [state] = keys,
+            });
 
     #endregion
 }

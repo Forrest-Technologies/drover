@@ -107,7 +107,8 @@ public static class BotViews
                 entry => entry.Key,
                 entry => (IReadOnlyList<SpriteFrameBody>)
                 [
-                    .. entry.Value.Select(frame => new SpriteFrameBody(frame.Frame, frame.Milliseconds)),
+                    .. entry.Value.Select(frame =>
+                        new SpriteFrameBody(frame.Frame, frame.Milliseconds, frame.X, frame.Y, frame.Turn, frame.Zoom)),
                 ]));
 
     /// <summary>A sheet the API carried, as the domain holds it.</summary>
@@ -121,7 +122,8 @@ public static class BotViews
         {
             List<SpriteFrame> read = frames is null
                 ? []
-                : [.. frames.Select(frame => new SpriteFrame(frame.Frame, frame.Milliseconds))];
+                : [.. frames.Select(frame =>
+                    new SpriteFrame(frame.Frame, frame.Milliseconds, frame.X, frame.Y, frame.Turn, frame.Zoom))];
             normalized[BotLookStates.Read(name) ?? name] = read;
         }
 

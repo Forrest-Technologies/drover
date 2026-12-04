@@ -171,7 +171,7 @@ public sealed class LookPipelineTests
     #region Animation
 
     [Fact]
-    public void Every_state_is_built_from_the_poses_and_a_shared_frame_is_drawn_once()
+    public void The_sheet_holds_each_pose_once_and_every_state_is_keys_over_them()
     {
         using var poses = PoseSheet.Read(Sheet(), Edge, sheetKey).Poses!;
 
@@ -183,16 +183,39 @@ public sealed class LookPipelineTests
         animation.Description.States[BotLookStates.Rest].Should().ContainSingle("nothing moves when nothing is happening");
         foreach (var state in BotLookStates.All.Where(state => state != BotLookStates.Rest))
         {
-            animation.Description.States[state].Select(frame => frame.Frame).Distinct().Count()
-                .Should().BeGreaterThan(1, "{0} must move", state);
+            Places(animation.Description.States[state]).Should().BeGreaterThan(1, "{0} must move", state);
         }
 
-        var drawn = animation.Description.States.Values.SelectMany(frames => frames).Select(frame => frame.Frame).Distinct().Count();
-        var played = animation.Description.States.Values.Sum(frames => frames.Count);
-        drawn.Should().BeLessThan(played, "the neutral frame many states share is in the sheet once");
+        var drawn = animation.Description.States.Values.SelectMany(keys => keys).Select(key => key.Frame).Distinct().Count();
+        drawn.Should().Be(Enum.GetValues<LookPose>().Length, "every pose is used and is in the sheet once");
+        (animation.Width, animation.Height).Should().Be((3 * Edge, 3 * Edge), "a small sheet is read quickly on a phone");
         using var still = SKBitmap.Decode(animation.Still);
         still.Width.Should().Be(Edge);
         still.GetPixel(0, 0).Alpha.Should().Be(0);
+    }
+
+    [Fact]
+    public void Every_motion_is_many_small_steps_the_player_can_carry_the_head_through()
+    {
+        foreach (var state in BotLookStates.All)
+        {
+            var moves = LookAnimator.Moves(state);
+
+            moves.Count.Should().BeLessThanOrEqualTo(
+                DeploymentPolicy.HostedMaxLookFramesPerState,
+                "{0} must play whole on the hosted service",
+                state);
+            moves.Should().OnlyContain(move => move.Milliseconds >= SpriteSheetRules.MinimumFrameMilliseconds);
+            moves.Should().OnlyContain(
+                move => Math.Abs(move.Turn) <= 5 && Math.Abs(move.X) <= 0.05f && Math.Abs(move.Y) <= 0.05f,
+                "{0} is a person moving their head, not a picture thrown about",
+                state);
+        }
+
+        LookAnimator.Moves(BotLookStates.Thinking).Select(move => move.Pose).Should()
+            .Contain([LookPose.Think, LookPose.Tap], "thinking taps a finger on the chin");
+        LookAnimator.Moves(BotLookStates.Talking).Select(move => move.Milliseconds).Distinct().Count()
+            .Should().BeGreaterThan(4, "speech has an uneven beat");
     }
 
     [Fact]
@@ -229,10 +252,11 @@ public sealed class LookPipelineTests
         var animation = LookAnimator.Compose(poses, 12, 8 * 1024 * 1024)!;
 
         poses.CutOut.Should().Be(flatBackground);
+        SpriteSheetRules.Validate(animation.Description, animation.Width, animation.Height, 12, Edge).Refusal.Should().BeNull();
+        (animation.Width, animation.Height).Should().Be((Edge, Edge), "one picture is one pose");
         foreach (var state in BotLookStates.All.Where(state => state != BotLookStates.Rest))
         {
-            animation.Description.States[state].Select(frame => frame.Frame).Distinct().Count()
-                .Should().BeGreaterThan(1, "{0} must move even with one picture", state);
+            Places(animation.Description.States[state]).Should().BeGreaterThan(1, "{0} must move even with one picture", state);
         }
 
         if (!flatBackground)
@@ -240,7 +264,37 @@ public sealed class LookPipelineTests
             using var sheet = SKBitmap.Decode(animation.Sheet);
             sheet.GetPixel(0, 0).Alpha.Should().Be(255, "a picture that kept its background always fills its frame");
             sheet.GetPixel(Edge - 1, Edge - 1).Alpha.Should().Be(255);
+
+            // Set from the middle of its bottom edge, the picture must still cover its whole frame in every key.
+            foreach (var key in animation.Description.States.Values.SelectMany(keys => keys))
+            {
+                key.Turn.Should().Be(0, "a picture with a background cannot turn inside its square");
+                (key.Y, key.Zoom - 1 - key.Y).Should().Match<(float Below, float Above)>(
+                    slack => slack.Below >= 0 && slack.Above >= -0.0001f,
+                    "the picture reaches the top and the bottom of the frame");
+                ((key.Zoom - 1) / 2).Should().BeGreaterThanOrEqualTo(Math.Abs(key.X) - 0.0001f, "and both sides");
+            }
         }
+    }
+
+    [Fact]
+    public void A_pose_drawn_a_little_off_is_set_over_the_neutral_pose()
+    {
+        // The thinking pose has a hand raised at one side, which pulls where its footing is found.
+        var read = PoseSheet.Read(Sheet(decorate: canvas =>
+        {
+            var area = SKRect.Create(0, 341.33f, 341.33f, 341.33f);
+            Fill(canvas, new SKRect(area.MidX + 9 + 95, area.Top + 150, area.MidX + 9 + 140, area.Bottom), jacket);
+        }), Edge, sheetKey);
+
+        using var poses = read.Poses!;
+
+        var neutral = poses.For(LookPose.Neutral);
+        var thinking = poses.For(LookPose.Think);
+        HeadMiddle(thinking).Should().BeApproximately(
+            HeadMiddle(neutral),
+            2,
+            "the face lies over the neutral face, so one pose fades into the other without a double edge");
     }
 
     #endregion
@@ -256,6 +310,7 @@ public sealed class LookPipelineTests
         var fromWords = LookPrompts.PoseSheet("A teddy bear", false, key);
 
         fromPicture.Should().Contain("attached picture").And.Contain("3 by 3 grid").And.Contain(key.Hex);
+        fromWords.Should().Contain("finger resting on the chin").And.Contain("finger lifted a little off the chin");
         fromWords.Should().Contain("one character: A teddy bear.").And.Contain("headshot").And.Contain("show all of it");
         LookPrompts.Picture("A secretary", key).Should().Contain("A secretary.").And.Contain("headshot").And.Contain("flat");
     }
@@ -346,6 +401,31 @@ public sealed class LookPipelineTests
         }
 
         bitmap.Pixels = pixels;
+    }
+
+    // How many different places and poses a state's keys hold: more than one means it moves.
+    private static int Places(IReadOnlyList<SpriteFrame> keys) =>
+        keys.Select(key => (key.Frame, key.X, key.Y, key.Turn, key.Zoom)).Distinct().Count();
+
+    // The middle of the face, across: the mean column of its skin.
+    private static double HeadMiddle(SKBitmap frame)
+    {
+        double sum = 0;
+        var count = 0;
+        for (var y = 0; y < frame.Height; y++)
+        {
+            for (var x = 0; x < frame.Width; x++)
+            {
+                var colour = frame.GetPixel(x, y);
+                if (colour.Alpha >= 128 && Math.Abs(colour.Red - skin.Red) < 24 && Math.Abs(colour.Blue - skin.Blue) < 24)
+                {
+                    sum += x;
+                    count++;
+                }
+            }
+        }
+
+        return sum / count;
     }
 
     private static double Footing(SKBitmap frame)
