@@ -4265,7 +4265,7 @@ async function checkModelPicker(page, width, theme, { button, model, click, capt
     await rowOf('Sample batch 007', secondConnectionName).waitFor({ state: 'visible' });
     assert.equal(await heading('Favorites').count(), 0, 'Favorites are hidden while searching.');
     await capture('conversation-model-picker-search');
-    await typeInto(page, search, 'no-such-model');
+    await fillInto(page, search, 'no-such-model');
     await page.getByText('No model matches', { exact: false }).first().waitFor({ state: 'attached', timeout: 10000 });
     const clear = named('Clear the search');
     await clear.waitFor({ state: 'visible' });
@@ -4398,7 +4398,7 @@ async function checkBotEditorModelPicker(page, width, theme, fixture) {
 
     // The next screen is reached by history, which a dirty editor answers with a prompt, so the scene ends once the save
     // is read back and the bar of unsaved changes has gone.
-    await page.getByRole('button', { name: /^Save changes/ }).waitFor({ state: 'hidden', timeout: 15000 });
+    await page.getByRole('button', { name: /^(?:Save changes|Saving)/ }).waitFor({ state: 'hidden', timeout: 15000 });
 }
 
 async function checkConversationSearch(page, width) {
