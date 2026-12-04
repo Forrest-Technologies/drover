@@ -1036,7 +1036,7 @@ try {
                     body = { available: true, connected: talkingAvatarConnected };
                 }
                 else if (address.endsWith('/voice/talking-avatar/key')) {
-                    if (method === 'PUT' && route.request().postDataJSON().apiKey !== 'sample-accepted-key') {
+                    if (method === 'PUT' && route.request().postDataJSON().apiKey !== 'sample-accepted-avatar-key') {
                         await route.fulfill({ status: 400, json: { title: 'Talking Avatar rejected the API key. Check it in your Talking Avatar account.' } });
                         return;
                     }
@@ -2063,12 +2063,18 @@ try {
                     await key.scrollIntoViewIfNeeded();
                     await page.screenshot({ path: path.join(pictures, `talking-avatar-disconnected-${width}-${theme}.png`) });
                     await key.fill('sample-rejected-key');
+                    await connect.and(page.getByRole('button', { disabled: false })).waitFor({ state: 'visible' });
+                    await focusSettled(page);
                     await connect.press('Enter');
                     await waitForShown(page, 'Talking Avatar rejected the API key. Check it in your Talking Avatar account.');
                     await page.screenshot({ path: path.join(pictures, `talking-avatar-error-${width}-${theme}.png`) });
 
-                    await key.fill('sample-accepted-key');
-                    await connect.press('Enter');
+                    await key.fill('sample-accepted-avatar-key');
+                    await focusSettled(page);
+                    const saving = page.waitForRequest(request => request.method() === 'PUT'
+                        && new URL(request.url()).pathname.endsWith('/voice/talking-avatar/key'));
+                    await key.press('Enter');
+                    assert.equal((await saving).postDataJSON().apiKey, 'sample-accepted-avatar-key');
                     const disconnect = page.getByRole('button', { name: 'Disconnect Talking Avatar', exact: true });
                     await disconnect.waitFor({ state: 'visible' });
                     assert.equal(await key.inputValue(), '');

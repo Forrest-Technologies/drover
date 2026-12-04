@@ -69,13 +69,8 @@ internal sealed class AvatarConnectionView : Grid
             }
         });
         key.RegisterPropertyChangedCallback(Field.ValueProperty, (_, _) => Show());
-        save.Click += async (_, _) =>
-        {
-            if (await model.Save(key.Value))
-            {
-                key.Value = string.Empty;
-            }
-        };
+        save.Click += async (_, _) => await SaveKey();
+        key.Submitted += async (_, _) => await SaveKey();
         retry.Click += async (_, _) => await model.Load();
         disconnect.Click += async (_, _) => await model.Disconnect();
         model.PropertyChanged += (_, _) => Show();
@@ -85,6 +80,15 @@ internal sealed class AvatarConnectionView : Grid
     #endregion
 
     #region Private Methods
+
+    private async Task SaveKey()
+    {
+        var value = key.ReadValue();
+        if (!string.IsNullOrWhiteSpace(value) && await model.Save(value))
+        {
+            key.Value = string.Empty;
+        }
+    }
 
     private void Show()
     {
