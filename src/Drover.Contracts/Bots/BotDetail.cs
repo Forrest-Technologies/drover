@@ -27,7 +27,14 @@ public sealed record BotDetail(
     bool HandleChosen = false,
     bool AcceptsBotRequests = true,
     bool SuggestRules = true,
-    bool InitiativeAllowed = true);
+    bool InitiativeAllowed = true,
+    BotVoiceBody? Voice = null);
+
+/// <summary>
+/// The model and voice that read a bot's replies aloud and that hold a live call with it. A slot left null follows
+/// the space's voice settings.
+/// </summary>
+public sealed record BotVoiceBody(VoiceChoiceBody? Speak, VoiceChoiceBody? Live);
 
 /// <summary>A bot's picture and animated sheet: a file, a short symbol, or neither. With neither, the bot's drawn character is shown.</summary>
 public sealed record BotAvatarBody(

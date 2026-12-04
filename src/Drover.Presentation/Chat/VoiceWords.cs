@@ -181,6 +181,39 @@ public static class VoiceWords
 
     #endregion
 
+    #region A Bot's Voice
+
+    public const string BotVoiceNote = "How this bot sounds when its replies are read aloud and on a live call. Left on the space's voice, it follows the space's voice settings.";
+
+    public const string SpaceVoiceSettings = "Voice settings of the space";
+
+    public const string BotVoiceLoading = "Loading the voice choices.";
+
+    public const string BotVoiceNotLoaded = "The voice choices could not be loaded.";
+
+    public const string ReadAloudVoice = "Voice for reading aloud";
+
+    public const string LiveCallVoice = "Voice for live calls";
+
+    /// <summary>The choice that leaves a slot to the space, with what the space uses now.</summary>
+    public static string SpaceVoice(VoiceSelection? selection) =>
+        selection is null ? "Space voice" : $"Space voice: {selection.Model}";
+
+    /// <summary>A model of a connection in a bot's voice picker.</summary>
+    public static string BotChoice(VoiceSourceResponse source) => $"{source.ConnectionName}: {Source(source)}";
+
+    /// <summary>The Voice section of the bot editor while it is closed.</summary>
+    public static string BotSummary(VoiceChoiceBody? speaks, VoiceChoiceBody? calls) =>
+        (speaks, calls) switch
+        {
+            (null, null) => "The space's voice",
+            ({ } own, null) => $"Reads aloud with {own.Model}",
+            (null, { } own) => $"Calls with {own.Model}",
+            ({ } reads, { } call) => $"Reads aloud with {reads.Model} · calls with {call.Model}",
+        };
+
+    #endregion
+
     #region Failures
 
     /// <summary>

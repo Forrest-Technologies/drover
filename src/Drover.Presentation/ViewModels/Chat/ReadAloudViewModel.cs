@@ -69,7 +69,9 @@ public sealed class ReadAloudViewModel : ObservableObject, IDisposable
     public Task Press(string key, SpeakRequest speak) =>
         Play(key, (space, cancellation) => api.Speak(space, speak with { Format = ClipPlayback.Format }, cancellation));
 
-    public Task PressLiveSample(string key) => Play(key, api.SampleLive);
+    /// <summary>Plays a sample of the space's live voice, or of <paramref name="choice"/>, or stops it.</summary>
+    public Task PressLiveSample(string key, LiveSampleRequest? choice = null) =>
+        Play(key, (space, cancellation) => api.SampleLive(space, choice, cancellation));
 
     /// <summary>Stops whatever is being read.</summary>
     public void Stop()

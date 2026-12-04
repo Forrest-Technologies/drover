@@ -3153,8 +3153,17 @@ async function checkQuietRoutine(page, width, theme) {
     await page.goto(`${origin}/bots/${botId}`);
     await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
     const routines = page.getByRole('button', { name: 'Routines, 1 routine', exact: true });
-    await clickOnCanvas(page, routines);
-    await page.getByText('and finished quietly', { exact: false }).waitFor({ state: 'visible', timeout: 8000 });
+    // Clear of the phone's tab bar, which a click near the bottom edge would land on instead.
+    const header = await showOnCanvas(page, routines, 120);
+    await page.mouse.click(header.x + header.width / 2, header.y + header.height / 2);
+    // The header can still sit low in the window, so the routine it opens is scrolled onto the canvas.
+    const result = page.getByText('and finished quietly', { exact: false });
+    for (let index = 0; index < 6 && !await result.isVisible(); index++) {
+        await page.mouse.move(width / 2, 700);
+        await page.mouse.wheel(0, 250);
+        await page.waitForTimeout(400);
+    }
+    await result.waitFor({ state: 'visible', timeout: 8000 });
     await page.mouse.move(width / 2, 700);
     await page.mouse.wheel(0, 325);
     await page.waitForTimeout(450);

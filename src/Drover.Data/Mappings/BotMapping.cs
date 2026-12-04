@@ -20,6 +20,7 @@ public sealed class BotMapping : IEntityTypeConfiguration<Bot>
         builder.Property(bot => bot.ModelSettings).HasJsonRecord();
         builder.Property(bot => bot.MemorySettings).HasJsonRecord();
         builder.Property(bot => bot.SandboxSettings).HasJsonRecord();
+        builder.Property(bot => bot.Voice).HasJsonRecord(defaultSql: null);
         builder.Property(bot => bot.BuildLimits).HasJsonRecord();
         builder.Property(bot => bot.RunLimits).HasJsonRecord();
         builder.HasEnumColumn(bot => bot.SandboxPolicy);

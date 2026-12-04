@@ -49,6 +49,9 @@ public sealed class Bot : ISpaceOwned
 
     public SandboxSettings SandboxSettings { get; set; } = new();
 
+    /// <summary>The bot's own voice, or null where it speaks as its space's voice settings say.</summary>
+    public BotVoice? Voice { get; set; }
+
     public BotStatus Status { get; set; } = BotStatus.Active;
 
     public int Depth { get; set; }
