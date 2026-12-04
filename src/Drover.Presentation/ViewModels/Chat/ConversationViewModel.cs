@@ -2109,7 +2109,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
             return card;
         }
 
-        var made = new OutreachCardViewModel(api, SpaceId, threadId, messageId, stored, logger);
+        var made = new OutreachCardViewModel(api, SpaceId, Bot.Id, threadId, messageId, stored, logger);
         outreachCards[messageId] = made;
         return made;
     }

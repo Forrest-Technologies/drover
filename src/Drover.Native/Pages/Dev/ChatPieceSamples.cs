@@ -475,7 +475,7 @@ public static class ChatPieceSamples
         string? problem = null)
     {
         var row = new OutreachRow();
-        row.Show(OutreachCardViewModel.Sample(phase, kind, feedback, draftThreadId, problem));
+        row.Show(OutreachCardViewModel.Sample(phase, kind, feedback, sampleLead, draftThreadId, problem));
         var sample = new StackPanel { Spacing = Tokens.Number("DvSpace2") };
         sample.Children.Add(Styles.Text(words));
         sample.Children.Add(row);

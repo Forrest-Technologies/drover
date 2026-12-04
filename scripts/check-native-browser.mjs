@@ -33,13 +33,17 @@ const previewBasePolicy = [...previewPolicyBlock.matchAll(/"([^"\n]*)"/g)].map(m
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.manifest': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ttf': 'font/ttf' };
 const server = http.createServer(async (request, response) => {
     const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
-    if (pathname === `/api/spaces/${spaceId}/runs/${approvalRunId}/events`) {
+    const outreachApproval = pathname === `/api/spaces/${spaceId}/runs/${outreachRunId}/events`;
+    if (outreachApproval || pathname === `/api/spaces/${spaceId}/runs/${approvalRunId}/events`) {
         response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
         response.flushHeaders();
         const after = Number(request.headers['last-event-id'] ?? 0);
-        sendApprovalEvents(response, [...approvalInitialEvents, ...approvalAnswerEvents].filter(event => event.seq > after));
-        approvalStreams.add(response);
-        response.on('close', () => approvalStreams.delete(response));
+        const events = outreachApproval ? outreachApprovalEvents : [...approvalInitialEvents, ...approvalAnswerEvents];
+        sendApprovalEvents(response, events.filter(event => event.seq > after));
+        if (!outreachApproval) {
+            approvalStreams.add(response);
+            response.on('close', () => approvalStreams.delete(response));
+        }
         return;
     }
     const relative = pathname.replace(/^\//, '');
@@ -251,6 +255,10 @@ const reactionMessages = [
 ];
 // Messages a bot wrote on its own, as the server lists them: each carries what the person has said about it.
 const outreachDraftThreadId = '0196f1a0-0000-7000-8000-0000000000f9';
+const outreachRunId = '0196f1a0-0000-7000-8000-0000000000fa';
+const outreachDraft = {
+    ...sideLinkThread, id: outreachDraftThreadId, title: 'Sample approval side chat', activeRunId: outreachRunId,
+};
 const outreachMessages = [
     {
         id: '0196f1a0-0000-7000-8000-0000000000f1', threadId: thread.id, position: 1, role: 'assistant',
@@ -456,6 +464,11 @@ const approvalInitialEvents = [
         }),
     ]),
 ];
+const outreachApprovalEvents = approvalInitialEvents.slice(0, 3).map(event => ({ ...event, runId: outreachRunId }));
+const outreachApprovalMessage = {
+    ...approvalMessages.at(-1), threadId: outreachDraftThreadId, position: 1, runId: outreachRunId,
+    parts: [{ kind: 'text', text: 'Sample command awaiting approval.' }, approvalMessages.at(-1).parts[1]],
+};
 let approvalDecisions = [];
 let approvalAnswerEvents = [];
 const approvalStreams = new Set();
@@ -1106,6 +1119,7 @@ try {
                     body = current === 'conversation-links' ? [thread, sideLinkThread] : [thread];
                 }
                 else if (address.endsWith(`/threads/${sideLinkThread.id}`)) { body = sideLinkThread; }
+                else if (address.endsWith(`/threads/${outreachDraftThreadId}`)) { body = outreachDraft; }
                 else if (address.endsWith('/main-thread') || address.endsWith(`/threads/${thread.id}`)) {
                     body = current === 'conversation-approval' ? { ...thread, activeRunId: approvalRunId } : thread;
                 }
@@ -1328,6 +1342,14 @@ try {
                     await route.continue();
                     return;
                 }
+                else if (address.endsWith(`/runs/${outreachRunId}`)) {
+                    body = { ...approvalRun, id: outreachRunId, rootRunId: outreachRunId,
+                        threadId: outreachDraftThreadId, lastEventSeq: outreachApprovalEvents.length };
+                }
+                else if (address.endsWith(`/runs/${outreachRunId}/events`)) {
+                    await route.continue();
+                    return;
+                }
                 else if (/^\/api\/spaces\/[^/]+\/tool-calls\/[^/]+\/decision$/.test(address) && route.request().method() === 'POST') {
                     approvalDecisions.push({
                         toolCallId: address.split('/')[5],
@@ -1431,8 +1453,9 @@ try {
                             ? (unusableRegenerateRequests > 0 ? unusableMessages.slice(0, 3) : unusableMessages)
                             : current === 'conversation-search' ? searchMessages
                                 : current === 'conversation-approval' ? approvalMessages
-                                : current === 'conversation-outreach'
-                                    ? outreachMessages.map(message => ({ ...message, outreach: outreachStored.get(message.id) ?? message.outreach }))
+                                : address.endsWith(`/threads/${outreachDraftThreadId}/messages`) ? [outreachApprovalMessage]
+                                    : current === 'conversation-outreach'
+                                        ? outreachMessages.map(message => ({ ...message, outreach: outreachStored.get(message.id) ?? message.outreach }))
                                 : current === 'conversation-reactions'
                                     ? reactionMessages.map(message => ({ ...message, reactions: reactionState.get(message.id) ?? [] }))
                                     : messages;
@@ -2014,7 +2037,8 @@ try {
                     assert.equal(await labels.count(), 3, 'Each message the bot wrote on its own carries the small label.');
                     assert.equal(await page.getByRole('button', { name: 'Stop reminding me about this topic', exact: true }).count(), 1,
                         'Only the open loop offers to stop reminding.');
-                    await page.getByRole('link', { name: 'Open the draft', exact: true }).waitFor({ state: 'attached', timeout: 10000 });
+                    const reviewApproval = page.getByRole('link', { name: 'Review approval in side chat', exact: true });
+                    await reviewApproval.waitFor({ state: 'visible', timeout: 10000 });
                     await page.screenshot({ path: path.join(pictures, `conversation-outreach-open-${width}-${theme}.png`) });
                     await page.getByRole('button', { name: 'Ask for fewer messages like this', exact: true }).first().dispatchEvent('click');
                     await page.getByRole('button', { name: 'Less of this, chosen. Press to take it back', exact: true })
@@ -2026,6 +2050,15 @@ try {
                     assert.equal(outreachAnswers[0].sent.feedback, 'less_of_this');
                     assert.equal(outreachAnswers[1].sent.stopReminding, false);
                     await page.screenshot({ path: path.join(pictures, `conversation-outreach-answered-${width}-${theme}.png`) });
+                    const decisionsBeforeReview = approvalDecisions.length;
+                    await reviewApproval.click({ timeout: 10000 });
+                    await page.waitForURL(`${origin}/talk/${botId}/side/${outreachDraftThreadId}`, { timeout: 10000 });
+                    await page.getByRole('button', { name: 'Approve', exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+                    assert.equal(approvalDecisions.length, decisionsBeforeReview, 'Opening a side chat does not approve the tool call.');
+                    await page.screenshot({ path: path.join(pictures, `conversation-outreach-review-${width}-${theme}.png`) });
+                    await page.goBack();
+                    await page.waitForURL(`${origin}/talk/${botId}`, { timeout: 10000 });
+                    await reviewApproval.waitFor({ state: 'visible', timeout: 10000 });
                 }
                 if (name === 'rule-checks-loading') {
                     await waitForShown(page, 'Loading rule checks.');

@@ -37,6 +37,8 @@ public sealed class OutreachCardViewModel : ObservableObject
     /// <summary>The kind of message that carries a prepared draft.</summary>
     public const string DraftReadyKind = "draft_ready";
 
+    public const string ReviewApprovalLabel = "Review approval in side chat";
+
     /// <summary>The answer a person gives when a message was worth it.</summary>
     public const string UsefulAnswer = "useful";
 
@@ -58,6 +60,8 @@ public sealed class OutreachCardViewModel : ObservableObject
 
     private readonly Guid spaceId;
 
+    private readonly Guid botId;
+
     private readonly Guid threadId;
 
     private readonly Guid messageId;
@@ -75,11 +79,12 @@ public sealed class OutreachCardViewModel : ObservableObject
     #region Constructors
 
     public OutreachCardViewModel(
-        DroverApi api, Guid spaceId, Guid threadId, Guid messageId, OutreachResponse stored, ILogger logger)
+        DroverApi api, Guid spaceId, Guid botId, Guid threadId, Guid messageId, OutreachResponse stored, ILogger logger)
     {
         this.api = api;
         this.logger = logger;
         this.spaceId = spaceId;
+        this.botId = botId;
         this.threadId = threadId;
         this.messageId = messageId;
         Kind = stored.Kind;
@@ -88,11 +93,13 @@ public sealed class OutreachCardViewModel : ObservableObject
         feedback = stored.Feedback;
     }
 
-    private OutreachCardViewModel(OutreachPhase phase, string kind, string? feedback, Guid? draftThreadId, string? problem)
+    private OutreachCardViewModel(
+        OutreachPhase phase, string kind, string? feedback, Guid botId, Guid? draftThreadId, string? problem)
     {
         this.phase = phase;
         Kind = kind;
         this.feedback = feedback;
+        this.botId = botId;
         DraftThreadId = draftThreadId;
         this.problem = problem;
     }
@@ -119,10 +126,8 @@ public sealed class OutreachCardViewModel : ObservableObject
 
     public string StopRemindingLabel => "Stop reminding me about this";
 
-    public string OpenDraftLabel => "Open the draft";
-
     /// <summary>Where the approval card for a prepared draft opens.</summary>
-    public string? DraftAddress => DraftThreadId is { } draft ? Addresses.Conversation(draft) : null;
+    public string? DraftAddress => DraftThreadId is { } draft ? Addresses.SideChat(botId, draft) : null;
 
     public bool ShowsOpenDraft => DraftThreadId is not null && phase is not (OutreachPhase.PutDown or OutreachPhase.Muted);
 
@@ -177,9 +182,10 @@ public sealed class OutreachCardViewModel : ObservableObject
         OutreachPhase phase,
         string kind,
         string? feedback = null,
+        Guid botId = default,
         Guid? draftThreadId = null,
         string? problem = null) =>
-        new(phase, kind, feedback, draftThreadId, problem);
+        new(phase, kind, feedback, botId, draftThreadId, problem);
 
     /// <summary>
     /// Shows what the server stored. A cached message cannot take back a decision or replace an answer that is on its
