@@ -108,14 +108,18 @@ public static class BotLookStates
     #endregion
 }
 
-/// <summary>The frame size and the frames of every state in one sprite sheet.</summary>
+/// <summary>The frame size and the keys of every state's motion in one sprite sheet.</summary>
 public sealed record SpriteSheetBody(
     int FrameWidth,
     int FrameHeight,
     IReadOnlyDictionary<string, IReadOnlyList<SpriteFrameBody>> States);
 
-/// <summary>One frame of a sprite sheet, by its place in the grid, and how long it shows.</summary>
-public sealed record SpriteFrameBody(int Frame, int Milliseconds);
+/// <summary>
+/// One key of a state's motion: the pose shown, by its place in the grid, where the character is, and how long it
+/// takes to reach the next key. X and Y are shares of the frame's edge, Y growing downward. Turn is in degrees about
+/// the middle of the frame's bottom edge. A zoom of 1, or one left out, is the pose at its own size.
+/// </summary>
+public sealed record SpriteFrameBody(int Frame, int Milliseconds, float X = 0, float Y = 0, float Turn = 0, float Zoom = 1);
 
 /// <summary>
 /// Asks the server to make an animated look. With a picture, the look is that picture's character: one returned by

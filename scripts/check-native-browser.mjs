@@ -11,6 +11,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const published = path.resolve(process.argv[2] ?? 'artifacts/native/wwwroot');
@@ -87,14 +88,26 @@ const sheetFileId = '0196f1a0-0000-7000-8000-0000000000c1';
 // How many times the client has read a bot's picture or sheet through its own requests.
 let lookPictureReads = 0;
 const lookPictureFileId = '0196f1a0-0000-7000-8000-0000000000c2';
+// The sample look: four poses in one sheet, two across, each one flat colour, so the colour a head is drawn in says
+// which pose it shows. Every state holds one pose but Talking, which goes from one pose to another and back.
+const lookStates = [
+    'Rest', 'Thinking', 'Writing', 'Tool', 'Waiting', 'Idle', 'Failed',
+    'Talking', 'Yes', 'No', 'Excited', 'Curious', 'Sorry',
+];
+const lookStateWords = {
+    Rest: '', Thinking: ', thinking', Writing: ', writing', Tool: ', running a tool', Waiting: ', waiting', Idle: ', idle',
+    Failed: ', failed', Talking: ', talking', Yes: ', nodding', No: ', shaking its head', Excited: ', excited',
+    Curious: ', curious', Sorry: ', sorry',
+};
+const sheetColours = [[200, 40, 40], [40, 160, 60], [40, 80, 200], [220, 180, 40]];
 const sampleSheet = {
     frameWidth: 16,
     frameHeight: 16,
-    states: Object.fromEntries([
-        'Rest', 'Thinking', 'Writing', 'Tool', 'Waiting', 'Idle', 'Failed',
-        'Talking', 'Yes', 'No', 'Excited', 'Curious', 'Sorry',
-    ].map(state => [state, [{ frame: 0, milliseconds: 500 }]])),
+    states: Object.fromEntries(lookStates.map((state, index) => [state, state === 'Talking'
+        ? [{ frame: 3, milliseconds: 400 }, { frame: 0, milliseconds: 400 }]
+        : [{ frame: index % 4, milliseconds: 500 }]])),
 };
+const sampleSheetPng = flatSheetPng(sheetColours, 16);
 const connectionId = '0196f1a0-0000-7000-8000-000000000003';
 const modelSignInAttemptId = '0196f1a0-0000-7000-8000-000000000073';
 const fastConnectionId = '0196f1a0-0000-7000-8000-000000000013';
@@ -1070,7 +1083,8 @@ try {
                 }
                 else if (address.endsWith(`/files/${sheetFileId}`) || address.endsWith(`/files/${lookPictureFileId}`)) {
                     lookPictureReads++;
-                    await route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(samplePng, 'base64') });
+                    const picture = address.endsWith(`/files/${sheetFileId}`) ? sampleSheetPng : Buffer.from(samplePng, 'base64');
+                    await route.fulfill({ status: 200, contentType: 'image/png', body: picture });
                     return;
                 }
                 else if (address.endsWith(`/files/${sampleFile.id}/native-preview`)) {
@@ -1581,6 +1595,46 @@ try {
                     }
                     assert(lookPictureReads > 0, 'the client reads the sheet itself, as it must on a device');
                     await new Promise(resolve => setTimeout(resolve, 500));
+                    // Each state's head is drawn from its own pose, wherever that pose is in the sheet.
+                    for (const state of lookStates) {
+                        const drawn = await lookHeadColour(page, state);
+                        const pose = sheetColours[sampleSheet.states[state][0].frame];
+                        if (!nearColour(drawn, pose)) {
+                            await page.screenshot({ path: path.join(pictures, `${name}-failed-${width}-${theme}.png`) });
+                            await fs.writeFile(path.join(pictures, `${name}-failed-${width}-${theme}.txt`),
+                                await page.locator('body').ariaSnapshot());
+                        }
+                        assert(nearColour(drawn, pose),
+                            `${state} at ${width}px in ${theme} is drawn as rgb(${drawn}), not its own pose rgb(${pose})`);
+                    }
+                    if (theme === 'dark') {
+                        // With motion wanted, one pose becomes the next: between the two poses of Talking the head is
+                        // drawn in colours that are neither, which a head that swapped pictures never is.
+                        await page.emulateMedia({ reducedMotion: 'no-preference' });
+                        await page.reload();
+                        await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+                        await page.getByRole('button', { name: 'Play Talking again', exact: true }).waitFor({ state: 'attached' });
+                        const [from, to] = sampleSheet.states.Talking.map(key => sheetColours[key.frame]);
+                        const seen = [];
+                        const movingDeadline = Date.now() + 15000;
+                        while (Date.now() < movingDeadline
+                            && !(seen.some(colour => !nearColour(colour, from) && !nearColour(colour, to)) && seen.length >= 12)) {
+                            seen.push(await lookHeadColour(page, 'Talking'));
+                        }
+                        const between = seen.filter(colour => !nearColour(colour, from) && !nearColour(colour, to));
+                        assert(between.length > 0,
+                            `Talking at ${width}px never showed one pose becoming the other: ${seen.map(colour => `rgb(${colour})`).join(' ')}`);
+                        for (const colour of between) {
+                            assert(colour.every((channel, index) =>
+                                channel >= Math.min(from[index], to[index]) - 12 && channel <= Math.max(from[index], to[index]) + 12),
+                                `Talking at ${width}px drew rgb(${colour}), which is not between its two poses`);
+                        }
+                        await page.emulateMedia({ reducedMotion: 'reduce' });
+                        await page.reload();
+                        await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+                        await page.getByRole('button', { name: 'Play Talking again', exact: true }).waitFor({ state: 'attached' });
+                        await new Promise(resolve => setTimeout(resolve, 1000));
+                    }
                 }
                 if (['bot-look-ready', 'bot-look-chooser', 'bot-look-missing', 'bot-look-blocked'].includes(name)) {
                     try {
@@ -2315,6 +2369,75 @@ try {
 }
 
 // Browser Back and closing the tab both ask before unsaved edits are dropped, and neither asks once there are none.
+// A PNG of flat squares, two across, one for each colour: the sample animation sheet.
+function flatSheetPng(colours, cell) {
+    const across = 2;
+    const [width, height] = [across * cell, Math.ceil(colours.length / across) * cell];
+    const rows = Buffer.alloc(height * (1 + (width * 4)));
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            const colour = colours[(Math.floor(y / cell) * across) + Math.floor(x / cell)];
+            rows.set([...colour, 255], (y * (1 + (width * 4))) + 1 + (x * 4));
+        }
+    }
+    const crcTable = Array.from({ length: 256 }, (_, n) => {
+        let c = n;
+        for (let k = 0; k < 8; k++) { c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; }
+        return c >>> 0;
+    });
+    const chunk = (type, data) => {
+        const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+        let crc = 0xffffffff;
+        for (const byte of body) { crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8); }
+        const [length, check] = [Buffer.alloc(4), Buffer.alloc(4)];
+        length.writeUInt32BE(data.length);
+        check.writeUInt32BE((crc ^ 0xffffffff) >>> 0);
+        return Buffer.concat([length, body, check]);
+    };
+    const header = Buffer.alloc(13);
+    header.writeUInt32BE(width, 0);
+    header.writeUInt32BE(height, 4);
+    header.set([8, 6, 0, 0, 0], 8);
+    return Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        chunk('IHDR', header), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0)),
+    ]);
+}
+
+// The colour drawn at the middle of a state's head in the Look card's preview, read from the canvas itself. The head
+// is named by its state in the card, and by the bot and its state once its sheet is read.
+async function lookHeadColour(page, state) {
+    const head = page.getByRole('img', { name: new RegExp(`^${state}, \\d+ frames?$|animated look${lookStateWords[state]}$`) }).first();
+    await head.waitFor({ state: 'attached', timeout: 10000 });
+    // The canvas is scrolled by the wheel, as a person scrolls it. Scrolling the element itself would move only its
+    // box in the tree beside the canvas, and the box would no longer stand where the head is drawn.
+    const view = page.viewportSize();
+    let box = await head.boundingBox();
+    for (let tries = 0; box && tries < 6 && (box.y < 0 || box.y + box.height > view.height); tries++) {
+        await page.mouse.move(view.width / 2, view.height / 2);
+        await page.mouse.wheel(0, box.y + (box.height / 2) - (view.height / 2));
+        await page.waitForTimeout(400);
+        box = await head.boundingBox();
+    }
+    assert(box && box.y >= 0 && box.y + box.height <= view.height, `the ${state} head is on the screen`);
+    const dot = await page.screenshot({
+        clip: { x: Math.floor(box.x + (box.width / 2)), y: Math.floor(box.y + (box.height / 2)), width: 1, height: 1 },
+    });
+    // One pixel of an 8 bit PNG: its data is a filter byte and then the pixel, and with no pixel beside it every
+    // filter leaves the pixel as it is.
+    let [at, data] = [8, []];
+    while (at < dot.length) {
+        const length = dot.readUInt32BE(at);
+        if (dot.toString('ascii', at + 4, at + 8) === 'IDAT') { data.push(dot.subarray(at + 8, at + 8 + length)); }
+        at += 12 + length;
+    }
+    return [...zlib.inflateSync(Buffer.concat(data)).subarray(1, 4)];
+}
+
+function nearColour(one, other) {
+    return one.every((channel, index) => Math.abs(channel - other[index]) <= 12);
+}
+
 // The accessible box of each composer button must stand where the button is drawn. The semantic tree and the canvas are
 // separate, so the check asks the canvas where the button is drawn: focusing a button draws its focus ring, and the
 // pixels that change between another, far away control being focused and the button being focused are the ring, found

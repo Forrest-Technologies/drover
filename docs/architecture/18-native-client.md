@@ -287,7 +287,7 @@ Every component of the retired web client has a control of the same name in `src
 | Control | Notes |
 | --- | --- |
 | `ArrowKeyZone` | Mark an item with `ArrowKeyZone.IsItem="True"`. Arrow keys, Home, End move among items |
-| `Avatar` | `BotName` (the web's `Name`; every element already has a `Name`), `Hue`, `Seed`, `Size`, `ImageUrl`, `SheetUrl`, `Sheet`, `State`. Drawn from `BotLook`, a picture, or the frames of a sprite sheet |
+| `Avatar` | `BotName` (the web's `Name`; every element already has a `Name`), `Hue`, `Seed`, `Size`, `ImageUrl`, `SheetUrl`, `Sheet`, `State`. Drawn from `BotLook`, a picture, or the poses of a sprite sheet moved through the keys of its state |
 | `Badge` | `Text`, `Kind`, `Wraps` |
 | `Button` | `Kind`, and everything a platform button has: `Content`, `Command`, `Click`, `IsEnabled` (the web's `Disabled`) |
 | `CodeBlock` | `Code`, `CodeLanguage` (the web's `Language`; every element already has a `Language`) |
@@ -342,12 +342,24 @@ bot on another device changes nothing: the card shows the job as it stands whene
 is on and `Stop`. A space makes one look at a time, so a second job waits its turn.
 
 One look is one drawing. The server asks the image model for a single picture of the character in nine poses on a
-flat key colour (neutral, blink, speaking, thinking, focused, happy, sad, curious, sleepy), with the bot's picture
-as the reference when the look starts from a picture. Asking for every pose in one picture is what keeps the face,
-clothes and style the same; one request for each frame gives a different character each time. The server then takes
-the key colour out, cuts the nine poses apart, checks each against the neutral pose and replaces one that differs,
-brings them to one size and position, and builds all thirteen states from the poses with small moves (a nod, a
-shake, a bob, a tilt). Every look therefore has a clear background and one character.
+flat key colour (neutral, blink, speaking, thinking with a finger on the chin, focused, happy, sad, curious, and the
+thinking pose again with the finger lifted), with the bot's picture as the reference when the look starts from a
+picture. Asking for every pose in one picture is what keeps the face, clothes and style the same; one request for
+each frame gives a different character each time. The server then takes the key colour out, cuts the nine poses
+apart, checks each against the neutral pose and replaces one that differs, brings them to one size and position, and
+moves each the few pixels it takes to lie over the neutral pose (`PoseSheet`), because the player fades one pose into
+the next and a pose that sits off shows as a double edge. Every look therefore has a clear background and one
+character.
+
+The sheet is those poses, each once, three across: 768 px square at the largest, so a phone reads it in one short
+request. The motion is not in the picture. `LookAnimator` writes each of the thirteen states as keys (`SpriteFrame`:
+the pose, where the head is as shares of the frame, the turn in degrees about the middle of the frame's bottom edge,
+the zoom, and how long the way to the next key takes), and the client moves the character through them. The motions
+are written to read as a person's: while thinking the eyes are up, a finger taps the chin twice and the head drifts
+from one side to the other; while writing the eyes follow a line across and back and glance up; while talking the
+mouth opens and closes on an uneven beat with the head stressing some words; yes is two nods, no is a shake that dies
+away. `SpriteSheetRules` refuses a key that would put the character out of its frame. A sheet stored before keys
+could move has none of the new numbers and plays with each pose becoming the next where it stands.
 
 A model that cannot keep a reference picture (`BotLookModel.KeepsPicture` is false) is never asked to copy one: a
 look from a picture then moves that picture, cut out when its background is flat, and the card says so before it
@@ -370,11 +382,22 @@ asks for a file and a device reaches the server only through that client; an ima
 never load it. A picture is read and decoded once, kept in a bounded `PictureShelf`, and shared by every head that
 shows it. A cut-out is drawn with nothing behind it; a picture with a background is a disc.
 
-`Avatar` plays the loop of its current state from the sheet. On a call the head shows `Talking` while the bot speaks;
-a sheet or a character without that state shows `Writing`. Each state has its own frames and timing; `Idle` plays
-once and holds its last frame, `Rest` holds one still frame, reduced motion shows one still frame per state, and
-below 24 px the avatar shows one still frame. The frame clock is in `AvatarCanvas.cs`, the file the interface rule
-allows to move.
+`Avatar` plays the motion of its current state. `SpriteSheetPlayer` (in `Drover.Presentation`, so it is tested without
+a screen) says for each moment which two poses the character is between, how far, and where its head is: from each
+key to the next the place, turn and zoom are carried along a curve eased at both ends, and the pose becomes the next
+one. A change of state does not start the new state's first key at once: the head moves there from wherever it is in
+220 ms. `AvatarSheetCanvas` draws that with Skia, as the character's own canvas is drawn: the pose it is leaving and
+the pose it is reaching are added in one layer, each at its share, so what the two have in common stays whole and only
+what differs changes, and the result is set from the middle of the frame's bottom edge. No image control is slid
+behind a clip to show one frame. The sheet is read once, kept as pixels, and shared by every head that shows it. Until it is read, and when it cannot be, the head shows the bot's
+picture or character and asks again later: a head is never an empty space. A read is given up only when no byte has
+come for 20 seconds, so a slow line that keeps sending is waited for.
+
+On a call the head shows `Talking` while the bot speaks; a sheet or a character without that state shows `Writing`.
+`Idle` and `Failed` play once and hold their last key, `Rest` is still, reduced motion shows one still key per state
+(the last key of a state that plays once, the first of any other), and below 24 px the avatar shows one still key. The
+clock is in `AvatarCanvas.cs`, the file the interface rule allows to move, ticks every 16 ms, and runs only while the
+player says the character moves.
 
 ### Rules a control follows
 

@@ -41,6 +41,41 @@ public sealed class SpriteSheetTests
         check.Refusal.Should().Contain("40 ms");
     }
 
+    [Theory]
+    [InlineData(0.3f, 0f, 0f, 1f)]
+    [InlineData(0f, -0.3f, 0f, 1f)]
+    [InlineData(0f, 0f, 25f, 1f)]
+    [InlineData(0f, 0f, 0f, 1.5f)]
+    [InlineData(0f, 0f, 0f, 0.5f)]
+    [InlineData(float.NaN, 0f, 0f, 1f)]
+    public void A_key_that_moves_the_character_out_of_its_frame_is_refused(float x, float y, float turn, float zoom)
+    {
+        var states = Running();
+        states[BotLookStates.Thinking] = [new SpriteFrame(1, 200, x, y, turn, zoom)];
+
+        var check = SpriteSheetRules.Validate(Sheet(states: states), 256, 128, 24, 512);
+
+        check.Sheet.Should().BeNull();
+        check.Refusal.Should().Contain("out of its frame");
+    }
+
+    [Fact]
+    public void A_key_keeps_where_it_puts_the_character_and_a_zoom_left_out_is_the_pose_at_its_own_size()
+    {
+        var states = Running();
+        states[BotLookStates.Thinking] =
+        [
+            new SpriteFrame(1, 200, 0.02f, -0.01f, 3, 1.02f),
+            new SpriteFrame(1, 200) with { Zoom = 0 },
+        ];
+
+        var kept = SpriteSheetRules.Validate(Sheet(states: states), 256, 128, 24, 512).Sheet!;
+
+        kept.FramesFor(BotLookStates.Thinking).Should().Equal(
+            new SpriteFrame(1, 200, 0.02f, -0.01f, 3, 1.02f),
+            new SpriteFrame(1, 200));
+    }
+
     [Fact]
     public void Expression_state_missing_from_a_sheet_falls_back_to_its_run_state()
     {

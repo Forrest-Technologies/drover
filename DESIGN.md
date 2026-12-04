@@ -92,7 +92,7 @@ Every bot is a head with a visor: one band of light where a face would be. The v
 
 - Built from parts stored as data: six heads, six visors, six tops, six marks, a tilt, and the hue. The same bot always gets the same character.
 - The visor is the state: dark at rest, a slow breath when thinking, steady when writing, a bright bar sweeping across when a tool runs, a pale red when failed. Each state is also said in words.
-- A bot may have an animated look instead: a sprite sheet with one short loop for each run state and the six expression states. Nothing loops while nothing happens. The idle loop plays once when the bot becomes idle and then holds a still frame. Below 24 px it shows one still frame. With reduced motion, each state shows one still frame and its name in words.
+- A bot may have an animated look instead: the character in a few poses, and a short piece of motion for each run state and the six expression states. Animated means the character moves as a person or a game character does: the head travels and settles, one expression becomes the next, a finger taps the chin while it thinks. It never means one picture replaced by another. Nothing loops while nothing happens. Idle and Failed play once and then hold still. Below 24 px it shows one still frame. With reduced motion, each state shows one still frame and its name in words.
 - Below 24 px the top and the mark drop out; the head and visor remain.
 - In a conversation the bot speaks from its character. Both sides speak in bubbles: a person's on the right in a tint of their intent, a bot's on the left on the card surface, under its head at 24 px and its name, and the head stands at 48 px in the conversation's header. In Night Yard a bot's words run the full width as a document beside its head at 48 px on a faceted plate, whose edge takes the live color only while that bot is thinking or writing.
 - The crew is how a person gets around. The first column is the bot hierarchy, each bot under the one that manages it, and choosing a bot opens its one main conversation. A person talks to a bot, not to a thread. A side chat with the same bot is the exception: it opens beside the main conversation and never replaces it. The conversation's running summary opens in that same place.
@@ -112,7 +112,7 @@ Four things move, because four things are states worth seeing:
 
 Durations 120, 220, and 420 ms, one easing curve. Motion stops when the work stops. With reduced motion set, each state has a static equivalent and nothing animates.
 
-A bot with an animated look plays the loop of its current state. Nothing loops while nothing happens, the idle loop plays once and then holds a still frame, and below 24 px it shows one still frame.
+A bot with an animated look plays the motion of its current state, and moves from one state into the next instead of jumping there. Every move is eased at both ends. Nothing loops while nothing happens, Idle and Failed play once and then hold a still frame, and below 24 px it shows one still frame.
 
 ### The live edge
 

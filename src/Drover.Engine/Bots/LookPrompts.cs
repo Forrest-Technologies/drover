@@ -48,19 +48,19 @@ internal static class LookPrompts
                 "In every square the character has the same size, the same position, the same framing, the same lighting and faces the viewer.",
                 Framing,
                 "Leave clear space around the character in every square, and let nothing cross from one square into another.",
-                "No hands near the face, no props, no objects.",
+                "No props and no objects. No hands in the picture, except in squares 4 and 9.",
                 Background(key),
                 "No grid lines, borders, frames, labels, numbers or text anywhere.",
                 "The 9 expressions, left to right, top row first:",
                 "1. neutral and relaxed, mouth closed, eyes open, looking at the viewer.",
                 "2. exactly the same as 1, but with the eyes closed, as in a blink.",
                 "3. speaking, mouth open in the middle of a word.",
-                "4. thinking, eyes looking up and to one side.",
+                "4. thinking, eyes looking up and to one side, one hand raised with the tip of the index finger resting on the chin.",
                 "5. concentrating, eyes looking down.",
                 "6. delighted, with a big smile.",
                 "7. sad and disappointed.",
                 "8. curious, head tilted a little, one eyebrow raised.",
-                "9. sleepy and bored, eyes half closed.",
+                "9. exactly the same as 4, the same hand in the same place, but with the index finger lifted a little off the chin.",
             ]);
     }
 
