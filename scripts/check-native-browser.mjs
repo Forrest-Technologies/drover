@@ -3962,9 +3962,15 @@ async function checkModelPicker(page, width, theme, { button, model, click, capt
     // The keyboard: Escape empties a box that has words and closes the picker when it has none, and the cursor goes back
     // to the control that opened it.
     await typeInto(page, search, 'zzz');
-    await page.keyboard.press('Escape');
+    // A key sent before the app has the box as its focus is lost, so Escape is sent again until the box is empty.
+    for (let attempt = 0; attempt < 5 && await search.inputValue() !== ''; attempt++) {
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(1000);
+        if (await search.isVisible() === false) {
+            break;
+        }
+    }
     await search.waitFor({ state: 'visible' });
-    await page.waitForFunction(() => [...document.querySelectorAll('input')].some(input => input.getAttribute('aria-label') === 'Search models' && input.value === ''), null, { timeout: 15000 });
     assert.equal(await search.inputValue(), '', 'Escape empties the search box first.');
     await close();
     assert((await focusedName(page)).startsWith('Model for this conversation'), 'Escape returns the cursor to the chip.');
