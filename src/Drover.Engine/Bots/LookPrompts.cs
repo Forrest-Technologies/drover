@@ -17,13 +17,14 @@ internal static class LookPrompts
     #region Public Methods
 
     /// <summary>One still picture of the described character.</summary>
-    public static string Picture(string description, KeyColour key) =>
+    public static string Picture(string description, KeyColour? key) =>
         string.Join(
             ' ',
             [
                 $"Draw one character: {Sentence(description)}",
                 Framing,
-                $"Only this one character is in the picture. {Background(key)}",
+                "Show only one character.",
+                key is null ? "Follow the description for the background." : Background(key),
             ]);
 
     /// <summary>
@@ -148,20 +149,19 @@ internal static class LookPictures
     #region Public Methods
 
     /// <summary>
-    /// The generated picture with its flat background taken out, as a PNG. A picture whose background is not flat is
-    /// returned as it came, so a model that ignored the background still gives a usable picture.
+    /// The generated picture with its flat background taken out, as a PNG, or null if it could not be cut out.
     /// </summary>
-    public static ReadOnlyMemory<byte> CutOut(ReadOnlyMemory<byte> generated, KeyColour key)
+    public static byte[]? CutOut(ReadOnlyMemory<byte> generated, KeyColour key)
     {
         using var bitmap = PoseSheet.Decode(generated);
         if (bitmap is null || !BackgroundKey.Remove(bitmap, key.Colour))
         {
-            return generated;
+            return null;
         }
 
         using var image = SKImage.FromBitmap(bitmap);
         using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
-        return encoded?.ToArray() ?? generated;
+        return encoded?.ToArray();
     }
 
     #endregion

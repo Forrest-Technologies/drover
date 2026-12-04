@@ -97,14 +97,15 @@ public sealed class BotLookGenerationService(
             return (null, $"The image could not be generated. {ready.Message}");
         }
 
-        var key = KeyColour.For(description);
+        var key = request.TransparentBackground is false ? null : KeyColour.For(description);
+        var prompt = LookPrompts.Picture(description, key);
         List<GeneratedBotLookOption> options = [];
         for (var number = 1; number <= request.Count; number++)
         {
             var (generated, failure) = await GenerateOnce(
                 prepared,
                 ready,
-                LookPrompts.Picture(description, key),
+                prompt,
                 Size,
                 null,
                 userId,
@@ -114,9 +115,14 @@ public sealed class BotLookGenerationService(
                 return (null, $"DroverHand could not generate options. {failure}");
             }
 
-            var clean = AvatarImage.Clean(
-                LookPictures.CutOut(generated!.Data, key),
-                deployment.Value.Rules.MaxFileBytes);
+            var source = generated!.Data;
+            var cutout = key is null ? null : LookPictures.CutOut(source, key);
+            if (request.TransparentBackground is true && cutout is null)
+            {
+                return (null, "The background could not be removed. Try again or choose From description.");
+            }
+
+            var clean = AvatarImage.Clean(cutout is null ? source : cutout, deployment.Value.Rules.MaxFileBytes);
             if (clean.Bytes is not { } bytes)
             {
                 return (null, $"DroverHand could not generate options. {clean.Refusal}");

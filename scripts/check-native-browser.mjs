@@ -1788,6 +1788,13 @@ try {
                         // Segmented controls have one tab stop, on the chosen option, and move with arrow keys.
                         await page.getByRole('radio', { name: 'Character', exact: true }).press('ArrowRight');
                         await page.getByRole('button', { name: 'Choose a picture', exact: true }).waitFor({ state: 'attached' });
+                        if (name === 'bot-look-ready') {
+                            const background = page.getByRole('combobox', { name: 'Background', exact: true });
+                            await background.waitFor({ state: 'attached' });
+                            const box = await background.boundingBox();
+                            assert(box && box.x >= 0 && box.x + box.width <= width + 0.5, `Background fits at ${width} px`);
+                            await page.screenshot({ path: path.join(pictures, `bot-picture-background-${width}-${theme}.png`) });
+                        }
                         await page.getByRole('radio', { name: 'Picture', exact: true }).press('ArrowRight');
                         if (name === 'bot-look-missing') {
                             await page.getByRole('link', { name: 'Venice', exact: true }).waitFor({ state: 'attached' });

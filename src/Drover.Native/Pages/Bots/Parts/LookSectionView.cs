@@ -59,6 +59,12 @@ public sealed class LookSectionView : EditorPart
 
     private readonly Field description = new() { Label = "Description" };
 
+    private readonly Select background = new()
+    {
+        Label = "Background",
+        Options = [new(FromDescription, "From description"), new(Transparent, "Transparent")],
+    };
+
     private readonly TextBlock hint = Styles.Text(BotLookWords.PictureHint, "DvTextSecondary");
 
     private readonly Button generate = new() { Content = "Draw options" };
@@ -141,6 +147,14 @@ public sealed class LookSectionView : EditorPart
 
     #endregion
 
+    #region Constants
+
+    private const string FromDescription = "description";
+
+    private const string Transparent = "transparent";
+
+    #endregion
+
     #region Constructors
 
     public LookSectionView(BotEditorViewModel editor)
@@ -152,6 +166,7 @@ public sealed class LookSectionView : EditorPart
             Editor.LookPart.Description = value;
             Editor.Notify();
         });
+        background.OnChanged(Quiet, value => Editor.LookPart.TransparentBackground = value == Transparent);
         choose.Click += (_, _) => _ = ChoosePicture();
         replace.Click += (_, _) => _ = ChoosePicture();
         remove.Click += (_, _) => Editor.LookPart.Remove();
@@ -221,6 +236,7 @@ public sealed class LookSectionView : EditorPart
         Parts.Add(sheetInUse);
         Parts.Add(hint);
         Parts.Add(description);
+        Parts.Add(background);
         Parts.Add(madeWith);
         Parts.Add(madeWithOnly);
         Parts.Add(onlyMoves);
@@ -302,6 +318,9 @@ public sealed class LookSectionView : EditorPart
         imageModels.Value = part.ImageModel is { } selected ? ModelValue(selected) : string.Empty;
         description.Visibility = Shown(describes);
         description.Show(part.Description);
+        background.Visibility = Shown(canGenerate);
+        background.Value = part.TransparentBackground ? Transparent : FromDescription;
+        background.Disabled = part.Generating;
         generate.Visibility = Shown(canGenerate);
         generate.IsEnabled = !part.Generating && part.Description.Trim().Length > 0;
         generating.Visibility = Shown(part.IsPicture && part.Generating);

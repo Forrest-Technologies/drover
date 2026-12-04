@@ -35,6 +35,12 @@ public sealed record GenerateBotLookRequest(string Description, int Count)
     public Guid? ConnectionId { get; init; }
 
     public string? Model { get; init; }
+
+    /// <summary>
+    /// True requires a transparent background, false uses the background from the description, and null
+    /// preserves the original best-effort cutout.
+    /// </summary>
+    public bool? TransparentBackground { get; init; }
 }
 
 /// <summary>One generated picture returned only in the response, never kept by the server.</summary>

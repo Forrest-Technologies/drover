@@ -198,6 +198,60 @@ public sealed class BotAvatarEndpointTests(PostgresServer postgres) : ServerTest
     }
 
     [Fact]
+    public async Task The_description_can_choose_a_red_background()
+    {
+        var (client, _, spaceId) = await SeedOwner("red-background");
+        var bot = await CreateBot(client, spaceId, withImageModel: true);
+        generator.Background = SKColors.Red;
+
+        var generated = await Read<GeneratedBotLookOptions>(
+            await client.Post(
+                $"{Space(spaceId)}/bots/{bot.Id}/look/generate",
+                new GenerateBotLookRequest("a humanoid hammer on a red background", 1)
+                {
+                    TransparentBackground = false,
+                }));
+
+        generator.Prompt.Should().Contain("red background").And.NotContain("magenta");
+        using var picture = SKBitmap.Decode(Convert.FromBase64String(generated.Options.Single().Data));
+        picture.GetPixel(0, 0).Should().Be(SKColors.Red);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(null)]
+    public async Task Keyed_picture_options_remove_the_background(bool? transparentBackground)
+    {
+        var (client, _, spaceId) = await SeedOwner("cutout-background");
+        var bot = await CreateBot(client, spaceId, withImageModel: true);
+        generator.Background = SKColors.Magenta;
+
+        var generated = await Read<GeneratedBotLookOptions>(
+            await client.Post(
+                $"{Space(spaceId)}/bots/{bot.Id}/look/generate",
+                new GenerateBotLookRequest("a made-up robot", 1) { TransparentBackground = transparentBackground }));
+
+        generator.Prompt.Should().Contain("magenta");
+        using var picture = SKBitmap.Decode(Convert.FromBase64String(generated.Options.Single().Data));
+        picture.GetPixel(0, 0).Alpha.Should().Be(0);
+        picture.GetPixel(4, 4).Should().Be(SKColors.Black);
+    }
+
+    [Fact]
+    public async Task A_failed_cutout_explains_how_to_draw_again()
+    {
+        var (client, _, spaceId) = await SeedOwner("failed-cutout");
+        var bot = await CreateBot(client, spaceId, withImageModel: true);
+
+        var response = await client.Post(
+            $"{Space(spaceId)}/bots/{bot.Id}/look/generate",
+            new GenerateBotLookRequest("a made-up robot", 1) { TransparentBackground = true });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync(Token)).Should().Contain("choose From description");
+    }
+
+    [Fact]
     public async Task A_picture_from_another_space_cannot_be_set_as_a_bots_look()
     {
         var (alice, _, aliceSpace) = await SeedOwner("alice-avatar");
@@ -476,6 +530,10 @@ public sealed class BotAvatarEndpointTests(PostgresServer postgres) : ServerTest
 
         public int Calls { get; private set; }
 
+        public SKColor Background { get; set; } = SKColors.CornflowerBlue;
+
+        public string? Prompt { get; private set; }
+
         #endregion
 
         #region Interface Implementations
@@ -487,8 +545,14 @@ public sealed class BotAvatarEndpointTests(PostgresServer postgres) : ServerTest
             CancellationToken cancellationToken)
         {
             Calls++;
+            Prompt = request.Prompt;
+            using var bitmap = new SKBitmap(8, 8, SKColorType.Bgra8888, SKAlphaType.Premul);
+            bitmap.Erase(Background);
+            bitmap.SetPixel(4, 4, SKColors.Black);
+            using var image = SKImage.FromBitmap(bitmap);
+            using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
             return Task.FromResult(
-                new ModelImageResult(Png(8, 8), "image/png", ImageModel)
+                new ModelImageResult(encoded.ToArray(), "image/png", ImageModel)
                 {
                     Usage = new ModelImageUsage
                     {
