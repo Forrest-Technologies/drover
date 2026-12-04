@@ -146,6 +146,8 @@ public sealed class ChatEntry : ContentControl
     // A bot's words, where the theme sets both sides of a conversation in bubbles.
     private readonly Facet reply = new();
 
+    private readonly StackPanel replyBody = new() { Spacing = Tokens.Number("DvSpace2") };
+
     private readonly TextBlock said = Styles.Text(null);
 
     private readonly TextBlock sentBy = Styles.Text(null, "DvTextCaption");
@@ -253,6 +255,7 @@ public sealed class ChatEntry : ContentControl
         bubble.Padding = Tokens.Space("DvSpace4", "DvSpace2");
         bubble.HorizontalAlignment = HorizontalAlignment.Right;
         reply.Padding = bubble.Padding;
+        reply.Children.Add(replyBody);
         sentBy.HorizontalAlignment = pending.HorizontalAlignment = HorizontalAlignment.Right;
         sentBy.TextAlignment = TextAlignment.Right;
 
@@ -320,12 +323,13 @@ public sealed class ChatEntry : ContentControl
         (shown, with, moment, newest) = (message, parameters, isMoment, isNewest);
         RefreshTimestamp();
         var wanted = ChatRows.Shape(message, parameters.Compact);
+        var hasOutreach = !message.FromPerson && message.Outreach is not null;
 
         // A theme may set a conversation another way, so what is laid out is for the shape and the style both.
-        if (wanted != shape || style != laidStyle)
+        if (wanted != shape || style != laidStyle || hasOutreach != (outreachModel is not null))
         {
             (shape, laidStyle) = (wanted, style);
-            ring.Child = Lay(wanted, style is ConversationStyle.Bubbles);
+            ring.Child = Lay(wanted, style is ConversationStyle.Bubbles, hasOutreach);
         }
 
         AutomationProperties.SetName(this, ChatRows.EntryName(message, parameters.BotName, parameters.Asker));
@@ -457,7 +461,7 @@ public sealed class ChatEntry : ContentControl
 
     protected override AutomationPeer OnCreateAutomationPeer() => new ChatEntryPeer(this);
 
-    private FrameworkElement Lay(ChatEntryShape wanted, bool bubbles)
+    private FrameworkElement Lay(ChatEntryShape wanted, bool bubbles, bool hasOutreach)
     {
         Detach(words, unusableReply, reasoning, ledger, ledgerAfter, sources, tools, files, reactions, footer, versions, editor, quoteAbove);
         Detach(bubble, suggestion, outreach, reply, sentBy, pending, plate, head, name, run, timestamp, messageLine, said);
@@ -471,8 +475,8 @@ public sealed class ChatEntry : ContentControl
             ChatEntryShape.Compact => Column(
                 HorizontalAlignment.Stretch, reasoning, ledger, WithTime(words), editor, unusableReply,
                 ledgerAfter, sources, tools, files, reactions),
-            ChatEntryShape.Continued => Continued(bubbles),
-            _ => bubbles ? SpokenInBubbles() : Spoken(),
+            ChatEntryShape.Continued => Continued(bubbles || hasOutreach),
+            _ => bubbles ? SpokenInBubbles() : Spoken(hasOutreach),
         };
         timestamp.HorizontalAlignment = HorizontalAlignment.Right;
         return layout;
@@ -491,18 +495,12 @@ public sealed class ChatEntry : ContentControl
     // Words further on in a turn hang under its head, in line with its words: the work done since the words before,
     // the words, the work after them at the turn's end, what they cite, the calls that stay cards, and the footer where
     // the reply ends.
-    private StackPanel Continued(bool bubbles)
+    private StackPanel Continued(bool inBubble)
     {
         footer.Hold(versions);
         footer.HoldMore(more);
-        if (!bubbles)
-        {
-            return Column(HorizontalAlignment.Stretch, ledger, WithTime(words), reactions, outreach, editor, unusableReply,
-                ledgerAfter, sources, tools, files, footer);
-        }
-
-        var column = Column(HorizontalAlignment.Stretch, ledger, InBubble(), reactions, outreach, editor, unusableReply,
-            ledgerAfter, sources, tools, files, footer);
+        var column = Column(HorizontalAlignment.Stretch, ledger, inBubble ? InBubble() : WithTime(words), reactions,
+            editor, unusableReply, ledgerAfter, sources, tools, files, footer);
         reply.HorizontalAlignment = HorizontalAlignment.Left;
         return column;
     }
@@ -533,7 +531,8 @@ public sealed class ChatEntry : ContentControl
     // A bot's words in a surface of their own, as wide as they need and no wider than a person's.
     private Facet InBubble()
     {
-        reply.Children.Add(WithTime(words));
+        replyBody.Children.Add(WithTime(words));
+        replyBody.Children.Add(outreach);
         return reply;
     }
 
@@ -555,7 +554,7 @@ public sealed class ChatEntry : ContentControl
         footer.HoldMore(more);
         var from = From(withHead: true);
         var side = HorizontalAlignment.Stretch;
-        var body = Column(side, from, reasoning, ledger, InBubble(), reactions, outreach, editor, unusableReply,
+        var body = Column(side, from, reasoning, ledger, InBubble(), reactions, editor, unusableReply,
             ledgerAfter, sources, tools, files, footer);
         reply.HorizontalAlignment = HorizontalAlignment.Left;
         return body;
@@ -563,7 +562,7 @@ public sealed class ChatEntry : ContentControl
 
     // A bot's words beside its head: the plate, then who speaks, what it reasoned or, for a turn, its work as one list,
     // the words and the sources they cite, the calls that stay cards, and what the reply used.
-    private Grid Spoken()
+    private Grid Spoken(bool hasOutreach)
     {
         head.Size = (int)Tokens.Number("DvAvatar48");
         plate.Children.Add(head);
@@ -572,8 +571,10 @@ public sealed class ChatEntry : ContentControl
         // A reply's versions and the way to another reply stand on its footer's one line, after copy.
         footer.Hold(versions);
         footer.HoldMore(more);
-        var body = Column(HorizontalAlignment.Stretch, from, reasoning, ledger, WithTime(words), reactions, outreach, editor, unusableReply,
-            ledgerAfter, sources, tools, files, footer);
+        var body = Column(HorizontalAlignment.Stretch, from, reasoning, ledger,
+            hasOutreach ? InBubble() : WithTime(words), reactions, editor, unusableReply, ledgerAfter, sources, tools,
+            files, footer);
+        reply.HorizontalAlignment = HorizontalAlignment.Left;
         body.Padding = new(0, Tokens.Number("DvSpace1"), 0, 0);
 
         var row = new Grid { ColumnSpacing = Tokens.Number("DvSpace3") };
@@ -698,8 +699,9 @@ public sealed class ChatEntry : ContentControl
 
         words.Visibility = Shown(message.Text.Length > 0 && !unusable
             && !(editing is Editing.Text && !message.FromPerson));
-        reply.Visibility = Shown(words.Visibility is Visibility.Visible || ChatRows.TimeStandsAlone(message, shape));
-        messageLine.Visibility = message.FromPerson ? bubble.Visibility : reply.Visibility;
+        var showsWords = words.Visibility is Visibility.Visible || ChatRows.TimeStandsAlone(message, shape);
+        reply.Visibility = Shown(showsWords || (!message.FromPerson && message.Outreach is not null));
+        messageLine.Visibility = message.FromPerson ? bubble.Visibility : Shown(showsWords);
         unusableReply.Visibility = Shown(unusable);
         if (unusable)
         {
@@ -1178,7 +1180,9 @@ public sealed class ChatEntry : ContentControl
         var hasPersonText = said.Visibility is Visibility.Visible;
         bubble.Fill = hasPersonText ? Tokens.Brush(this, "DvBubble") : clear;
         bubble.Edge = bubbles || !hasPersonText ? bubble.Fill : null;
-        reply.Fill = reply.Edge = words.Visibility is Visibility.Visible ? Tokens.Brush(this, "DvBg2") : clear;
+        reply.Fill = reply.Edge = words.Visibility is Visibility.Visible || outreachModel is not null
+            ? Tokens.Brush(this, "DvBg2")
+            : clear;
         name.Foreground = Tokens.Brush(this, "DvText3");
     }
 

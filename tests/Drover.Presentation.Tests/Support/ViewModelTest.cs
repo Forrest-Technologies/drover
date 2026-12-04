@@ -24,12 +24,18 @@ public abstract class ViewModelTest : IDisposable
             .AddSingleton(Navigator)
             .AddSingleton(Toasts)
             .AddSingleton(Inbox)
+            .AddSingleton<IAudioPlayback>(Playback)
+            .AddSingleton<SpaceVoice>()
+            .AddSingleton<ReadAloudViewModel>()
             .BuildServiceProvider();
     }
 
     #endregion
 
     #region Properties
+
+    /// <summary>The loudspeaker a voice sample plays on.</summary>
+    protected FakePlayback Playback { get; } = new();
 
     protected static Guid SpaceId { get; } = Guid.Parse("0196f1a0-0000-7000-8000-000000000001");
 

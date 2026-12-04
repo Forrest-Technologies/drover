@@ -370,6 +370,7 @@ public sealed class TalkViewModel(
 
     public string CloseRailName => Side switch
     {
+        SideView.Chat => "Close side chat",
         SideView.Summary => "Close the summary",
         SideView.Screen => "Close the screen",
         SideView.Activity => "Close the activity",
@@ -379,9 +380,10 @@ public sealed class TalkViewModel(
         _ => "Close side chats",
     };
 
-    /// <summary>True where the rail's first control closes it; a side chat's leads back to the list of them instead.</summary>
+    /// <summary>True when the rail's first control leads to the main conversation.</summary>
     public bool RailCloses =>
-        Side is SideView.List or SideView.Summary or SideView.Memory or SideView.Screen or SideView.Files or SideView.Work or SideView.Activity;
+        MainAddressBeforeSideChat is not null
+        || Side is SideView.List or SideView.Summary or SideView.Memory or SideView.Screen or SideView.Files or SideView.Work or SideView.Activity;
 
     /// <summary>The name of the way from a side chat back to the others.</summary>
     public string AllSideChatsName => $"All side chats with {Shown?.Name}";
@@ -440,6 +442,12 @@ public sealed class TalkViewModel(
 
     private Guid? RailBotId => Shown?.Id ?? address.BotId;
 
+    private string? MainAddressBeforeSideChat =>
+        Side is SideView.Chat && RailBotId is { } botId && navigator.Previous is { } previous
+            && AddressParts.Split(previous).Path == Addresses.Talk(botId)
+                ? previous
+                : null;
+
     private Guid? HeldCallId => Side is SideView.Screen ? HeldTakeover?.ToolCallId : null;
 
     private Func<Guid, Guid, string> WorkAddress => (worker, thread) => Addresses.Work(Shown!.Id, worker, thread);
@@ -483,8 +491,9 @@ public sealed class TalkViewModel(
         return Ready = Rendered(AddressSet());
     }
 
-    /// <summary>Where the rail's first control leads: closed, or from a side chat back to the list of them.</summary>
-    public string RailUp(Guid botId) => RailCloses ? Addresses.Talk(botId) : Addresses.SideChats(botId);
+    /// <summary>Where the rail's first control leads.</summary>
+    public string RailUp(Guid botId) =>
+        MainAddressBeforeSideChat ?? (RailCloses ? Addresses.Talk(botId) : Addresses.SideChats(botId));
 
     /// <summary>Reads the space again after it could not be read, then does what opening the address does.</summary>
     public Task Retry() => Rendered(ReloadSpace());

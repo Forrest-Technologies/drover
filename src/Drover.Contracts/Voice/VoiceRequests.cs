@@ -15,5 +15,16 @@ public sealed record TranscriptResponse(string Text);
 /// <summary>
 /// What to read aloud: a message by its id, or text (for a sample of a voice). Exactly one of the two.
 /// <see cref="Format"/> is mp3 (the default), wav, opus or pcm; the answer's content type says what was sent.
+/// <see cref="ConnectionId"/> with <see cref="Model"/> reads a sample text with that model of the space instead of the
+/// one the space uses, so a choice can be heard before it is saved.
 /// </summary>
-public sealed record SpeakRequest(Guid? MessageId = null, string? Text = null, string? Voice = null, string? Format = null);
+public sealed record SpeakRequest(
+    Guid? MessageId = null,
+    string? Text = null,
+    string? Voice = null,
+    string? Format = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ConnectionId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Model = null);
+
+/// <summary>A live model of the space and its voice, to hear before it is chosen. Left out, the space's own is played.</summary>
+public sealed record LiveSampleRequest(Guid ConnectionId, string Model, string? Voice = null);

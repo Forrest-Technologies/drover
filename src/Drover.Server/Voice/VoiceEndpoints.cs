@@ -31,10 +31,10 @@ public static class VoiceEndpoints
             .WithSummary("Writes down the recording in the request body, whose Content-Type names its audio format. Nothing of it is stored.");
         voice.MapPost("/speak", Speak)
             .WithName("SpeakText")
-            .WithSummary("Reads a message's text, or a sample text, aloud and streams the audio as it is made.");
+            .WithSummary("Reads a message's text, or a sample text, aloud and streams the audio as it is made. A sample may name a model of the space to hear it before it is chosen.");
         voice.MapPost("/live-sample", SampleLive)
             .WithName("SampleLiveVoice")
-            .WithSummary("Plays a short sample using the space's selected live voice model.");
+            .WithSummary("Plays a short sample of the space's live voice model, or of the live model and voice in the body.");
         return space;
     }
 
@@ -122,6 +122,8 @@ public static class VoiceEndpoints
             request.Text,
             request.Voice,
             request.Format,
+            request.ConnectionId,
+            request.Model,
             context.RequestAborted);
 
         if (prepared.Value is not { } plan)
@@ -168,7 +170,13 @@ public static class VoiceEndpoints
         VoiceService voice)
     {
         var access = context.GetSpaceAccess();
-        var sample = await voice.SampleLive(access.SpaceId, access.UserId, context.RequestAborted);
+
+        // The body is optional: without one the space's own live voice is played.
+        var request = context.Request.HasJsonContentType()
+            ? await context.Request.ReadFromJsonAsync<LiveSampleRequest>(context.RequestAborted)
+            : null;
+        var choice = request is null ? null : new VoiceChoice(request.ConnectionId, request.Model ?? string.Empty, request.Voice);
+        var sample = await voice.SampleLive(access.SpaceId, access.UserId, choice, context.RequestAborted);
 
         if (sample.Value is not { } bytes)
         {

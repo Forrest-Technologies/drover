@@ -215,7 +215,7 @@ public sealed class LookJobTests : WorkspaceTest
         Server.Answer("GET", $"/api/spaces/{SpaceId}/bots", (BotSummary[])[summary]);
         Server.Answer("GET", $"{bot}/look/options", new BotLookOffer(true, true, 4, 1024) { ImageModels = [draws, copies] });
         var api = Server.CreateApi();
-        var editor = new BotEditorViewModel(api, Session, Navigator, Toasts, NullLogger<BotEditorViewModel>.Instance);
+        var editor = BotEditors.Make(api, Session, Navigator, Toasts);
         await editor.Open(botId, null);
         return (editor, new(editor, api, NullLogger<BotEditorViewModel>.Instance, time), api);
     }

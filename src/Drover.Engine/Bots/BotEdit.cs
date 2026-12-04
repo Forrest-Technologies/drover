@@ -32,6 +32,9 @@ public sealed record BotEdit(
     public bool? InitiativeAllowed { get; init; }
 
     public string? SimliFaceId { get; init; }
+
+    /// <summary>The bot's own voice as it will be stored. Null speaks as the space's voice settings say.</summary>
+    public BotVoice? Voice { get; init; }
 }
 
 /// <summary>

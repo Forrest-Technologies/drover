@@ -7,6 +7,7 @@ namespace Drover.Contracts.Bots;
 /// a number as it does for a new bot instead of refusing. False records that a person chose it: it never follows a
 /// rename and is never renumbered, and a taken one is refused. Left out, a handle that changed is a choice and one that
 /// did not keeps what is stored. A choice, once recorded, is never undone by an update.
+/// <paramref name="Voice"/> with both slots null returns the bot to its space's voice.
 /// </summary>
 public sealed record UpdateBotRequest(
     string? Name,
@@ -26,7 +27,8 @@ public sealed record UpdateBotRequest(
     bool? HandleFollowsName = null,
     bool? AcceptsBotRequests = null,
     bool? SuggestRules = null,
-    bool? InitiativeAllowed = null)
+    bool? InitiativeAllowed = null,
+    BotVoiceBody? Voice = null)
 {
     /// <summary>Null leaves the saved face alone. An empty string clears it.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

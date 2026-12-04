@@ -45,6 +45,8 @@ public sealed class BotService(
 
     private const int MaxKeptMessages = 10_000;
 
+    private const int MaxVoiceLength = 200;
+
     #endregion
 
     #region Public Methods
@@ -329,6 +331,7 @@ public sealed class BotService(
             AllowedHosts = [.. edit.SandboxSettings.AllowedHosts.Select(host => host.Trim().ToLowerInvariant())],
             ScreenReader = edit.SandboxSettings.ScreenReader is { } reader ? reader with { Model = reader.Model.Trim() } : null,
         };
+        bot.Voice = edit.Voice;
         bot.BuildLimits = edit.BuildLimits;
         bot.RunLimits = edit.RunLimits;
         await bots.ReplaceSandboxShares(id, sharedWith, cancellationToken);
@@ -371,6 +374,7 @@ public sealed class BotService(
             MemorySettings = source.MemorySettings,
             SandboxPolicy = source.SandboxPolicy,
             SandboxSettings = source.SandboxSettings,
+            Voice = source.Voice,
             BuildLimits = source.BuildLimits,
             RunLimits = source.RunLimits with { UncappedUsageAcknowledged = false },
             AcceptsBotRequests = source.AcceptsBotRequests,
@@ -541,6 +545,7 @@ public sealed class BotService(
             bot.SandboxPolicy,
             bot.SandboxSettings,
             SandboxSharedWith = sharedWith,
+            bot.Voice,
             bot.BuildLimits,
             bot.RunLimits,
             bot.AcceptsBotRequests,
@@ -797,6 +802,8 @@ public sealed class BotService(
         ?? FindNoteProblem(edit.MemorySettings!)
         ?? await FindSandboxProblem(bot, edit, cancellationToken)
         ?? await FindScreenReaderProblem(edit.SandboxSettings?.ScreenReader, cancellationToken)
+        ?? await FindVoiceProblem(VoiceSlot.Speak, bot.Voice?.Speak, edit.Voice?.Speak, cancellationToken)
+        ?? await FindVoiceProblem(VoiceSlot.Live, bot.Voice?.Live, edit.Voice?.Live, cancellationToken)
         ?? FindBuildProblem(edit.BuildLimits)
         ?? FindRunLimitProblem(edit.RunLimits, policies.Runs(await GetSpaceCaps(cancellationToken)));
 
@@ -1087,6 +1094,42 @@ public sealed class BotService(
             { EffectiveCapabilities.Vision: false } known => $"{known.DisplayName} cannot read images, so it cannot read the screen. Choose a model that can.",
             _ => null,
         };
+    }
+
+    /// <summary>
+    /// A bot's own voice must be a model of this space that its catalog offers for that slot, as the space's voice
+    /// settings must. Anything else would leave the bot silent, or speaking through a model nobody marked for it. A
+    /// choice that did not change is not checked again: one whose model was unmarked since falls back to the space's
+    /// voice when it is used, and must not stop every other edit of the bot.
+    /// </summary>
+    private async Task<string?> FindVoiceProblem(VoiceSlot slot, VoiceChoice? stored, VoiceChoice? choice, CancellationToken cancellationToken)
+    {
+        if (choice is null || choice == stored)
+        {
+            return null;
+        }
+
+        if (choice.Model is not { Length: > 0 and <= MaxModelLength })
+        {
+            return "Choose a model for the bot's voice, or let it use the space's.";
+        }
+
+        if (choice.Voice is { Length: > MaxVoiceLength } || choice.Voice?.Any(char.IsControl) == true)
+        {
+            return "That is not a voice name.";
+        }
+
+        if (await connections.FindConnection(choice.ConnectionId, cancellationToken) is null)
+        {
+            return "The model chosen for the bot's voice is not on a model connection of this space. Choose another, or let it use the space's.";
+        }
+
+        return await connections.FindCatalogEntry(choice.ConnectionId, choice.Model, cancellationToken) is { State: AvailabilityState.Available } entry
+            && entry.EffectiveCapabilities.Fills(slot)
+            ? null
+            : slot is VoiceSlot.Speak
+                ? $"{choice.Model} is not marked as reading aloud. Mark it under Models first, or let the bot use the space's voice."
+                : $"{choice.Model} is not marked as holding live calls. Mark it under Models first, or let the bot use the space's voice.";
     }
 
     private static string? FindBuildProblem(BuildLimits limits) =>

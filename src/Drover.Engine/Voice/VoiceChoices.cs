@@ -60,8 +60,8 @@ public sealed record VoiceCandidate(Guid? ConnectionId, string ConnectionName, s
 public sealed record VoicePick(VoiceCandidate Candidate, string? Voice, bool Automatic);
 
 /// <summary>
-/// Decides which model fills each slot. The space's own choice is used while its connection is still there and its
-/// model is still marked for the slot. Otherwise the server chooses: the first connection by name that has not
+/// Decides which model fills each slot. A bot's own choice comes first, then the space's, each used while its
+/// connection is still there and its model is still marked for the slot. Otherwise the server chooses: the first connection by name that has not
 /// failed and has such a model, the first of those by model name, and last the server's own speech service.
 /// </summary>
 public static class VoiceChoices
@@ -92,6 +92,15 @@ public static class VoiceChoices
             _ => settings?.Live,
         };
 
+    /// <summary>The bot's own choice for a slot. Listening is always the space's.</summary>
+    public static VoiceChoice? For(this BotVoice? voice, VoiceSlot slot) =>
+        slot switch
+        {
+            VoiceSlot.Speak => voice?.Speak,
+            VoiceSlot.Live => voice?.Live,
+            _ => null,
+        };
+
     /// <summary>Every model that can fill <paramref name="slot"/>, in the order the automatic choice prefers them.</summary>
     public static IReadOnlyList<VoiceCandidate> Candidates(VoiceSlot slot, IReadOnlyList<VoiceSource> sources, ServerVoiceOptions server) =>
     [
@@ -110,14 +119,22 @@ public static class VoiceChoices
         .. ServerCandidates(slot, server),
     ];
 
-    public static VoicePick? Resolve(VoiceSlot slot, VoiceSettings? settings, IReadOnlyList<VoiceSource> sources, ServerVoiceOptions server)
+    public static VoicePick? Resolve(
+        VoiceSlot slot,
+        VoiceSettings? settings,
+        IReadOnlyList<VoiceSource> sources,
+        ServerVoiceOptions server,
+        BotVoice? bot = null)
     {
         var candidates = Candidates(slot, sources, server);
 
-        if (settings.For(slot) is { } chosen
-            && candidates.FirstOrDefault(candidate => candidate.ConnectionId == chosen.ConnectionId && candidate.Model == chosen.Model) is { } kept)
+        foreach (var chosen in (VoiceChoice?[])[bot.For(slot), settings.For(slot)])
         {
-            return new VoicePick(kept, string.IsNullOrWhiteSpace(chosen.Voice) ? null : chosen.Voice, Automatic: false);
+            if (chosen is not null
+                && candidates.FirstOrDefault(candidate => candidate.ConnectionId == chosen.ConnectionId && candidate.Model == chosen.Model) is { } kept)
+            {
+                return new VoicePick(kept, string.IsNullOrWhiteSpace(chosen.Voice) ? null : chosen.Voice, Automatic: false);
+            }
         }
 
         var working = sources

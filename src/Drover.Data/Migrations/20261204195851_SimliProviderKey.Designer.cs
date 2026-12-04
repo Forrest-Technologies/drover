@@ -494,6 +494,10 @@ partial class SimliProviderKey
                     .HasDefaultValue(true)
                     .HasColumnName("suggest_rules");
 
+                b.Property<string>("Voice")
+                    .HasColumnType("jsonb")
+                    .HasColumnName("voice");
+
                 b.HasKey("Id")
                     .HasName("pk_bots");
 

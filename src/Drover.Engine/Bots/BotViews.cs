@@ -53,7 +53,8 @@ public static class BotViews
             bot.HandleChosen,
             bot.AcceptsBotRequests,
             bot.SuggestRules,
-            bot.InitiativeAllowed)
+            bot.InitiativeAllowed,
+            bot.Voice is { } voice ? new BotVoiceBody(ToBody(voice.Speak), ToBody(voice.Live)) : null)
         {
             SimliFaceId = bot.Avatar.SimliFaceId,
         };
@@ -95,6 +96,7 @@ public static class BotViews
             SuggestRules = request.SuggestRules,
             InitiativeAllowed = request.InitiativeAllowed,
             SimliFaceId = request.SimliFaceId,
+            Voice = request.Voice is { } voice ? Read(voice) : bot.Voice,
         };
     }
 
@@ -225,6 +227,18 @@ public static class BotViews
     /// A client of an earlier release may still post <c>none</c>, <c>truncation</c> or <c>tool_results</c>. Each is taken
     /// as the nearest strategy left, so saving from an older screen never fails over a word that used to be valid.
     /// </summary>
+    private static VoiceChoiceBody? ToBody(VoiceChoice? choice) =>
+        choice is null ? null : new(choice.ConnectionId, choice.Model, choice.Voice);
+
+    // Both slots left to the space is no voice of the bot's own. A voice of only white space is the model's first.
+    private static BotVoice? Read(BotVoiceBody body) =>
+        body is { Speak: null, Live: null } ? null : new BotVoice { Speak = Read(body.Speak), Live = Read(body.Live) };
+
+    private static VoiceChoice? Read(VoiceChoiceBody? body) =>
+        body is null
+            ? null
+            : new(body.ConnectionId, body.Model?.Trim() ?? string.Empty, string.IsNullOrWhiteSpace(body.Voice) ? null : body.Voice.Trim());
+
     private static MemorySettings? Read(MemorySettingsBody body) =>
         CompactionStrategyJson.IsKnown(body.Compaction)
             ? new MemorySettings

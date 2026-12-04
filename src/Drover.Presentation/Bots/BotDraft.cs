@@ -122,6 +122,12 @@ public sealed class BotDraft
 
     public bool InitiativeAllowed { get; set; } = true;
 
+    /// <summary>The model and voice that read this bot's replies aloud, or null to speak as the space does.</summary>
+    public VoiceChoiceBody? SpeaksWith { get; set; }
+
+    /// <summary>The model and voice that hold a live call with this bot, or null to call as the space does.</summary>
+    public VoiceChoiceBody? CallsWith { get; set; }
+
     /// <summary>
     /// Tool grants a person chose in the Sandbox section, by tool, applied through the tools API when the bot is saved
     /// and dropped when the changes are discarded.
@@ -175,6 +181,8 @@ public sealed class BotDraft
         AcceptsBotRequests = bot.AcceptsBotRequests,
         SuggestRules = bot.SuggestRules,
         InitiativeAllowed = bot.InitiativeAllowed,
+        SpeaksWith = bot.Voice?.Speak,
+        CallsWith = bot.Voice?.Live,
     };
 
     /// <summary>
@@ -272,7 +280,8 @@ public sealed class BotDraft
             HandleFollowsName: !HandleChosen,
             AcceptsBotRequests: AcceptsBotRequests,
             SuggestRules: SuggestRules,
-            InitiativeAllowed: InitiativeAllowed)
+            InitiativeAllowed: InitiativeAllowed,
+            Voice: new BotVoiceBody(SpeaksWith, CallsWith))
         {
             SimliFaceId = SimliFaceId.Trim() == savedSimliFaceId ? null : SimliFaceId.Trim(),
         };

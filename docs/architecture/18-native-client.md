@@ -660,6 +660,9 @@ Left and Right move it in 16-pixel steps. The workspace keeps those widths while
 panels, and limits them to leave room for the conversation. The header holds one menu, at every width, for everything
 that opens beside the conversation; the item of what is open says so (its item status is "Open").
 
+A side chat opened directly from the bot's main conversation closes back to that address. A side chat opened from
+the list goes back to the list.
+
 Escape anywhere inside an open rail closes it, as its close control does, and the focus goes back to the way that
 opened it: the bot menu in the conversation's header, which holds every way in (handed work opens from its card,
 and the menu is the nearest control for it too). A key a dialog or a menu inside the rail takes for itself closes that first, and a composer
@@ -954,6 +957,10 @@ loudspeaker, a clock the test moves, and for the call a scripted socket through 
   it flushes the loudspeaker and sends `interrupt` with the milliseconds played since that answer began, and plays
   nothing more of that answer.
 - `VoiceSettingsViewModel` is the Voice page (`Pages/Voice`).
+- `VoiceSectionViewModel` is the Voice section of the bot editor (`Pages/Bots/Parts/VoiceSectionView`): the
+  space's voice first, then the models the space's connections offer for reading aloud and for live calls, and the
+  voices of a model the bot chose, each with a sample through `ReadAloudViewModel`. The choice is part of the draft
+  and is saved with the bot.
 
 **Checks.** `scripts/check-native-voice.mjs` runs the published browser build under the server's policy in
 Chromium with its fake microphone (`--use-fake-device-for-media-stream --use-fake-ui-for-media-stream`): it records
