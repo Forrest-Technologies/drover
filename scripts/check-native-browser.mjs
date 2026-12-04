@@ -305,11 +305,11 @@ const unusableMessages = [
         parts: [{ kind: 'text', text: 'List the workspace files.' }], createdAt: thread.lastActivityAt,
     },
     {
-        id: unusableReplyId, threadId: thread.id, position: 4, role: 'assistant',
+        id: unusableReplyId, threadId: thread.id, position: 4, role: 'assistant', runId: handoffParentRunId,
         parts: [{ kind: 'text', text: rawDsmlEnvelope }], createdAt: thread.lastActivityAt,
     },
     {
-        id: '0196f1a0-0000-7000-8000-00000000020c', threadId: thread.id, position: 5, role: 'assistant',
+        id: '0196f1a0-0000-7000-8000-00000000020c', threadId: thread.id, position: 5, role: 'assistant', runId: handoffParentRunId,
         parts: [{ kind: 'tool_call', toolCallId: handoffCallId, toolName: 'delegate', arguments: handoffArguments }],
         createdAt: thread.lastActivityAt,
     },
