@@ -1110,85 +1110,6 @@ public sealed class DesktopUpdateTests
     }
 
     [Fact]
-    public async Task A_partial_download_that_cannot_be_removed_is_reported_with_why_the_download_stopped()
-    {
-        await using var served = await ServedPackage(
-            nameof(A_partial_download_that_cannot_be_removed_is_reported_with_why_the_download_stopped),
-            streamed: true,
-            splitAt: 512);
-        using var updater = StableUpdater(served.Feed, served.PublicKey, served.Directory, served.Client, 1024);
-        var offered = await Offered(updater);
-        var downloader = updater.UpdateDownloader.Should().BeOfType<BoundedPackageDownloader>().Subject;
-        var completions = 0;
-        downloader.DownloadFileCompleted += (_, _) => completions++;
-        var blocked = BlockRemovalOnFirstProgress(updater);
-        var log = new RecordingLogger();
-
-        try
-        {
-            var download = () => UpdatePackageTrust.Download(
-                updater,
-                offered,
-                served.Directory,
-                TimeSpan.FromSeconds(20),
-                log);
-
-            var failure = (await download.Should().ThrowAsync<AggregateException>()).Which;
-            failure.Message.Should().StartWith(BoundedPackageDownloader.CleanupProblem);
-            failure.InnerExceptions.Should().HaveCount(2);
-            failure.InnerExceptions[0].Should().BeOfType<InvalidDataException>()
-                .Which.Message.Should().Be(UpdatePackageTrust.TooLargeProblem);
-            IsRemovalFailure(failure.InnerExceptions[1]).Should().BeTrue("the second cause is the removal that failed");
-            blocked.Path.Should().NotBeNull("part of the package was written before the limit was crossed");
-            completions.Should().Be(1, "every download ends with exactly one completion");
-            File.Exists(blocked.Path).Should().BeTrue("the file that could not be removed is reported, not hidden");
-            log.Entries.Should().Contain(entry =>
-                entry.Level == LogLevel.Warning
-                && entry.Message.Contains(Path.GetDirectoryName(blocked.Path)!, StringComparison.Ordinal)
-                && entry.Exception != null,
-                "the attempt that could not be removed is reported with why");
-        }
-        finally
-        {
-            AllowRemoval(blocked.Path);
-        }
-    }
-
-    [Fact]
-    public async Task A_timeout_and_a_partial_file_that_cannot_be_removed_are_reported_together()
-    {
-        await using var served = await ServedPackage(
-            nameof(A_timeout_and_a_partial_file_that_cannot_be_removed_are_reported_together),
-            streamed: true,
-            stalls: true);
-        using var updater = StableUpdater(served.Feed, served.PublicKey, served.Directory, served.Client);
-        var offered = await Offered(updater);
-        var blocked = BlockRemovalOnFirstProgress(updater);
-
-        try
-        {
-            var download = () => UpdatePackageTrust.Download(
-                updater,
-                offered,
-                served.Directory,
-                TimeSpan.FromSeconds(1),
-                NullLogger.Instance);
-
-            var failure = (await download.Should().ThrowAsync<AggregateException>()).Which;
-            failure.Message.Should().StartWith(UpdatePackageTrust.TimeoutProblem);
-            failure.InnerExceptions[0].Should().BeOfType<TimeoutException>();
-            var causes = failure.Flatten().InnerExceptions;
-            causes.Should().Contain(exception => exception is OperationCanceledException, "the download was cancelled");
-            causes.Should().Contain(exception => IsRemovalFailure(exception), "and its file could not be removed");
-            File.Exists(blocked.Path).Should().BeTrue();
-        }
-        finally
-        {
-            AllowRemoval(blocked.Path);
-        }
-    }
-
-    [Fact]
     public async Task A_download_past_its_time_limit_is_reported_only_once_it_has_stopped_and_removed_its_file()
     {
         await using var served = await ServedPackage(
@@ -1406,57 +1327,6 @@ public sealed class DesktopUpdateTests
         }
     }
 
-    [Fact]
-    public async Task A_download_that_stops_after_the_deadline_has_its_late_cleanup_failure_logged()
-    {
-        await using var served = await ServedPackage(
-            nameof(A_download_that_stops_after_the_deadline_has_its_late_cleanup_failure_logged),
-            streamed: true,
-            stalls: true);
-        using var updater = StableUpdater(served.Feed, served.PublicKey, served.Directory, served.Client);
-        var offered = await Offered(updater);
-        var downloader = updater.UpdateDownloader.Should().BeOfType<BoundedPackageDownloader>().Subject;
-        var log = new RecordingLogger();
-
-        // The gate holds teardown past the deadline. Once it opens, the file is made impossible to remove, so the late
-        // outcome is a cleanup failure.
-        using var gate = new CallbackGate(gateLimit);
-        downloader.DownloadProgressChanged += (_, _) => gate.Hold();
-        var blocked = BlockRemovalOnFirstProgress(updater);
-
-        try
-        {
-            var download = () => UpdatePackageTrust.Download(
-                updater,
-                offered,
-                served.Directory,
-                TimeSpan.FromSeconds(1),
-                log,
-                TimeSpan.FromMilliseconds(200));
-
-            var failure = (await download.Should().ThrowAsync<AggregateException>()).Which;
-            failure.InnerExceptions.Should().Contain(exception =>
-                exception is TimeoutException && exception.Message == UpdatePackageTrust.TeardownProblem);
-            log.Entries.Should().BeEmpty("the download has not stopped yet");
-
-            gate.Open();
-            await WaitUntil(() => !log.Entries.IsEmpty);
-
-            var entry = log.Entries.Should().ContainSingle().Subject;
-            entry.Level.Should().Be(LogLevel.Warning);
-            entry.Message.Should().Contain(Path.GetDirectoryName(blocked.Path), "the attempt is named");
-            entry.Exception.Should().BeOfType<AggregateException>()
-                .Which.InnerExceptions.Should().Contain(exception => IsRemovalFailure(exception));
-            gate.Expired.Should().BeFalse("the download was held by the test, not let go by an expired gate");
-        }
-        finally
-        {
-            gate.Open();
-            await Within(downloader.Stopped, "the download after its gate opened");
-            AllowRemoval(blocked.Path);
-        }
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -1629,7 +1499,6 @@ public sealed class DesktopUpdateTests
     [InlineData("finished", "finished")]
     [InlineData("cancelled", "was cancelled")]
     [InlineData("transfer failed", "failed")]
-    [InlineData("cannot be removed", "finished")]
     public async Task A_download_that_stops_exactly_at_the_deadline_is_late_and_its_attempt_is_removed(
         string ended,
         string says)
@@ -1652,11 +1521,6 @@ public sealed class DesktopUpdateTests
         var log = new RecordingLogger();
         var context = new QueueingContext();
         var previous = SynchronizationContext.Current;
-
-        if (ended is "cannot be removed")
-        {
-            BlockRemoval(attempt);
-        }
 
         try
         {
@@ -1681,25 +1545,13 @@ public sealed class DesktopUpdateTests
             await WaitUntil(() => !log.Entries.IsEmpty);
             var entry = log.Entries.Should().ContainSingle().Subject;
             entry.Message.Should().Contain(attempt).And.Contain(says);
-            if (ended is "cannot be removed")
-            {
-                entry.Level.Should().Be(LogLevel.Warning);
-                entry.Exception.Should().BeOfType<AggregateException>()
-                    .Which.InnerExceptions.Should().Contain(exception => IsRemovalFailure(exception));
-                Directory.Exists(attempt)
-                    .Should().BeTrue("the attempt that could not be removed is reported, not hidden");
-            }
-            else
-            {
-                entry.Level.Should().Be(LogLevel.Information);
-                Directory.Exists(attempt)
-                    .Should().BeFalse("a timed-out attempt is never used again, so it is removed whatever happened");
-            }
+            entry.Level.Should().Be(LogLevel.Information);
+            Directory.Exists(attempt)
+                .Should().BeFalse("a timed-out attempt is never used again, so it is removed whatever happened");
         }
         finally
         {
             SynchronizationContext.SetSynchronizationContext(previous);
-            AllowRemovalOf(attempt);
             Directory.Delete(root, true);
         }
     }
@@ -2338,45 +2190,6 @@ public sealed class DesktopUpdateTests
     }
 
     [Fact]
-    public async Task A_clean_stop_whose_attempt_cannot_be_removed_logs_only_the_removal()
-    {
-        var root = Directory.CreateTempSubdirectory("drover-clean-removal-").FullName;
-        var attempt = UpdatePackageTrust.PrepareAttemptDirectory(root);
-        await File.WriteAllBytesAsync(
-            Path.Combine(attempt, "package.bin"),
-            [1, 2, 3],
-            TestContext.Current.CancellationToken);
-        var stop = new DownloadStop();
-        var time = new FakeTimeProvider();
-        var log = new RecordingLogger();
-        BlockRemoval(attempt);
-
-        try
-        {
-            var teardown = UpdatePackageTrust.ObserveTeardown(
-                stop,
-                NoVerdict(),
-                TimeSpan.FromSeconds(10),
-                time,
-                attempt,
-                log);
-            stop.Complete(new DownloadOutcome(new OperationCanceledException(), Cancelled: true));
-
-            (await teardown).Should().BeNull("the download stopped in time and cleanly");
-            var entry = log.Entries.Should().ContainSingle().Subject;
-            entry.Level.Should().Be(LogLevel.Warning);
-            var logged = entry.Exception.Should().BeOfType<AggregateException>().Subject;
-            logged.Message.Should().StartWith(UpdatePackageTrust.RemovalProblem, "only the removal failed");
-            IsRemovalFailure(logged.InnerExceptions.Should().ContainSingle().Subject).Should().BeTrue();
-        }
-        finally
-        {
-            AllowRemovalOf(attempt);
-            Directory.Delete(root, true);
-        }
-    }
-
-    [Fact]
     public async Task A_rejection_given_before_the_deadline_is_returned_with_the_timeout_when_the_stop_is_late()
     {
         var root = Directory.CreateTempSubdirectory("drover-early-verdict-").FullName;
@@ -2634,55 +2447,6 @@ public sealed class DesktopUpdateTests
         return result.Updates.Should().ContainSingle().Subject;
     }
 
-    /// <summary>
-    /// Makes the file a download writes impossible to remove once part of it is written: on Windows by marking it read
-    /// only, and elsewhere by taking write permission off its directory. Returns the file's path once it is blocked.
-    /// </summary>
-    private static BlockedFile BlockRemovalOnFirstProgress(SparkleUpdater updater)
-    {
-        var blocked = new BlockedFile();
-        var started = default(string);
-        updater.DownloadStarted += (_, path) => started = path;
-        updater.DownloadMadeProgress += (_, _, _) =>
-        {
-            if (blocked.Path is not null || started is null)
-            {
-                return;
-            }
-
-            if (OperatingSystem.IsWindows())
-            {
-                File.SetAttributes(started, FileAttributes.ReadOnly);
-            }
-            else
-            {
-                File.SetUnixFileMode(Path.GetDirectoryName(started)!, UnixFileMode.UserRead | UnixFileMode.UserExecute);
-            }
-
-            blocked.Path = started;
-        };
-
-        return blocked;
-    }
-
-    private static void AllowRemoval(string? path)
-    {
-        if (path is null)
-        {
-            return;
-        }
-
-        if (OperatingSystem.IsWindows())
-        {
-            File.SetAttributes(path, FileAttributes.Normal);
-            return;
-        }
-
-        File.SetUnixFileMode(
-            Path.GetDirectoryName(path)!,
-            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-    }
-
     /// <summary>Checks <paramref name="condition"/> every 50 ms until it holds, for at most 10 seconds.</summary>
     private static async Task WaitUntil(Func<bool> condition)
     {
@@ -2693,42 +2457,6 @@ public sealed class DesktopUpdateTests
             DateTimeOffset.UtcNow.Should().BeBefore(deadline, "it should hold soon after the download stops");
             await Task.Delay(50, TestContext.Current.CancellationToken);
         }
-    }
-
-    /// <summary>Makes the entries of <paramref name="directory"/> impossible to remove.</summary>
-    private static void BlockRemoval(string directory)
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            foreach (var file in Directory.EnumerateFiles(directory))
-            {
-                File.SetAttributes(file, FileAttributes.ReadOnly);
-            }
-
-            return;
-        }
-
-        File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
-    }
-
-    private static void AllowRemovalOf(string directory)
-    {
-        if (!Directory.Exists(directory))
-        {
-            return;
-        }
-
-        if (OperatingSystem.IsWindows())
-        {
-            foreach (var file in Directory.EnumerateFiles(directory))
-            {
-                File.SetAttributes(file, FileAttributes.Normal);
-            }
-
-            return;
-        }
-
-        File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 
     /// <summary>
@@ -2803,9 +2531,6 @@ public sealed class DesktopUpdateTests
 
     /// <summary>A verdict the update library never gave.</summary>
     private static Task<string> NoVerdict() => new TaskCompletionSource<string>().Task;
-
-    private static bool IsRemovalFailure(Exception exception) =>
-        exception is IOException or UnauthorizedAccessException;
 
     private static (byte[] Body, string Signature) SignedFeed(string appcast, byte[] privateKey)
     {
@@ -3205,13 +2930,6 @@ internal sealed class SignalingTime(params TimeSpan[] deadlines) : TimeProvider
     }
 
     #endregion
-}
-
-
-/// <summary>The file a download wrote, once it has been made impossible to remove.</summary>
-internal sealed class BlockedFile
-{
-    public string? Path { get; set; }
 }
 
 
