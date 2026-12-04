@@ -1,6 +1,6 @@
 namespace Drover.Presentation.ViewModels.ModelPicker;
 
-/// <summary>The kinds of entry in the picker's one list. There is no "show more" line: the list grows as it is scrolled.</summary>
+/// <summary>The kinds of entry in the picker's one list. No kind asks the person for more: the list grows as it is scrolled.</summary>
 public enum ModelPickerEntryKind
 {
     Header,
@@ -22,8 +22,7 @@ public enum ModelPickerSectionKind
 public sealed record ModelPickerSection(string Key, string Name, ModelPickerSectionKind Kind, bool Available, bool InView);
 
 /// <summary>
-/// One entry of the picker's list, named an entry because <c>ModelPickerRow</c> still draws the footer's current picker.
-/// A header names its section. A model line carries what the person reads and what the
+/// One entry of the picker's list. A header names its section. A model line carries what the person reads and what the
 /// options panel needs; the bot's default is a model line with no model. An unavailable line carries the sentence
 /// and the one action. The add line links to the model connections.
 /// </summary>

@@ -5,9 +5,15 @@ public sealed class ConversationStatus : Border
 {
     #region Private Fields
 
+    private const string EffortSeparator = " · ";
+
+    private const string FallbackChip = "Model";
+
     private readonly TextBlock current = Text();
 
     private readonly TextBlock modelWords = Text();
+
+    private readonly TextBlock modelEffort = Text();
 
     private readonly TextBlock activity = Text();
 
@@ -39,17 +45,24 @@ public sealed class ConversationStatus : Border
         MinHeight = Targets.Minimum;
         BorderThickness = new(0, Tokens.Number("DvBorder"), 0, 0);
         AutomationProperties.SetAutomationId(this, "ConversationStatus");
+        AutomationProperties.SetAutomationId(modelButton, "ConversationModel");
 
         var chrome = new Grid();
         chrome.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         chrome.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         chrome.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
 
-        var name = new Grid { ColumnSpacing = Tokens.Number("DvSpace1") };
-        name.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        // The model's name is what gives way on a narrow line. The effort after it keeps its room.
+        var name = new Grid();
         name.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        Grid.SetColumn(expand, 1);
+        name.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        name.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        modelEffort.TextTrimming = TextTrimming.None;
+        Grid.SetColumn(modelEffort, 1);
+        Grid.SetColumn(expand, 2);
         name.Children.Add(modelWords);
+        name.Children.Add(modelEffort);
+        expand.Margin = new(Tokens.Number("DvSpace1"), 0, 0, 0);
         name.Children.Add(expand);
         modelButton.Padding = Tokens.Space("DvSpace2", "DvSpace1");
         modelButton.Content = name;
@@ -66,11 +79,13 @@ public sealed class ConversationStatus : Border
         chrome.Children.Add(usageButton);
         Child = chrome;
 
+        modelButton.SizeChanged += (_, _) => FitName();
+        modelEffort.SizeChanged += (_, _) => FitName();
         modelButton.Click += (_, _) =>
         {
             if (composer is { } shown)
             {
-                Picker?.Open(modelButton, shown);
+                Picker?.Open(modelButton, shown.Picker, ComposerViewModel.ModelLabel, FlyoutPlacementMode.TopEdgeAlignedLeft);
             }
         };
         usageButton.Click += async (_, _) => await popover.Open(usageButton);
@@ -83,7 +98,7 @@ public sealed class ConversationStatus : Border
 
     #region Properties
 
-    internal ConversationModelPicker? Picker { get; init; }
+    internal ModelPicker? Picker { get; init; }
 
     public ConversationStatusViewModel? Model
     {
@@ -145,23 +160,32 @@ public sealed class ConversationStatus : Border
         }
     }
 
+    // The name of the model takes what the effort and the arrow leave, so a long name is cut short and the effort never is.
+    private void FitName()
+    {
+        var room = modelButton.ActualWidth - modelButton.Padding.Left - modelButton.Padding.Right
+            - modelEffort.ActualWidth - expand.Width - expand.Margin.Left;
+        modelWords.MaxWidth = Math.Max(0, room);
+    }
+
     private void Show()
     {
         var parts = model?.Parts ?? [];
         var name = composer?.ActiveModelName ?? parts.FirstOrDefault(part => !part.IsNumber && !part.IsState)?.Text;
         var state = parts.FirstOrDefault(part => part.IsState)?.Text;
-        var canPick = Picker is not null && composer is { HasModelChoice: true, Disabled: false };
+        var canPick = Picker is not null && composer is not null && ModelPicker.Offers(composer);
         var visible = model is { Enabled: true } && (model.HasAny || model.Usage is not null || name is not null);
 
         Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         modelButton.Visibility = canPick ? Visibility.Visible : Visibility.Collapsed;
-        modelButton.IsEnabled = composer?.ChoosingModel is not true;
         current.Visibility = canPick ? Visibility.Collapsed : Visibility.Visible;
-        current.Text = modelWords.Text = name ?? string.Empty;
-
-        AutomationProperties.SetName(modelButton, $"{ComposerViewModel.ModelLabel}, {name}");
-        ToolTipService.SetToolTip(modelButton, name);
+        current.Text = name ?? string.Empty;
         ToolTipService.SetToolTip(current, name);
+        if (canPick)
+        {
+            ShowChip(composer!);
+        }
+
         activity.Text = state ?? string.Empty;
         activity.Visibility = state is null ? Visibility.Collapsed : Visibility.Visible;
         activity.MaxWidth = Tokens.Number("DvMenuWidth") / 2;
@@ -171,6 +195,27 @@ public sealed class ConversationStatus : Border
         BorderBrush = Tokens.Brush(this, "DvLine");
         current.Foreground = Tokens.Brush(this, "DvText2");
         activity.Foreground = Tokens.Brush(this, "DvIon");
+    }
+
+    // The button reads as the picker's chip label: the model, then the effort after a dot. The name is the model and the
+    // effort in words, which the chip's own text does not give a screen reader.
+    private void ShowChip(ComposerViewModel shown)
+    {
+        var label = shown.ChipLabel.Length > 0 ? shown.ChipLabel : FallbackChip;
+        var dot = label.LastIndexOf(EffortSeparator, StringComparison.Ordinal);
+        var (words, effort) = dot > 0 ? (label[..dot], label[dot..]) : (label, string.Empty);
+        modelWords.Text = words;
+        modelEffort.Text = effort;
+        modelEffort.Visibility = effort.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        modelButton.IsEnabled = !shown.ChoosingModel;
+
+        AutomationProperties.SetName(
+            modelButton,
+            effort.Length == 0
+                ? $"{ComposerViewModel.ModelLabel}: {words}"
+                : $"{ComposerViewModel.ModelLabel}: {words}, reasoning effort {effort[EffortSeparator.Length..]}");
+        ToolTipService.SetToolTip(modelButton, label);
+        FitName();
     }
 
     private void PaintFigures(IEnumerable<StatusPart> parts, ReplyUsageViewModel? usage)

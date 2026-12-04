@@ -16,7 +16,7 @@ public sealed class ConversationPane : Grid
 
     private readonly ConversationStatus status;
 
-    private readonly ConversationModelPicker picker = new();
+    private readonly ModelPicker picker = new();
 
     private readonly Border statusHost = new();
 
@@ -68,6 +68,7 @@ public sealed class ConversationPane : Grid
         Children.Add(list);
         Children.Add(center);
         Children.Add(composer);
+        Children.Add(picker);
         Children.Add(readBox);
         Children.Add(statusHost);
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
