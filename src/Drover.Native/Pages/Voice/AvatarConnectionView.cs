@@ -70,7 +70,6 @@ internal sealed class AvatarConnectionView : Grid
         });
         key.RegisterPropertyChangedCallback(Field.ValueProperty, (_, _) => Show());
         save.Click += async (_, _) => await SaveKey();
-        key.Submitted += async (_, _) => await SaveKey();
         retry.Click += async (_, _) => await model.Load();
         disconnect.Click += async (_, _) => await model.Disconnect();
         model.PropertyChanged += (_, _) => Show();

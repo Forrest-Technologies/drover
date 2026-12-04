@@ -790,6 +790,11 @@ try {
                     && message.location().url.endsWith(`/model-connections/sign-in/${modelSignInAttemptId}/finish`)
                     && message.text().includes('400 (Bad Request)')) {
                     return;
+                } else if (current === 'voice'
+                    && message.location().url === `${origin}/api/spaces/${spaceId}/voice/talking-avatar/key`
+                    && message.text().includes('400 (Bad Request)')) {
+                    // This scene uses a rejected sample key before connecting.
+                    return;
                 } else if (current === 'project-missing'
                     && message.location().url === `${origin}/api/spaces/${spaceId}/projects/${projectId}`
                     && message.text().includes('404 (Not Found)')) {
@@ -2069,18 +2074,27 @@ try {
                     await waitForShown(page, 'Talking Avatar rejected the API key. Check it in your Talking Avatar account.');
                     await page.screenshot({ path: path.join(pictures, `talking-avatar-error-${width}-${theme}.png`) });
 
+                    await disclosure.press('Enter');
+                    await key.waitFor({ state: 'hidden' });
+                    await disclosure.press('Enter');
+                    await key.waitFor({ state: 'visible' });
+                    assert.equal(await key.inputValue(), '');
                     await key.fill('sample-accepted-avatar-key');
+                    await connect.and(page.getByRole('button', { disabled: false })).waitFor({ state: 'visible' });
                     await focusSettled(page);
                     const saving = page.waitForRequest(request => request.method() === 'PUT'
                         && new URL(request.url()).pathname.endsWith('/voice/talking-avatar/key'));
-                    await key.press('Enter');
+                    await connect.press('Enter');
                     assert.equal((await saving).postDataJSON().apiKey, 'sample-accepted-avatar-key');
                     const disconnect = page.getByRole('button', { name: 'Disconnect Talking Avatar', exact: true });
                     await disconnect.waitFor({ state: 'visible' });
                     assert.equal(await key.inputValue(), '');
                     await disconnect.scrollIntoViewIfNeeded();
                     await page.screenshot({ path: path.join(pictures, `talking-avatar-connected-${width}-${theme}.png`) });
-                    await disconnect.press('Enter');
+                    const disconnecting = page.waitForResponse(response => response.request().method() === 'DELETE'
+                        && new URL(response.url()).pathname.endsWith('/voice/talking-avatar/key'));
+                    await clickOnCanvas(page, disconnect);
+                    assert((await disconnecting).ok());
                     await connect.waitFor({ state: 'visible' });
                 }
                 if (name.startsWith('sentence-rule')) {
