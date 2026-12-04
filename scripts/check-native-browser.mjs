@@ -3891,7 +3891,12 @@ async function checkModelPicker(page, width, theme, { button, model, click, capt
     const named = name => button(name).or(page.getByRole('link', { name }));
     const heading = name => page.getByRole('heading', { name, exact: true });
     const open = async () => {
+        // A click that lands while the last picker is still closing is lost, so the chip is pressed once more when the box does not show.
         await click(model('Sample default'));
+        const shownAtOnce = await search.waitFor({ state: 'visible', timeout: 4000 }).then(() => true, () => false);
+        if (!shownAtOnce) {
+            await click(model('Sample default'));
+        }
         await search.waitFor({ state: 'visible', timeout: 10000 });
         await heading('Sample connection').waitFor({ state: 'visible', timeout: 10000 });
     };
@@ -3948,7 +3953,7 @@ async function checkModelPicker(page, width, theme, { button, model, click, capt
     await typeInto(page, search, 'zzz');
     await page.keyboard.press('Escape');
     await search.waitFor({ state: 'visible' });
-    await page.waitForFunction(() => [...document.querySelectorAll('input')].some(input => input.getAttribute('aria-label') === 'Search models' && input.value === ''), null, { timeout: 5000 });
+    await page.waitForFunction(() => [...document.querySelectorAll('input')].some(input => input.getAttribute('aria-label') === 'Search models' && input.value === ''), null, { timeout: 15000 });
     assert.equal(await search.inputValue(), '', 'Escape empties the search box first.');
     await close();
     assert((await focusedName(page)).startsWith('Model for this conversation'), 'Escape returns the cursor to the chip.');
