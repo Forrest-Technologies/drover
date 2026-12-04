@@ -202,7 +202,7 @@ public sealed class BotLookTests : WorkspaceTest
         await editor.Open(botId, null);
         editor.LookPart.Reset();
         editor.LookPart.Mode.Should().Be(LookSectionViewModel.Picture);
-        editor.Draft!.Avatar.Should().Be(animated.Avatar);
+        editor.Draft!.Avatar.Should().BeEquivalentTo(animated.Avatar);
         editor.Dirty.Should().BeFalse();
 
         editor.LookPart.ChooseMode(LookSectionViewModel.Picture);
