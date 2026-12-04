@@ -1742,6 +1742,7 @@ try {
                     assert.equal(await page.getByRole('radio', { name: 'Animated', exact: true }).count(), 0);
                     assert.equal(legacySheetReads, 0, 'the editor never requests a saved animation sheet');
                     await page.getByRole('button', { name: /^Live avatar/ }).dispatchEvent('click');
+                    await page.getByRole('link', { name: 'Browse default Simli faces', exact: true }).waitFor({ state: 'attached' });
                     await page.getByRole('link', { name: 'Create an avatar in Simli', exact: true }).waitFor({ state: 'attached' });
                     await page.getByRole('button', { name: 'Load Simli faces', exact: true }).dispatchEvent('click');
                     const faces = page.getByRole('combobox', { name: 'Faces in your Simli account', exact: true });
