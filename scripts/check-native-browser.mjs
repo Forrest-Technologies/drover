@@ -779,6 +779,7 @@ try {
             let modelChoiceRequests = [];
             let modelFavoriteRequests = [];
             let definitionSaves = [];
+            let savedModel = {};
             const pickerFixture = {
                 choices: () => modelChoiceRequests,
                 favorites: () => modelFavoriteRequests,
@@ -1001,8 +1002,12 @@ try {
                         const saved = route.request().postDataJSON();
                         definitionSaves.push(saved);
                         acceptsBotRequests = saved.acceptsBotRequests;
+                        if (current === 'bot-editor-model-picker') {
+                            savedModel = { modelConnectionId: saved.modelConnectionId, model: saved.model, modelSettings: saved.modelSettings };
+                        }
                     }
-                    body = { ...botDetail, acceptsBotRequests };
+                    // The editor reads the model it saved back, so it is clean once saved and leaving it asks nothing.
+                    body = { ...botDetail, acceptsBotRequests, ...(current === 'bot-editor-model-picker' ? savedModel : {}) };
                     if (current === 'bot-look-animated') {
                         body.avatar = { fileId: lookPictureFileId, sheetFileId, sheet: sampleSheet };
                     }
@@ -1569,6 +1574,7 @@ try {
             const activeScreens = [...screens, ...nativeProjectScreens];
             for (const [name, address, title, heading = title] of activeScreens) {
                 current = name;
+                savedModel = {};
                 const titleBefore = await page.title();
                 if (name.startsWith('model-sign-in-')) {
                     modelSignInCancels = 0;
@@ -4050,8 +4056,13 @@ async function checkModelPicker(page, width, theme, { button, model, click, capt
     fixture.mode('failed');
     await page.goto(`${origin}/talk/${botId}`);
     await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+    const failedMessage = page.getByText('DroverHand could not load the models.', { exact: true }).first();
     await click(button(/^Model for this conversation/));
-    await page.getByText('DroverHand could not load the models.', { exact: true }).first().waitFor({ state: 'attached', timeout: 10000 });
+    // A click on a chip of a page that has only just loaded can be lost, so the chip is pressed once more when nothing shows.
+    if (!await failedMessage.waitFor({ state: 'attached', timeout: 4000 }).then(() => true, () => false)) {
+        await click(button(/^Model for this conversation/));
+    }
+    await failedMessage.waitFor({ state: 'attached', timeout: 10000 });
     await capture('conversation-model-picker-failed');
     fixture.mode('normal');
     await click(named('Try again'));
@@ -4139,6 +4150,10 @@ async function checkBotEditorModelPicker(page, width, theme, fixture) {
     assert.equal(saved?.modelConnectionId, largeConnectionId, 'The draft holds the connection of the chosen model.');
     assert.equal(saved?.model, 'shared-model', 'The draft holds the chosen model.');
     assert.equal(saved?.modelSettings?.reasoningEffort, 'high', 'The draft holds the chosen effort.');
+
+    // The next screen is reached by history, which a dirty editor answers with a prompt, so the scene ends once the save
+    // is read back and the bar of unsaved changes has gone.
+    await page.getByRole('button', { name: /^Save changes/ }).waitFor({ state: 'hidden', timeout: 15000 });
 }
 
 async function checkConversationSearch(page, width) {
