@@ -277,7 +277,7 @@ public sealed class CrewList : Grid
             avatar.ImageUrl = picture;
             avatar.SheetUrl = sheetAddress;
             avatar.Sheet = sheet;
-            avatar.State = working.Contains(bot.Id) ? AvatarState.Thinking : AvatarState.Rest;
+            avatar.State = BotLookState.Of(working.Contains(bot.Id), forYou.GetValueOrDefault(bot.Id));
             name.Text = bot.Name;
             attention.Attention = forYou.GetValueOrDefault(bot.Id);
             paused.Visibility = ChatRows.IsPaused(bot) ? Visibility.Visible : Visibility.Collapsed;

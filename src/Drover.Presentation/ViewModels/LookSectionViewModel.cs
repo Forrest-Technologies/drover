@@ -24,6 +24,9 @@ public sealed class LookSectionViewModel(
 
     private BotAvatarBody? avatarBeforeUpload;
 
+    // The animated look a person left by choosing Picture, until they save or come back to it.
+    private BotAvatarBody? setAside;
+
     private bool loaded;
 
     private LookJobBody? job;
@@ -225,17 +228,35 @@ public sealed class LookSectionViewModel(
         job = null;
         startingAnimation = false;
         animationProblem = null;
+        setAside = null;
         Mode = HasAnimation ? Animated : HasPicture ? Picture : Character;
     }
 
+    /// <summary>
+    /// Chooses how the bot looks. The choice is the look: Character drops the picture and the animation, and Picture
+    /// drops the animation and keeps its still picture, so saving leaves the bot as chosen. Going back to Animated
+    /// before saving brings back the animation that was set aside.
+    /// </summary>
     public void ChooseMode(string mode)
     {
         Mode = mode;
+        var avatar = editor.Draft?.Avatar;
         if (mode == Character)
         {
             pending = null;
             SelectedOption = null;
+            setAside = null;
             editor.Edit(draft => draft.Avatar = new BotAvatarBody(null, null));
+        }
+        else if (mode == Picture && avatar is { SheetFileId: not null })
+        {
+            setAside = avatar;
+            editor.Edit(draft => draft.Avatar = avatar with { SheetFileId = null, Sheet = null });
+        }
+        else if (mode == Animated && setAside is { } animation && avatar is { SheetFileId: null } && avatar.FileId == animation.FileId && pending is null)
+        {
+            setAside = null;
+            editor.Edit(draft => draft.Avatar = animation);
         }
         else
         {

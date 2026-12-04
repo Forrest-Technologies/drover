@@ -122,6 +122,7 @@ public static partial class DelegationWords
     public static AvatarState Head(DelegationPhase phase) => phase switch
     {
         DelegationPhase.Working => AvatarState.Thinking,
+        DelegationPhase.WaitingForYou => AvatarState.Waiting,
         DelegationPhase.Failed => AvatarState.Failed,
         _ => AvatarState.Rest,
     };

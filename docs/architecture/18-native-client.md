@@ -370,7 +370,11 @@ A finished look waits in the card with `Use this look` and `Discard` above every
 until `Use this look`, which the server applies itself, so it is not an unsaved change in the editor. A kept look is
 shown at 96 px with a closed `States` disclosure and `Remove animation`.
 
-The card at phone width, from the browser check's sample fixtures (the sample sheet is one flat colour): starting,
+The choice at the top of the card is the look. Choosing `Picture` on an animated bot drops the animation from the draft
+and keeps the look's still picture, and choosing `Character` drops both, so saving leaves the bot as chosen. Until the
+save, choosing `Animated` again brings the animation back.
+
+The card at phone width, from the browser check's sample fixtures (the sample sheet is four flat colours, one for each pose): starting,
 the server at work, and a finished look waiting.
 
 | Starting | At work | Ready |
@@ -394,6 +398,13 @@ picture or character and asks again later: a head is never an empty space. A rea
 come for 20 seconds, so a slow line that keeps sending is waited for.
 
 On a call the head shows `Talking` while the bot speaks; a sheet or a character without that state shows `Writing`.
+`BotLookState` chooses the state a head shows, so every place agrees. A message's head, a timeline lane, a crew row and a
+handed-work card show `Waiting` while the bot waits for the person (a tool call to approve, a takeover, a question),
+before anything else it is doing. The head above a conversation shows `Waiting` the same way, and `Idle` once ten
+minutes have passed since the conversation's last word (`BotLookState.IdleAfter`), including when an old conversation is
+opened; a conversation with no word yet stays at `Rest`. Idle is a display choice made on the client from the messages
+it already has. `ConversationViewModel` sets one timer for the moment the head becomes idle and asks the screen to
+look again then. A pictured bot that waits has a ring in `DvWarn`.
 `Idle` and `Failed` play once and hold their last key, `Rest` is still, reduced motion shows one still key per state
 (the last key of a state that plays once, the first of any other), and below 24 px the avatar shows one still key. The
 clock is in `AvatarCanvas.cs`, the file the interface rule allows to move, ticks every 16 ms, and runs only while the

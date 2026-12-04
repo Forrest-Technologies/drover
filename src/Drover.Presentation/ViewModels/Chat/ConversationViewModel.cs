@@ -22,6 +22,10 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
     private readonly IUiThread ui;
 
+    private readonly TimeProvider clock;
+
+    private ITimer? idleTimer;
+
     // One drawing of the conversation waits at a time; see PendingDraw.
     private readonly PendingDraw draws;
 
@@ -149,8 +153,10 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         IUiThread ui,
         ILogger<ConversationViewModel> logger,
         ConversationParameters parameters,
-        ConversationDisplaySettings? display = null)
+        ConversationDisplaySettings? display = null,
+        TimeProvider? time = null)
     {
+        clock = time ?? TimeProvider.System;
         (this.api, this.session, this.toasts, this.inbox, this.ui, this.logger, this.parameters) = (api, session, toasts, inbox, ui, logger, parameters);
         this.display = display;
         draws = new(ui, Show);
@@ -202,14 +208,19 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
     /// <summary>The bot this conversation is with.</summary>
     public BotSummary Bot => parameters.Bot;
 
+    /// <summary>
+    /// What the bot's head shows: a failure that stands, then what the run does (Waiting while it waits for the
+    /// person), then Idle once the conversation has been quiet for <see cref="BotLookState.IdleAfter"/>.
+    /// </summary>
     public AvatarState LookState => Failure is not null
         ? AvatarState.Failed
         : List.Live.Edge switch
         {
+            LiveEdge.Waiting => AvatarState.Waiting,
             LiveEdge.Tool => AvatarState.Tool,
             LiveEdge.Writing => AvatarState.Writing,
             LiveEdge.Thinking => AvatarState.Thinking,
-            _ => AvatarState.Rest,
+            _ => UntilIdle() == TimeSpan.Zero ? AvatarState.Idle : AvatarState.Rest,
         };
 
     public bool Main => parameters.Main;
@@ -354,6 +365,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         watch?.Dispose();
         leaving.Cancel();
         leaving.Dispose();
+        idleTimer?.Dispose();
         RemoveUnsentFiles();
     }
 
@@ -2144,6 +2156,18 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
 
     private void Changed() => draws.Request();
 
+    private TimeSpan? UntilIdle() =>
+        Working ? null : BotLookState.UntilIdle(Messages.Count > 0 ? Messages.Max(message => message.At) : null, clock.GetUtcNow());
+
+    // The head goes Idle with nothing else changing, so the screen is asked to look again at that moment.
+    private void AwaitIdle()
+    {
+        idleTimer?.Dispose();
+        idleTimer = UntilIdle() is { } left && left > TimeSpan.Zero
+            ? clock.CreateTimer(_ => ui.Post(Changed), null, left, Timeout.InfiniteTimeSpan)
+            : null;
+    }
+
     // Everything the screen reads is worked out here, once for each change, on the interface's thread.
     private void Show()
     {
@@ -2155,6 +2179,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
         Messages = Build();
         ShowList();
         ShowComposer();
+        AwaitIdle();
         OnPropertyChanged(string.Empty);
         _ = AfterShown();
     }
