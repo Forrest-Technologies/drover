@@ -15,7 +15,14 @@ public sealed record BotLookOffer(bool GenerationAllowed, bool HasImageModel, in
 }
 
 /// <summary>An available image model, in automatic preference order.</summary>
-public sealed record BotLookModel(Guid ConnectionId, string Model, string DisplayName, string ConnectionName);
+public sealed record BotLookModel(Guid ConnectionId, string Model, string DisplayName, string ConnectionName)
+{
+    /// <summary>
+    /// Whether this model draws the character of a picture it is given. One that does not can still draw an animated
+    /// look from a description, and can only move a picture, not give it expressions.
+    /// </summary>
+    public bool KeepsPicture { get; init; }
+}
 
 /// <summary>An offered provider with an image adapter.</summary>
 public sealed record BotLookProvider(string Kind, string DisplayName);
@@ -111,29 +118,66 @@ public sealed record SpriteSheetBody(
 public sealed record SpriteFrameBody(int Frame, int Milliseconds);
 
 /// <summary>
-/// Starts a preview of an animated look from a picture: one returned by the picture options, or one already in
-/// the bot's space. The image model is the one the person chose for the options, or the automatic choice when left
-/// out. Nothing is stored until the preview is accepted.
+/// Asks the server to make an animated look. With a picture, the look is that picture's character: one returned by
+/// the picture options, or one already in the bot's space. With only a description, the server draws the character
+/// too. The image model is the one named, or the automatic choice when left out. The work runs on the server and
+/// goes on when the page is closed. Nothing changes the bot until the finished look is accepted.
 /// </summary>
-public sealed record StartAnimatedLookRequest(string? Description, string? Picture, Guid? PictureFileId)
+public sealed record StartLookJobRequest(string? Description, string? Picture, Guid? PictureFileId)
 {
     public Guid? ConnectionId { get; init; }
 
     public string? Model { get; init; }
 }
 
-/// <summary>One frame of a state, returned only for the preview.</summary>
-public sealed record GeneratedLookFrame(string MediaType, string Data);
+/// <summary>Where a look job stands.</summary>
+public static class LookJobStatuses
+{
+    public const string Working = "Working";
 
-/// <summary>One state's frames in a preview, and a note when the frame keeps its background.</summary>
-public sealed record AnimatedLookStatePreview(
-    string State,
-    IReadOnlyList<GeneratedLookFrame> Frames,
-    int Milliseconds,
-    string? Note = null);
+    public const string Ready = "Ready";
 
-/// <summary>The states made so far in a preview, and the required states still to make.</summary>
-public sealed record AnimatedLookPreviewBody(
-    string Id,
-    IReadOnlyList<AnimatedLookStatePreview> States,
-    IReadOnlyList<string> MissingStates);
+    public const string Failed = "Failed";
+}
+
+/// <summary>The steps of a look job, in the order they run.</summary>
+public static class LookJobSteps
+{
+    #region Constants
+
+    public const string Waiting = "Waiting";
+
+    public const string Drawing = "Drawing";
+
+    public const string CuttingOut = "CuttingOut";
+
+    public const string Building = "Building";
+
+    #endregion
+
+    #region Properties
+
+    public static IReadOnlyList<string> All { get; } = [Waiting, Drawing, CuttingOut, Building];
+
+    #endregion
+}
+
+/// <summary>
+/// One bot's look job as the server holds it. While it is working, <see cref="Step"/> says what the server is doing.
+/// When it is ready, the sheet is a stored file the page plays as a preview. A failed job says why in a sentence.
+/// </summary>
+public sealed record LookJobBody(Guid Id, string Status, string Step, DateTimeOffset StartedAt)
+{
+    /// <summary>Why the job failed, in a sentence a person can act on.</summary>
+    public string? Problem { get; init; }
+
+    /// <summary>Something the person should know about a finished look, such as that it only moves the picture.</summary>
+    public string? Note { get; init; }
+
+    public Guid? SheetFileId { get; init; }
+
+    public SpriteSheetBody? Sheet { get; init; }
+
+    /// <summary>The still picture that goes with the sheet: its resting frame.</summary>
+    public Guid? PictureFileId { get; init; }
+}

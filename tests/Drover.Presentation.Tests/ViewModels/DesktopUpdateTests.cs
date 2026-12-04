@@ -2454,7 +2454,7 @@ public sealed class DesktopUpdateTests
         feed.AddStalled("package.bin", new byte[512]);
         var path = Path.Combine(Path.GetTempPath(), $"drover-partial-{Guid.NewGuid():N}.bin");
         using var client = Client();
-        using var downloader = new BoundedPackageDownloader(client, 4096);
+        using var downloader = new BoundedPackageDownloader(client, 4096) { Folder = Path.GetTempPath() };
         var progressed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var completed = default(global::System.ComponentModel.AsyncCompletedEventArgs);
         downloader.DownloadProgressChanged += (_, _) => progressed.TrySetResult();
@@ -2473,6 +2473,55 @@ public sealed class DesktopUpdateTests
         File.Exists(path).Should().BeFalse();
         downloader.IsDownloading.Should().BeFalse();
         downloader.Stopped.IsCompleted.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("../escaped.bin")]
+    [InlineData("nested/escaped.bin")]
+    [InlineData("")]
+    public async Task A_download_path_outside_its_folder_is_refused_before_anything_is_written(string name)
+    {
+        await using var feed = await FeedHost.Open();
+        feed.Add("package.bin", new byte[16]);
+        var root = Path.Combine(Path.GetTempPath(), $"drover-escape-{Guid.NewGuid():N}");
+        var folder = Path.Combine(root, "attempt");
+        Directory.CreateDirectory(Path.Combine(folder, "nested"));
+        using var client = Client();
+        using var downloader = new BoundedPackageDownloader(client, 4096) { Folder = folder };
+        var completed = default(global::System.ComponentModel.AsyncCompletedEventArgs);
+        downloader.DownloadFileCompleted += (_, args) => completed = args;
+
+        try
+        {
+            await Within(
+                downloader.DownloadFile(new Uri($"{feed.Address}package.bin"), Path.Combine(folder, name)),
+                "the refused download");
+
+            completed!.Error.Should().BeOfType<InvalidDataException>()
+                .Which.Message.Should().Be(UpdatePackageTrust.PathProblem);
+            Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task A_download_with_no_folder_is_refused()
+    {
+        await using var feed = await FeedHost.Open();
+        feed.Add("package.bin", new byte[16]);
+        var path = Path.Combine(Path.GetTempPath(), $"drover-unset-{Guid.NewGuid():N}.bin");
+        using var client = Client();
+        using var downloader = new BoundedPackageDownloader(client, 4096);
+        var completed = default(global::System.ComponentModel.AsyncCompletedEventArgs);
+        downloader.DownloadFileCompleted += (_, args) => completed = args;
+
+        await Within(downloader.DownloadFile(new Uri($"{feed.Address}package.bin"), path), "the refused download");
+
+        completed!.Error.Should().BeOfType<InvalidDataException>();
+        File.Exists(path).Should().BeFalse();
     }
 
     [Theory]

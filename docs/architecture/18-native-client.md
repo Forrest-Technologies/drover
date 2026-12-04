@@ -332,14 +332,47 @@ Native only, because the web does these in CSS:
 
 ### Animated looks
 
-The Look card's `Animated` choice gives a bot a sprite sheet beside its picture. The person makes it from the
-picture or describes a character, then picks one of the picture options. The server makes one state at a time and
-the preview dialog shows every state's frames before `Use this animation` keeps the sheet; `Discard`, `Stop`, closing
-the dialog, or leaving the section keeps nothing. Each tile has `Play again` and `Make again`, and says
-`This state has a background.` when the server kept an opaque frame. A kept sheet is shown in the card at 96 px with
-a closed `States` disclosure, `Replace animation` and `Remove animation`.
+The Look card has three choices, `Character`, `Picture` and `Animated`, in a segmented control that fills the card's
+width so all three are whole at 360 px. `Picture` takes an uploaded picture or, with an image model, options drawn
+from a description. `Animated` gives the bot a head that moves with its state.
 
-`Avatar` plays the loop of its current state from the sheet. Each state has its own frames and timing; `Idle` plays
+The server makes an animated look, as a job (`LookJobService`, `LookJobMaker`, and the in-process `LookJobRunner`
+that `LookJobWorker` hosts). The client starts it with `POST look/animation`, which answers at once, and reads
+`GET look/animation/job` every two seconds while the card is open. Leaving the page, closing the app, or opening the
+bot on another device changes nothing: the card shows the job as it stands whenever it is opened, with the step it
+is on and `Stop`. A space makes one look at a time, so a second job waits its turn.
+
+One look is one drawing. The server asks the image model for a single picture of the character in nine poses on a
+flat key colour (neutral, blink, speaking, thinking, focused, happy, sad, curious, sleepy), with the bot's picture
+as the reference when the look starts from a picture. Asking for every pose in one picture is what keeps the face,
+clothes and style the same; one request for each frame gives a different character each time. The server then takes
+the key colour out, cuts the nine poses apart, checks each against the neutral pose and replaces one that differs,
+brings them to one size and position, and builds all thirteen states from the poses with small moves (a nod, a
+shake, a bob, a tilt). Every look therefore has a clear background and one character.
+
+A model that cannot keep a reference picture (`BotLookModel.KeepsPicture` is false) is never asked to copy one: a
+look from a picture then moves that picture, cut out when its background is flat, and the card says so before it
+starts and on the result. A drawing whose poses cannot be used is asked for once more; after that a look from a
+picture moves the picture, and a look from a description fails with the reason.
+
+A finished look waits in the card with `Use this look` and `Discard` above every state playing. The bot is unchanged
+until `Use this look`, which the server applies itself, so it is not an unsaved change in the editor. A kept look is
+shown at 96 px with a closed `States` disclosure and `Remove animation`.
+
+The card at phone width, from the browser check's sample fixtures (the sample sheet is one flat colour): starting,
+the server at work, and a finished look waiting.
+
+| Starting | At work | Ready |
+| --- | --- | --- |
+| ![The Look card on a phone with Character, Picture and Animated all shown whole](../images/look/look-ready-360-dark.png) | ![The Look card saying which step the server is on, with Stop](../images/look/look-making-360-dark.png) | ![A finished look with Discard and Use this look above its states](../images/look/look-review-360-dark.png) |
+
+`Avatar` reads a picture or sheet through the app's own client (`AvatarPictures`), because the server checks who
+asks for a file and a device reaches the server only through that client; an image control given the address would
+never load it. A picture is read and decoded once, kept in a bounded `PictureShelf`, and shared by every head that
+shows it. A cut-out is drawn with nothing behind it; a picture with a background is a disc.
+
+`Avatar` plays the loop of its current state from the sheet. On a call the head shows `Talking` while the bot speaks;
+a sheet or a character without that state shows `Writing`. Each state has its own frames and timing; `Idle` plays
 once and holds its last frame, `Rest` holds one still frame, reduced motion shows one still frame per state, and
 below 24 px the avatar shows one still frame. The frame clock is in `AvatarCanvas.cs`, the file the interface rule
 allows to move.
@@ -551,6 +584,7 @@ Verified in Chromium against the build of this work. Each was to be decided befo
 | Scrolling after a browser accessibility tree rebuild | Uno 7.0.65 mirrors a scroll port with a DOM node. When the tree rebuilds, the node it replaced can finish a queued scroll event with zero offsets while still reporting the live port’s handle. `WasmScripts/Accessibility.js` forwards a report only when its offsets match the current DOM node for that handle. The published browser check scrolls a bot editor with long instructions, opens Tools and Routines with a pointer and checks that each header stays in place. |
 | Where a node stands in the browser accessibility tree | Uno 7.0.65 places an element's semantic node when the element itself is arranged, from the visuals as they are then, and a parent's visual is placed after its children's. A node under an element that has no node of its own is therefore placed as if that element had not moved, and is not placed again when only that element moves; a later rebuild of the whole tree puts it right. In the phone's dock no rebuild followed: the landmark stood at the top of the window and the account button in the first cell. `PhoneNav` calls `SemanticTree.PutBack` for its bar once a layout has moved its parts; the smoke check requires the five cells side by side at 360 px. Other screens still lean on a rebuild that happens to follow The conversation's column stands at the foot of its view and moves whenever the composer grows or shrinks, as when a reply quote is added or removed, while its messages stay put inside it; their boxes stay behind until a rebuild, such as the one opening a message's menu makes. The reply check opens and closes that menu from the keyboard before it aims a pointer at a message. |
 | A context menu over selectable text | Uno 7.0.65 raises `ContextRequested` after every right-tap, even one a handler marked handled, and its class handler runs on the pressed element before that element's own handlers. Selectable text answers by opening its menu of text commands, which can stand over a menu the right-tap already opened and take the keys meant for it. `ChatEntry` opens its message menu on `RightTapped` and, for that press only, handles the pressed `TextBlock`'s `ContextMenuOpening`, so the text's menu stays shut. A right-click on selected text still opens the text's menu. The reply check right-clicks each message and presses Reply from the keyboard |
+| A focused button that goes disabled | Uno 7.0.65, like WinUI, moves focus from a control that goes disabled to the next one it can reach, unless the control sets `AllowFocusWhenDisabled`. In a conversation that next control can be another message or the composer, so the list scrolls and a phone raises its keyboard. The suggested rule card disables No and Yes while an answer is sent and sets `AllowFocusWhenDisabled` on both, so focus stays on the card until the settled line takes it. The native check fails if focus leaves the card after No |
 | Password managers | The platform keeps one real `input` per field in the accessibility tree (type `text` or `password`, named by the field's label), and focus and typing go to it, by keyboard and by pointer. A field with an `Autofill` name has it written to that input's `autocomplete` while the field is on screen (`Platforms/WebAssembly/WasmScripts/Fields.js`): on `/native/sign-in` the inputs carry `username` and `current-password`, on `/native/setup` `username` and `new-password`, which the browser check asserts. The page still has no `form`, so a manager that offers to save only on a form submission does not offer it; a value a manager fills reaches the field through the input's `input` event. The email input is `type="text"`: the platform sets it. Not yet tried with a real password manager |
 | Text entry and input methods | Typing goes to the field's `input` in the accessibility tree, focused by keyboard or by pointer (measured in headless Chromium). That input carries no `inputmode`, so a phone's keyboard does not follow the field's type. The platform's hidden `input`, whose `inputmode` does, was not seen in use while that tree is on. Composition for languages that need it was not tested |
 | Find in page, reader mode, translation, selection across the page | None works. Measured: `window.find("Use the account you made")` is false on `/native/sign-in` and true on `/sign-in`; the words exist only as labels of the semantic tree, which is not drawn. Selection works inside one text block that enables it |

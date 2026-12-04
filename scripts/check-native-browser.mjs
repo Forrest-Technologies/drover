@@ -84,6 +84,8 @@ const previewApiRequests = [];
 const unsettledRequests = new Set();
 const botId = '0196f1a0-0000-7000-8000-000000000004';
 const sheetFileId = '0196f1a0-0000-7000-8000-0000000000c1';
+// How many times the client has read a bot's picture or sheet through its own requests.
+let lookPictureReads = 0;
 const lookPictureFileId = '0196f1a0-0000-7000-8000-0000000000c2';
 const sampleSheet = {
     frameWidth: 16,
@@ -545,6 +547,8 @@ const screens = [
     ['bots', '/bots', 'Bots'],
     ['bot-editor', `/bots/${botId}`, 'Sample bot'],
     ['bot-look-animated', `/bots/${botId}?section=look`, 'Sample bot'],
+    ['bot-look-making', `/bots/${botId}?section=look`, 'Sample bot'],
+    ['bot-look-review', `/bots/${botId}?section=look`, 'Sample bot'],
     ['bot-editor-limits', `/bots/${botId}?section=limits`, 'Sample bot'],
     ['bot-editor-model-picker', `/bots/${botId}`, 'Sample bot'],
     ['bot-initiative', `/bots/${botId}/initiative`, 'Initiative for Sample bot'],
@@ -968,6 +972,18 @@ try {
                 else if (address.endsWith('/bots')) { body = current === 'meet-bot-empty' ? [] : current === 'conversation-unusable-tool-request' ? [bot, helperBot] : [bot]; }
                 else if (address.endsWith(`/bots/${botId}`)) { body = bot; }
                 else if (address.endsWith(`/bots/${botId}/initiative`)) { body = initiative; }
+                else if (address.endsWith('/look/animation/job')) {
+                    // The server is making a look, has one ready to keep, or has none.
+                    const job = { id: '0196f1a0-0000-7000-8000-0000000000c3', startedAt: '2026-01-01T00:00:00Z' };
+                    if (current === 'bot-look-making') {
+                        body = { ...job, status: 'Working', step: 'Drawing' };
+                    } else if (current === 'bot-look-review') {
+                        body = { ...job, status: 'Ready', step: 'Building', sheetFileId, sheet: sampleSheet, pictureFileId: lookPictureFileId };
+                    } else {
+                        await route.fulfill({ status: 204 });
+                        return;
+                    }
+                }
                 else if (address.endsWith('/look/options')) {
                     const hasImageModel = current !== 'bot-look-missing' && current !== 'bot-look-blocked';
                     body = {
@@ -1130,7 +1146,8 @@ try {
                     await route.fulfill({ contentType: 'text/event-stream', body: ': connected\n\n' });
                     return;
                 }
-                else if (address.endsWith(`/files/${sheetFileId}`)) {
+                else if (address.endsWith(`/files/${sheetFileId}`) || address.endsWith(`/files/${lookPictureFileId}`)) {
+                    lookPictureReads++;
                     await route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(samplePng, 'base64') });
                     return;
                 }
@@ -1622,7 +1639,24 @@ try {
                     await page.getByRole('button', { name: 'Remove animation', exact: true }).waitFor({ state: 'attached' });
                     await page.getByRole('button', { name: 'States', exact: true }).waitFor({ state: 'attached' });
                 }
-                if (name.startsWith('bot-look-') && name !== 'bot-look-animated') {
+                if (name === 'bot-look-making') {
+                    await page.getByText('Drawing the poses. Step 2 of 4.', { exact: true }).waitFor({ state: 'attached' });
+                    await page.getByText('The server keeps working if you leave. Come back to this page to see the look.', { exact: true }).waitFor({ state: 'attached' });
+                    await page.getByRole('button', { name: 'Stop', exact: true }).waitFor({ state: 'attached' });
+                }
+                if (name === 'bot-look-review') {
+                    await page.getByRole('button', { name: 'Use this look', exact: true }).waitFor({ state: 'attached' });
+                    await page.getByRole('button', { name: 'Discard', exact: true }).waitFor({ state: 'attached' });
+                    await page.getByRole('button', { name: 'Play Talking again', exact: true }).waitFor({ state: 'attached' });
+                    // The heads are read through the client's own requests, then decoded and drawn.
+                    const headsDeadline = Date.now() + 5000;
+                    while (lookPictureReads === 0 && Date.now() < headsDeadline) {
+                        await new Promise(resolve => setTimeout(resolve, 50));
+                    }
+                    assert(lookPictureReads > 0, 'the client reads the sheet itself, as it must on a device');
+                    await new Promise(resolve => setTimeout(resolve, 500));
+                }
+                if (['bot-look-ready', 'bot-look-chooser', 'bot-look-missing', 'bot-look-blocked'].includes(name)) {
                     try {
                         await focusSettled(page);
                         // Segmented controls have one tab stop, on the chosen option, and move with arrow keys.
@@ -1635,6 +1669,13 @@ try {
                             await page.getByText('This server does not allow generating pictures.', { exact: true }).waitFor({ state: 'attached' });
                         } else {
                             await page.getByRole('textbox', { name: 'Description', exact: true }).waitFor({ state: 'attached' });
+                            await page.getByRole('button', { name: 'Animate from the description', exact: true }).waitFor({ state: 'attached' });
+                            // The three choices fit a phone: none of them is cut short.
+                            for (const choice of ['Character', 'Picture', 'Animated']) {
+                                const radio = page.getByRole('radio', { name: choice, exact: true });
+                                const box = await radio.boundingBox();
+                                assert(box && box.x >= 0 && box.x + box.width <= width + 0.5, `${choice} is on the screen at ${width} px`);
+                            }
                             const madeWith = page.getByRole('button', { name: 'Made with Sample picture one', exact: true });
                             await madeWith.waitFor({ state: 'attached' });
                             if (name === 'bot-look-chooser') {

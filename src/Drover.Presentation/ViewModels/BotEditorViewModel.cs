@@ -810,6 +810,23 @@ public sealed partial class BotEditorViewModel : ObservableObject
     /// <summary>Asks the screen to read everything it shows again.</summary>
     public void Notify() => OnPropertyChanged(string.Empty);
 
+    /// <summary>
+    /// Takes a change to the look that the server has already stored, so the editor shows it without counting it as
+    /// an unsaved change.
+    /// </summary>
+    public void TakeStoredLook(Func<BotAvatarBody, BotAvatarBody> change)
+    {
+        if (Draft is null || baseline is null || Saved is null)
+        {
+            return;
+        }
+
+        Draft.Avatar = change(Draft.Avatar);
+        baseline.Avatar = change(baseline.Avatar);
+        Saved = Saved with { Avatar = change(Saved.Avatar) };
+        Notify();
+    }
+
     #endregion
 
     #region Internal Methods

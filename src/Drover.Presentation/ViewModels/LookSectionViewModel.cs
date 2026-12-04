@@ -1,12 +1,20 @@
 namespace Drover.Presentation.ViewModels;
 
-/// <summary>The four ways to choose a bot's look, held in the draft until the editor's save.</summary>
+/// <summary>
+/// The three ways to choose a bot's look, held in the draft until the editor's save. An animated look is made by the
+/// server: this part starts it, shows how far it is whenever the page is open, and keeps or discards the result.
+/// </summary>
 public sealed class LookSectionViewModel(
     BotEditorViewModel editor,
     DroverApi api,
-    ILogger<BotEditorViewModel> logger)
+    ILogger<BotEditorViewModel> logger,
+    TimeProvider? time = null)
 {
     #region Private Fields
+
+    private static readonly TimeSpan checkEvery = TimeSpan.FromSeconds(2);
+
+    private readonly TimeProvider clock = time ?? TimeProvider.System;
 
     private Guid? uploaded;
 
@@ -18,21 +26,20 @@ public sealed class LookSectionViewModel(
 
     private bool loaded;
 
-    private AnimatedLookPreviewBody? preview;
+    private LookJobBody? job;
 
-    private Func<Task>? cancelMaking;
-
-    private string? makingState;
+    // Each watch of a job carries the number it started with, and stops when the number has moved on.
+    private int watch;
 
     private string? animationProblem;
 
-    private bool previewOpen;
-
     private bool startingAnimation;
 
-    private byte[]? animationPicture;
+    #endregion
 
-    private Guid? animationFileId;
+    #region Constants
+
+    private const int ChecksBeforeGivingUp = 5;
 
     #endregion
 
@@ -42,8 +49,6 @@ public sealed class LookSectionViewModel(
 
     public const string Picture = "picture";
 
-    public const string Generate = "generate";
-
     public const string Animated = "animated";
 
     public string Mode { get; private set; } = Character;
@@ -52,23 +57,21 @@ public sealed class LookSectionViewModel(
 
     public bool IsPicture => Mode == Picture;
 
-    public bool IsGenerate => Mode == Generate;
-
     public bool IsAnimated => Mode == Animated;
 
     private bool GenerationReady => Offer is { GenerationAllowed: true, HasImageModel: true };
 
-    /// <summary>Whether the description field and the generate button are shown.</summary>
-    public bool CanGenerate => IsGenerate && GenerationReady;
+    /// <summary>Whether a picture can be drawn from the description, in place of choosing a file.</summary>
+    public bool CanGenerate => IsPicture && GenerationReady;
 
-    /// <summary>Whether the description field and the Describe a character button are shown.</summary>
-    public bool CanDescribe => IsAnimated && GenerationReady;
+    /// <summary>Whether an animated look can be started.</summary>
+    public bool CanAnimate => IsAnimated && GenerationReady;
 
     /// <summary>Whether the section says that no model in the space makes images.</summary>
-    public bool MissingImageModel => (IsGenerate || IsAnimated) && Offer is { GenerationAllowed: true, HasImageModel: false };
+    public bool MissingImageModel => !IsCharacter && Offer is { GenerationAllowed: true, HasImageModel: false };
 
     /// <summary>Whether the section says that the server does not allow generating pictures.</summary>
-    public bool GenerationNotAllowed => (IsGenerate || IsAnimated) && Offer is { GenerationAllowed: false };
+    public bool GenerationNotAllowed => !IsCharacter && Offer is { GenerationAllowed: false };
 
     public bool HasPicture => editor.Draft?.Avatar.FileId is not null || pending is not null;
 
@@ -79,21 +82,58 @@ public sealed class LookSectionViewModel(
     public string? AnimationSheetAddress =>
         editor.Draft?.Avatar.SheetFileId is { } sheet ? api.FileAddress(editor.SpaceId, sheet) : null;
 
-    public bool CanStartFromPicture => IsAnimated && HasPicture && GenerationReady && !MakingAnimation;
+    public bool CanStartFromPicture => CanAnimate && HasPicture && !MakingAnimation;
 
-    public bool MakingAnimation => startingAnimation || makingState is not null;
+    public bool CanStartFromDescription => CanAnimate && !MakingAnimation && !string.IsNullOrWhiteSpace(Description);
 
-    public string? MakingState => makingState;
+    /// <summary>Whether the server is making a look for this bot now, started from this page or an earlier visit.</summary>
+    public bool MakingAnimation => startingAnimation || job is { Status: LookJobStatuses.Working };
 
-    public bool PreviewOpen => previewOpen;
+    /// <summary>What the server is doing now, in words for the page.</summary>
+    public string? MakingStep => !MakingAnimation
+        ? null
+        : job?.Step switch
+        {
+            LookJobSteps.Drawing => "Drawing the poses",
+            LookJobSteps.CuttingOut => "Removing the background",
+            LookJobSteps.Building => "Building the animation",
+            _ => "Waiting for its turn",
+        };
 
-    public string? PreviewId => preview?.Id;
+    /// <summary>The number of the step the server is on, counted from one, and how many there are.</summary>
+    public int MakingStepNumber => job?.Step switch
+    {
+        LookJobSteps.Drawing => 2,
+        LookJobSteps.CuttingOut => 3,
+        LookJobSteps.Building => 4,
+        _ => 1,
+    };
 
-    public string? AnimationProblem => animationProblem;
+    public static int MakingStepCount => LookJobSteps.All.Count;
 
-    public IReadOnlyList<AnimatedLookStatePreview> AnimatedStates => preview?.States ?? [];
+    /// <summary>Whether a finished look waits to be kept or discarded.</summary>
+    public bool LookReady => job is { Status: LookJobStatuses.Ready, Sheet: not null, SheetFileId: not null };
 
-    public IReadOnlyList<string> MissingAnimationStates => preview?.MissingStates ?? [];
+    public SpriteSheetBody? ReadySheet => LookReady ? job!.Sheet : null;
+
+    public string? ReadySheetAddress =>
+        LookReady && job!.SheetFileId is { } sheet ? api.FileAddress(editor.SpaceId, sheet) : null;
+
+    /// <summary>What the person should know about the finished look, such as that it only moves the picture.</summary>
+    public string? ReadyNote => LookReady ? job!.Note : null;
+
+    /// <summary>Whether the last look could not be made and its reason is still shown.</summary>
+    public bool LookFailed => job is { Status: LookJobStatuses.Failed };
+
+    public string? AnimationProblem =>
+        animationProblem ?? (job is { Status: LookJobStatuses.Failed } ? job.Problem ?? "The look could not be made." : null);
+
+    /// <summary>
+    /// Said before starting from a picture with a model that cannot copy one, so the plain result is no surprise.
+    /// </summary>
+    public string? PictureOnlyMoves => CanStartFromPicture && ImageModel is { KeepsPicture: false } model
+        ? $"{model.DisplayName} cannot copy a picture, so it will only make this picture move."
+        : null;
 
     public BotLookOffer? Offer { get; private set; }
 
@@ -103,7 +143,7 @@ public sealed class LookSectionViewModel(
 
     public string? MadeWith => ImageModel is { } model ? $"Made with {model.DisplayName}" : null;
 
-    public bool CanChooseImageModel => (CanGenerate || CanDescribe) && ImageModels.Count > 1;
+    public bool CanChooseImageModel => (CanGenerate || CanAnimate) && ImageModels.Count > 1 && !MakingAnimation;
 
     public IReadOnlyList<BotLookProvider> ProvidersToAdd => MissingImageModel ? Offer?.Providers ?? [] : [];
 
@@ -123,7 +163,7 @@ public sealed class LookSectionViewModel(
 
     public bool Dirty => HasPendingPicture;
 
-    public string Summary => HasAnimation ? "Animated" : HasPicture ? "Picture" : "Character";
+    public string Summary => MakingAnimation ? "Making a look" : LookReady ? "Look ready" : HasAnimation ? "Animated" : HasPicture ? "Picture" : "Character";
 
     #endregion
 
@@ -140,7 +180,7 @@ public sealed class LookSectionViewModel(
         try
         {
             Offer = await api.GetBotLookOptions(editor.SpaceId, editor.BotId);
-            ImageModel = ImageModels.Count > 0 ? ImageModels[0] : null;
+            ImageModel = ImageModels.FirstOrDefault(model => model.KeepsPicture) ?? (ImageModels.Count > 0 ? ImageModels[0] : null);
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
@@ -148,12 +188,21 @@ public sealed class LookSectionViewModel(
             Problem = Failures.Sentence(exception, "Check that the server is running.");
         }
 
+        try
+        {
+            Show(await api.GetBotLookJob(editor.SpaceId, editor.BotId));
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(exception, "The bot's animated look could not be checked");
+        }
+
         editor.Notify();
     }
 
     public void ChooseImageModel(BotLookModel model)
     {
-        if (ImageModels.Contains(model) && !Generating)
+        if (ImageModels.Contains(model) && !Generating && !MakingAnimation)
         {
             ImageModel = model;
             editor.Notify();
@@ -172,25 +221,15 @@ public sealed class LookSectionViewModel(
         Options = [];
         SelectedOption = null;
         Problem = null;
-        _ = cancelMaking?.Invoke();
-        cancelMaking = null;
-        makingState = null;
+        StopWatching();
+        job = null;
         startingAnimation = false;
         animationProblem = null;
-        preview = null;
-        previewOpen = false;
-        animationPicture = null;
-        animationFileId = null;
         Mode = HasAnimation ? Animated : HasPicture ? Picture : Character;
     }
 
     public void ChooseMode(string mode)
     {
-        if (Mode == Animated && mode != Animated)
-        {
-            _ = DiscardAnimation();
-        }
-
         Mode = mode;
         if (mode == Character)
         {
@@ -216,8 +255,32 @@ public sealed class LookSectionViewModel(
     {
         pending = null;
         SelectedOption = null;
-        _ = DiscardAnimation();
         editor.Edit(draft => draft.Avatar = new BotAvatarBody(null, null));
+    }
+
+    /// <summary>Stops asking the server about the look. The server goes on making it.</summary>
+    public void StopWatching() => watch++;
+
+    /// <summary>
+    /// Reads the look again when the section comes back on screen, since the server may have finished it meanwhile.
+    /// </summary>
+    public async Task Refresh()
+    {
+        if (!loaded || editor.IsNew || startingAnimation)
+        {
+            return;
+        }
+
+        try
+        {
+            Show(await api.GetBotLookJob(editor.SpaceId, editor.BotId));
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(exception, "The bot's animated look could not be checked");
+        }
+
+        editor.Notify();
     }
 
     public void Fail(string sentence)
@@ -265,12 +328,6 @@ public sealed class LookSectionViewModel(
 
     public async Task TryAgain()
     {
-        if (IsAnimated && AnimationProblem is not null)
-        {
-            await StartAnimation(animationPicture, animationFileId);
-            return;
-        }
-
         if (Offer is null)
         {
             loaded = false;
@@ -287,7 +344,7 @@ public sealed class LookSectionViewModel(
         editor.Notify();
     }
 
-    public async Task UseSelected()
+    public void UseSelected()
     {
         if (SelectedOption is not { } selected
             || selected < 0
@@ -296,134 +353,62 @@ public sealed class LookSectionViewModel(
             return;
         }
 
-        var picture = Convert.FromBase64String(Options[selected].Data);
-        if (IsAnimated)
-        {
-            await StartAnimation(picture, null);
-            return;
-        }
-
-        Hold(picture);
-        Mode = Picture;
+        Hold(Convert.FromBase64String(Options[selected].Data));
+        Options = [];
         editor.Notify();
     }
 
-    /// <summary>Makes every frame for a bot picture already kept or held in the draft.</summary>
+    /// <summary>Asks the server to make the look from the bot picture already kept or held in the draft.</summary>
     public Task StartFromPicture() =>
-        HasPicture ? StartAnimation(pending, pending is null ? editor.Draft?.Avatar.FileId : null) : Task.CompletedTask;
+        CanStartFromPicture
+            ? Start(pending, pending is null ? editor.Draft?.Avatar.FileId : null)
+            : Task.CompletedTask;
 
-    /// <summary>Asks the image model for picture options from the description.</summary>
-    public Task DescribeCharacter() => GenerateOptions();
-
-    public async Task MakeAgain(string state)
-    {
-        if (preview is null || MakingAnimation)
-        {
-            return;
-        }
-
-        using var work = new CancellationTokenSource();
-        cancelMaking = work.CancelAsync;
-        var token = work.Token;
-        makingState = state;
-        animationProblem = null;
-        editor.Notify();
-        try
-        {
-            preview = await api.GenerateBotAnimationState(
-                editor.SpaceId,
-                editor.BotId,
-                preview.Id,
-                state,
-                token);
-        }
-        catch (OperationCanceledException exception)
-        {
-            logger.LogDebug(exception, "Making {State} again was stopped", state);
-        }
-        catch (Exception exception) when (Failures.IsReportable(exception))
-        {
-            logger.LogWarning(exception, "The frames for {State} could not be made again", state);
-            animationProblem = Failures.Sentence(exception);
-        }
-        finally
-        {
-            cancelMaking = null;
-            makingState = null;
-            editor.Notify();
-        }
-    }
-
-    public async Task StopAnimation()
-    {
-        if (cancelMaking is { } cancel)
-        {
-            await cancel();
-        }
-
-        cancelMaking = null;
-        var id = preview?.Id;
-        startingAnimation = false;
-        makingState = null;
-        animationProblem = null;
-        animationPicture = null;
-        animationFileId = null;
-        preview = null;
-        previewOpen = false;
-        editor.Notify();
-        if (id is not null)
-        {
-            await DiscardPreview(id);
-        }
-    }
+    /// <summary>Asks the server to make the look from the description alone.</summary>
+    public Task StartFromDescription() => CanStartFromDescription ? Start(null, null) : Task.CompletedTask;
 
     public async Task AcceptAnimation()
     {
-        if (preview is null)
+        if (!LookReady)
         {
             return;
         }
 
         try
         {
-            var kept = await api.AcceptBotAnimation(editor.SpaceId, editor.BotId, preview.Id);
-            editor.Edit(draft => draft.Avatar = kept.Avatar);
-            preview = null;
-            previewOpen = false;
+            var kept = await api.AcceptBotLookJob(editor.SpaceId, editor.BotId);
+            pending = null;
+            job = null;
             animationProblem = null;
-            animationPicture = null;
-            animationFileId = null;
+            editor.TakeStoredLook(_ => kept.Avatar);
             Mode = Animated;
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
-            logger.LogWarning(exception, "The animation could not be kept");
+            logger.LogWarning(exception, "The animated look could not be kept");
             animationProblem = Failures.Sentence(exception);
         }
 
         editor.Notify();
     }
 
+    /// <summary>Stops the look being made, or throws away the one that waits. The bot keeps the look it has.</summary>
     public async Task DiscardAnimation()
     {
-        if (cancelMaking is { } cancel)
-        {
-            await cancel();
-        }
-
-        cancelMaking = null;
-        makingState = null;
+        StopWatching();
+        job = null;
         startingAnimation = false;
-        var id = preview?.Id;
-        preview = null;
-        previewOpen = false;
         animationProblem = null;
-        animationPicture = null;
-        animationFileId = null;
         editor.Notify();
-        if (id is not null)
+        try
         {
-            await DiscardPreview(id);
+            await api.DiscardBotLookJob(editor.SpaceId, editor.BotId);
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger.LogWarning(exception, "The animated look could not be discarded");
+            animationProblem = Failures.Sentence(exception);
+            editor.Notify();
         }
     }
 
@@ -432,9 +417,7 @@ public sealed class LookSectionViewModel(
         try
         {
             await api.RemoveBotAnimation(editor.SpaceId, editor.BotId);
-            editor.Edit(draft => draft.Avatar = draft.Avatar with { SheetFileId = null, Sheet = null });
-            preview = null;
-            previewOpen = false;
+            editor.TakeStoredLook(avatar => avatar with { SheetFileId = null, Sheet = null });
             animationProblem = null;
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
@@ -446,113 +429,94 @@ public sealed class LookSectionViewModel(
         editor.Notify();
     }
 
-    public IReadOnlyList<SpriteFrameBody> AnimationFrames(string state) =>
-        AnimationSheet is { } sheet && sheet.States.TryGetValue(BotLookStates.FallbackFor(state), out var frames)
-            ? frames
-            : [];
-
     #endregion
 
     #region Private Methods
 
-    private async Task StartAnimation(byte[]? picture, Guid? fileId)
+    private async Task Start(byte[]? picture, Guid? fileId)
     {
-        if (!GenerationReady || MakingAnimation)
-        {
-            return;
-        }
-
-        if (preview is { } old)
-        {
-            await DiscardPreview(old.Id);
-        }
-
-        preview = null;
-        previewOpen = false;
+        StopWatching();
+        job = null;
         animationProblem = null;
-        animationPicture = picture;
-        animationFileId = fileId;
         startingAnimation = true;
-        using var work = new CancellationTokenSource();
-        cancelMaking = work.CancelAsync;
-        var token = work.Token;
         editor.Notify();
         try
         {
-            preview = await api.StartBotAnimation(
+            Show(await api.StartBotLookJob(
                 editor.SpaceId,
                 editor.BotId,
-                new StartAnimatedLookRequest(
+                new StartLookJobRequest(
                     Description,
                     picture is null ? null : Convert.ToBase64String(picture),
                     fileId)
                 {
                     ConnectionId = ImageModel?.ConnectionId,
                     Model = ImageModel?.Model,
-                },
-                token);
-            editor.Notify();
-            while (preview is { } current
-                && (current.MissingStates.Count > 0 || MissingExpressionStates(current)))
-            {
-                var state = current.MissingStates.Count > 0 ? current.MissingStates[0] : NextState(current);
-                makingState = state;
-                editor.Notify();
-                preview = await api.GenerateBotAnimationState(
-                    editor.SpaceId,
-                    editor.BotId,
-                    current.Id,
-                    state,
-                    token);
-                editor.Notify();
-            }
-
-            previewOpen = true;
-        }
-        catch (OperationCanceledException exception)
-        {
-            logger.LogDebug(exception, "Making the animation frames was stopped");
+                }));
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
         {
-            logger.LogWarning(exception, "The animation frames could not be made");
+            logger.LogWarning(exception, "The animated look could not be started");
             animationProblem = Failures.Sentence(exception);
-            previewOpen = preview?.States.Count > 0;
         }
         finally
         {
-            cancelMaking = null;
             startingAnimation = false;
-            makingState = null;
             editor.Notify();
         }
     }
 
-    private static bool MissingExpressionStates(AnimatedLookPreviewBody shown) =>
-        BotLookStates.All.Any(candidate => shown.States.All(state => state.State != candidate));
-
-    private static string NextState(AnimatedLookPreviewBody shown)
+    // A look someone started earlier, on this device or another, is shown as it stands, and the section opens on it.
+    private void Show(LookJobBody? found)
     {
-        foreach (var candidate in BotLookStates.All)
+        StopWatching();
+        job = found;
+        if (found is null or { Status: LookJobStatuses.Failed })
         {
-            if (shown.States.All(state => state.State != candidate))
-            {
-                return candidate;
-            }
+            return;
         }
 
-        return BotLookStates.Rest;
+        Mode = Animated;
+        if (found.Status == LookJobStatuses.Working)
+        {
+            _ = Watch(watch);
+        }
     }
 
-    private async Task DiscardPreview(string id)
+    private async Task Watch(int mine)
     {
-        try
+        var failures = 0;
+        while (mine == watch && job is { Status: LookJobStatuses.Working })
         {
-            await api.DiscardBotAnimation(editor.SpaceId, editor.BotId, id);
-        }
-        catch (Exception exception) when (Failures.IsReportable(exception))
-        {
-            logger.LogWarning(exception, "The animation preview could not be discarded");
+            await Task.Delay(checkEvery, clock);
+            if (mine != watch)
+            {
+                return;
+            }
+
+            try
+            {
+                var found = await api.GetBotLookJob(editor.SpaceId, editor.BotId);
+                if (mine != watch)
+                {
+                    return;
+                }
+
+                job = found;
+                failures = 0;
+            }
+            catch (Exception exception) when (Failures.IsReportable(exception))
+            {
+                logger.LogDebug(exception, "The animated look could not be checked");
+                if (++failures >= ChecksBeforeGivingUp && mine == watch)
+                {
+                    job = null;
+                    animationProblem =
+                        $"{Failures.Sentence(exception)} The server is still making the look. Open this page again to see it.";
+                }
+            }
+
+            editor.Notify();
         }
     }
 
