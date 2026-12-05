@@ -3092,8 +3092,12 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
     // One real mouse click opening the preview is the smallest proof that message list hit-testing came back.
     const previewRetry = page.getByRole('button', { name: 'Preview sample-retry.png', exact: true });
     const closeRetry = page.getByRole('button', { name: 'Close preview of sample-retry.png', exact: true });
-    const previewBox = await previewRetry.boundingBox({ timeout: 5000 });
-    assert.ok(previewBox, 'Preview sample-retry.png has an accessible box in the message list.');
+    // Attachments and the phone toolbar can leave this older message behind the composer.
+    const messageBottom = await previewRetry.evaluate(button =>
+        button.closest('.uno-semantic-scroll-port')?.getBoundingClientRect().bottom);
+    assert.ok(messageBottom, 'The preview belongs to a scrollable message list.');
+    const previewBox = await showOnCanvas(page, previewRetry, page.viewportSize().height - messageBottom + 24);
+    assert.ok(previewBox.y + previewBox.height <= messageBottom, 'The preview is above the composer.');
     await page.mouse.click(previewBox.x + previewBox.width / 2, previewBox.y + previewBox.height / 2);
     await closeRetry.waitFor({ state: 'attached', timeout: 5000 }).catch(cause => {
         throw new Error('The message list did not open a file preview by mouse click after a cancelled drag.', { cause });
