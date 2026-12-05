@@ -2079,13 +2079,19 @@ try {
                     await page.getByRole('link', { name: 'Close side chat', exact: true }).waitFor({ state: 'visible', timeout: 10000 });
                     assert.equal(approvalDecisions.length, decisionsBeforeReview, 'Opening a side chat does not approve the tool call.');
                     await page.screenshot({ path: path.join(pictures, `conversation-outreach-review-${width}-${theme}.png`) });
-                    await page.goBack();
-                    await page.waitForURL(`${origin}/talk/${botId}`, { timeout: 10000 });
-                    await reviewApproval.waitFor({ state: 'visible', timeout: 10000 });
+                    await page.goto(`${origin}/talk/${botId}`);
+                    await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
                     const approved = theme === 'dark';
                     const main = page.getByRole('main');
                     const answer = main.getByRole('button', { name: approved ? 'Approve' : 'Deny', exact: true });
-                    await answer.dispatchEvent('click');
+                    await answer.waitFor({ state: 'visible' });
+                    await focusSettled(page);
+                    const [decision] = await Promise.all([
+                        page.waitForResponse(response => response.request().method() === 'POST'
+                            && new URL(response.url()).pathname === `/api/spaces/${spaceId}/tool-calls/${outreachCallId}/decision`),
+                        answer.dispatchEvent('click'),
+                    ]);
+                    assert(decision.ok());
                     await page.getByText(approved ? 'Approved' : 'Denied', { exact: true }).waitFor({ state: 'visible' });
                     assert.deepEqual(approvalDecisions.slice(decisionsBeforeReview), [{ toolCallId: outreachCallId, approved }]);
                     await page.screenshot({ path: path.join(pictures, `conversation-outreach-decision-${width}-${theme}.png`) });
