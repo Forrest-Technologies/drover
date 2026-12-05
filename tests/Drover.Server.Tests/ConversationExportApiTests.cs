@@ -114,14 +114,15 @@ public sealed class ConversationExportApiTests(PostgresServer postgres) : Server
     [Fact]
     public async Task A_call_waiting_for_approval_and_one_declined_are_exported_with_those_outcomes()
     {
-        script = new ScriptedModel([new ToolCallOutput("c1", "time_now")], [new TextOutput("I could not check.")]);
+        script = new ScriptedModel(
+            [new ToolCallOutput("c1", "crew_add", """{"name":"Scout","description":"Finds sources.","instructions":"Search."}""")],
+            [new TextOutput("Scout was declined.")]);
         var alice = await SeedPerson("alice");
         var client = await SignIn(alice.Email, alice.Password);
         var bot = await CreateBot(client, alice.SpaceId);
-        await AskBeforeEveryTool(alice.SpaceId, alice.UserId, bot.Id);
         var main = await OpenMain(client, alice.SpaceId, bot.Id);
         var sent = await PostFor<SendMessageResponse>(
-            client, $"{Space(alice.SpaceId)}/threads/{main.Id}/messages", new SendMessageRequest("What time is it?"), HttpStatusCode.Accepted);
+            client, $"{Space(alice.SpaceId)}/threads/{main.Id}/messages", new SendMessageRequest("Make a Scout bot."), HttpStatusCode.Accepted);
         await WaitForRun(client, alice.SpaceId, sent.Run.Id, "waiting");
 
         var waiting = await GetFor<ConversationExport>(client, ExportPath(alice.SpaceId, main.Id, "json"));
@@ -132,9 +133,9 @@ public sealed class ConversationExportApiTests(PostgresServer postgres) : Server
         await WaitForRun(client, alice.SpaceId, sent.Run.Id, "completed");
         var declined = await GetFor<ConversationExport>(client, ExportPath(alice.SpaceId, main.Id, "json"));
 
-        waiting.Messages.SelectMany(message => message.ToolCalls).Should().Equal(new ExportedToolCall("time_now", ExportedToolOutcomes.AwaitingApproval));
-        declined.Messages.SelectMany(message => message.ToolCalls).Should().Equal(new ExportedToolCall("time_now", ExportedToolOutcomes.Denied));
-        declined.Messages[^1].Text.Should().Be("I could not check.");
+        waiting.Messages.SelectMany(message => message.ToolCalls).Should().Equal(new ExportedToolCall("crew_add", ExportedToolOutcomes.AwaitingApproval));
+        declined.Messages.SelectMany(message => message.ToolCalls).Should().Equal(new ExportedToolCall("crew_add", ExportedToolOutcomes.Denied));
+        declined.Messages[^1].Text.Should().Be("Scout was declined.");
     }
 
     #endregion
@@ -604,19 +605,6 @@ public sealed class ConversationExportApiTests(PostgresServer postgres) : Server
             (watch.Elapsed < patience).Should().BeTrue($"run {runId} should reach {string.Join(" or ", statuses)}; it is {run.Status}");
             await Task.Delay(25, Token);
         }
-    }
-
-    /// <summary>Every tool of the bot asks a person first, as a bot editor sets it.</summary>
-    private async Task AskBeforeEveryTool(Guid spaceId, Guid userId, Guid botId)
-    {
-        await using var scope = Services.CreateAsyncScope();
-        scope.ServiceProvider.GetRequiredService<TenantContext>().Set(spaceId, userId);
-        await using var work = await scope.ServiceProvider.GetRequiredService<TenantScope>().Begin(Token);
-        var changed = await scope.ServiceProvider.GetRequiredService<DroverDbContext>().ToolGrants
-            .Where(grant => grant.BotId == botId)
-            .ExecuteUpdateAsync(grant => grant.SetProperty(row => row.Effect, GrantEffect.Ask), Token);
-        changed.Should().BeGreaterThan(0);
-        await work.Commit(Token);
     }
 
     private static async Task<T> PostFor<T>(ApiClient client, string path, object body, HttpStatusCode expected)
