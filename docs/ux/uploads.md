@@ -92,7 +92,7 @@ The line on `main` today, `Not uploaded. Remove it and attach it again.`, is rep
 
 | Case | Where | Words |
 | --- | --- | --- |
-| Some shared items could not be read (#814) | A `StatusNote` (`Danger`) above the chips of the conversation the share went to | `{n} of {total} shared items could not be read and were left out.` With one: `1 of {total} shared items could not be read and was left out.` |
+| Some shared items could not be read (#814) | A `StatusNote` (`Danger`) above what was shared, on the share screen | `{n} of {total} shared items could not be read and were left out.` With one: `1 of {total} shared items could not be read and was left out.` |
 | No shared item could be read (#814) | A toast, `Error` | `Nothing that was shared could be read.` |
 | A shared file is larger than the server takes (#814) | Its chip, Failed, cannot retry | the size cause above. The file is not copied whole first |
 | A pasted picture is too large to hold (#836) | A toast, `Error`, on the conversation the paste was made in, never on another one | `That picture is too large to paste. Save it as a file and attach it.` |

@@ -42,7 +42,7 @@ Checked against the code on the trunk, not against older documents.
 
 | Goal | Gap | Milestones |
 | --- | --- | --- |
-| Complete | Upload failures now say why, and a cold-start share reaches the share screen. A deployment still has to mount a persistent upload volume and keep it writable | 01 |
+| Complete | Upload failures now say why, a cold-start share reaches the share screen, and a share keeps what it can read. A deployment still has to mount a persistent upload volume and keep it writable | 01 |
 | Complete | Some screens stop with no next step, and typed work can be lost | 03 |
 | Complete | Runs can hang, ignore Stop, or fail with no useful reason | 04 |
 | Complete | No desktop or iOS release. No app update notice | 08 |
