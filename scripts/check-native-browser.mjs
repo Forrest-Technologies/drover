@@ -2627,12 +2627,17 @@ try {
             await page.waitForURL(`${origin}/talk/${botId}/side`);
             assert.equal(sideChatDeleted, true, 'Confirming the deletion removes the side chat.');
             await deleteRow.waitFor({ state: 'hidden' });
+            const deletedNotice = page.getByText('Deleted Sample side chat.', { exact: false }).first();
+            await deletedNotice.waitFor({ state: 'visible' });
             await captureSideChats('side-chats-empty');
             progress(`side chat actions ${width} ${theme}`);
 
             current = 'side-chat-pages';
             await loadLinks('/side');
-            await tap(page.getByRole('button', { name: 'Older side chats', exact: true }));
+            const olderChats = page.getByRole('button', { name: 'Older side chats', exact: true });
+            await olderChats.waitFor({ state: 'visible' });
+            await captureSideChats('side-chats-compact');
+            await tap(olderChats);
             await page.getByRole('button', { name: 'Loading older side chats', exact: true }).waitFor({ state: 'visible' });
             finishOlderSideChatRead();
             await page.getByRole('link', { name: /Sample older side chat/ }).waitFor({ state: 'visible' });
@@ -3048,11 +3053,16 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
         { name: 'first.png', bytes: png, lastModified: longAgo },
         { name: 'second.png', bytes: png, lastModified: longAgo },
     ]), true);
-    await pasteFailed.first().waitFor({ state: 'attached', timeout: 10000 });
+    await pasteFailed.first().waitFor({ state: 'visible', timeout: 10000 });
     await page.evaluate(() => globalThis.droverCheckRead());
     assert.equal(await held(), 0, 'A paste that failed holds no bytes.');
-    await page.getByRole('button', { name: 'Dismiss', exact: true }).first().dispatchEvent('click');
-    await pasteFailed.first().waitFor({ state: 'detached', timeout: 5000 });
+    const [toastBounds, fieldBounds] = await Promise.all([pasteFailed.first().boundingBox(), field.boundingBox()]);
+    assert.ok(toastBounds && fieldBounds && toastBounds.y < 100 && toastBounds.y + toastBounds.height < fieldBounds.y,
+        'The error appears at the top, clear of the composer.');
+    assert.equal(await field.evaluate(node => document.activeElement === node), true, 'The error leaves focus in the composer.');
+    assert.equal(await page.getByRole('button', { name: /^Dismiss:/ }).count(), 0, 'Routine errors need no dismissal.');
+    await page.screenshot({ path: path.join(pictures, `toast-error-${width}-${theme}.png`) });
+    await pasteFailed.first().waitFor({ state: 'detached', timeout: 8000 });
     assert.equal(uploadedFiles.length, 2, 'Nothing of a paste that failed is uploaded.');
 
     // The drop line goes away after a drop and after a drag leaves the conversation.
@@ -3173,9 +3183,7 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
     while (await remove.count() > 0) {
         await remove.first().dispatchEvent('click');
     }
-    // A warning stays until it is dismissed, and it would stand over the buttons the next check measures.
-    await page.getByRole('button', { name: 'Dismiss', exact: true }).first().dispatchEvent('click');
-    await page.getByText('Only the first 100 files were taken.').first().waitFor({ state: 'detached', timeout: 5000 });
+    await page.getByText('Only the first 100 files were taken.').first().waitFor({ state: 'detached', timeout: 8000 });
 
     // The paste belongs to the field it was made in: the cursor leaves while the file is read, and it still arrives.
     // It comes last, since the cursor is not brought back to the field after it.
