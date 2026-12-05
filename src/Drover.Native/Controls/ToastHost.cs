@@ -31,7 +31,7 @@ public sealed class ToastHost : Grid
 
     #region Constructors
 
-    public ToastHost(UIElement screen)
+    public ToastHost(FrameworkElement screen)
     {
         RowDefinitions.Add(new() { Height = GridLength.Auto });
         RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
