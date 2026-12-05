@@ -20,10 +20,11 @@ public sealed class VoiceCallAvatarFrameTests
     {
         using var ending = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         ending.CancelAfter(TimeSpan.FromSeconds(20));
+        byte[] startup = [0];
         byte[] first = [1];
         byte[] second = [2];
         byte[] third = [3];
-        var avatar = new ScriptedAvatar(first, second, third);
+        var avatar = new ScriptedAvatar(startup, first, second, third);
         var socket = new RecordingSocket();
         var call = new CallAvatar((stream, stopped) => stream(avatar, stopped), NullLogger.Instance);
         var plan = new CallPlan
@@ -44,8 +45,13 @@ public sealed class VoiceCallAvatarFrameTests
         session.UseAvatar(call);
         var running = session.Run(CancellationToken.None, ending.Token);
 
-        // The sender is stopped at the ready frame, so both pictures are queued before it reads either.
+        var initialFrame = await NextFrame(socket, ending.Token);
+        initialFrame.Type.Should().Be(VoiceCallMessages.AvatarFrame);
+        initialFrame.Jpeg.Should().Equal(startup);
+
+        // Hold the actual ready frame while both subsequent pictures queue.
         await socket.ReadyEntered.WaitAsync(ending.Token);
+        avatar.ReleasePair();
         await avatar.QueuedTwo.WaitAsync(ending.Token);
         socket.ReleaseReady();
 
@@ -79,8 +85,6 @@ public sealed class VoiceCallAvatarFrameTests
         private readonly TaskCompletionSource readyGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         private readonly TaskCompletionSource readyEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        private int sends;
 
         #endregion
 
@@ -150,7 +154,8 @@ public sealed class VoiceCallAvatarFrameTests
 
         private async Task Send(ArraySegment<byte> buffer, WebSocketMessageType messageType, CancellationToken cancellationToken)
         {
-            if (Interlocked.Increment(ref sends) == 1)
+            if (messageType is WebSocketMessageType.Text
+                && JsonSerializer.Deserialize<VoiceCallFrame>(buffer.AsSpan(), json)?.Type is VoiceCallMessages.Ready)
             {
                 readyEntered.TrySetResult();
                 await readyGate.Task.WaitAsync(cancellationToken);
@@ -162,9 +167,11 @@ public sealed class VoiceCallAvatarFrameTests
         #endregion
     }
 
-    private sealed class ScriptedAvatar(byte[] first, byte[] second, byte[] third) : ILiveAvatar
+    private sealed class ScriptedAvatar(byte[] startup, byte[] first, byte[] second, byte[] third) : ILiveAvatar
     {
         #region Private Fields
+
+        private readonly TaskCompletionSource pairGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         private readonly TaskCompletionSource more = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -180,6 +187,8 @@ public sealed class VoiceCallAvatarFrameTests
 
         #region Public Methods
 
+        public void ReleasePair() => pairGate.TrySetResult();
+
         public void ReleaseThird() => more.TrySetResult();
 
         #endregion
@@ -192,6 +201,8 @@ public sealed class VoiceCallAvatarFrameTests
 
         public async IAsyncEnumerable<byte[]> Video([EnumeratorCancellation] CancellationToken cancellationToken)
         {
+            yield return startup;
+            await pairGate.Task.WaitAsync(cancellationToken);
             yield return first;
             yield return second;
             queuedTwo.TrySetResult();
