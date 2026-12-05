@@ -37,7 +37,7 @@ public sealed class OutreachCardViewModel : ObservableObject
     /// <summary>The kind of message that carries a prepared draft.</summary>
     public const string DraftReadyKind = "draft_ready";
 
-    public const string ReviewApprovalLabel = "Review approval in side chat";
+    public const string ReviewApprovalLabel = "Open side chat";
 
     /// <summary>The answer a person gives when a message was worth it.</summary>
     public const string UsefulAnswer = "useful";
@@ -66,6 +66,12 @@ public sealed class OutreachCardViewModel : ObservableObject
 
     private readonly Guid messageId;
 
+    private OutreachApprovalResponse? approval;
+
+    private bool deciding;
+
+    private string? approvalProblem;
+
     private OutreachPhase phase;
 
     private string? feedback;
@@ -91,6 +97,7 @@ public sealed class OutreachCardViewModel : ObservableObject
         DraftThreadId = stored.DraftThreadId;
         phase = stored.State == "dismissed" ? OutreachPhase.PutDown : OutreachPhase.Open;
         feedback = stored.Feedback;
+        approval = stored.Approval;
     }
 
     private OutreachCardViewModel(
@@ -115,6 +122,24 @@ public sealed class OutreachCardViewModel : ObservableObject
     public Guid? DraftThreadId { get; }
 
     public OutreachPhase Phase => phase;
+
+    public string? ApprovalState => (approval?.State, deciding) switch
+    {
+        ("pending", true) => "Saving decision…",
+        ("pending", false) => "Waiting for you",
+        ("approved", _) => "Approved",
+        ("denied", _) => "Denied",
+        ("closed", _) => "Approval closed",
+        _ => null,
+    };
+
+    public string? ApprovalArguments => approval?.Arguments;
+
+    public bool ShowsDecisions => approval?.State == "pending";
+
+    public bool CanDecide => ShowsDecisions && !deciding;
+
+    public string? ApprovalProblem => approvalProblem;
 
     public string Label => OnItsOwn;
 
@@ -193,6 +218,14 @@ public sealed class OutreachCardViewModel : ObservableObject
     /// </summary>
     public void ApplyStored(OutreachResponse stored)
     {
+        if (stored.Approval is { } latest && latest != approval
+            && (latest.State != "pending" || approval is null or { State: "pending" }))
+        {
+            approval = latest;
+            approvalProblem = null;
+            Changed();
+        }
+
         if (phase == OutreachPhase.Sending || phase == OutreachPhase.Muted)
         {
             return;
@@ -209,6 +242,34 @@ public sealed class OutreachCardViewModel : ObservableObject
         feedback = stored.Feedback;
         problem = null;
         Changed();
+    }
+
+    /// <summary>Answers the same tool request shown in the side chat.</summary>
+    public async Task Decide(bool approved)
+    {
+        if (api is null || approval is not { } request || !CanDecide)
+        {
+            return;
+        }
+
+        deciding = true;
+        approvalProblem = null;
+        Changed();
+        try
+        {
+            await api.DecideToolCall(spaceId, request.ToolCallId, approved);
+            approval = request with { State = approved ? "approved" : "denied" };
+        }
+        catch (Exception exception) when (Failures.IsReportable(exception))
+        {
+            logger?.LogWarning(exception, "Could not decide outreach tool call {ToolCallId}", request.ToolCallId);
+            approvalProblem = Failures.Sentence(exception, "Try answering the request again.");
+        }
+        finally
+        {
+            deciding = false;
+            Changed();
+        }
     }
 
     /// <summary>The announcement was said. It is not said again.</summary>

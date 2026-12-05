@@ -61,6 +61,48 @@ public sealed class OutreachCardViewModelTests : ViewModelTest
 
     #endregion
 
+    #region Approval
+
+    [Theory]
+    [InlineData(true, "Approved")]
+    [InlineData(false, "Denied")]
+    public async Task A_decision_is_sent_once_and_a_cached_pending_state_does_not_take_it_back(bool approved, string status)
+    {
+        var request = new OutreachApprovalResponse(Guid.CreateVersion7(), "pending", """{"query":"sample"}""");
+        var stored = new OutreachResponse("draft_ready", "sent", null, draftThread, request);
+        var card = Card(stored);
+        var address = $"/api/spaces/{SpaceId}/tool-calls/{request.ToolCallId}/decision";
+        Server.Answer("POST", address, new { });
+        var gate = Server.Hold("POST", address);
+
+        card.ApprovalArguments.Should().Be(request.Arguments);
+        var deciding = card.Decide(approved);
+        await card.Decide(!approved);
+        card.CanDecide.Should().BeFalse();
+        gate.SetResult();
+        await deciding;
+
+        card.ApplyStored(stored);
+        card.ApprovalState.Should().Be(status);
+        card.ShowsDecisions.Should().BeFalse();
+        JsonElement.Parse(Server.Requests.Single().Body).GetProperty("approved").GetBoolean().Should().Be(approved);
+    }
+
+    [Fact]
+    public void A_decision_made_in_the_side_chat_replaces_the_pending_approval()
+    {
+        var request = new OutreachApprovalResponse(Guid.CreateVersion7(), "pending", "{}");
+        var stored = new OutreachResponse("draft_ready", "sent", null, draftThread, request);
+        var card = Card(stored);
+
+        card.ApplyStored(stored with { Approval = request with { State = "denied" } });
+
+        card.ApprovalState.Should().Be("Denied");
+        card.ShowsDecisions.Should().BeFalse();
+    }
+
+    #endregion
+
     #region Feedback
 
     [Fact]

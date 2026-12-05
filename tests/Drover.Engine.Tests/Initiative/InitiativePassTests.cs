@@ -239,7 +239,7 @@ public sealed class InitiativePassTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task Draft_level_turns_every_non_read_tool_into_an_approval()
+    public async Task Draft_level_holds_a_builtin_write_for_approval()
     {
         var tools = new TestTools()
             .Add("test.read", ToolSensitivity.Read)
@@ -260,6 +260,25 @@ public sealed class InitiativePassTests(PostgresServer postgres)
         var calls = await world.ReadToolCalls(pass.Id);
         calls.Should().ContainSingle(call => call.Status == ToolCallStatus.PendingApproval);
         world.Model.ToolsOffered[0].Should().Contain("test_send", "the tool is offered, and each call of it asks");
+    }
+
+    [Theory]
+    [InlineData(GrantEffect.Allow, RunStatus.Completed, ToolCallStatus.Completed)]
+    [InlineData(GrantEffect.Ask, RunStatus.Waiting, ToolCallStatus.PendingApproval)]
+    public async Task Draft_level_uses_the_saved_connected_tool_grant(
+        GrantEffect effect, RunStatus expectedRun, ToolCallStatus expectedCall)
+    {
+        var script = new ScriptedModel([new ToolCallOutput("c1", "notes__lookup")], [new TextOutput(NoCandidates)]);
+        await using var world = await RunWorld.Create(postgres, script);
+        world.Server.Offer("lookup", "Looks up a note.", readOnly: false, """{"found":true}""");
+        await world.Connect("Notes", TrustLevel.Untrusted);
+        await world.Grant("lookup", effect);
+        await Seed(world, settings => settings.Level = InitiativeLevel.Draft);
+
+        var pass = await RunOnePass(world, world.StartHost(), expectedRun);
+
+        pass.Status.Should().Be(expectedRun, pass.Error?.Message);
+        (await world.ReadToolCalls(pass.Id)).Should().ContainSingle(call => call.Status == expectedCall);
     }
 
     [Fact]

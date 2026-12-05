@@ -3,7 +3,7 @@ namespace Drover.Native.Chat;
 /// <summary>
 /// The footer inside a message the bot wrote on its own: a small "On its own" label, then two chips, Useful and Less
 /// of this. On a message about something still open it also has Not now and Stop reminding me about this. A prepared
-/// draft puts the link to its approval ahead of feedback. After the person puts the message down the chips
+/// draft puts the approval and its actions ahead of feedback. After the person puts the message down the chips
 /// collapse to one line.
 /// </summary>
 public sealed class OutreachRow : Grid
@@ -26,9 +26,26 @@ public sealed class OutreachRow : Grid
 
     private readonly Chip stopReminding = new(toggles: false);
 
+    private readonly TextBlock approvalState = Styles.Text(null, "DvTextLabel");
+
+    private readonly TextBlock approvalArguments = Styles.Text(null, "DvText12");
+
+    private readonly TextBlock approvalProblem = Styles.Text(null, "DvTextSecondary");
+
+    private readonly Button approve = new() { Content = "Approve", Kind = ButtonKind.Primary };
+
+    private readonly Button deny = new() { Content = "Deny" };
+
+    private readonly StackPanel decisions = new()
+    {
+        Orientation = Orientation.Horizontal,
+        Spacing = Tokens.Number("DvSpace2"),
+    };
+
     private readonly FacetLink reviewApproval = new()
     {
-        Content = new TextBlock { Text = OutreachCardViewModel.ReviewApprovalLabel, TextWrapping = TextWrapping.Wrap },
+        Content = OutreachCardViewModel.ReviewApprovalLabel,
+        Role = AutomationControlType.Button,
         Fill = "DvBg2",
         HoverFill = "DvBg3",
         Edge = "DvEmber",
@@ -78,8 +95,22 @@ public sealed class OutreachRow : Grid
         chips.Children.Add(notNow);
         chips.Children.Add(stopReminding);
 
+        approvalArguments.FontFamily = Tokens.FontMono;
+        approvalArguments.TextWrapping = approvalProblem.TextWrapping = TextWrapping.Wrap;
+        AutomationProperties.SetLiveSetting(approvalState, AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(approvalProblem, AutomationLiveSetting.Polite);
+        approve.Padding = deny.Padding = Tokens.Space("DvSpace2", "DvSpace1");
+        approve.Click += async (_, _) => await Press(static row => row.Decide(approved: true));
+        deny.Click += async (_, _) => await Press(static row => row.Decide(approved: false));
+        decisions.Children.Add(approve);
+        decisions.Children.Add(deny);
+
         stack.Children.Add(label);
+        stack.Children.Add(approvalState);
+        stack.Children.Add(approvalArguments);
+        stack.Children.Add(decisions);
         stack.Children.Add(reviewApproval);
+        stack.Children.Add(approvalProblem);
         stack.Children.Add(chips);
         stack.Children.Add(caption);
         stack.Children.Add(problem);
@@ -189,6 +220,14 @@ public sealed class OutreachRow : Grid
         notNow.Show(model.NotNowLabel, model.NotNowName, pressed: false, model.ChipsEnabled);
         stopReminding.Show(model.StopRemindingLabel, model.StopRemindingName, pressed: false, model.ChipsEnabled);
         notNow.Visibility = stopReminding.Visibility = Shown(model.ShowsDismissals);
+        approvalState.Text = model.ApprovalState ?? string.Empty;
+        approvalState.Visibility = Shown(model.ApprovalState is not null);
+        approvalArguments.Text = model.ApprovalArguments ?? string.Empty;
+        approvalArguments.Visibility = Shown(model.ApprovalArguments is not null);
+        approvalProblem.Text = model.ApprovalProblem ?? string.Empty;
+        approvalProblem.Visibility = Shown(model.ApprovalProblem is not null);
+        decisions.Visibility = Shown(model.ShowsDecisions);
+        approve.IsEnabled = deny.IsEnabled = model.CanDecide;
         reviewApproval.Address = model.DraftAddress;
         reviewApproval.Visibility = Shown(model.ShowsOpenDraft);
         caption.Text = model.Caption ?? string.Empty;
@@ -250,7 +289,6 @@ public sealed class OutreachRow : Grid
             HoverFill = "DvBg3";
             Line = "DvLine";
             Ink = "DvText2";
-            Radius = "DvRadiusFull";
             RingInside = true;
             MinHeight = Targets.Minimum;
             Padding = new(Tokens.Number("DvSpace2"), 0, Tokens.Number("DvSpace2"), 0);

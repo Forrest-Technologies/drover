@@ -65,6 +65,16 @@ public sealed record ToolCard(
     /// <summary>True while the bot is working on the call.</summary>
     public bool IsLive => Phase is ToolPhase.Starting or ToolPhase.Approved or ToolPhase.Running;
 
+    public bool ApprovedByPerson { get; init; }
+
+    /// <summary>The recorded decision alongside the current phase, when this call was answered.</summary>
+    public string? DecisionState => Phase switch
+    {
+        ToolPhase.Approved or ToolPhase.Denied => State,
+        _ when ApprovedByPerson => $"Approved · {State}",
+        _ => null,
+    };
+
     /// <summary>The phase in words, as the card shows it.</summary>
     public string State => Phase switch
     {

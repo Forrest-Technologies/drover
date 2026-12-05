@@ -29,6 +29,8 @@ public sealed class Composer : Grid
 
     private readonly Grid row = new() { ColumnSpacing = Tokens.Number("DvSpace2") };
 
+    private readonly FrameworkElement[] actions;
+
 
     private readonly IconButton more = new()
     {
@@ -84,7 +86,7 @@ public sealed class Composer : Grid
 
     private bool focusWithin;
 
-    private bool? stacked;
+    private bool? phoneLayout;
 
     private bool focusWanted;
 
@@ -121,6 +123,7 @@ public sealed class Composer : Grid
         AutomationProperties.SetAutomationId(attach, "ComposerAttach");
         AutomationProperties.SetAutomationId(more, "ComposerMore");
 
+        actions = [discard, voiceStatus, microphone, stop, send];
         BuildField();
         BuildRow();
 
@@ -305,23 +308,19 @@ public sealed class Composer : Grid
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
 
-        // After the field: discard, the time recorded, the microphone, Stop, Send.
-        FrameworkElement[] actions = [discard, voiceStatus, microphone, stop, send];
-        foreach (var _ in actions)
-        {
-            row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        }
-
         row.RowDefinitions.Add(new() { Height = GridLength.Auto });
         row.RowDefinitions.Add(new() { Height = GridLength.Auto });
         row.Children.Add(more);
         row.Children.Add(fieldBox);
+
         foreach (var action in actions)
         {
+            row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
             row.Children.Add(action);
         }
 
         voiceStatus.VerticalAlignment = VerticalAlignment.Bottom;
+        voiceStatus.TextTrimming = TextTrimming.CharacterEllipsis;
         voiceStatus.TextWrapping = TextWrapping.NoWrap;
         discard.Visibility = microphone.Visibility = voiceStatus.Visibility = Visibility.Collapsed;
 
@@ -438,28 +437,28 @@ public sealed class Composer : Grid
         more.IsEnabled = attach.IsEnabled || (offersModel && pickModel.IsEnabled);
     }
 
-    // A narrow window with Stop and Send side by side gives the field the whole first row and puts the two under it.
+    // On a phone the editor spans the frame, with a stable toolbar underneath as actions come and go.
     private void Fit()
     {
         var phone = ActualWidth > 0 && ActualWidth < (double)Styles.Dictionary["DvBreakPhone"];
-        var two = phone && (model?.HasTwoActions ?? false);
         var inline = Tokens.Number(phone ? "DvSpace2" : "DvSpace4");
         column.Padding = new(inline, Tokens.Number("DvSpace3"), inline, Tokens.Number("DvSpace3"));
 
-        if (two == stacked)
+        if (phone == phoneLayout)
         {
             return;
         }
 
-        stacked = two;
-        row.RowSpacing = two ? Tokens.Number("DvSpace2") : 0;
-        SetColumn(fieldBox, 1);
-        SetColumnSpan(fieldBox, two ? row.ColumnDefinitions.Count - 1 : 1);
-        FrameworkElement[] actions = [discard, voiceStatus, microphone, stop, send];
+        phoneLayout = phone;
+        SetColumn(fieldBox, phone ? 0 : 1);
+        SetColumnSpan(fieldBox, phone ? row.ColumnDefinitions.Count : 1);
+        SetRow(more, phone ? 1 : 0);
+        row.ColumnSpacing = Tokens.Number(phone ? "DvSpace1" : "DvSpace2");
         for (var index = 0; index < actions.Length; index++)
         {
-            SetColumn(actions[index], index + 2);
-            SetRow(actions[index], two ? 1 : 0);
+            var action = actions[index];
+            SetColumn(action, phone && ReferenceEquals(action, voiceStatus) ? 1 : index + 2);
+            SetRow(action, phone ? 1 : 0);
         }
     }
 

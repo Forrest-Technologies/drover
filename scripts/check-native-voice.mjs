@@ -478,7 +478,8 @@ async function checkVoice(theme, width, avatarOnly = false) {
     for (const name of ['Mute', 'Show words', 'Hang up', 'Shrink the call']) {
         await button(name).waitFor({ state: 'attached' });
     }
-    await until(() => call.audioBytes > 24000, 'half a second of the microphone to reach the call');
+    // Chromium's fake input can begin with silence before its first tone.
+    await until(() => call.audioBytes > 24000 && call.loudest > 500, 'the fake microphone tone to reach the call');
     assert.equal(call.odd, 0, 'Every piece of the microphone is whole 16-bit samples.');
     assert(call.loudest > 500, `The fake microphone's beep is in what was sent (loudest sample ${call.loudest}).`);
     await both('listening');

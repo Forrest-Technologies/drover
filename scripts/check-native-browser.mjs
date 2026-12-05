@@ -38,12 +38,12 @@ const server = http.createServer(async (request, response) => {
         response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
         response.flushHeaders();
         const after = Number(request.headers['last-event-id'] ?? 0);
-        const events = outreachApproval ? outreachApprovalEvents : [...approvalInitialEvents, ...approvalAnswerEvents];
+        const events = outreachApproval ? [...outreachApprovalEvents, ...outreachAnswerEvents]
+            : [...approvalInitialEvents, ...approvalAnswerEvents];
         sendApprovalEvents(response, events.filter(event => event.seq > after));
-        if (!outreachApproval) {
-            approvalStreams.add(response);
-            response.on('close', () => approvalStreams.delete(response));
-        }
+        const streams = outreachApproval ? outreachStreams : approvalStreams;
+        streams.add(response);
+        response.on('close', () => streams.delete(response));
         return;
     }
     const relative = pathname.replace(/^\//, '');
@@ -256,6 +256,10 @@ const reactionMessages = [
 // Messages a bot wrote on its own, as the server lists them: each carries what the person has said about it.
 const outreachDraftThreadId = '0196f1a0-0000-7000-8000-0000000000f9';
 const outreachRunId = '0196f1a0-0000-7000-8000-0000000000fa';
+const outreachCallId = '0196f1a0-0000-7000-8000-0000000000fb';
+const outreachArguments = JSON.stringify({ command: 'sample check 1' });
+let outreachAnswerEvents = [];
+const outreachStreams = new Set();
 const outreachDraft = {
     ...sideLinkThread, id: outreachDraftThreadId, title: 'Sample approval side chat', activeRunId: outreachRunId,
 };
@@ -277,7 +281,10 @@ const outreachMessages = [
         id: '0196f1a0-0000-7000-8000-0000000000f3', threadId: thread.id, position: 3, role: 'assistant',
         parts: [{ kind: 'text', text: 'Sample draft: a reply to the sample report is ready for you to look at.' }], createdAt: thread.lastActivityAt,
         runPrincipalUserId: person.userId, reactions: [],
-        outreach: { kind: 'draft_ready', state: 'sent', feedback: null, draftThreadId: outreachDraftThreadId },
+        outreach: {
+            kind: 'draft_ready', state: 'sent', feedback: null, draftThreadId: outreachDraftThreadId,
+            approval: { toolCallId: outreachCallId, state: 'pending', arguments: outreachArguments },
+        },
     },
 ];
 const reactionOrder = ['love', 'good', 'bad', 'laugh', 'emphasis', 'question'];
@@ -468,10 +475,17 @@ const approvalInitialEvents = [
 const outreachApprovalEvents = [
     ...approvalInitialEvents.slice(0, 3),
     approvalEvent(4, 'run.waiting', { status: 'waiting', reason: 'awaiting_approval', error: null, attempt: 1, usage: null }),
-].map(event => ({ ...event, runId: outreachRunId }));
+].map(event => ({
+    ...event, runId: outreachRunId,
+    data: event.seq === 2 || event.seq === 3
+        ? JSON.stringify({ ...JSON.parse(event.data), toolCallId: outreachCallId }) : event.data,
+}));
 const outreachApprovalMessage = {
     ...approvalMessages.at(-1), threadId: outreachDraftThreadId, position: 1, runId: outreachRunId,
-    parts: [{ kind: 'text', text: 'Sample command awaiting approval.' }, approvalMessages.at(-1).parts[1]],
+    parts: [
+        { kind: 'text', text: 'Sample command awaiting approval.' },
+        { ...approvalMessages.at(-1).parts[1], toolCallId: outreachCallId },
+    ],
 };
 let approvalDecisions = [];
 let approvalAnswerEvents = [];
@@ -1358,7 +1372,7 @@ try {
                 }
                 else if (address.endsWith(`/runs/${outreachRunId}`)) {
                     body = { ...approvalRun, id: outreachRunId, rootRunId: outreachRunId,
-                        threadId: outreachDraftThreadId, lastEventSeq: outreachApprovalEvents.length };
+                        threadId: outreachDraftThreadId, lastEventSeq: outreachApprovalEvents.length + outreachAnswerEvents.length };
                 }
                 else if (address.endsWith(`/runs/${outreachRunId}/events`)) {
                     await route.continue();
@@ -1369,8 +1383,28 @@ try {
                         toolCallId: address.split('/')[5],
                         approved: route.request().postDataJSON()?.approved,
                     });
-                    await route.fulfill({ json: approvalRun });
                     const decision = approvalDecisions.at(-1);
+                    if (decision.toolCallId === outreachCallId) {
+                        const draft = outreachMessages.at(-1);
+                        const stored = outreachStored.get(draft.id) ?? draft.outreach;
+                        const state = decision.approved ? 'approved' : 'denied';
+                        outreachStored.set(draft.id, { ...stored, approval: { ...stored.approval, state } });
+                        outreachAnswerEvents = [{
+                            ...approvalEvent(5, `tool.${state}`, { toolCallId: outreachCallId, decidedByUserId: person.userId }),
+                            runId: outreachRunId,
+                        }];
+                        if (decision.approved) {
+                            outreachAnswerEvents.push({
+                                ...approvalEvent(6, 'tool.started', { toolCallId: outreachCallId }), runId: outreachRunId,
+                            });
+                        }
+                        await route.fulfill({ json: { ...approvalRun, id: outreachRunId, threadId: outreachDraftThreadId } });
+                        for (const stream of outreachStreams) {
+                            sendApprovalEvents(stream, outreachAnswerEvents);
+                        }
+                        return;
+                    }
+                    await route.fulfill({ json: approvalRun });
                     const seq = approvalInitialEvents.length + approvalAnswerEvents.length;
                     const answered = [
                         approvalEvent(seq + 1, 'tool.approved', { toolCallId: decision.toolCallId, decidedByUserId: person.userId }),
@@ -1677,7 +1711,11 @@ try {
                 }
                 if (name === 'project' || name === 'project-member') { projectMoved = false; }
                 if (name === 'conversation-load-failed') { conversationLoadRequests = 0; }
-                if (name === 'conversation-outreach') { outreachAnswers = []; outreachStored = new Map(); }
+                if (name === 'conversation-outreach') {
+                    outreachAnswers = [];
+                    outreachStored = new Map();
+                    outreachAnswerEvents = [];
+                }
                 if (name === 'conversation-reactions') {
                     reactionState = new Map();
                     reactionFailed = false;
@@ -2009,11 +2047,14 @@ try {
                     assert.equal(await labels.count(), 3, 'Each message the bot wrote on its own carries the small label.');
                     assert.equal(await page.getByRole('button', { name: 'Stop reminding me about this topic', exact: true }).count(), 1,
                         'Only the open loop offers to stop reminding.');
-                    const reviewApproval = page.getByRole('link', { name: 'Review approval in side chat', exact: true });
+                    const reviewApproval = page.getByRole('button', { name: 'Open side chat', exact: true });
                     await reviewApproval.waitFor({ state: 'visible', timeout: 10000 });
                     const draftText = page.locator('[data-uno-standalone-text="true"]')
                         .filter({ hasText: outreachMessages.at(-1).parts[0].text });
                     await draftText.waitFor({ state: 'visible', timeout: 10000 });
+                    await page.getByText(outreachArguments, { exact: true }).waitFor({ state: 'visible', timeout: 10000 });
+                    await page.getByRole('button', { name: 'Approve', exact: true }).waitFor({ state: 'visible' });
+                    await page.getByRole('button', { name: 'Deny', exact: true }).waitFor({ state: 'visible' });
                     const [textBounds, actionBounds] = await Promise.all([draftText.boundingBox(), reviewApproval.boundingBox()]);
                     assert.ok(textBounds && actionBounds && Math.abs(actionBounds.x - textBounds.x) < 2,
                         'The approval action shares the message bubble’s left inset.');
@@ -2029,15 +2070,36 @@ try {
                     assert.equal(outreachAnswers[1].sent.stopReminding, false);
                     await page.screenshot({ path: path.join(pictures, `conversation-outreach-answered-${width}-${theme}.png`) });
                     const decisionsBeforeReview = approvalDecisions.length;
-                    await reviewApproval.click({ timeout: 10000 });
+                    // Invoke the accessibility action. The canvas may still be laying out after the feedback cards change.
+                    await reviewApproval.dispatchEvent('click');
                     await page.waitForURL(`${origin}/talk/${botId}/side/${outreachDraftThreadId}`, { timeout: 10000 });
-                    await page.getByRole('button', { name: 'Approve', exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+                    const side = page.getByRole('region', { name: 'Side chats with Sample bot', exact: true });
+                    await side.getByRole('button', { name: 'Approve', exact: true })
+                        .waitFor({ state: 'visible', timeout: 15000 });
                     await page.getByRole('link', { name: 'Close side chat', exact: true }).waitFor({ state: 'visible', timeout: 10000 });
                     assert.equal(approvalDecisions.length, decisionsBeforeReview, 'Opening a side chat does not approve the tool call.');
                     await page.screenshot({ path: path.join(pictures, `conversation-outreach-review-${width}-${theme}.png`) });
-                    await page.goBack();
-                    await page.waitForURL(`${origin}/talk/${botId}`, { timeout: 10000 });
-                    await reviewApproval.waitFor({ state: 'visible', timeout: 10000 });
+                    await page.goto(`${origin}/talk/${botId}`);
+                    await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+                    const approved = theme === 'dark';
+                    const main = page.getByRole('main');
+                    const answer = main.getByRole('button', { name: approved ? 'Approve' : 'Deny', exact: true });
+                    await answer.waitFor({ state: 'visible' });
+                    await focusSettled(page);
+                    const [decision] = await Promise.all([
+                        page.waitForResponse(response => response.request().method() === 'POST'
+                            && new URL(response.url()).pathname === `/api/spaces/${spaceId}/tool-calls/${outreachCallId}/decision`),
+                        answer.dispatchEvent('click'),
+                    ]);
+                    assert(decision.ok());
+                    await page.getByText(approved ? 'Approved' : 'Denied', { exact: true }).waitFor({ state: 'visible' });
+                    assert.deepEqual(approvalDecisions.slice(decisionsBeforeReview), [{ toolCallId: outreachCallId, approved }]);
+                    await page.screenshot({ path: path.join(pictures, `conversation-outreach-decision-${width}-${theme}.png`) });
+                    await page.goto(`${origin}/talk/${botId}/side/${outreachDraftThreadId}`);
+                    await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+                    const outcome = side.getByRole('button', { name: approved ? /Approved · Running/ : /You declined/ });
+                    await outcome.waitFor({ state: 'visible' });
+                    await side.getByRole('button', { name: 'Approve', exact: true }).waitFor({ state: 'hidden' });
                 }
                 if (name === 'rule-checks-loading') {
                     await waitForShown(page, 'Loading rule checks.');
@@ -2064,7 +2126,7 @@ try {
                     const disclosure = page.getByRole('button', { name: /^Talking Avatar live avatars/ });
                     await disclosure.press('Enter');
                     await waitForShown(page, 'Loading Talking Avatar connection.');
-                    await disclosure.scrollIntoViewIfNeeded();
+                    await showOnCanvas(page, disclosure);
                     await page.screenshot({ path: path.join(pictures, `talking-avatar-loading-${width}-${theme}.png`) });
                     releaseAvatarSettings();
 
@@ -2260,7 +2322,7 @@ try {
                     await waitForShown(page, `You chose ${pickerCard.choices[1]}.`);
                 }
                 if (name === 'conversation') {
-                    await checkComposerBounds(page);
+                    await checkComposerBounds(page, width);
                     await checkPastedAndDroppedFiles(page, uploadedFiles, width, theme);
                     await checkStopBounds(page, width);
                 }
@@ -2558,8 +2620,10 @@ try {
                 await captureSideChats('side-chat-actions-failure');
                 throw error;
             }
+            const deleteSideChat = page.getByRole('button', { name: 'Delete side chat', exact: true });
+            await deleteSideChat.waitFor({ state: 'visible' });
             await captureSideChats('side-chat-delete');
-            await page.getByRole('button', { name: 'Delete side chat', exact: true }).dispatchEvent('click');
+            await deleteSideChat.dispatchEvent('click');
             await page.waitForURL(`${origin}/talk/${botId}/side`);
             assert.equal(sideChatDeleted, true, 'Confirming the deletion removes the side chat.');
             await deleteRow.waitFor({ state: 'hidden' });
@@ -2825,7 +2889,7 @@ async function composerRingCheck(page) {
     return { settled, close: () => reader.close() };
 }
 
-async function checkComposerBounds(page) {
+async function checkComposerBounds(page, width) {
     const field = page.getByRole('textbox', { name: 'Message to Sample bot', exact: true });
     const buttons = ['More options', 'Send'];
     const { settled, close } = await composerRingCheck(page);
@@ -2843,6 +2907,15 @@ async function checkComposerBounds(page) {
         await settled('field three lines tall', buttons);
 
         const before = await field.boundingBox();
+        if (width === 360) {
+            const [moreBounds, sendBounds] = await Promise.all([
+                more.boundingBox(), page.getByRole('button', { name: 'Send', exact: true }).boundingBox(),
+            ]);
+            assert.ok(before.width >= width * 0.75, 'The phone composer gives most of the width to its text field.');
+            assert.ok(moreBounds && sendBounds && moreBounds.y >= before.y + before.height - 2
+                && Math.abs(moreBounds.y + moreBounds.height - sendBounds.y - sendBounds.height) < 2,
+                'The phone composer keeps its controls in one row below the field.');
+        }
         await more.press('Enter');
         await attach.waitFor({ state: 'visible', timeout: 5000 });
         assert.deepEqual(await field.boundingBox(), before, 'Opening the plus menu keeps the multiline field in place.');
@@ -3026,8 +3099,12 @@ async function checkPastedAndDroppedFiles(page, uploadedFiles, width, theme) {
     // One real mouse click opening the preview is the smallest proof that message list hit-testing came back.
     const previewRetry = page.getByRole('button', { name: 'Preview sample-retry.png', exact: true });
     const closeRetry = page.getByRole('button', { name: 'Close preview of sample-retry.png', exact: true });
-    const previewBox = await previewRetry.boundingBox({ timeout: 5000 });
-    assert.ok(previewBox, 'Preview sample-retry.png has an accessible box in the message list.');
+    // Attachments and the phone toolbar can leave this older message behind the composer.
+    const messageBottom = await previewRetry.evaluate(button =>
+        button.closest('.uno-semantic-scroll-port')?.getBoundingClientRect().bottom);
+    assert.ok(messageBottom, 'The preview belongs to a scrollable message list.');
+    const previewBox = await showOnCanvas(page, previewRetry, page.viewportSize().height - messageBottom + 24);
+    assert.ok(previewBox.y + previewBox.height <= messageBottom, 'The preview is above the composer.');
     await page.mouse.click(previewBox.x + previewBox.width / 2, previewBox.y + previewBox.height / 2);
     await closeRetry.waitFor({ state: 'attached', timeout: 5000 }).catch(cause => {
         throw new Error('The message list did not open a file preview by mouse click after a cancelled drag.', { cause });
@@ -3258,6 +3335,11 @@ async function showOnCanvas(page, element, bottomInset = 40) {
     const viewport = page.viewportSize();
     for (let index = 0; index < 12; index++) {
         const box = await element.boundingBox();
+        if (!box) {
+            await page.waitForTimeout(400);
+            continue;
+        }
+
         const x = box.x + box.width / 2;
         const y = box.y + box.height / 2;
         if (x >= 0 && x <= viewport.width && y >= 48 && y <= viewport.height - bottomInset) {

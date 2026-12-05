@@ -184,6 +184,10 @@ public static class TurnLedger
         _ => "stopped",
     };
 
+    /// <summary>The decision on an individual call, shown even while the call runs or after it finishes.</summary>
+    public static string? DecisionState(LedgerStep step) =>
+        step.Calls is [var call] ? call.DecisionState : null;
+
     /// <summary>How long a step took, short: "0.4 s", "38 s", "2 min 5 s". Null when no call says.</summary>
     public static string? Duration(LedgerStep step) => TotalMs(step) is > 0 and var total ? ShortDuration(total) : null;
 
@@ -220,7 +224,7 @@ public static class TurnLedger
             parts.Add(summary);
         }
 
-        parts.Add(StateWords(StateOf(step)));
+        parts.Add(DecisionState(step) ?? StateWords(StateOf(step)));
 
         if (TotalMs(step) is > 0 and var total)
         {

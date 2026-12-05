@@ -18,8 +18,7 @@ public sealed class ToolCallCard : Grid
 
     private readonly Disclosure section = new() { TitleWeight = "DvWeightLabel", SummaryWraps = false };
 
-    private readonly Badge state = new() { Wraps = true };
-
+    private readonly TextBlock state = Styles.Text(null, "DvTextMono");
 
     private readonly StackPanel body = new() { Spacing = Tokens.Number("DvSpace4") };
 
@@ -42,7 +41,7 @@ public sealed class ToolCallCard : Grid
 
     private readonly TextBlock askTitle = Styles.Text(null);
 
-    private readonly Badge askState = new() { Kind = BadgeKind.Warn, Wraps = true };
+    private readonly TextBlock askState = Styles.Text(null, "DvTextLabel");
 
     private readonly ContentPresenter askDetails = new();
 
@@ -157,6 +156,7 @@ public sealed class ToolCallCard : Grid
 
     private void BuildCard()
     {
+        state.TextWrapping = TextWrapping.Wrap;
         section.Status = state;
         section.Body = body;
         section.RegisterPropertyChangedCallback(Disclosure.OpenProperty, (_, _) => model.Open = section.Open);
@@ -182,9 +182,8 @@ public sealed class ToolCallCard : Grid
     {
         askTitle.FontWeight = (Windows.UI.Text.FontWeight)Tokens.Dictionary["DvWeightHeading"];
         AutomationProperties.SetHeadingLevel(askTitle, AutomationHeadingLevel.Level2);
-        var head = new FlowPanel { Gap = Tokens.Number("DvSpace2") };
-        head.Children.Add(askTitle);
-        head.Children.Add(askState);
+        askState.TextWrapping = TextWrapping.Wrap;
+        var head = new StackPanel { Spacing = Tokens.Number("DvSpace2"), Children = { askTitle, askState } };
 
         approve.Click += async (_, _) => await Answer(approve, true);
         deny.Click += async (_, _) => await Answer(deny, false);
@@ -258,7 +257,7 @@ public sealed class ToolCallCard : Grid
 
     private void DrawAsk()
     {
-        ask.Edge = Tokens.Brush(this, "DvWarn");
+        ask.Edge = askState.Foreground = Tokens.Brush(this, "DvWarn");
         askTitle.Text = model.AskTitle;
         askState.Text = model.Card.State;
         if (!ReferenceEquals(drawn, model.Card))
@@ -305,8 +304,15 @@ public sealed class ToolCallCard : Grid
         section.Summary = model.Summary;
         section.Running = model.Running;
         section.Open = model.Open;
-        state.Text = model.Card.State;
-        state.Kind = model.StateKind;
+        state.Text = model.Card.DecisionState ?? model.Card.State;
+        state.Foreground = Tokens.Brush(this, model.StateKind switch
+        {
+            BadgeKind.Live => "DvIon",
+            BadgeKind.Ok => "DvOk",
+            BadgeKind.Warn => "DvWarn",
+            BadgeKind.Danger => "DvDanger",
+            _ => "DvText2",
+        });
 
         // A success is marked for a moment as it happens, then the edge settles back to rest. A failure stays marked.
         var succeeded = model.EndedEdge is ToolCallCardViewModel.SucceededEdge;

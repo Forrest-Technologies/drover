@@ -19,8 +19,8 @@ public sealed record OutreachDelivery(Guid SpaceId, Guid UserId, Guid BotId, Gui
 /// days, or that they put down and has not changed since.</item>
 /// <item>Quiet hours hold every push, and the messages of kind heads-up and prep, until they end. A time in the future
 /// holds a message until then.</item>
-/// <item>A draft is never sent here. A pass that prepared one is held by the approval its tool call asks for, at every
-/// level but one that lets the grant decide, and what this posts about it is words and a link to that approval.</item>
+/// <item>A pass that holds a draft posts a message about its pending tool call, with a link to the conversation.
+/// The call is answered through the same approval flow from either conversation.</item>
 /// <item>A message made from what a tainted pass read is stored as tainted, and a run that reads it is tainted too.</item>
 /// </list>
 /// </remarks>
@@ -48,6 +48,10 @@ public sealed class OutreachService(
     private const int MostBriefLines = 5;
 
     private const int TopicLength = 100;
+
+    private const string ToolCallRef = "tool-call:";
+
+    private const string WaitingDraftSuffix = " It waits for your approval, and nothing is sent until you approve it.";
 
     #endregion
 
@@ -168,8 +172,30 @@ public sealed class OutreachService(
             : null;
 
     /// <summary>What the person's outreach message stands at, by message id, for the messages of one list.</summary>
-    public Task<Dictionary<Guid, OutreachItem>> ListForMessages(IReadOnlyCollection<Guid> messageIds, CancellationToken cancellationToken) =>
-        outreach.ListForMessages(messageIds, cancellationToken);
+    public async Task<Dictionary<Guid, OutreachResponse>> ListForMessages(
+        IReadOnlyCollection<Guid> messageIds, CancellationToken cancellationToken)
+    {
+        var items = await outreach.ListForMessages(messageIds, cancellationToken);
+        var ids = items.Values.Select(DraftCallId).OfType<Guid>().Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return items.ToDictionary(pair => pair.Key, pair => pair.Value.ToResponse());
+        }
+
+        var calls = (await toolCalls.ListToolCalls(ids, cancellationToken)).ToDictionary(call => call.Id);
+        return items.ToDictionary(pair => pair.Key, pair =>
+        {
+            var item = pair.Value;
+            var approval = DraftCallId(item) is { } id ? DraftApproval(item, id, calls.GetValueOrDefault(id)) : null;
+            return item.ToResponse() with { Approval = approval };
+        });
+    }
+
+    /// <summary>Earlier approval messages embedded the pending state in their text. The approval now supplies it.</summary>
+    public static IReadOnlyList<MessagePartResponse> DraftWords(IReadOnlyList<MessagePartResponse> parts) =>
+        [.. parts.Select(part => part.Text is { } message && message.EndsWith(WaitingDraftSuffix, StringComparison.Ordinal)
+            ? part with { Text = message[..^WaitingDraftSuffix.Length] }
+            : part)];
 
     /// <summary>Whether a message names a topic the person muted: the topic is its reference, or is in its words.</summary>
     public static bool IsMuted(BotInitiative settings, string text, string? reference) =>
@@ -334,8 +360,8 @@ public sealed class OutreachService(
                 open,
                 new(
                     OutreachKind.DraftReady,
-                    $"I prepared {Titled(call.Title, call.ToolName)}. It waits for your approval, and nothing is sent until you approve it.",
-                    $"tool-call:{call.ToolCallId}",
+                    $"I prepared {Titled(call.Title, call.ToolName)}.",
+                    $"{ToolCallRef}{call.ToolCallId}",
                     null,
                     tainted,
                     run.Id,
@@ -343,6 +369,32 @@ public sealed class OutreachService(
                 now,
                 cancellationToken);
         }
+    }
+
+    private static Guid? DraftCallId(OutreachItem item) =>
+        item is { Kind: OutreachKind.DraftReady, DraftThreadId: not null, Ref: { } reference }
+        && reference.StartsWith(ToolCallRef, StringComparison.Ordinal)
+        && Guid.TryParse(reference.AsSpan(ToolCallRef.Length), out var id)
+            ? id
+            : null;
+
+    private static OutreachApprovalResponse DraftApproval(OutreachItem item, Guid id, ToolCall? call)
+    {
+        if (call is null || call.ThreadId != item.DraftThreadId || call.RunId != item.RunId
+            || call.AudienceUserId != item.AudienceUserId || ComputerTools.HoldsScreen(call.ToolName))
+        {
+            return new(id, "closed", null);
+        }
+
+        var state = call.Status switch
+        {
+            ToolCallStatus.PendingApproval => "pending",
+            ToolCallStatus.Denied when call.DecidedByUserId is not null => "denied",
+            _ when call.DecidedByUserId is not null => "approved",
+            _ => "closed",
+        };
+        var arguments = call.Arguments.ValueKind is JsonValueKind.Undefined ? null : call.Arguments.GetRawText();
+        return new(id, state, arguments);
     }
 
     private static string Titled(string? title, string toolName) =>

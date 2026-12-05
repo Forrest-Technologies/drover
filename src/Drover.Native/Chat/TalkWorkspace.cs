@@ -407,7 +407,13 @@ internal sealed class TalkWorkspace : Grid
         var keep = new Button { Content = "Keep it" };
         keep.Click += (_, _) => model.KeepSideChat();
         confirmSideChatDelete.Click += async (_, _) => await model.DeleteSideChat();
-        var actions = new FlowPanel { Gap = Tokens.Number("DvSpace2"), Children = { keep, confirmSideChatDelete } };
+        keep.Padding = confirmSideChatDelete.Padding = Tokens.Space("DvSpace2", "DvSpace1");
+        var actions = new Grid { ColumnSpacing = Tokens.Number("DvSpace2") };
+        actions.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        actions.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        Grid.SetColumn(confirmSideChatDelete, 1);
+        actions.Children.Add(keep);
+        actions.Children.Add(confirmSideChatDelete);
         return new Dialog
         {
             Title = "Delete this side chat",
