@@ -64,6 +64,11 @@ public sealed class ShareToPage : Screen
             return;
         }
 
+        if (model.LeftOut is { } leftOut)
+        {
+            parts.Add(new StatusNote { Kind = NoteKind.Danger, Text = leftOut });
+        }
+
         parts.Add(WhatWasShared());
         if (model.ShowFailed)
         {

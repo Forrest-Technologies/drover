@@ -18,7 +18,7 @@ public sealed partial class ShareToViewModel(
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowNothing), nameof(ShowShared), nameof(ShowFailed), nameof(ShowLoading), nameof(ShowNoBots), nameof(ShowBots))]
-    [NotifyPropertyChangedFor(nameof(HasText), nameof(Excerpt), nameof(HasFiles), nameof(Files))]
+    [NotifyPropertyChangedFor(nameof(HasText), nameof(Excerpt), nameof(HasFiles), nameof(Files), nameof(LeftOut))]
     private SharedDraft? shared;
 
     [ObservableProperty]
@@ -76,6 +76,11 @@ public sealed partial class ShareToViewModel(
         : text.Length > ExcerptLength ? $"{text[..ExcerptLength]}…" : text;
 
     public bool HasFiles => Shared is { Files.Count: > 0 };
+
+    /// <summary>How many items of the share were left out and read to the person, or nothing.</summary>
+    public string? LeftOut => Shared is { Unreadable: > 0 } shared
+        ? ShareWords.LeftOut(shared.Unreadable, shared.Total)
+        : null;
 
     /// <summary>Each shared file as its name and its size in words.</summary>
     public IReadOnlyList<(string Name, string Size)> Files => [.. (Shared?.Files ?? []).Select(file => (file.Name, Words.Size(file.Size)))];

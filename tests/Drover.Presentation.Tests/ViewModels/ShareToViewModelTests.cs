@@ -190,5 +190,28 @@ public sealed class ShareToViewModelTests : ViewModelTest
         screen.ShowBots.Should().BeTrue();
     }
 
+    [Fact]
+    public async Task The_share_screen_says_how_many_items_were_left_out()
+    {
+        SignedIn();
+        Server.Answer("GET", $"{space}/bots", new[] { Marshal });
+        Inbox.Offer(new SharedDraft("Sample words from another app", [new SamplePickedFile("notes.txt", "one")], Unreadable: 1, Total: 3));
+        var screen = Make<ShareToViewModel>();
+
+        await screen.Open();
+
+        screen.LeftOut.Should().Be("1 of 3 shared items could not be read and was left out.");
+
+        Inbox.Offer(new SharedDraft("Sample words from another app", [new SamplePickedFile("notes.txt", "one")], Unreadable: 2, Total: 3));
+        await screen.Open();
+
+        screen.LeftOut.Should().Be("2 of 3 shared items could not be read and were left out.");
+
+        Inbox.Offer(new SharedDraft("Sample words from another app", [new SamplePickedFile("notes.txt", "one")]));
+        await screen.Open();
+
+        screen.LeftOut.Should().BeNull("every item of this share was read");
+    }
+
     #endregion
 }
