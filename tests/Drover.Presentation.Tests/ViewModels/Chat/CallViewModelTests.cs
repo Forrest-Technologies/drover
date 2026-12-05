@@ -83,8 +83,12 @@ public sealed class CallViewModelTests : VoiceTest
     public async Task Avatar_frames_and_unavailability_preserve_the_live_voice_call()
     {
         var model = await Connected();
-        line.Say(new(VoiceCallMessages.Ready) { Model = "sample-realtime", Voice = "sample-voice" });
+        Capture.Listening.Should().BeFalse();
         line.Say(new(VoiceCallMessages.AvatarFrame) { Jpeg = [1, 2, 3] });
+        await Until(() => model.AvatarFrame is not null);
+        model.State.Should().Be(CallState.Connecting);
+        Capture.Listening.Should().BeFalse();
+        line.Say(new(VoiceCallMessages.Ready) { Model = "sample-realtime", Voice = "sample-voice" });
         line.Play(1, 2, 3, 4);
 
         await Until(() => model.AvatarFrame is not null && model.State is CallState.Speaking);
@@ -272,6 +276,8 @@ public sealed class CallViewModelTests : VoiceTest
     {
         Capture.Refuses = failure;
         var model = await Connected();
+        line.Say(new(VoiceCallMessages.Ready) { Model = "sample-realtime", Voice = "sample-voice" });
+        await Until(() => model.State is CallState.NotStarted);
 
         model.State.Should().Be(CallState.NotStarted);
         model.Problem.Should().Be(sentence);
@@ -346,8 +352,9 @@ public sealed class CallViewModelTests : VoiceTest
         Offer(live: Filled("sample-realtime"));
         Server.Answer("GET", callPath, HttpStatusCode.UpgradeRequired);
         var model = await Opened();
-        var starting = model.Start(bot, threadId);
-        await Until(() => Playback.Output is not null);
+        await model.Start(bot, threadId);
+        line.Say(new(VoiceCallMessages.Ready) { Model = "sample-realtime", Voice = "sample-voice" });
+        await Until(() => Capture.ListeningStarted == 1);
         model.State.Should().Be(CallState.Connecting);
 
         await model.HangUp();
@@ -358,7 +365,7 @@ public sealed class CallViewModelTests : VoiceTest
 
         // The person answers the device's question after all: the microphone it hands over is let go at once.
         Capture.Asking.SetResult();
-        await starting;
+        await Until(() => Capture.ListeningStopped == 1);
         Capture.Listening.Should().BeFalse();
         model.Active.Should().BeFalse();
     }

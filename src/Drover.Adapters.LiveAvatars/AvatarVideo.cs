@@ -24,53 +24,75 @@ internal sealed class AvatarVideo
     public async IAsyncEnumerable<byte[]> Read(
         PeerConnection peer, ILogger logger, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var waitingForKeyFrame = false;
+        var waitingForKeyFrame = true;
+        var canRequestKeyFrame = true;
+        var loggedDecodeFailure = false;
+        long? lastRequest = null;
         await foreach (var frame in peer.ReceiveVideoAsync(cancellationToken))
         {
-            if (waitingForKeyFrame && !frame.IsKeyFrame)
-            {
-                continue;
-            }
-
-            var jpeg = (byte[]?)null;
+            byte[]? jpeg = null;
             try
             {
-                jpeg = Decode(frame);
-                waitingForKeyFrame = false;
+                // Decode even before an IDR so the decoder can retain separately transmitted parameter sets.
+                jpeg = Decode(frame, out var damaged, show: !waitingForKeyFrame || frame.IsKeyFrame);
+                waitingForKeyFrame = damaged || (waitingForKeyFrame && !frame.IsKeyFrame);
             }
             catch (Exception error) when (error is InvalidDataException or EndOfStreamException)
             {
-                if (!waitingForKeyFrame)
+                if (!loggedDecodeFailure)
                 {
-                    logger.LogWarning("Live avatar could not decode a frame and requested a keyframe ({Reason})",
-                        error.GetType().Name);
+                    logger.LogDebug("Live avatar could not decode a frame ({Reason})", error.GetType().Name);
+                    loggedDecodeFailure = true;
                 }
 
                 waitingForKeyFrame = true;
-                peer.RequestVideoKeyFrame(frame.SynchronizationSource);
+            }
+
+            var now = Environment.TickCount64;
+            if (waitingForKeyFrame && canRequestKeyFrame && (lastRequest is not { } requested || now - requested >= 1000))
+            {
+                try
+                {
+                    peer.RequestVideoKeyFrame(frame.SynchronizationSource);
+                    lastRequest = now;
+                }
+                catch (NotSupportedException)
+                {
+                    // Picture-loss feedback is optional in the provider's SDP.
+                    canRequestKeyFrame = false;
+                    logger.LogDebug("The live avatar stream does not support keyframe requests");
+                }
             }
 
             if (jpeg is not null)
             {
+                loggedDecodeFailure = false;
                 yield return jpeg;
             }
         }
     }
 
-    internal byte[]? Decode(EncodedVideoFrame packet)
+    internal byte[]? Decode(EncodedVideoFrame packet, out bool damaged, bool show = true)
     {
         if (packet.Codec is not VideoCodec.H264)
         {
             throw new NotSupportedException("The avatar video must be H.264.");
         }
 
+        damaged = false;
         byte[]? latest = null;
         foreach (var frame in decoder.Decode(packet.Payload, packet.Timestamp))
         {
             using (frame)
             {
+                if (frame.IsDamaged)
+                {
+                    damaged = true;
+                    continue;
+                }
+
                 var timestamp = (uint)frame.Pts;
-                if (lastFrame is not { } last || unchecked(timestamp - last) >= MinFrameTicks)
+                if (show && (lastFrame is not { } last || unchecked(timestamp - last) >= MinFrameTicks))
                 {
                     latest = Encode(frame);
                     lastFrame = timestamp;

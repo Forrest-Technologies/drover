@@ -54,9 +54,7 @@ internal sealed class CallAvatars(AvatarKeys keys, SimliProvider simli, TalkingA
                     return;
                 }
 
-                using var opening = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                opening.CancelAfter(TimeSpan.FromSeconds(kind is SecretKind.SimliKey ? 20 : 15));
-                await using var avatar = await open(key, opening.Token);
+                await using var avatar = await open(key, cancellationToken);
                 await show(avatar, cancellationToken);
             }
             finally
