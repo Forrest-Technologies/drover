@@ -219,6 +219,7 @@ public sealed class VoiceCallSession(
     private async Task Downstream(Task avatarReady, CancellationToken cancellationToken)
     {
         await avatarReady.WaitAsync(cancellationToken);
+        Queue(new VoiceCallFrame("MARK-DS-READY"));
         if (!Queue(new VoiceCallFrame(VoiceCallMessages.Ready)
         {
             Model = plan.Model,
