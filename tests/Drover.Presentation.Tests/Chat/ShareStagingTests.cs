@@ -36,7 +36,7 @@ public sealed class ShareStagingTests : IDisposable
     }
 
     [Fact]
-    public void A_file_past_the_bound_stops_at_the_bound_plus_one_byte_and_is_marked_too_large()
+    public async Task A_file_past_the_bound_stops_at_the_bound_plus_one_byte_and_is_marked_too_large()
     {
         const long Bound = 8;
         var source = new Counting(new byte[100]);
@@ -49,7 +49,7 @@ public sealed class ShareStagingTests : IDisposable
         copy.Size.Should().Be(0, "the real size is not known, so none is invented");
         root.GetFiles("*", SearchOption.AllDirectories).Should().BeEmpty("no copy past the limit is kept");
 
-        var refused = Assert.Throws<DroverApiException>(() => copy.OpenRead(Bound, CancellationToken.None));
+        var refused = await Assert.ThrowsAsync<DroverApiException>(() => copy.OpenRead(Bound, CancellationToken.None));
         refused.StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
         var refusal = FileWords.RefusalFrom(refused.Refusal);
         refusal.Should().Be(FileRefusal.TooLarge, "the chip says the file is larger than the server takes");
