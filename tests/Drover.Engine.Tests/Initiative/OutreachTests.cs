@@ -143,16 +143,19 @@ public sealed class OutreachTests(PostgresServer postgres)
         var passThread = await world.ReadThread(pass.ThreadId);
         passThread.ArchivedAt.Should().BeNull("the conversation holding the card is shown while it waits");
         var said = (await Spoken(world)).Should().ContainSingle().Which;
-        said.Parts.OfType<TextPart>().Single().Text.Should().Contain("waits for your approval").And.Contain("nothing is sent until you approve it");
+        said.Parts.OfType<TextPart>().Single().Text.Should().StartWith("I prepared ");
         var item = await world.Read(db => db.Outreach.AsNoTracking().SingleAsync(RunWorld.Token));
         item.Kind.Should().Be(OutreachKind.DraftReady);
         item.DraftThreadId.Should().Be(pass.ThreadId, "the message links to the conversation with the card");
+        var pending = await DraftApproval(world, said.Id);
+        pending.Should().Be(new OutreachApprovalResponse(call.Id, "pending", call.Arguments.GetRawText()));
 
         var decision = await world.Decide(call.Id, approved: true);
 
         decision.Should().NotBeNull();
         await world.WaitForStatus(pass.Id, RunStatus.Completed, RunStatus.Failed);
         tools.Count("test.send").Should().Be(1, "it goes out once the person approved it");
+        (await DraftApproval(world, said.Id))!.State.Should().Be("approved");
         (await world.ReadThread(pass.ThreadId)).ArchivedAt.Should().NotBeNull("a finished pass is hidden again");
     }
 
@@ -172,7 +175,16 @@ public sealed class OutreachTests(PostgresServer postgres)
 
         await world.WaitForStatus(pass.Id, RunStatus.Completed, RunStatus.Failed);
         tools.Count("test.send").Should().Be(0, "a declined draft is not sent");
+        var said = (await Spoken(world)).Should().ContainSingle().Which;
+        (await DraftApproval(world, said.Id))!.State.Should().Be("denied");
     }
+
+    private static Task<OutreachApprovalResponse?> DraftApproval(RunWorld world, Guid messageId) =>
+        world.Transact(async services =>
+        {
+            var listed = await services.GetRequiredService<OutreachService>().ListForMessages([messageId], RunWorld.Token);
+            return listed[messageId].Approval;
+        });
 
     #endregion
 

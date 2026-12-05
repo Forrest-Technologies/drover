@@ -6,7 +6,12 @@ namespace Drover.Contracts.Threads;
 /// useful or less_of_this once the person answered, and null before. <see cref="DraftThreadId"/> is the conversation that
 /// holds the approval card for a prepared draft, and null on every other kind.
 /// </summary>
-public sealed record OutreachResponse(string Kind, string State, string? Feedback, Guid? DraftThreadId);
+public sealed record OutreachResponse(
+    string Kind, string State, string? Feedback, Guid? DraftThreadId, OutreachApprovalResponse? Approval = null);
+
+
+/// <summary>A tool request carried by outreach, with its current decision and the redacted arguments shown for review.</summary>
+public sealed record OutreachApprovalResponse(Guid ToolCallId, string State, string? Arguments);
 
 
 /// <summary>The person's answer to an outreach message: <c>useful</c>, <c>less_of_this</c>, or null to take the answer back.</summary>

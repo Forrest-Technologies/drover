@@ -97,6 +97,7 @@ public static partial class ToolCards
             CommandError = commandError,
             Tool = toolName,
             DurationMs = call.DurationMs,
+            ApprovedByPerson = call.ApprovedByPerson,
             Facts = FactsOf(toolName, arguments, resultText, call.Details),
             Takeover = TakeoverOf(call, arguments, resultText),
             SecretInput = SecretInputOf(call, arguments, resultText),

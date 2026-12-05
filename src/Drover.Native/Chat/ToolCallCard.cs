@@ -42,7 +42,7 @@ public sealed class ToolCallCard : Grid
 
     private readonly TextBlock askTitle = Styles.Text(null);
 
-    private readonly Badge askState = new() { Kind = BadgeKind.Warn, Wraps = true };
+    private readonly TextBlock askState = Styles.Text(null, "DvTextLabel");
 
     private readonly ContentPresenter askDetails = new();
 
@@ -182,9 +182,8 @@ public sealed class ToolCallCard : Grid
     {
         askTitle.FontWeight = (Windows.UI.Text.FontWeight)Tokens.Dictionary["DvWeightHeading"];
         AutomationProperties.SetHeadingLevel(askTitle, AutomationHeadingLevel.Level2);
-        var head = new FlowPanel { Gap = Tokens.Number("DvSpace2") };
-        head.Children.Add(askTitle);
-        head.Children.Add(askState);
+        askState.TextWrapping = TextWrapping.Wrap;
+        var head = new StackPanel { Spacing = Tokens.Number("DvSpace2"), Children = { askTitle, askState } };
 
         approve.Click += async (_, _) => await Answer(approve, true);
         deny.Click += async (_, _) => await Answer(deny, false);
@@ -258,7 +257,7 @@ public sealed class ToolCallCard : Grid
 
     private void DrawAsk()
     {
-        ask.Edge = Tokens.Brush(this, "DvWarn");
+        ask.Edge = askState.Foreground = Tokens.Brush(this, "DvWarn");
         askTitle.Text = model.AskTitle;
         askState.Text = model.Card.State;
         if (!ReferenceEquals(drawn, model.Card))

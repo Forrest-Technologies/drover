@@ -46,7 +46,7 @@
     },
     "registration": false,
     "radius": {
-      "control": 20,
+      "control": 10,
       "card": 18,
       "sheet": 24
     },

@@ -574,14 +574,20 @@ public static class ThreadEndpoints
             context.RequestAborted);
         return
         [
-            .. messages.Select(message => message.ToResponse(
-                message.ScheduleId is { } scheduleId ? crons.GetValueOrDefault(scheduleId) : null,
-                message.RunId is { } runId && principals.TryGetValue(runId, out var principal) ? principal : null,
-                versions.GetValueOrDefault(message.Id)) with
+            .. messages.Select(message =>
             {
-                Suggestion = briefs.GetValueOrDefault(message.Id),
-                Reactions = reactions.GetValueOrDefault(message.Id) ?? [],
-                Outreach = outreached.TryGetValue(message.Id, out var said) ? said.ToResponse() : null,
+                var said = outreached.GetValueOrDefault(message.Id);
+                var response = message.ToResponse(
+                    message.ScheduleId is { } scheduleId ? crons.GetValueOrDefault(scheduleId) : null,
+                    message.RunId is { } runId && principals.TryGetValue(runId, out var principal) ? principal : null,
+                    versions.GetValueOrDefault(message.Id));
+                return response with
+                {
+                    Parts = said?.Approval is null ? response.Parts : OutreachService.DraftWords(response.Parts),
+                    Suggestion = briefs.GetValueOrDefault(message.Id),
+                    Reactions = reactions.GetValueOrDefault(message.Id) ?? [],
+                    Outreach = said,
+                };
             }),
         ];
     }

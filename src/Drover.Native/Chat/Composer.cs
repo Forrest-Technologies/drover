@@ -29,6 +29,13 @@ public sealed class Composer : Grid
 
     private readonly Grid row = new() { ColumnSpacing = Tokens.Number("DvSpace2") };
 
+    private readonly StackPanel actions = new()
+    {
+        Orientation = Orientation.Horizontal,
+        Spacing = Tokens.Number("DvSpace2"),
+        VerticalAlignment = VerticalAlignment.Bottom,
+    };
+
 
     private readonly IconButton more = new()
     {
@@ -84,7 +91,7 @@ public sealed class Composer : Grid
 
     private bool focusWithin;
 
-    private bool? stacked;
+    private bool? phoneLayout;
 
     private bool focusWanted;
 
@@ -305,24 +312,23 @@ public sealed class Composer : Grid
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
 
-        // After the field: discard, the time recorded, the microphone, Stop, Send.
-        FrameworkElement[] actions = [discard, voiceStatus, microphone, stop, send];
-        foreach (var _ in actions)
-        {
-            row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        }
-
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         row.RowDefinitions.Add(new() { Height = GridLength.Auto });
         row.RowDefinitions.Add(new() { Height = GridLength.Auto });
         row.Children.Add(more);
         row.Children.Add(fieldBox);
-        foreach (var action in actions)
-        {
-            row.Children.Add(action);
-        }
+        row.Children.Add(actions);
+        row.Children.Add(voiceStatus);
+        SetColumn(actions, 2);
+        SetColumn(voiceStatus, 1);
+        SetRow(voiceStatus, 1);
+        actions.Children.Add(discard);
+        actions.Children.Add(microphone);
+        actions.Children.Add(stop);
+        actions.Children.Add(send);
 
-        voiceStatus.VerticalAlignment = VerticalAlignment.Bottom;
-        voiceStatus.TextWrapping = TextWrapping.NoWrap;
+        voiceStatus.VerticalAlignment = VerticalAlignment.Center;
+        voiceStatus.TextWrapping = TextWrapping.Wrap;
         discard.Visibility = microphone.Visibility = voiceStatus.Visibility = Visibility.Collapsed;
 
         var pad = Tokens.Number("DvSpace2");
@@ -416,7 +422,6 @@ public sealed class Composer : Grid
         voiceStatus.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         voiceStatus.Text = recording ? voice.Elapsed : VoiceWords.WritingItDown;
         voiceStatus.FontFamily = recording ? Tokens.FontMono : Tokens.FontUi;
-        voiceStatus.Margin = new(0, 0, 0, (Tokens.Number("DvTargetTouch") - voiceStatus.LineHeight) / 2);
         spoken.Say(listens ? voice.Announcement : null);
     }
 
@@ -438,29 +443,23 @@ public sealed class Composer : Grid
         more.IsEnabled = attach.IsEnabled || (offersModel && pickModel.IsEnabled);
     }
 
-    // A narrow window with Stop and Send side by side gives the field the whole first row and puts the two under it.
+    // On a phone the editor spans the frame, with a stable toolbar underneath as actions come and go.
     private void Fit()
     {
         var phone = ActualWidth > 0 && ActualWidth < (double)Styles.Dictionary["DvBreakPhone"];
-        var two = phone && (model?.HasTwoActions ?? false);
         var inline = Tokens.Number(phone ? "DvSpace2" : "DvSpace4");
         column.Padding = new(inline, Tokens.Number("DvSpace3"), inline, Tokens.Number("DvSpace3"));
 
-        if (two == stacked)
+        if (phone == phoneLayout)
         {
             return;
         }
 
-        stacked = two;
-        row.RowSpacing = two ? Tokens.Number("DvSpace2") : 0;
-        SetColumn(fieldBox, 1);
-        SetColumnSpan(fieldBox, two ? row.ColumnDefinitions.Count - 1 : 1);
-        FrameworkElement[] actions = [discard, voiceStatus, microphone, stop, send];
-        for (var index = 0; index < actions.Length; index++)
-        {
-            SetColumn(actions[index], index + 2);
-            SetRow(actions[index], two ? 1 : 0);
-        }
+        phoneLayout = phone;
+        SetColumn(fieldBox, phone ? 0 : 1);
+        SetColumnSpan(fieldBox, phone ? row.ColumnDefinitions.Count : 1);
+        SetRow(more, phone ? 1 : 0);
+        SetRow(actions, phone ? 1 : 0);
     }
 
     private void Paint()

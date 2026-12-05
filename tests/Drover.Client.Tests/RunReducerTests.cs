@@ -194,7 +194,7 @@ public sealed class RunReducerTests
     }
 
     [Fact]
-    public void An_answered_approval_shows_as_approved_or_denied_until_the_call_ends()
+    public void An_answered_approval_is_available_during_and_after_the_call()
     {
         var log = Load(Approval);
         var waiting = log.FindIndex(stored => stored.Type == RunEventTypes.RunWaiting);
@@ -206,8 +206,13 @@ public sealed class RunReducerTests
         var denied = RunReducer.Apply(paused, After(paused, RunEventTypes.ToolDenied, decided));
         var ended = RunReducer.Apply(denied, After(denied, RunEventTypes.ToolCompleted, new ToolCompleted(call, "denied", true, "declined", 0)));
 
-        approved.ToolCalls.Single().State.Should().Be("approved");
-        denied.ToolCalls.Single().State.Should().Be("denied");
+        var started = RunReducer.Apply(approved, After(approved, RunEventTypes.ToolStarted, new ToolStarted(call)));
+        var completed = RunReducer.Apply(
+            started, After(started, RunEventTypes.ToolCompleted, new ToolCompleted(call, "completed", false, "done", 0)));
+
+        approved.ToolCalls.Single().Should().Match<ToolCallView>(tool => tool.State == "approved" && tool.ApprovedByPerson);
+        completed.ToolCalls.Single().Should().Match<ToolCallView>(tool => tool.State == "completed" && tool.ApprovedByPerson);
+        denied.ToolCalls.Single().Should().Match<ToolCallView>(tool => tool.State == "denied" && !tool.ApprovedByPerson);
         ended.ToolCalls.Single().Should().Match<ToolCallView>(tool => tool.State == "denied" && tool.IsError && tool.Preview == "declined");
     }
 

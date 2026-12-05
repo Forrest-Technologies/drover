@@ -54,6 +54,11 @@ public sealed class FlowPanel : Panel
 
         foreach (var child in Children)
         {
+            if (child.Visibility is Visibility.Collapsed)
+            {
+                continue;
+            }
+
             var size = child.DesiredSize;
             var full = GetFullRow(child);
             var itemWidth = full && !double.IsInfinity(width) ? width : Math.Min(size.Width, double.IsInfinity(width) ? size.Width : width);

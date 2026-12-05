@@ -8,8 +8,7 @@ namespace Drover.Engine.Initiative;
 /// <remarks>
 /// <list type="bullet">
 /// <item><c>suggest</c>: read tools and the plan tools are offered, nothing else.</item>
-/// <item><c>draft</c>: read tools and the plan tools keep their grant. Every other call of the pass asks a person,
-/// so what the pass prepares is a draft for approval and nothing goes out on its own.</item>
+/// <item><c>draft</c>: reads, plan tools and connected tools keep their grant. Other built-in actions ask a person.</item>
 /// <item><c>act</c>: the grants decide every call. After the pass has read untrusted text, every other call asks a
 /// person too, unless the person chose to allow them.</item>
 /// </list>
@@ -61,6 +60,7 @@ public sealed record InitiativeGate(
 
         return Level switch
         {
+            InitiativeLevel.Draft when tool.Tool.SourceKind is ToolSourceKind.Mcp => granted,
             InitiativeLevel.Draft => GrantEffect.Ask,
             InitiativeLevel.Act when tainted && ActAfterUntrusted is UntrustedAction.Ask => GrantEffect.Ask,
             InitiativeLevel.Act => granted,

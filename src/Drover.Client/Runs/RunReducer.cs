@@ -41,7 +41,7 @@ public static class RunReducer
         RunEventTypes.MessageDelivered => CompleteMessage(view, RunEventTypes.Read<MessageDelivered>(stored).Message),
         RunEventTypes.ToolRequested => RequestTool(view, RunEventTypes.Read<ToolRequested>(stored), stored.CreatedAt),
         RunEventTypes.ToolApprovalRequested => AwaitApproval(view, RunEventTypes.Read<ToolApprovalRequested>(stored)),
-        RunEventTypes.ToolApproved => ChangeTool(view, RunEventTypes.Read<ToolDecided>(stored).ToolCallId, tool => tool with { State = "approved" }),
+        RunEventTypes.ToolApproved => ChangeTool(view, RunEventTypes.Read<ToolDecided>(stored).ToolCallId, tool => tool with { State = "approved", ApprovedByPerson = true }),
         RunEventTypes.ToolDenied => ChangeTool(view, RunEventTypes.Read<ToolDecided>(stored).ToolCallId, tool => tool with { State = "denied" }),
         RunEventTypes.ToolStarted => ChangeTool(view, RunEventTypes.Read<ToolStarted>(stored).ToolCallId, tool => tool with { State = "running" }),
         RunEventTypes.ToolOutput => AppendOutput(view, RunEventTypes.Read<ToolOutput>(stored)),
@@ -143,7 +143,13 @@ public static class RunReducer
         ChangeTool(
             view,
             approval.ToolCallId,
-            tool => tool with { State = "awaiting_approval", RequestId = approval.RequestId, Details = approval.Details ?? tool.Details });
+            tool => tool with
+            {
+                State = "awaiting_approval",
+                RequestId = approval.RequestId,
+                Details = approval.Details ?? tool.Details,
+                ApprovedByPerson = false,
+            });
 
     private static RunView AppendOutput(RunView view, ToolOutput output) =>
         ChangeTool(view, output.ToolCallId, tool => tool with { Pieces = Append(tool.Pieces, output) });

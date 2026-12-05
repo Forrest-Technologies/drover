@@ -177,6 +177,7 @@ public sealed class ApprovalService(
         Run? root;
         IReadOnlyList<RunEvent> appended;
         bool approved;
+        Guid? outreachThreadId = null;
 
         await using (var work = await scope.Begin(cancellationToken))
         {
@@ -243,6 +244,11 @@ public sealed class ApprovalService(
                 approved ? RunEventTypes.ToolApproved : RunEventTypes.ToolDenied,
                 new ToolDecided(call.Id, answering.UserId));
             appended = await events.Append(root.Id, found.Thread!, [decided], cancellationToken);
+            if (root.Trigger is RunTrigger.Initiative)
+            {
+                outreachThreadId = (await threads.FindMainThread(root.BotId, root.PrincipalUserId, cancellationToken))?.Id;
+            }
+
             await runs.SignalWorkers(cancellationToken);
             await work.Commit(cancellationToken);
         }
@@ -253,6 +259,11 @@ public sealed class ApprovalService(
         // The run's person sees on every screen that the call no longer waits for them. A delegated child's call
         // waits in the root's tree, and the root's thread is the one that reads as waiting, so that is the one named.
         signals.Publish(root.SpaceId, root.PrincipalUserId, new UserSignal(UserSignalKinds.ThreadChanged, root.ThreadId, root.Id));
+        if (outreachThreadId is { } main && main != root.ThreadId)
+        {
+            signals.Publish(root.SpaceId, root.PrincipalUserId, new UserSignal(UserSignalKinds.ThreadChanged, main, null));
+        }
+
         logger.LogInformation("Tool call {ToolCallId} of run {RunId} was {Decision}", answering.ToolCallId, root.Id, approved ? "approved" : "denied");
         return new ToolDecision(DecisionOutcome.Recorded, root);
     }

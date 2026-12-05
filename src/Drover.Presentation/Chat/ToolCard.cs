@@ -65,8 +65,12 @@ public sealed record ToolCard(
     /// <summary>True while the bot is working on the call.</summary>
     public bool IsLive => Phase is ToolPhase.Starting or ToolPhase.Approved or ToolPhase.Running;
 
-    /// <summary>The phase in words, as the card shows it.</summary>
-    public string State => Phase switch
+    public bool ApprovedByPerson { get; init; }
+
+    /// <summary>The phase and any recorded approval, as the card shows them.</summary>
+    public string State => ApprovedByPerson && Phase is not ToolPhase.Approved ? $"Approved · {PhaseState}" : PhaseState;
+
+    private string PhaseState => Phase switch
     {
         ToolPhase.Starting => "Starting",
         ToolPhase.WaitingForYou => "Waiting for you",

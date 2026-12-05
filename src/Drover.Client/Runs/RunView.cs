@@ -205,6 +205,8 @@ public sealed record ToolCallView(
 {
     public DateTimeOffset? RequestedAt { get; init; }
 
+    public bool ApprovedByPerson { get; init; }
+
     public ImmutableList<ToolOutputPiece> Pieces { get; init; } = [];
 
     /// <summary>The work this call handed to a bot beneath, once the server has begun it; see <see cref="DelegationStarted"/>.</summary>

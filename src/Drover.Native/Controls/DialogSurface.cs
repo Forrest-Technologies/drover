@@ -50,6 +50,7 @@ internal sealed partial class DialogSurface
         (this.owner, this.atEdge) = (owner, atEdge);
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level2);
         title.VerticalAlignment = VerticalAlignment.Center;
+        title.TextWrapping = TextWrapping.Wrap;
         close.Padding = new(Tokens.Number("DvSpace3"), 0, Tokens.Number("DvSpace3"), 0);
         close.FontWeight = (Windows.UI.Text.FontWeight)Tokens.Dictionary["DvWeightLabel"];
         close.Click += (_, _) =>

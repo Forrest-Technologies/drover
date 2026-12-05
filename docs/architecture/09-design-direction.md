@@ -148,7 +148,7 @@ Front Office is in the `professional` group: neutral surfaces and round, quiet s
 | Color | Near-neutral surfaces, `#0B0C0E` to `#25282D` dark and `#F6F6F7` to `#E2E3E6` light. `ember` an orange (`#F08D5F` dark, `#A24A1C` light), `ion` a cyan-teal, `violet` a magenta-violet, each 4.6:1 or higher on every surface. Heads at chroma 0.08 |
 | Type | Inter at base 15, scale 12, 13, 15, 17, 20, 28, weights 400, 500, 600, measure 68 |
 | Density | Spacing 1.0, controls 36 on a pointer and 44 on touch, rows 44 and 48, composer to 6 lines |
-| Shape | `rounded`: controls radius 20 (a pill at the pointer's control height, nearly one at touch height), cards and bubbles 18, sheets 24, 1 px lines |
+| Shape | `rounded`: controls radius 10, cards and bubbles 18, sheets 24, 1 px lines |
 | Surfaces | Two levels, no yard, conversation in `bubbles` |
 | Motion | Scale 0.9, bloom 3, loops while a state lasts |
 | Characters | The same parts, band visor |
