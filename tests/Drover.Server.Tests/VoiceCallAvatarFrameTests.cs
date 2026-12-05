@@ -128,18 +128,27 @@ public sealed class VoiceCallAvatarFrameTests
             CancellationToken cancellationToken) => Task.CompletedTask;
 
         public override async Task<WebSocketReceiveResult> ReceiveAsync(
-            ReadOnlyMemory<byte> buffer,
+            ArraySegment<byte> buffer,
             CancellationToken cancellationToken)
         {
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             return new WebSocketReceiveResult(0, WebSocketMessageType.Close, false);
         }
 
-        public override async Task SendAsync(
-            ReadOnlyMemory<byte> buffer,
+        public override Task SendAsync(
+            ArraySegment<byte> buffer,
             WebSocketMessageType messageType,
             bool endOfMessage,
             CancellationToken cancellationToken)
+        {
+            return Send(buffer, messageType, cancellationToken);
+        }
+
+        #endregion
+
+        #region Private Methods
+
+        private async Task Send(ArraySegment<byte> buffer, WebSocketMessageType messageType, CancellationToken cancellationToken)
         {
             if (Interlocked.Increment(ref sends) == 1)
             {
@@ -147,7 +156,7 @@ public sealed class VoiceCallAvatarFrameTests
                 await readyGate.Task.WaitAsync(cancellationToken);
             }
 
-            Sent.Writer.TryWrite((messageType, buffer.ToArray()));
+            Sent.Writer.TryWrite((messageType, buffer.AsSpan().ToArray()));
         }
 
         #endregion
