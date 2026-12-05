@@ -338,8 +338,10 @@ The Look card offers `Character` and `Picture`. A picture can be uploaded or gen
 Its **Live avatar** settings hold the bot's provider and face ID. Space admins connect Simli or Talking Avatar in
 Voice settings. Simli can list the account's faces, and the editor links to its default faces for direct entry by ID. Talking Avatar accepts an ID from its published face library.
 Each provider uses a separate encrypted space credential and only the bot's speech audio for lip sync. The expanded
-call receives JPEG frames through the existing call socket in the browser, on desktop, and on mobile. It uses the
-bot's usual look if avatar video is unavailable. With reduced motion the client requests voice only.
+call receives JPEG frames through the existing call socket in the browser, on desktop, and on mobile. It fits the
+picture to the available width and keeps the source aspect ratio within the call's size limits. When the socket
+sender falls behind, a newer picture replaces the one waiting to be sent. The call uses the bot's usual look if
+avatar video is unavailable. With reduced motion the client requests voice only.
 
 Sprite-sheet rendering, animation jobs, and their editor controls are retired. Their implementation and stored
 sheets are retained. The legacy upload, start, view-job, and accept operations return HTTP 410. Explicit

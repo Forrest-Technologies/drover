@@ -85,6 +85,7 @@ public sealed class CallSurface : Grid
             layout.Children.Add(part);
         }
 
+        layout.SizeChanged += (_, _) => SizeAvatar();
         box.Child = layout;
         box.BorderThickness = new(0, 0, 0, Tokens.Number("DvBorder"));
         Children.Add(box);
@@ -239,6 +240,7 @@ public sealed class CallSurface : Grid
         {
             bitmap = new(pixels.Width, pixels.Height);
             liveAvatar.Source = bitmap;
+            SizeAvatar();
         }
 
         using (var target = bitmap.PixelBuffer.AsStream())
@@ -250,6 +252,20 @@ public sealed class CallSurface : Grid
         displayedFrame = frame;
         head.Visibility = Visibility.Collapsed;
         liveAvatar.Visibility = Visibility.Visible;
+    }
+
+    private void SizeAvatar()
+    {
+        if (liveAvatar.Source is not Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap bitmap || layout.ActualWidth <= 0)
+        {
+            return;
+        }
+
+        var aspect = (double)bitmap.PixelWidth / bitmap.PixelHeight;
+        var maxHeight = 3 * Tokens.Number("DvAvatar96");
+        var maxWidth = Math.Min(layout.ActualWidth, Tokens.Number("DvImageWidth"));
+        liveAvatar.Width = Math.Min(maxWidth, maxHeight * aspect);
+        liveAvatar.Height = liveAvatar.Width / aspect;
     }
 
     private void ClearAvatar()
@@ -308,7 +324,6 @@ public sealed class CallSurface : Grid
             layout.RowSpacing = Tokens.Number("DvSpace3");
             box.Padding = Tokens.Space("DvSpace4", "DvSpace4");
             head.Size = (int)Tokens.Number("DvAvatar96");
-            liveAvatar.Width = liveAvatar.Height = 2 * Tokens.Number("DvAvatar96");
             avatarNote.HorizontalAlignment = HorizontalAlignment.Center;
             avatarNote.TextAlignment = TextAlignment.Center;
             state.Orientation = Orientation.Vertical;
@@ -316,7 +331,9 @@ public sealed class CallSurface : Grid
             state.HorizontalAlignment = word.HorizontalAlignment = clock.HorizontalAlignment = HorizontalAlignment.Center;
             problem.HorizontalAlignment = connect.HorizontalAlignment = actions.HorizontalAlignment = HorizontalAlignment.Center;
             problem.TextAlignment = TextAlignment.Center;
-            shrink.VerticalAlignment = close.VerticalAlignment = VerticalAlignment.Top;
+            var showingVideo = liveAvatar.Visibility is Visibility.Visible;
+            shrink.VerticalAlignment = showingVideo ? VerticalAlignment.Center : VerticalAlignment.Top;
+            close.VerticalAlignment = VerticalAlignment.Top;
 
             // Each part showing gets a row, centered over the whole width, so the button in the corner does not
             // push it off the middle and a part not showing leaves no gap.
@@ -337,7 +354,7 @@ public sealed class CallSurface : Grid
 
             foreach (var corner in (FrameworkElement[])[shrink, close])
             {
-                SetRow(corner, 0);
+                SetRow(corner, showingVideo ? GetRow(state) : 0);
                 SetColumn(corner, layout.ColumnDefinitions.Count - 1);
                 SetColumnSpan(corner, 1);
             }

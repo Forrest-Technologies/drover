@@ -137,6 +137,7 @@ try {
         await checkVoice(theme, width);
         await checkVoice(theme, width, true);
     }
+    await checkVoice('light', 360, true);
     assert.equal(errors.length, 0, errors.join('\n'));
     progress('voice check passed');
 } finally {
@@ -356,11 +357,17 @@ async function checkVoice(theme, width, avatarOnly = false) {
         await snap('avatar-connecting');
         call.line.send(JSON.stringify({ type: 'ready', model: 'sample-realtime', voice: 'sample-voice' }));
         // A solid-color JPEG sample checks that an actual frame survives the call socket and image path.
-        const jpeg = '/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYxLjE5LjEwMQD/2wBDAAgMDA4MDhAQEBAQEBMSExQUFBMTExMUFBQVFRUZGRkVFRUUFBUVGBgZGRscGxoaGRocHB4eHiQkIiIqKiszMz7/xABNAAEBAAAAAAAAAAAAAAAAAAAABQEBAQEAAAAAAAAAAAAAAAAAAAQFEAEAAAAAAAAAAAAAAAAAAAAAEQEAAAAAAAAAAAAAAAAAAAAA/8AAEQgAoACgAwEiAAIRAAMRAP/aAAwDAQACEQMRAD8AjgIWiAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//9k=';
+        const jpeg = '/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYxLjE5LjEwMQD/2wBDAAgEBAQEBAUFBQUFBQYGBgYGBgYGBgYGBgYHBwcICAgHBwcGBgcHCAgICAkJCQgICAgJCQoKCgwMCwsODg4RERT/xABNAAEBAAAAAAAAAAAAAAAAAAAABgEBAQEAAAAAAAAAAAAAAAAAAAUHEAEAAAAAAAAAAAAAAAAAAAAAEQEAAAAAAAAAAAAAAAAAAAAA/8AAEQgAWgCgAwEiAAIRAAMRAP/aAAwDAQACEQMRAD8AmQFZn4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/9k=';
         call.line.send(JSON.stringify({ type: 'avatar_frame', jpeg }));
         const face = page.locator('[xamlautomationid="CallLiveAvatar"]');
         await face.waitFor({ state: 'visible' });
         await snap('avatar-live');
+        const picture = await face.boundingBox();
+        const surface = await page.locator('[xamlautomationid="CallSurface"]').boundingBox();
+        const shrink = await page.getByRole('button', { name: 'Shrink the call' }).boundingBox();
+        assert(picture.width >= Math.min(surface.width - 40, 479), 'The face uses the available call width.');
+        assert(Math.abs(picture.width / picture.height - 16 / 9) < 0.02, 'The face keeps its aspect ratio.');
+        assert(shrink.y >= picture.y + picture.height, 'The shrink button stays outside the video.');
         await press('Shrink the call');
         await face.waitFor({ state: 'hidden' });
         await press('Expand the call');
