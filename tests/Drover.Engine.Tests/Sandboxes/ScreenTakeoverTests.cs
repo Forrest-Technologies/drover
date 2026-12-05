@@ -475,12 +475,13 @@ public sealed class ScreenTakeoverTests(PostgresServer postgres)
     [Fact]
     public async Task An_approval_is_not_handed_back()
     {
-        var script = new ScriptedModel([new ToolCallOutput("c1", "computer_click", """{"x":10,"y":20}""")], [new TextOutput("Never said.")]);
+        var script = new ScriptedModel(
+            [new ToolCallOutput("c1", "crew_add", """{"name":"Scout","description":"Finds sources.","instructions":"Search."}""")],
+            [new TextOutput("Scout is ready.")]);
         await using var world = await TakeoverWorld(ComputerToolsTests.DesktopProvider(), script);
-        await world.Revoke("computer.click");
-        await world.Grant("computer.click", GrantEffect.Ask);
+        await world.Grant("crew.add", GrantEffect.Ask);
         world.StartHost();
-        var runId = await world.Post(await world.NewThread(), "Click");
+        var runId = await world.Post(await world.NewThread(), "Make a Scout bot.");
         var run = await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed);
         var call = (await world.ReadToolCalls(runId)).Single();
 

@@ -204,9 +204,11 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
         RoutineWhenFields.LocalTimeZone,
         DailyReviewMode);
 
-    public void Edit(BotScheduleResponse schedule) =>
+    public void Edit(BotScheduleResponse schedule)
+    {
         var mode = schedule.ThreadMode == "new_thread" ? "same_thread" : schedule.ThreadMode;
         Open(schedule.Id, schedule.Enabled, schedule.Prompt, RoutineWords.Read(schedule.Cron), schedule.TimeZone, mode);
+    }
 
     public void CancelForm()
     {
