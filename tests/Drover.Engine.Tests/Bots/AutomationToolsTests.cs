@@ -50,7 +50,8 @@ public sealed class AutomationToolsTests(PostgresServer postgres)
             [new TextOutput("Routine saved.")]);
         await using var world = await RunWorld.Create(postgres, script);
         var host = world.StartHost();
-        var runId = await world.Post(await world.NewThread(), "Plan the day every morning.");
+        var sideChat = await world.NewThread();
+        var runId = await world.Post(sideChat, "Plan the day every morning in this chat.");
         var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Waiting, RunStatus.Failed);
 
         run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
@@ -59,7 +60,16 @@ public sealed class AutomationToolsTests(PostgresServer postgres)
         saved.OwnerUserId.Should().Be(world.UserId);
         saved.TimeZone.Should().Be("America/New_York");
         saved.ThreadMode.Should().Be(ScheduleThreadMode.SameThread);
+        saved.SourceThreadId.Should().Be(sideChat);
         world.Model.ToolsOffered[0].Should().Contain("routine_manage_own");
+
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<TenantContext>().Set(world.SpaceId, world.UserId);
+            var trial = await scope.ServiceProvider.GetRequiredService<ScheduleFiring>()
+                .RunOnce(world.BotId, saved.Id, world.UserId, RunWorld.Token);
+            trial.ThreadId.Should().Be(sideChat);
+        }
 
         var changedRoutine = Routine.Replace("0 6", "0 22", StringComparison.Ordinal);
         await Call(world, host, world.BotId, "routine.manage_own",
@@ -76,7 +86,7 @@ public sealed class AutomationToolsTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task A_parents_routine_waits_until_the_person_approves_and_never_works_upward()
+    public async Task A_parents_routine_requires_saved_permission_and_never_works_upward()
     {
         var script = new ScriptedModel();
         await using var world = await RunWorld.Create(postgres, script);
@@ -87,13 +97,9 @@ public sealed class AutomationToolsTests(PostgresServer postgres)
             [new TextOutput("Routine saved.")]);
         var host = world.StartHost();
         var runId = await world.Post(await world.NewThread(), "Schedule a routine for Scout.");
-        (await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Waiting);
+        (await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
         (await world.Read(db => db.BotSchedules.CountAsync(RunWorld.Token))).Should().Be(0);
-
-        var asked = (await world.ReadToolCalls(runId)).Single();
-        (await world.Decide(asked.Id, approved: true)).Outcome.Should().Be(DecisionOutcome.Recorded);
-        (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
-        (await world.Read(db => db.BotSchedules.AsNoTracking().SingleAsync(RunWorld.Token))).BotId.Should().Be(child);
+        (await world.ReadEvents(runId)).Should().NotContain(entry => entry.Type == RunEventTypes.ToolApprovalRequested);
 
         var upward = () => Call(world, host, child, "routine.manage_descendant",
             $$"""{"operation":"add","bot_id":"{{world.BotId}}","routine":{{Routine}}}""");
@@ -130,7 +136,7 @@ public sealed class AutomationToolsTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task A_parent_adds_a_rule_automatically_and_removing_it_defaults_to_ask()
+    public async Task A_parent_adds_a_rule_automatically_but_needs_saved_permission_to_remove_it()
     {
         var script = new ScriptedModel();
         await using var world = await RunWorld.Create(postgres, script);
@@ -153,11 +159,9 @@ public sealed class AutomationToolsTests(PostgresServer postgres)
                 $$"""{"operation":"remove","bot_id":"{{child}}","id":"{{rule.Id}}"}""")],
             [new TextOutput("Rule removed.")]);
         var removed = await world.Post(thread, "Remove Scout's web rule.");
-        (await world.WaitForStatus(removed, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Waiting);
+        (await world.WaitForStatus(removed, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
         (await world.Read(db => db.BotRules.CountAsync(RunWorld.Token))).Should().Be(1);
-        (await world.Decide((await world.ReadToolCalls(removed)).Single().Id, approved: true)).Outcome.Should().Be(DecisionOutcome.Recorded);
-        (await world.WaitForStatus(removed, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
-        (await world.Read(db => db.BotRules.CountAsync(RunWorld.Token))).Should().Be(0);
+        (await world.ReadEvents(removed)).Should().NotContain(entry => entry.Type == RunEventTypes.ToolApprovalRequested);
     }
 
     [Fact]

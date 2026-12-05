@@ -47,8 +47,7 @@ public sealed class ScheduleApiTests(PostgresServer postgres) : ServerTestBase(p
         var messages = await GetFor<List<MessageResponse>>(client, $"{Space(spaceId)}/threads/{thread.Id}/messages");
         var after = await LastOf(client, schedules);
 
-        thread.Title.Should().Be(Prompt);
-        thread.IsMain.Should().BeFalse("this schedule sends to a new conversation each time");
+        thread.IsMain.Should().BeTrue("ordinary schedules use the main conversation");
         run.ThreadId.Should().Be(thread.Id);
         messages.Select(message => message.Role).Should().Equal("user", "assistant");
         messages[0].Should().Match<MessageResponse>(sent => sent.ScheduleId == saved.Id && sent.ScheduleCron == Cron && sent.Parts[0].Text == Prompt);

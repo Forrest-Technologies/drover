@@ -196,7 +196,7 @@ public sealed class RunAttentionTests(PostgresServer postgres)
     [Fact]
     public async Task A_run_waiting_for_the_persons_approval_reads_waiting_until_they_answer_and_the_answer_is_signalled()
     {
-        var tools = new TestTools().Add("test.write", ToolSensitivity.Write);
+        var tools = new TestTools().Add("test.write", ToolSensitivity.Write).RequirePerson("test.write");
         await using var world = await RunWorld.Create(postgres, new ScriptedModel([new ToolCallOutput("c1", "test_write")], [new TextOutput("Written.")]), tools);
         await world.Grant("test.write", GrantEffect.Ask);
         world.StartHost();
@@ -252,7 +252,7 @@ public sealed class RunAttentionTests(PostgresServer postgres)
     [Fact]
     public async Task An_approval_a_child_waits_for_makes_the_root_bot_read_waiting_and_answering_it_clears_it()
     {
-        var tools = new TestTools().Add("test.write", ToolSensitivity.Write);
+        var tools = new TestTools().Add("test.write", ToolSensitivity.Write).RequirePerson("test.write");
         await using var world = await RunWorld.Create(postgres, new ScriptedModel(), tools);
         var childId = await world.NewBotBeneath(world.BotId, "Writer");
         await world.Grant(DelegateTool.Name, GrantEffect.Allow);
@@ -329,7 +329,7 @@ public sealed class RunAttentionTests(PostgresServer postgres)
     [Fact]
     public async Task One_members_runs_and_marker_never_show_in_another_members_attention()
     {
-        var tools = new TestTools().Add("test.write", ToolSensitivity.Write);
+        var tools = new TestTools().Add("test.write", ToolSensitivity.Write).RequirePerson("test.write");
         await using var world = await RunWorld.Create(postgres, new ScriptedModel([new TextOutput("For you.")], [new ToolCallOutput("c1", "test_write")]), tools);
         await world.Grant("test.write", GrantEffect.Ask);
         world.StartHost();

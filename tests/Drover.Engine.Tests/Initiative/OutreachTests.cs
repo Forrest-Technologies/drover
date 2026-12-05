@@ -125,9 +125,9 @@ public sealed class OutreachTests(PostgresServer postgres)
     #region Drafts
 
     [Fact]
-    public async Task Draft_level_shows_the_send_as_an_approval_card_and_nothing_is_sent_without_it()
+    public async Task Draft_level_shows_an_allowed_human_handoff_in_the_main_conversation()
     {
-        var tools = new TestTools().Add("test.send", ToolSensitivity.Write);
+        var tools = new TestTools().Add("test.send", ToolSensitivity.Write).RequirePerson("test.send");
         var script = new ScriptedModel([new ToolCallOutput("c1", "test_send")], [new TextOutput(NoCandidates)]);
         await using var world = await RunWorld.Create(postgres, script, tools);
         await world.Grant("test.send", GrantEffect.Allow);
@@ -162,7 +162,7 @@ public sealed class OutreachTests(PostgresServer postgres)
     [Fact]
     public async Task A_draft_the_person_declines_is_never_sent()
     {
-        var tools = new TestTools().Add("test.send", ToolSensitivity.Write);
+        var tools = new TestTools().Add("test.send", ToolSensitivity.Write).RequirePerson("test.send");
         var script = new ScriptedModel([new ToolCallOutput("c1", "test_send")], [new TextOutput(NoCandidates)]);
         await using var world = await RunWorld.Create(postgres, script, tools);
         await world.Grant("test.send", GrantEffect.Allow);

@@ -19,7 +19,7 @@ public sealed class ScheduleFiringTests(PostgresServer postgres)
     #region Firing
 
     [Fact]
-    public async Task A_due_schedule_starts_exactly_one_run_triggered_by_the_schedule_as_its_owner_in_a_new_conversation()
+    public async Task A_due_schedule_with_the_legacy_new_thread_mode_runs_once_in_the_owners_main_conversation()
     {
         var clock = new MovableClock(Now());
         await using var world = await RunWorld.Create(postgres, new ScriptedModel());
@@ -41,8 +41,7 @@ public sealed class ScheduleFiringTests(PostgresServer postgres)
         run.Status.Should().Be(RunStatus.Queued);
         var thread = await world.ReadThread(run.ThreadId);
         thread.Should().Match<ChatThread>(found =>
-            found.Origin == ThreadOrigin.Schedule && !found.IsMain && found.OwnerUserId == world.UserId && found.AudienceUserId == world.UserId);
-        thread.Title.Should().Be(Prompt);
+            found.Origin == ThreadOrigin.Chat && found.IsMain && found.OwnerUserId == world.UserId && found.AudienceUserId == world.UserId);
         var message = (await world.ReadMessages(thread.Id)).Should().ContainSingle().Which;
         message.Should().Match<Message>(sent =>
             sent.ScheduleId == schedule.Id && sent.AuthorUserId == world.UserId && sent.Role == MessageRole.User && sent.Position == 1);
@@ -115,7 +114,7 @@ public sealed class ScheduleFiringTests(PostgresServer postgres)
     public async Task A_quiet_routine_that_needs_approval_opens_its_conversation()
     {
         var clock = new MovableClock(Now());
-        var tools = new TestTools().Add("test.lookup", ToolSensitivity.Read, """{"answer":42}""");
+        var tools = new TestTools().Add("test.lookup", ToolSensitivity.Read, """{"answer":42}""").RequirePerson("test.lookup");
         var model = new ScriptedModel([new ToolCallOutput("c1", "test_lookup")], [new TextOutput("NO_RESPONSE")]);
         await using var world = await RunWorld.Create(postgres, model, tools);
         await world.Grant("test.lookup", GrantEffect.Ask);
@@ -623,15 +622,18 @@ public sealed class ScheduleFiringTests(PostgresServer postgres)
         var intoMain = await RunOnce(world, host, otherAdmin, sameThread.Id);
         var due = await SendDue(host);
 
-        new[] { byOtherAdmin, byOwner, intoMain }.Should().OnlyContain(trial => trial.Problem == null && trial.ThreadId != null && trial.RunId != null);
+        new[] { byOtherAdmin, byOwner }.Should().OnlyContain(trial => trial.Problem == null && trial.ThreadId != null && trial.RunId != null);
+        intoMain.Problem.Should().BeNull();
+        intoMain.ThreadId.Should().Be(byOtherAdmin.ThreadId);
+        intoMain.RunId.Should().BeNull("a run is already queued for this conversation");
         due.Should().Be(0, "running a schedule once does not make it due");
         var runs = await world.Read(db => db.Runs.AsNoTracking().ToListAsync(RunWorld.Token));
-        runs.Should().HaveCount(3, "each press starts exactly one run");
+        runs.Should().HaveCount(2, "each idle conversation starts exactly one run");
         var asked = runs.Single(run => run.Id == byOtherAdmin.RunId);
         asked.Should().Match<Run>(run => run.PrincipalUserId == otherAdmin && run.Trigger == RunTrigger.Schedule && run.ThreadId == byOtherAdmin.ThreadId);
         (await ReadThreadAs(world, otherAdmin, byOtherAdmin.ThreadId!.Value)).Should().Match<ChatThread>(thread =>
-            thread.OwnerUserId == otherAdmin && thread.AudienceUserId == otherAdmin && thread.Origin == ThreadOrigin.Schedule && !thread.IsMain);
-        (await ReadMessagesAs(world, otherAdmin, byOtherAdmin.ThreadId.Value)).Should().ContainSingle().Which.Should().Match<Message>(message =>
+            thread.OwnerUserId == otherAdmin && thread.AudienceUserId == otherAdmin && thread.Origin == ThreadOrigin.Chat && thread.IsMain);
+        (await ReadMessagesAs(world, otherAdmin, byOtherAdmin.ThreadId.Value)).Should().Contain(message =>
             message.AuthorUserId == otherAdmin && message.ScheduleId == schedule.Id);
         runs.Single(run => run.Id == byOwner.RunId).PrincipalUserId.Should().Be(world.UserId);
         byOwner.ThreadId.Should().NotBe(byOtherAdmin.ThreadId!.Value);

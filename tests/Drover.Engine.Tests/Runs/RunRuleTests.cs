@@ -44,7 +44,7 @@ public sealed class RunRuleTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task An_ask_rule_makes_an_allowed_tool_wait_for_a_person()
+    public async Task An_ask_rule_refuses_an_allowed_tool_without_waiting_for_a_person()
     {
         var tools = new TestTools().Add("test.lookup", ToolSensitivity.Read);
         var script = new ScriptedModel([new ToolCallOutput("c1", "test_lookup")], [new TextOutput("Found it.")]);
@@ -54,14 +54,11 @@ public sealed class RunRuleTests(PostgresServer postgres)
 
         var runId = await world.Post(await world.NewThread(), "Look it up");
 
-        (await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed)).StatusReason.Should().Be(RunReasons.AwaitingApproval);
-        tools.Count("test.lookup").Should().Be(0, "nothing runs before a person says yes");
+        (await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
+        tools.Count("test.lookup").Should().Be(0);
         var events = await world.ReadEvents(runId);
         Fired(events).Should().ContainSingle().Which.Effect.Should().Be("ask");
-        var asked = RunWorld.Data<ToolApprovalRequested>(events.Single(stored => stored.Type == RunEventTypes.ToolApprovalRequested));
-        await world.Decide(asked.ToolCallId, approved: true);
-        (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
-        tools.Count("test.lookup").Should().Be(1);
+        events.Should().NotContain(stored => stored.Type == RunEventTypes.ToolApprovalRequested);
     }
 
     [Fact]
@@ -391,7 +388,7 @@ public sealed class RunRuleTests(PostgresServer postgres)
 
         var runId = await world.Post(await world.NewThread(), "Write it");
 
-        (await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed)).StatusReason.Should().Be(RunReasons.AwaitingApproval);
+        (await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed)).Status.Should().Be(RunStatus.Completed);
         tools.Count("test.write").Should().Be(0);
     }
 
@@ -511,7 +508,7 @@ public sealed class RunRuleTests(PostgresServer postgres)
         {
             received.Enqueue(arguments.GetRawText());
             return Task.FromResult(JsonElement.Parse("""{"ok":true}"""));
-        });
+        }).RequirePerson("test.lookup");
         var script = new ScriptedModel([new ToolCallOutput("c1", "test_lookup", $$"""{"note":"card {{Card}}"}""")], [new TextOutput("Done.")]);
         await using var world = await RunWorld.Create(postgres, script, tools);
         await AddRule(world, "No card numbers", RuleCheckpoint.BeforeTool, RuleEffect.Redact, Holds(BuiltinPattern.CardNumber));
@@ -563,7 +560,7 @@ public sealed class RunRuleTests(PostgresServer postgres)
     [Fact]
     public async Task What_a_run_has_done_is_counted_across_its_waits_for_a_person()
     {
-        var tools = new TestTools().Add("test.write", ToolSensitivity.Write);
+        var tools = new TestTools().Add("test.write", ToolSensitivity.Write).RequirePerson("test.write");
         var script = new ScriptedModel(
             [new ToolCallOutput("c1", "test_write")],
             [new ToolCallOutput("c2", "test_write")],
@@ -603,7 +600,7 @@ public sealed class RunRuleTests(PostgresServer postgres)
     [Fact]
     public async Task What_a_rule_removes_before_a_tool_is_in_no_stored_copy_and_never_returns_to_the_model()
     {
-        var tools = new TestTools().Add("test.write", ToolSensitivity.Write);
+        var tools = new TestTools().Add("test.write", ToolSensitivity.Write).RequirePerson("test.write");
         var script = new ScriptedModel([new ToolCallOutput("c1", "test_write", $$"""{"note":"card {{Card}}"}""")], [new TextOutput("Written.")]);
         await using var world = await RunWorld.Create(postgres, script, tools);
         await world.Grant("test.write", GrantEffect.Ask);

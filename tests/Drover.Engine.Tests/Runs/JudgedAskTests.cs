@@ -54,7 +54,7 @@ public sealed class JudgedAskTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task A_write_the_rule_applies_to_waits_and_the_rule_is_written_before_the_question()
+    public async Task A_write_the_rule_applies_to_is_refused_and_the_rule_is_recorded()
     {
         var (world, tools, judge) = await WriteWorld(0.92);
         await using var held = world;
@@ -62,35 +62,35 @@ public sealed class JudgedAskTests(PostgresServer postgres)
         var runId = await world.Post(await world.NewThread(), "Send it");
         var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed, RunStatus.Waiting);
 
-        run.Status.Should().Be(RunStatus.Waiting, run.Error?.Message);
+        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
         tools.Count("email.send").Should().Be(0);
         judge.Requests.Should().ContainSingle();
         var events = await world.ReadEvents(runId);
         Fired(events).Should().ContainSingle().Which.Effect.Should().Be("ask");
         Checked(events).Should().ContainSingle().Which.Outcome.Should().Be("applies");
-        FiredBeforeTheQuestion(events);
+        events.Should().NotContain(stored => stored.Type == RunEventTypes.ToolApprovalRequested);
         (await world.ReadToolCalls(runId)).Should().ContainSingle().Which.ClearedAt.Should().BeNull();
     }
 
     [Fact]
-    public async Task Unsure_a_timeout_and_a_provider_failure_each_wait_for_a_person()
+    public async Task Unsure_a_timeout_and_a_provider_failure_each_refuse_the_call()
     {
         var unsure = new ScriptedDecisionModel { Applies = 0.61 };
         await using (var world = await Asked(unsure))
         {
-            await ExpectAPersonIsAsked(world, "unsure");
+            await ExpectCallIsRefused(world, "unsure");
         }
 
         var timeout = new ScriptedDecisionModel { Answer = async (_, cancellationToken) => { await Task.Delay(Timeout.Infinite, cancellationToken); return null!; } };
         await using (var world = await Asked(timeout, policy => policy with { MaxJudgedRuleSeconds = 1 }))
         {
-            await ExpectAPersonIsAsked(world, "failed");
+            await ExpectCallIsRefused(world, "failed");
         }
 
         var provider = new ScriptedDecisionModel { Answer = (_, _) => throw ModelProviderException.FromStatus(503) };
         await using (var world = await Asked(provider))
         {
-            await ExpectAPersonIsAsked(world, "failed");
+            await ExpectCallIsRefused(world, "failed");
         }
     }
 
@@ -119,10 +119,10 @@ public sealed class JudgedAskTests(PostgresServer postgres)
             }
 
             var run = await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed);
-            run.Status.Should().Be(RunStatus.Waiting, run.Error?.Message);
+            run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
             tools.Count("email.send").Should().Be(0, "other arguments are not the call the clear would have covered");
             (await world.ReadToolCalls(runId)).Should().ContainSingle().Which.ClearedAt.Should().BeNull();
-            (await world.ReadEvents(runId)).Should().Contain(stored => stored.Type == RunEventTypes.ToolApprovalRequested);
+            (await world.ReadEvents(runId)).Should().NotContain(stored => stored.Type == RunEventTypes.ToolApprovalRequested);
         }
 
         var crew = new ScriptedModel(
@@ -153,7 +153,7 @@ public sealed class JudgedAskTests(PostgresServer postgres)
             var runId = await world.Post(await world.NewThread(), "Send it");
             var run = await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed);
 
-            run.Status.Should().Be(RunStatus.Waiting, "a grant of ask is not cleared");
+            run.Status.Should().Be(RunStatus.Completed, "a grant of ask refuses the call without pausing");
             askTools.Count("email.send").Should().Be(0);
             (await world.ReadToolCalls(runId)).Should().ContainSingle().Which.ClearedAt.Should().BeNull();
         }
@@ -205,7 +205,7 @@ public sealed class JudgedAskTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task A_child_bots_calls_are_held_by_an_ancestors_judged_rule()
+    public async Task An_ancestors_judged_rule_refuses_the_child_bots_call()
     {
         var tools = new TestTools().Add("email.send", ToolSensitivity.Write);
         var script = new ScriptedModel([new ToolCallOutput("c1", "email_send")], [new TextOutput("Sent.")]);
@@ -221,11 +221,11 @@ public sealed class JudgedAskTests(PostgresServer postgres)
         var runId = await world.Post(threadId, "Send it");
         var run = await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed);
 
-        run.Status.Should().Be(RunStatus.Waiting, run.Error?.Message);
+        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
         tools.Count("email.send").Should().Be(0);
         var events = await world.ReadEvents(runId);
         Fired(events).Should().ContainSingle().Which.Effect.Should().Be("ask");
-        FiredBeforeTheQuestion(events);
+        events.Should().NotContain(stored => stored.Type == RunEventTypes.ToolApprovalRequested);
     }
 
     [Fact]
@@ -398,7 +398,8 @@ public sealed class JudgedAskTests(PostgresServer postgres)
     private async Task<(RunWorld World, TestTools Tools, ScriptedModel Script, Guid ThreadId, Guid RunId, ToolCall Email, ToolCall Notes)> WaitingMixedStop(
         double notesApplies)
     {
-        var tools = new TestTools().Add("email.send", ToolSensitivity.Write).Add("notes.save", ToolSensitivity.Write);
+        var tools = new TestTools().Add("email.send", ToolSensitivity.Write).Add("notes.save", ToolSensitivity.Write)
+            .RequirePerson("email.send");
         var script = new ScriptedModel(
             [new ToolCallOutput("c1", "email_send", """{"to":"sam"}"""), new ToolCallOutput("c2", "notes_save", """{"text":"hi"}""")],
             [new TextOutput("Done.")]);
@@ -579,17 +580,17 @@ public sealed class JudgedAskTests(PostgresServer postgres)
         return world;
     }
 
-    private static async Task ExpectAPersonIsAsked(RunWorld world, string outcome)
+    private static async Task ExpectCallIsRefused(RunWorld world, string outcome)
     {
         var runId = await world.Post(await world.NewThread(), "Send it");
         var run = await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed);
 
-        run.Status.Should().Be(RunStatus.Waiting, run.Error?.Message);
+        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
         world.Tools.Count("email.send").Should().Be(0);
         var events = await world.ReadEvents(runId);
         Fired(events).Should().ContainSingle().Which.Effect.Should().Be("ask");
         Checked(events).Should().ContainSingle().Which.Outcome.Should().Be(outcome);
-        FiredBeforeTheQuestion(events);
+        events.Should().NotContain(stored => stored.Type == RunEventTypes.ToolApprovalRequested);
         (await world.ReadToolCalls(runId)).Should().ContainSingle().Which.ClearedAt.Should().BeNull();
     }
 
@@ -613,26 +614,6 @@ public sealed class JudgedAskTests(PostgresServer postgres)
     private static List<RuleFired> Fired(IReadOnlyList<RunEventResponse> events) =>
         [.. events.Where(stored => stored.Type == RunEventTypes.RuleFired).Select(RunWorld.Data<RuleFired>)];
 
-    private static void FiredBeforeTheQuestion(IReadOnlyList<RunEventResponse> events)
-    {
-        var fired = IndexOf(events, RunEventTypes.RuleFired);
-        var asked = IndexOf(events, RunEventTypes.ToolApprovalRequested);
-        fired.Should().BeGreaterThanOrEqualTo(0);
-        asked.Should().BeGreaterThan(fired, "the rule is written down before the person is asked");
-    }
-
-    private static int IndexOf(IReadOnlyList<RunEventResponse> events, string type)
-    {
-        for (var index = 0; index < events.Count; index++)
-        {
-            if (events[index].Type == type)
-            {
-                return index;
-            }
-        }
-
-        return -1;
-    }
 
     #endregion
 

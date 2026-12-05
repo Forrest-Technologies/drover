@@ -151,7 +151,7 @@ public sealed class SharedFileTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task An_approved_share_cut_off_by_a_kill_runs_again_once_without_asking_again_and_keeps_one_file()
+    public async Task A_share_cut_off_by_a_kill_runs_again_once_and_keeps_one_file()
     {
         var provider = new FakeSandboxProvider();
         var paused = new TaskCompletionSource();
@@ -164,14 +164,10 @@ public sealed class SharedFileTests(PostgresServer postgres)
                 await Task.Delay(Timeout.Infinite, cancellationToken);
             }
         };
-        await using var world = await SandboxWorld(provider, WriteAndShare("out/report.txt", "the report", null), share: GrantEffect.Ask);
+        await using var world = await SandboxWorld(provider, WriteAndShare("out/report.txt", "the report", null));
         var threadId = await world.NewThread();
         var first = world.StartHost();
         var runId = await world.Post(threadId, "Share it");
-        (await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Failed, RunStatus.Completed)).Status.Should().Be(RunStatus.Waiting);
-        var asked = (await world.ReadToolCalls(runId)).Single(found => found.Status == ToolCallStatus.PendingApproval);
-
-        await world.Decide(asked.Id, approved: true);
         await paused.Task.WaitAsync(TimeSpan.FromSeconds(30), RunWorld.Token);
         var deadWorker = first.WorkerId;
         await first.Kill();
@@ -179,10 +175,10 @@ public sealed class SharedFileTests(PostgresServer postgres)
         await world.ExpireLeaseOf(deadWorker, runId);
         var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed, RunStatus.Waiting);
 
-        run.Status.Should().Be(RunStatus.Completed, "the person's yes still holds for the call it was given to");
+        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
         provider.Reads.Should().Equal("out/report.txt", "out/report.txt");
-        (await world.ReadToolCalls(runId)).Single(call => call.Id == asked.Id).Status.Should().Be(ToolCallStatus.Completed);
-        (await world.ReadEvents(runId)).Count(stored => stored.Type == RunEventTypes.ToolApprovalRequested).Should().Be(1, "nobody is asked a second time");
+        (await world.ReadToolCalls(runId)).Single(call => call.ToolName == "sandbox_share_file").Status.Should().Be(ToolCallStatus.Completed);
+        (await world.ReadEvents(runId)).Should().NotContain(stored => stored.Type == RunEventTypes.ToolApprovalRequested);
         (await world.Read(db => db.Files.CountAsync(RunWorld.Token))).Should().Be(1);
         (await world.ReadMessages(threadId)).SelectMany(message => message.Parts).OfType<FilePart>().Should().ContainSingle();
     }
@@ -354,8 +350,7 @@ public sealed class SharedFileTests(PostgresServer postgres)
     private async Task<RunWorld> SandboxWorld(
         FakeSandboxProvider provider,
         ScriptedModel script,
-        DeploymentPolicy? policy = null,
-        GrantEffect share = GrantEffect.Allow)
+        DeploymentPolicy? policy = null)
     {
         var world = await RunWorld.Create(postgres, script, everyHost: services =>
         {
@@ -374,7 +369,7 @@ public sealed class SharedFileTests(PostgresServer postgres)
             return true;
         });
         await world.Grant("sandbox.write_file", GrantEffect.Allow);
-        await world.Grant("sandbox.share_file", share);
+        await world.Grant("sandbox.share_file", GrantEffect.Allow);
         return world;
     }
 

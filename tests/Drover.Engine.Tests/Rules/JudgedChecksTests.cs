@@ -130,7 +130,7 @@ public sealed class JudgedChecksTests(PostgresServer postgres)
         var judge = new ScriptedDecisionModel { Answer = async (_, cancellationToken) => { await Task.Delay(Timeout.Infinite, cancellationToken); return null!; } };
         await using var world = await AskedAbout(judge, policy => policy with { MaxJudgedRuleSeconds = 1 });
 
-        await ExpectAPersonIsAsked(world, "failed");
+        await ExpectCallIsRefused(world, "failed");
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public sealed class JudgedChecksTests(PostgresServer postgres)
         var judge = new ScriptedDecisionModel { Answer = (_, _) => throw ModelProviderException.FromStatus(503) };
         await using var world = await AskedAbout(judge);
 
-        await ExpectAPersonIsAsked(world, "failed");
+        await ExpectCallIsRefused(world, "failed");
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public sealed class JudgedChecksTests(PostgresServer postgres)
         };
         await using var world = await AskedAbout(judge);
 
-        await ExpectAPersonIsAsked(world, "failed");
+        await ExpectCallIsRefused(world, "failed");
     }
 
     [Fact]
@@ -160,7 +160,7 @@ public sealed class JudgedChecksTests(PostgresServer postgres)
         var judge = new ScriptedDecisionModel { Applies = 0.61, Met = 1.0 };
         await using var world = await AskedAbout(judge);
 
-        var check = await ExpectAPersonIsAsked(world, "unsure");
+        var check = await ExpectCallIsRefused(world, "unsure");
         check!.Probability.Should().Be(0.61);
     }
 
@@ -181,9 +181,9 @@ public sealed class JudgedChecksTests(PostgresServer postgres)
 
         var runId = await world.Post(await world.NewThread(), "Pay both");
 
-        (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed, RunStatus.Waiting)).Status.Should().Be(RunStatus.Waiting);
+        (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed, RunStatus.Waiting)).Status.Should().Be(RunStatus.Completed);
         judge.Requests.Should().ContainSingle("the bot's limit is one check a run");
-        tools.Count("invoice.pay").Should().Be(1, "the second call is unsure, and waits for a person");
+        tools.Count("invoice.pay").Should().Be(1, "the second call is unsure and does not run");
         Checked(await world.ReadEvents(runId)).Select(check => check.Outcome).Should().Equal("passes", "unsure");
         (await world.ReadRun(runId)).Usage.JudgedChecks.Should().Be(1);
     }
@@ -313,7 +313,7 @@ public sealed class JudgedChecksTests(PostgresServer postgres)
 
         var runId = await world.Post(await world.NewThread(), "Send it");
 
-        (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed, RunStatus.Waiting)).Status.Should().Be(RunStatus.Waiting);
+        (await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed, RunStatus.Waiting)).Status.Should().Be(RunStatus.Completed);
         tools.Count("email.send").Should().Be(0);
         Checked(await world.ReadEvents(runId)).Should().ContainSingle().Which.Outcome.Should().Be("unsure");
         (await world.ReadUsage(runId)).Should().OnlyContain(record => record.ModelConnectionId == world.ConnectionId, "no check was made, so none is recorded");
@@ -348,7 +348,7 @@ public sealed class JudgedChecksTests(PostgresServer postgres)
         var judge = new ScriptedDecisionModel { Applies = 0.05 };
         await using var world = await AskedAbout(judge, policy => policy with { AllowJudgedRules = false });
 
-        await ExpectAPersonIsAsked(world, outcome: null);
+        await ExpectCallIsRefused(world, outcome: null);
         judge.Requests.Should().BeEmpty();
     }
 
@@ -399,16 +399,17 @@ public sealed class JudgedChecksTests(PostgresServer postgres)
         return world;
     }
 
-    // The rule stops the run when it applies. When the check is unsure, a person is asked instead: the run waits, and the tool does not run.
-    private static async Task<RuleChecked?> ExpectAPersonIsAsked(RunWorld world, string? outcome)
+    // An uncertain check refuses the tool and lets the run continue.
+    private static async Task<RuleChecked?> ExpectCallIsRefused(RunWorld world, string? outcome)
     {
         var runId = await world.Post(await world.NewThread(), "Send it");
 
         var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed, RunStatus.Waiting);
-        run.Error?.Code.Should().NotBe(RunRules.StoppedByRule, "a rule nobody is sure of never stops the run");
-        world.Tools.Count("email.send").Should().Be(0, "nothing runs before a person says yes");
+        run.Status.Should().Be(RunStatus.Completed, "a rule nobody is sure of never stops the run");
+        world.Tools.Count("email.send").Should().Be(0);
         var events = await world.ReadEvents(runId);
         Fired(events).Should().ContainSingle().Which.Effect.Should().Be("ask");
+        events.Should().NotContain(stored => stored.Type == RunEventTypes.ToolApprovalRequested);
         var checks = Checked(events);
 
         if (outcome is null)

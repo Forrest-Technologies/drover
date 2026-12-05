@@ -58,6 +58,14 @@ public sealed class TestTools
 
     public void OpenGate() => gate.TrySetResult();
 
+    /// <summary>Models a built-in human handoff for tests of the approval lifecycle.</summary>
+    public TestTools RequirePerson(string name)
+    {
+        var index = tools.FindIndex(tool => tool.Name == name);
+        tools[index] = tools[index] with { AlwaysAsks = true };
+        return this;
+    }
+
     /// <summary>A tool that never finishes the first time it starts, and answers every time after that.</summary>
     public TestTools AddPausingOnce(string name, ToolSensitivity sensitivity, string resultJson)
     {

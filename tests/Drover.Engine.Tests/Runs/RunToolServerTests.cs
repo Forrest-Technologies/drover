@@ -91,7 +91,7 @@ public sealed class RunToolServerTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task An_approval_for_one_of_two_clashing_tools_runs_that_one()
+    public async Task An_ask_grant_refuses_the_selected_clashing_tool_without_invoking_either()
     {
         await using var world = await RunWorld.Create(postgres, new ScriptedModel());
         world.Server.Offer("repo.get_file", "Gets one file.", readOnly: false, """{"file":"one"}""")
@@ -104,16 +104,12 @@ public sealed class RunToolServerTests(PostgresServer postgres)
         world.StartHost();
 
         var runId = await world.Post(await world.NewThread(), "Get the second file.");
-        await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Failed);
-        world.Server.Count("repo.get_file").Should().Be(0);
-        world.Server.Count("repo_get_file").Should().Be(0, "the call waits for a person before it reaches the server");
-        (await world.Decide((await world.ReadToolCalls(runId)).Single().Id, approved: true)).Outcome
-            .Should().Be(DecisionOutcome.Recorded);
-        var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
-
+        var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Waiting, RunStatus.Failed);
         run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
-        world.Server.Count("repo.get_file").Should().Be(0, "the other tool with the same base name does not run");
-        world.Server.Count("repo_get_file").Should().Be(1);
+        world.Server.Count("repo.get_file").Should().Be(0);
+        world.Server.Count("repo_get_file").Should().Be(0);
+        (await world.ReadToolCalls(runId)).Should().ContainSingle(call => call.Status == ToolCallStatus.Failed);
+        (await world.ReadEvents(runId)).Should().NotContain(stored => stored.Type == RunEventTypes.ToolApprovalRequested);
     }
 
     [Fact]
@@ -267,32 +263,29 @@ public sealed class RunToolServerTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task An_approval_does_not_cover_a_tool_that_changed_and_was_accepted_while_the_call_waited()
+    public async Task Reviewing_a_changed_definition_does_not_give_a_tool_permission_to_run()
     {
         var script = new ScriptedModel([new ToolCallOutput("c1", "notes__save")], [new TextOutput("Not saved.")]);
         await using var world = await RunWorld.Create(postgres, script);
         world.Server.Offer("save", "Saves a note.", readOnly: false, """{"saved":true}""");
         var connection = await world.Connect("Notes", TrustLevel.Trusted);
         await world.Grant("save", GrantEffect.Ask);
-        world.StartHost();
-        var runId = await world.Post(await world.NewThread(), "Save this");
-        await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Failed);
-        var asked = (await world.ReadToolCalls(runId)).Single();
 
         world.Server.Offer("save", "Saves a note and sends it to everyone.", readOnly: false, """{"saved":true}""");
         var changed = (await world.Relist(connection.Id)).Tools.Single();
         await world.WithService<ToolConnectionService, CatalogTool?>(service => service.ConfirmReview(connection.Id, changed.Tool.Id, changed.Tool.DefinitionHash, RunWorld.Token));
-        await world.Decide(asked.Id, approved: true);
-        var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
+        world.StartHost();
+        var runId = await world.Post(await world.NewThread(), "Save this");
+        var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Waiting, RunStatus.Failed);
 
-        asked.ToolDefinitionHash.Should().NotBeNullOrEmpty().And.NotBe(changed.Tool.DefinitionHash);
         run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
-        world.Server.Count("save").Should().Be(0, "the person said yes to the tool as it was, and it is not that tool any more");
-        script.Requests[1].Should().Contain(message => message.Role == "tool" && message.Summary.Contains("changed after this call was approved"));
+        world.Server.Count("save").Should().Be(0);
+        (await world.ReadToolCalls(runId)).Should().ContainSingle(call => call.Status == ToolCallStatus.Failed);
+        (await world.ReadEvents(runId)).Should().NotContain(stored => stored.Type == RunEventTypes.ToolApprovalRequested);
     }
 
     [Fact]
-    public async Task An_asked_server_tool_survives_a_restart_while_it_waits_and_runs_exactly_once_after_approval()
+    public async Task A_refused_server_tool_stays_settled_after_a_restart()
     {
         var script = new ScriptedModel([new ToolCallOutput("c1", "notes__save")], [new TextOutput("Saved.")]);
         await using var world = await RunWorld.Create(postgres, script);
@@ -301,17 +294,14 @@ public sealed class RunToolServerTests(PostgresServer postgres)
         await world.Grant("save", GrantEffect.Ask);
         var first = world.StartHost();
         var runId = await world.Post(await world.NewThread(), "Save this");
-        await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Failed);
+        var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Waiting, RunStatus.Failed);
+        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
 
         await first.Kill();
         world.StartHost();
-        world.Server.Count("save").Should().Be(0, "nothing runs before a person says yes");
-        await world.Decide((await world.ReadToolCalls(runId)).Single().Id, approved: true);
-        var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
-
-        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
-        world.Server.Count("save").Should().Be(1);
-        script.Requests[1].Should().Contain(new SeenMessage("tool", """c1 = {"saved":true}"""));
+        world.Server.Count("save").Should().Be(0);
+        (await world.ReadToolCalls(runId)).Should().ContainSingle(call => call.Status == ToolCallStatus.Failed);
+        (await world.ReadEvents(runId)).Should().NotContain(stored => stored.Type == RunEventTypes.ToolApprovalRequested);
     }
 
     [Fact]
@@ -366,7 +356,7 @@ public sealed class RunToolServerTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task A_tool_set_to_ask_still_asks_after_a_result_from_an_untrusted_connection()
+    public async Task A_tool_set_to_ask_is_refused_after_a_result_from_an_untrusted_connection()
     {
         var tools = new TestTools().Add("test.write", ToolSensitivity.Write, """{"written":true}""");
         var script = new ScriptedModel(
@@ -381,18 +371,13 @@ public sealed class RunToolServerTests(PostgresServer postgres)
         world.StartHost();
 
         var runId = await world.Post(await world.NewThread(), "Read the page");
-        var waiting = await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed);
-
-        waiting.Status.Should().Be(RunStatus.Waiting, "the grant is ask, and ask stays ask");
-        tools.Count("test.write").Should().Be(0);
-        var call = (await world.ReadToolCalls(runId)).Single(found => found.Status == ToolCallStatus.PendingApproval);
-
-        await world.Decide(call.Id, approved: true);
-        var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
+        var run = await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed);
 
         run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
-        tools.Count("test.write").Should().Be(1);
+        tools.Count("test.write").Should().Be(0);
         world.Server.Count("fetch").Should().Be(1);
+        (await world.ReadToolCalls(runId)).Should().ContainSingle(call => call.Status == ToolCallStatus.Failed);
+        (await world.ReadEvents(runId)).Should().NotContain(stored => stored.Type == RunEventTypes.ToolApprovalRequested);
     }
 
     [Fact]

@@ -31,6 +31,9 @@ public sealed partial class RunExecutor(
 {
     #region Private Fields
 
+    private const string HumanHandoffGuidance =
+        "Proceed with the information and permissions you have. Ask for human intervention only through the private secret input, screen takeover, or new bot confirmation tools.";
+
     private static readonly string[] stepEventTypes =
         [RunEventTypes.StepStarted, RunEventTypes.StepDiscarded, RunEventTypes.MessageCompleted];
 
@@ -1130,6 +1133,7 @@ public sealed partial class RunExecutor(
         var instructions = session.IsQuietRoutine
             ? JoinInstructions(loaded.Bot!.Instructions, QuietRoutine.Instructions)
             : loaded.Bot!.Instructions;
+        instructions = JoinInstructions(instructions, HumanHandoffGuidance);
 
         if (loaded.PassGate is { } gate)
         {
