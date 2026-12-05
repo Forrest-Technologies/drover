@@ -28,13 +28,13 @@ public sealed class RunApiTests(PostgresServer postgres) : ServerTestBase(postgr
     [Fact]
     public async Task Sending_a_message_starts_a_run_that_a_worker_finishes_and_the_reply_is_in_the_thread()
     {
-        script = new ScriptedModel([new ToolCallOutput("c1", "crew_add", """{"name":"Scout","description":"Finds sources.","instructions":"Search."}""")], [new TextOutput("Scout is ready.")]);
+        script = new ScriptedModel([new ToolCallOutput("c1", "time_now")], [new TextOutput("It is noon.")]);
         var alice = await SeedPerson("alice");
         var client = await SignIn(alice);
         var bot = await CreateBot(client, alice.SpaceId);
 
         var thread = await PostFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads", new CreateThreadRequest(null), HttpStatusCode.Created);
-        var sent = await client.Post($"{Space(alice.SpaceId)}/threads/{thread.Id}/messages", new SendMessageRequest("Make a Scout bot."));
+        var sent = await client.Post($"{Space(alice.SpaceId)}/threads/{thread.Id}/messages", new SendMessageRequest("What time is it?"));
         var accepted = (await sent.Content.ReadFromJsonAsync<SendMessageResponse>(Token))!;
         var run = await WaitForRun(client, alice.SpaceId, accepted.Run.Id, "completed", "failed");
         var messages = await GetFor<List<MessageResponse>>(client, $"{Space(alice.SpaceId)}/threads/{thread.Id}/messages");
@@ -122,7 +122,9 @@ public sealed class RunApiTests(PostgresServer postgres) : ServerTestBase(postgr
     [Fact]
     public async Task A_person_answers_an_approval_through_the_api_and_the_run_goes_on()
     {
-        script = new ScriptedModel([new ToolCallOutput("c1", "time_now")], [new TextOutput("It is noon.")]);
+        script = new ScriptedModel(
+            [new ToolCallOutput("c1", "crew_add", """{"name":"Scout","description":"Finds sources.","instructions":"Search."}""")],
+            [new TextOutput("Scout is ready.")]);
         var alice = await SeedPerson("alice");
         var member = await SeedMember(alice.SpaceId, "member", MembershipRole.Member);
         var client = await SignIn(alice);
@@ -130,7 +132,7 @@ public sealed class RunApiTests(PostgresServer postgres) : ServerTestBase(postgr
         await asMember.SignIn(member.Email, member.Password);
         var bot = await CreateBot(client, alice.SpaceId);
         var thread = await PostFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads", new CreateThreadRequest(null), HttpStatusCode.Created);
-        var sent = await PostFor<SendMessageResponse>(client, $"{Space(alice.SpaceId)}/threads/{thread.Id}/messages", new SendMessageRequest("What time is it?"), HttpStatusCode.Accepted);
+        var sent = await PostFor<SendMessageResponse>(client, $"{Space(alice.SpaceId)}/threads/{thread.Id}/messages", new SendMessageRequest("Make a Scout bot."), HttpStatusCode.Accepted);
         var waiting = await WaitForRun(client, alice.SpaceId, sent.Run.Id, "waiting", "completed", "failed");
         var asked = (await GetFor<List<MessageResponse>>(client, $"{Space(alice.SpaceId)}/threads/{thread.Id}/messages"))
             .SelectMany(message => message.Parts).Single(part => part.Kind == "tool_call");
