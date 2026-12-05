@@ -77,14 +77,17 @@ public static class ShareStaging
                 return new StagedFile(new FileInfo(path), logger);
             }
 
-            // A chip refuses an oversized file from its name and a size past the limit alone, so the copy is never
-            // kept: the read stopped one byte past the limit, and everything it read is removed here.
+            // A chip refuses an oversized file from its name alone, so the copy is never kept: the read stopped one
+            // byte past the limit, and everything it read is removed here. The real size is not known, so none is
+            // reported; opening the file refuses it as too large, which is what the chip says.
             Remove(folder, logger);
-            return new OversizedFile(name, maxBytes!.Value + 1);
+            return new OversizedFile(name);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            // The person is told how many items were left out; the log keeps why, without ever naming the item.
+            // The person is told how many items were left out; the log keeps why, without ever naming the item. Any
+            // failure of one item leaves only that item out: a hostile name, path or metadata must never drop the
+            // whole share, so everything short of a cancellation is caught here.
             logger.LogWarning(exception, "A shared item could not be read, so it was left out of the share");
             Remove(folder, logger);
             return null;
@@ -185,14 +188,26 @@ public static class ShareStaging
         #endregion
     }
 
-    // A file larger than the server takes, which holds no bytes of its own. Its size is the limit plus one, so the
-    // chip refuses it, and it is never opened.
-    private sealed record OversizedFile(string Name, long Size) : IPickedFile
+    // A file larger than the server takes, which holds no bytes of its own. Its real size is not known, so it reports
+    // none rather than a size the code invented; opening it refuses the file as too large, so the chip says so and it
+    // is never sent.
+    private sealed record OversizedFile(string Name) : IPickedFile
     {
+        #region Properties
+
+        public long Size => 0;
+
+        #endregion
+
         #region Interface Implementations
 
         public Task<Stream> OpenRead(long maxBytes, CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("A shared file larger than the server takes is not read.");
+            throw new DroverApiException(
+                HttpStatusCode.RequestEntityTooLarge,
+                "A shared file larger than the server takes is not read.")
+            {
+                Refusal = FileRefusals.TooLarge,
+            };
 
         #endregion
     }

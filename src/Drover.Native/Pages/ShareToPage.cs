@@ -114,7 +114,11 @@ public sealed class ShareToPage : Screen
             {
                 var line = new FlowPanel { Gap = Tokens.Number("DvSpace1") };
                 line.Children.Add(Styles.Text(name));
-                line.Children.Add(Styles.Text(size, "DvTextMono"));
+                if (size.Length > 0)
+                {
+                    line.Children.Add(Styles.Text(size, "DvTextMono"));
+                }
+
                 files.Children.Add(line);
             }
 

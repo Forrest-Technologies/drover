@@ -213,5 +213,35 @@ public sealed class ShareToViewModelTests : ViewModelTest
         screen.LeftOut.Should().BeNull("every item of this share was read");
     }
 
+    [Fact]
+    public async Task The_share_screen_shows_no_size_for_a_file_whose_size_is_not_known()
+    {
+        SignedIn();
+        Server.Answer("GET", $"{space}/bots", new[] { Marshal });
+        Inbox.Offer(new SharedDraft("Sample words from another app", [new SamplePickedFile("notes.txt", "one", sizeKnown: false)]));
+        var screen = Make<ShareToViewModel>();
+
+        await screen.Open();
+
+        var file = screen.Files.Should().ContainSingle().Which;
+        file.Name.Should().Be("notes.txt");
+        file.Size.Should().BeEmpty("the size was not reported, so none is shown");
+    }
+
+    [Fact]
+    public async Task The_share_screen_shows_the_real_size_of_a_file_whose_size_is_known()
+    {
+        SignedIn();
+        Server.Answer("GET", $"{space}/bots", new[] { Marshal });
+        Inbox.Offer(new SharedDraft("Sample words from another app", [new SamplePickedFile("notes.txt", "one")]));
+        var screen = Make<ShareToViewModel>();
+
+        await screen.Open();
+
+        var file = screen.Files.Should().ContainSingle().Which;
+        file.Name.Should().Be("notes.txt");
+        file.Size.Should().Be("3 bytes");
+    }
+
     #endregion
 }

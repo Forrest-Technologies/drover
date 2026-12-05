@@ -82,8 +82,9 @@ public sealed partial class ShareToViewModel(
         ? ShareWords.LeftOut(shared.Unreadable, shared.Total)
         : null;
 
-    /// <summary>Each shared file as its name and its size in words.</summary>
-    public IReadOnlyList<(string Name, string Size)> Files => [.. (Shared?.Files ?? []).Select(file => (file.Name, Words.Size(file.Size)))];
+    /// <summary>Each shared file as its name, and its size in words only when the size is known.</summary>
+    public IReadOnlyList<(string Name, string Size)> Files =>
+        [.. (Shared?.Files ?? []).Select(file => (file.Name, file.Size > 0 ? Words.Size(file.Size) : string.Empty))];
 
     public IReadOnlyList<ShareBotChoice> Choices => [.. (Bots ?? []).Select(bot => new ShareBotChoice(bot, Choose))];
 

@@ -46,11 +46,31 @@ public sealed class ShareStagingTests : IDisposable
 
         var copy = share.Files.Should().ContainSingle().Which;
         source.BytesRead.Should().Be(Bound + 1, "the source is never read further than one byte past the limit");
-        copy.Size.Should().Be(Bound + 1, "the chip is told a size past the limit");
+        copy.Size.Should().Be(0, "the real size is not known, so none is invented");
         root.GetFiles("*", SearchOption.AllDirectories).Should().BeEmpty("no copy past the limit is kept");
 
-        var item = new AttachmentDraft().Add(copy.Name, copy.Size, new AttachmentRules(Bound, 10, false, false));
-        item.Refusal.Should().Be(FileRefusal.TooLarge, "the chip says the file is larger than the server takes");
+        var refused = Assert.Throws<DroverApiException>(() => copy.OpenRead(Bound, CancellationToken.None));
+        refused.StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
+        var refusal = FileWords.RefusalFrom(refused.Refusal);
+        refusal.Should().Be(FileRefusal.TooLarge, "the chip says the file is larger than the server takes");
+    }
+
+    [Fact]
+    public void A_hostile_item_name_is_left_out_and_the_rest_and_the_text_still_arrive()
+    {
+        var bytes = "Sample words in a file"u8.ToArray();
+        var readable = new ShareItem(() => new ShareItemContent("notes.txt", new MemoryStream(bytes)));
+        var hostile = new ShareItem(() => new ShareItemContent("hostile\0name.txt", new MemoryStream(bytes)));
+
+        List<ShareItem> items = [readable, hostile];
+        var share = ShareStaging.Stage("Sample words from another app", items, root, null, NullLogger.Instance);
+
+        share.Text.Should().Be("Sample words from another app");
+        share.Files.Should().ContainSingle().Which.Name.Should().Be("notes.txt");
+        share.Unreadable.Should().Be(1);
+        share.Total.Should().Be(2);
+        ShareWords.LeftOut(share.Unreadable, share.Total).Should()
+            .Be("1 of 2 shared items could not be read and was left out.");
     }
 
     [Fact]
