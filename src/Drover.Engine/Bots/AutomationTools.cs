@@ -35,7 +35,7 @@ public static class AutomationTools
             "cron": { "type": "string", "description": "Five-field cron, for example 0 6 * * * for 6 AM daily." },
             "time_zone": { "type": "string", "description": "An IANA time zone, for example America/New_York." },
             "prompt": { "type": "string", "description": "The full prompt sent to the bot each time." },
-            "thread_mode": { "type": "string", "enum": ["same_thread", "only_when_needed"], "description": "Defaults to same_thread, which uses the main conversation or the private side chat where the person asked you to set up the routine. Use only_when_needed for quiet checks and state what to report." },
+            "thread_mode": { "type": "string", "enum": ["same_thread", "only_when_needed"], "description": "Defaults to same_thread, which uses the main conversation or the private side chat where the person asked you to set up the routine. Use only_when_needed when the person asks for a quiet check, and state what to report." },
             "enabled": { "type": "boolean" }
           },
           "required": ["cron", "time_zone", "prompt", "enabled"]

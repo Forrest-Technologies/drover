@@ -493,9 +493,12 @@ public sealed class ScheduleFiringTests(PostgresServer postgres)
 
         handled.Sum().Should().Be(Schedules);
         var runs = await world.Read(db => db.Runs.AsNoTracking().ToListAsync(RunWorld.Token));
-        runs.Should().HaveCount(Schedules);
-        var sentBy = await world.Read(db => db.Messages.AsNoTracking().Select(message => message.ScheduleId).ToListAsync(RunWorld.Token));
-        sentBy.Should().BeEquivalentTo(made.Select(schedule => (Guid?)schedule.Id), "each schedule sent one message, once");
+        var run = runs.Should().ContainSingle("the main conversation has one active run").Which;
+        var sent = await world.Read(db => db.Messages.AsNoTracking().ToListAsync(RunWorld.Token));
+        sent.Select(message => message.ScheduleId).Should()
+            .BeEquivalentTo(made.Select(schedule => (Guid?)schedule.Id), "each schedule sent one message, once");
+        sent.Should().OnlyContain(message => message.ThreadId == run.ThreadId);
+        sent.Count(message => message.Position is null).Should().Be(Schedules - 1);
     }
 
     [Fact]
