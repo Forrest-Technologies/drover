@@ -177,10 +177,12 @@ public sealed class OutreachService(
     {
         var items = await outreach.ListForMessages(messageIds, cancellationToken);
         var ids = items.Values.Select(DraftCallId).OfType<Guid>().Distinct().ToArray();
-        Dictionary<Guid, ToolCall> calls = ids.Length == 0
-            ? []
-            : (await toolCalls.ListToolCalls(ids, cancellationToken)).ToDictionary(call => call.Id);
+        if (ids.Length == 0)
+        {
+            return items.ToDictionary(pair => pair.Key, pair => pair.Value.ToResponse());
+        }
 
+        var calls = (await toolCalls.ListToolCalls(ids, cancellationToken)).ToDictionary(call => call.Id);
         return items.ToDictionary(pair => pair.Key, pair =>
         {
             var item = pair.Value;

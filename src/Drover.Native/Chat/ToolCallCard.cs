@@ -18,8 +18,7 @@ public sealed class ToolCallCard : Grid
 
     private readonly Disclosure section = new() { TitleWeight = "DvWeightLabel", SummaryWraps = false };
 
-    private readonly Badge state = new() { Wraps = true };
-
+    private readonly TextBlock state = Styles.Text(null, "DvTextMono");
 
     private readonly StackPanel body = new() { Spacing = Tokens.Number("DvSpace4") };
 
@@ -157,6 +156,7 @@ public sealed class ToolCallCard : Grid
 
     private void BuildCard()
     {
+        state.TextWrapping = TextWrapping.Wrap;
         section.Status = state;
         section.Body = body;
         section.RegisterPropertyChangedCallback(Disclosure.OpenProperty, (_, _) => model.Open = section.Open);
@@ -305,7 +305,14 @@ public sealed class ToolCallCard : Grid
         section.Running = model.Running;
         section.Open = model.Open;
         state.Text = model.Card.State;
-        state.Kind = model.StateKind;
+        state.Foreground = Tokens.Brush(this, model.StateKind switch
+        {
+            BadgeKind.Live => "DvIon",
+            BadgeKind.Ok => "DvOk",
+            BadgeKind.Warn => "DvWarn",
+            BadgeKind.Danger => "DvDanger",
+            _ => "DvText2",
+        });
 
         // A success is marked for a moment as it happens, then the edge settles back to rest. A failure stays marked.
         var succeeded = model.EndedEdge is ToolCallCardViewModel.SucceededEdge;
