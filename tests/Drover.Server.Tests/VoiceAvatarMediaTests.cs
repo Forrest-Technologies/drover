@@ -49,6 +49,66 @@ public sealed class VoiceAvatarMediaTests
         await running;
     }
 
+    [Fact]
+    public void Pcm_conversion_keeps_a_sample_split_across_call_frames()
+    {
+        var resample = new AvatarPcm();
+
+        resample.FromCall([0, 0, 60]).Should().BeEmpty();
+        resample.FromCall([0, 120, 0, 180, 0, 240, 0, 44, 1, 104, 1]).Should().Equal(20, 0, 100, 0, 200, 0, 24, 1);
+    }
+
+    [Fact]
+    public async Task Speech_the_client_drops_after_an_interruption_is_not_said_by_the_avatar()
+    {
+        using var ending = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        ending.CancelAfter(TimeSpan.FromSeconds(10));
+        var avatar = new ScriptedAvatar();
+        var call = new CallAvatar((show, stopped) => show(avatar, stopped), NullLogger.Instance);
+        var running = call.Run(_ => { }, () => { }, ending.Token);
+        (await avatar.Next(ending.Token)).Should().Be("speak 3200");
+
+        call.Speak(new byte[6]);
+        (await avatar.Next(ending.Token)).Should().Be("speak 4");
+        call.Interrupt();
+        (await avatar.Next(ending.Token)).Should().Be("clear");
+        call.Speak(new byte[12]);
+        call.Resume();
+        call.Speak(new byte[6]);
+        (await avatar.Next(ending.Token)).Should().Be("speak 4");
+
+        await ending.CancelAsync();
+        await running;
+    }
+
+    [Fact]
+    public async Task Speech_still_held_by_the_avatar_after_a_quiet_pause_is_cleared_before_the_next_answer()
+    {
+        using var ending = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        ending.CancelAfter(TimeSpan.FromSeconds(10));
+        var time = new FakeTimeProvider();
+        var avatar = new ScriptedAvatar();
+        var call = new CallAvatar((show, stopped) => show(avatar, stopped), NullLogger.Instance, time);
+        var running = call.Run(_ => { }, () => { }, ending.Token);
+        (await avatar.Next(ending.Token)).Should().Be("speak 3200");
+
+        // 100 ms of speech, then more while it is still being heard: one answer, nothing cleared.
+        call.Speak(new byte[4806]);
+        (await avatar.Next(ending.Token)).Should().Be("speak 3204");
+        time.Advance(TimeSpan.FromMilliseconds(50));
+        call.Speak(new byte[6]);
+        (await avatar.Next(ending.Token)).Should().Be("speak 4");
+
+        // Long after all of it was due, the next answer starts from an empty avatar.
+        time.Advance(TimeSpan.FromSeconds(2));
+        call.Speak(new byte[6]);
+        (await avatar.Next(ending.Token)).Should().Be("clear");
+        (await avatar.Next(ending.Token)).Should().Be("speak 4");
+
+        await ending.CancelAsync();
+        await running;
+    }
+
     #endregion
 
     #region Nested Types
@@ -73,6 +133,40 @@ public sealed class VoiceAvatarMediaTests
             Cleared.TrySetResult();
             return Task.CompletedTask;
         }
+
+        public async IAsyncEnumerable<byte[]> Video([EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            yield break;
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+        #endregion
+    }
+
+    private sealed class ScriptedAvatar : ILiveAvatar
+    {
+        #region Private Fields
+
+        private readonly Channel<string> happened = Channel.CreateUnbounded<string>();
+
+        #endregion
+
+        #region Public Methods
+
+        public Task<string> Next(CancellationToken cancellationToken) =>
+            happened.Reader.ReadAsync(cancellationToken).AsTask();
+
+        #endregion
+
+        #region Interface Implementations
+
+        public Task Speak(ReadOnlyMemory<byte> pcm, CancellationToken cancellationToken) =>
+            happened.Writer.WriteAsync($"speak {pcm.Length}", cancellationToken).AsTask();
+
+        public Task Interrupt(CancellationToken cancellationToken) =>
+            happened.Writer.WriteAsync("clear", cancellationToken).AsTask();
 
         public async IAsyncEnumerable<byte[]> Video([EnumeratorCancellation] CancellationToken cancellationToken)
         {
