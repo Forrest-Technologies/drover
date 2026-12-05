@@ -123,7 +123,8 @@ Open a project or bot from its card. Extension cards show their tools, themes, a
 
 The Android preview is a signed APK on the [releases page](https://github.com/Forrest-Technologies/droverhand/releases)
 for Android 7 or later. You can share text, links, pictures, and documents into DroverHand from other apps, and a share
-opened on a cold start still reaches the share screen. A share is cleared when a session or a server changes.
+opened on a cold start still reaches the share screen. If one shared item cannot be read, the rest still arrive and the
+screen says how many were left out. A share is cleared when a session or a server changes.
 Notifications go through a push distributor you choose. The [Android guide](docs/android-preview.md) has the setup.
 
 On Android, expand a notification to read recent replies from a conversation. Updates to the same conversation

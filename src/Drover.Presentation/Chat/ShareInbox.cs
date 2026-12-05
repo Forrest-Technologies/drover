@@ -1,7 +1,10 @@
 namespace Drover.Ui.Chat;
 
-/// <summary>What another app shared to Drover: words, files, or both. Nothing of it has been sent anywhere.</summary>
-public sealed record SharedDraft(string Text, IReadOnlyList<IPickedFile> Files);
+/// <summary>
+/// What another app shared to Drover: words, files, or both, and how many of its items could not be read. Nothing of
+/// it has been sent anywhere.
+/// </summary>
+public sealed record SharedDraft(string Text, IReadOnlyList<IPickedFile> Files, int Unreadable = 0, int Total = 0);
 
 /// <summary>
 /// Holds what another app shared until the person says which bot's conversation gets it. A native shell puts the

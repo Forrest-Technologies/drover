@@ -1644,6 +1644,7 @@ public sealed class ConversationViewModel : ObservableObject, IDisposable
             }
 
             rules ??= await api.GetAttachmentRules(SpaceId, shown.Id);
+            session.RememberFileLimit(rules.MaxFileBytes);
         }
         catch (Exception exception) when (Failures.IsReportable(exception))
         {

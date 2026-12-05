@@ -30,6 +30,12 @@ public sealed class SessionState(DroverApi api, ShareInbox inbox)
     public event Action? Changed;
 
     /// <summary>
+    /// The largest file the signed-in server takes, as the app last read it in some conversation. Nothing until a
+    /// conversation has read the rules: a share copied with no limit goes ahead whole, and the server refuses it.
+    /// </summary>
+    public long? MaxFileBytes { get; private set; }
+
+    /// <summary>
     /// True when the screen last opened could not reach the server. The screen's gate says so, with a way to try
     /// again.
     /// </summary>
@@ -121,6 +127,7 @@ public sealed class SessionState(DroverApi api, ShareInbox inbox)
         Current = session;
         chosen = null;
         loaded = true;
+        MaxFileBytes = null;
         // A share waiting for the person who left must not reach the one who signs in now.
         inbox.Reset();
         Changed?.Invoke();
@@ -131,9 +138,13 @@ public sealed class SessionState(DroverApi api, ShareInbox inbox)
         await api.SignOut(cancellationToken);
         Current = null;
         chosen = null;
+        MaxFileBytes = null;
         inbox.Reset();
         Changed?.Invoke();
     }
+
+    /// <summary>The app read the server's file rules, so a share copied next knows the limit.</summary>
+    public void RememberFileLimit(long maxFileBytes) => MaxFileBytes = maxFileBytes;
 
     #endregion
 
