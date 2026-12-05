@@ -56,6 +56,35 @@ public sealed class ScheduleFiringTests(PostgresServer postgres)
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_routine_goes_back_to_its_private_side_chat_while_it_is_available(bool archived)
+    {
+        var clock = new MovableClock(Now());
+        await using var world = await RunWorld.Create(postgres, new ScriptedModel());
+        var host = world.IdleHost(services => services.AddSingleton<TimeProvider>(clock));
+        var main = await world.NewMainThread();
+        var sideChat = await world.NewThread();
+        var change = await AsPerson(world, host, world.UserId, services => services.GetRequiredService<ScheduleService>()
+            .Create(world.BotId, new ScheduleEdit("0 9 * * *", "UTC", Prompt, ScheduleThreadMode.SameThread, true, sideChat),
+                AuditActor.BotFor(world.BotId, world.UserId), RunWorld.Token));
+        change.Schedule!.SourceThreadId.Should().Be(sideChat);
+
+        if (archived)
+        {
+            await world.Read(db => db.Threads.Where(thread => thread.Id == sideChat)
+                .ExecuteUpdateAsync(set => set.SetProperty(thread => thread.ArchivedAt, clock.Now), RunWorld.Token));
+        }
+
+        await MakeDue(world, clock, TimeSpan.FromMinutes(1));
+
+        (await SendDue(host)).Should().Be(1);
+        var run = (await world.Read(db => db.Runs.AsNoTracking().ToListAsync(RunWorld.Token))).Should().ContainSingle().Which;
+        run.ThreadId.Should().Be(archived ? main : sideChat);
+        run.Trigger.Should().Be(RunTrigger.Schedule);
+    }
+
+    [Theory]
     [InlineData("NO_", "RESPONSE", "silent")]
     [InlineData("NO_RESPONSE", " is the name of the incident.", "completed")]
     [InlineData(null, null, "failed")]

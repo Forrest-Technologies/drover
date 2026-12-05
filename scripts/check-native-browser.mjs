@@ -3256,9 +3256,11 @@ async function checkQuietRoutine(page, width, theme) {
     await page.waitForTimeout(400);
     await clickOnCanvas(page, where);
     await page.waitForTimeout(350);
+    await page.getByRole('option', { name: 'The main conversation', exact: true }).waitFor({ state: 'attached' });
+    const quiet = page.getByRole('option', { name: 'Only when needed', exact: true });
+    await quiet.waitFor({ state: 'attached' });
     await page.screenshot({ path: path.join(pictures, `quiet-routine-options-${width}-${theme}.png`) });
-    const box = await where.boundingBox();
-    await page.mouse.click(box.x + 28, box.y + box.height / 2 + 70);
+    await clickOnCanvas(page, quiet);
     const hint = page.getByText('Tell the bot what to report.', { exact: false });
     await hint.waitFor({ state: 'visible', timeout: 8000 });
     assert((await hint.boundingBox()).width <= width);

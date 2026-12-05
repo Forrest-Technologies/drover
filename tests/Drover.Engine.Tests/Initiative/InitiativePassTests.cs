@@ -260,6 +260,7 @@ public sealed class InitiativePassTests(PostgresServer postgres)
         var calls = await world.ReadToolCalls(pass.Id);
         calls.Should().ContainSingle(call => call.Status == ToolCallStatus.Failed);
         (await world.ReadEvents(pass.Id)).Should().NotContain(entry => entry.Type == RunEventTypes.ToolApprovalRequested);
+        (await world.Read(db => db.Outreach.AnyAsync(RunWorld.Token))).Should().BeFalse();
     }
 
     [Theory]
