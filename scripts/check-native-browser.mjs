@@ -2902,7 +2902,8 @@ async function checkComposerBounds(page, width) {
                 more.boundingBox(), page.getByRole('button', { name: 'Send', exact: true }).boundingBox(),
             ]);
             assert.ok(before.width >= width * 0.75, 'The phone composer gives most of the width to its text field.');
-            assert.ok(moreBounds && sendBounds && Math.abs(moreBounds.y - sendBounds.y) < 2 && moreBounds.y >= before.y + before.height - 2,
+            assert.ok(moreBounds && sendBounds && moreBounds.y >= before.y + before.height - 2
+                && Math.abs(moreBounds.y + moreBounds.height - sendBounds.y - sendBounds.height) < 2,
                 'The phone composer keeps its controls in one row below the field.');
         }
         await more.press('Enter');
