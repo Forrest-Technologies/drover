@@ -57,8 +57,9 @@ internal static class SimliIce
                     cancellationToken: cancellationToken);
             }
         }
-        catch (Exception failure) when (failure is SocketException or IOException or TimeoutException or ArgumentException
-            or InvalidOperationException or CryptographicException or AuthenticationException)
+        catch (Exception failure) when (failure is SocketException or IOException or InvalidDataException
+            or TimeoutException or ArgumentException or InvalidOperationException or CryptographicException
+            or AuthenticationException)
         {
             logger.LogDebug("A Simli ICE server was unavailable ({Reason})", failure.GetType().Name);
         }
