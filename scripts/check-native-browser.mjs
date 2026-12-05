@@ -2084,7 +2084,7 @@ try {
                     const approved = theme === 'dark';
                     const main = page.getByRole('main');
                     const answer = main.getByRole('button', { name: approved ? 'Approve' : 'Deny', exact: true });
-                    await answer.press('Enter');
+                    await answer.dispatchEvent('click');
                     await page.getByText(approved ? 'Approved' : 'Denied', { exact: true }).waitFor({ state: 'visible' });
                     assert.deepEqual(approvalDecisions.slice(decisionsBeforeReview), [{ toolCallId: outreachCallId, approved }]);
                     await page.screenshot({ path: path.join(pictures, `conversation-outreach-decision-${width}-${theme}.png`) });
@@ -2119,7 +2119,7 @@ try {
                     const disclosure = page.getByRole('button', { name: /^Talking Avatar live avatars/ });
                     await disclosure.press('Enter');
                     await waitForShown(page, 'Loading Talking Avatar connection.');
-                    await disclosure.scrollIntoViewIfNeeded();
+                    await showOnCanvas(page, disclosure);
                     await page.screenshot({ path: path.join(pictures, `talking-avatar-loading-${width}-${theme}.png`) });
                     releaseAvatarSettings();
 
