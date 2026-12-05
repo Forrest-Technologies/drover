@@ -304,7 +304,9 @@ public sealed class ToolCallCard : Grid
         section.Summary = model.Summary;
         section.Running = model.Running;
         section.Open = model.Open;
-        state.Text = model.Card.State;
+        state.Text = model.Card is { ApprovedByPerson: true, Phase: not ToolPhase.Approved }
+            ? $"Approved · {model.Card.State}"
+            : model.Card.State;
         state.Foreground = Tokens.Brush(this, model.StateKind switch
         {
             BadgeKind.Live => "DvIon",

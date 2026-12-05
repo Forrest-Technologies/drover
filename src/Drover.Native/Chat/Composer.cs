@@ -29,12 +29,7 @@ public sealed class Composer : Grid
 
     private readonly Grid row = new() { ColumnSpacing = Tokens.Number("DvSpace2") };
 
-    private readonly StackPanel actions = new()
-    {
-        Orientation = Orientation.Horizontal,
-        Spacing = Tokens.Number("DvSpace2"),
-        VerticalAlignment = VerticalAlignment.Bottom,
-    };
+    private readonly FrameworkElement[] actions;
 
 
     private readonly IconButton more = new()
@@ -128,6 +123,7 @@ public sealed class Composer : Grid
         AutomationProperties.SetAutomationId(attach, "ComposerAttach");
         AutomationProperties.SetAutomationId(more, "ComposerMore");
 
+        actions = [discard, voiceStatus, microphone, stop, send];
         BuildField();
         BuildRow();
 
@@ -312,23 +308,20 @@ public sealed class Composer : Grid
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
 
-        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         row.RowDefinitions.Add(new() { Height = GridLength.Auto });
         row.RowDefinitions.Add(new() { Height = GridLength.Auto });
         row.Children.Add(more);
         row.Children.Add(fieldBox);
-        row.Children.Add(actions);
-        row.Children.Add(voiceStatus);
-        SetColumn(actions, 2);
-        SetColumn(voiceStatus, 1);
-        SetRow(voiceStatus, 1);
-        actions.Children.Add(discard);
-        actions.Children.Add(microphone);
-        actions.Children.Add(stop);
-        actions.Children.Add(send);
 
-        voiceStatus.VerticalAlignment = VerticalAlignment.Center;
-        voiceStatus.TextWrapping = TextWrapping.Wrap;
+        foreach (var action in actions)
+        {
+            row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            row.Children.Add(action);
+        }
+
+        voiceStatus.VerticalAlignment = VerticalAlignment.Bottom;
+        voiceStatus.TextTrimming = TextTrimming.CharacterEllipsis;
+        voiceStatus.TextWrapping = TextWrapping.NoWrap;
         discard.Visibility = microphone.Visibility = voiceStatus.Visibility = Visibility.Collapsed;
 
         var pad = Tokens.Number("DvSpace2");
@@ -422,6 +415,7 @@ public sealed class Composer : Grid
         voiceStatus.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         voiceStatus.Text = recording ? voice.Elapsed : VoiceWords.WritingItDown;
         voiceStatus.FontFamily = recording ? Tokens.FontMono : Tokens.FontUi;
+        voiceStatus.Margin = new(0, 0, 0, (Tokens.Number("DvTargetTouch") - voiceStatus.LineHeight) / 2);
         spoken.Say(listens ? voice.Announcement : null);
     }
 
@@ -459,7 +453,13 @@ public sealed class Composer : Grid
         SetColumn(fieldBox, phone ? 0 : 1);
         SetColumnSpan(fieldBox, phone ? row.ColumnDefinitions.Count : 1);
         SetRow(more, phone ? 1 : 0);
-        SetRow(actions, phone ? 1 : 0);
+        row.ColumnSpacing = Tokens.Number(phone ? "DvSpace1" : "DvSpace2");
+        for (var index = 0; index < actions.Length; index++)
+        {
+            var action = actions[index];
+            SetColumn(action, phone && ReferenceEquals(action, voiceStatus) ? 1 : index + 2);
+            SetRow(action, phone ? 1 : 0);
+        }
     }
 
     private void Paint()

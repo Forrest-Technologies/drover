@@ -67,10 +67,8 @@ public sealed record ToolCard(
 
     public bool ApprovedByPerson { get; init; }
 
-    /// <summary>The phase and any recorded approval, as the card shows them.</summary>
-    public string State => ApprovedByPerson && Phase is not ToolPhase.Approved ? $"Approved · {PhaseState}" : PhaseState;
-
-    private string PhaseState => Phase switch
+    /// <summary>The phase in words, as the card shows it.</summary>
+    public string State => Phase switch
     {
         ToolPhase.Starting => "Starting",
         ToolPhase.WaitingForYou => "Waiting for you",
