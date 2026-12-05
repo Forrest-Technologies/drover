@@ -3329,6 +3329,11 @@ async function showOnCanvas(page, element, bottomInset = 40) {
     const viewport = page.viewportSize();
     for (let index = 0; index < 12; index++) {
         const box = await element.boundingBox();
+        if (!box) {
+            await page.waitForTimeout(400);
+            continue;
+        }
+
         const x = box.x + box.width / 2;
         const y = box.y + box.height / 2;
         if (x >= 0 && x <= viewport.width && y >= 48 && y <= viewport.height - bottomInset) {
