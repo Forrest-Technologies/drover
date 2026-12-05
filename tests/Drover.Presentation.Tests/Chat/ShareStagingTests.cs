@@ -38,18 +38,18 @@ public sealed class ShareStagingTests : IDisposable
     [Fact]
     public void A_file_past_the_bound_stops_at_the_bound_plus_one_byte_and_is_marked_too_large()
     {
-        const long bound = 8;
+        const long Bound = 8;
         var source = new Counting(new byte[100]);
         var large = new ShareItem(() => new ShareItemContent("holiday.mov", source));
 
-        var share = ShareStaging.Stage(string.Empty, [large], root, bound, NullLogger.Instance);
+        var share = ShareStaging.Stage(string.Empty, [large], root, Bound, NullLogger.Instance);
 
         var copy = share.Files.Should().ContainSingle().Which;
-        source.BytesRead.Should().Be(bound + 1, "the source is never read further than one byte past the limit");
-        copy.Size.Should().Be(bound + 1, "the chip is told a size past the limit");
+        source.BytesRead.Should().Be(Bound + 1, "the source is never read further than one byte past the limit");
+        copy.Size.Should().Be(Bound + 1, "the chip is told a size past the limit");
         root.GetFiles("*", SearchOption.AllDirectories).Should().BeEmpty("no copy past the limit is kept");
 
-        var item = new AttachmentDraft().Add(copy.Name, copy.Size, new AttachmentRules(bound, 10, false, false));
+        var item = new AttachmentDraft().Add(copy.Name, copy.Size, new AttachmentRules(Bound, 10, false, false));
         item.Refusal.Should().Be(FileRefusal.TooLarge, "the chip says the file is larger than the server takes");
     }
 
