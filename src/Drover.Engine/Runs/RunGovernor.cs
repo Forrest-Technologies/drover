@@ -16,6 +16,12 @@ public sealed class RunGovernor(
     RunFiles? files = null,
     RunExecutor.ChildRuns? children = null) : IRunGovernor
 {
+    #region Private Fields
+
+    private const string ApprovalUnavailable = "This action requires permission that is unavailable in chat.";
+
+    #endregion
+
     #region Interface Implementations
 
     public async Task<IReadOnlyDictionary<Guid, FileForModel>> OpenFiles(IReadOnlyCollection<Guid> fileIds, CancellationToken cancellationToken) =>
@@ -222,14 +228,28 @@ public sealed class RunGovernor(
         && await RuleFor(callId, tool, arguments, cancellationToken) is { Effect: RuleEffect.Block or RuleEffect.Stop };
 
     /// <summary>Why the tool itself refuses a held call, or null when a person is asked. Reads only, with no tenant scope open.</summary>
-    public Task<string?> RefusesBeforeAsking(string callId, string toolName, JsonElement arguments, CancellationToken cancellationToken) =>
-        session.FindToolByModelName(toolName)?.Builtin is { RefuseBeforeAsking: { } refuse }
-            ? refuse(
-                BuiltinCall(
-                    new ToolCallRequest { RunId = session.RunId, CallId = callId, ToolName = toolName, Arguments = arguments },
-                    []),
-                cancellationToken)
-            : Task.FromResult<string?>(null);
+    public async Task<string?> RefusesBeforeAsking(string callId, string toolName, JsonElement arguments, CancellationToken cancellationToken)
+    {
+        var tool = session.FindToolByModelName(toolName);
+        var call = new ToolCallRequest
+        {
+            RunId = session.RunId,
+            CallId = callId,
+            ToolName = toolName,
+            ToolId = tool?.Tool.Id,
+            Arguments = arguments,
+        };
+
+        if (tool?.Builtin?.RefuseBeforeAsking is { } refuse
+            && await refuse(BuiltinCall(call, []), cancellationToken) is { } reason)
+        {
+            return reason;
+        }
+
+        return tool?.Builtin is { AlwaysAsks: true }
+            ? null
+            : (await DecideNow(call, cancellationToken)).Reason ?? ApprovalUnavailable;
+    }
 
     /// <summary>
     /// True when a held call may go on with no person. A rule must have reached the tool when it was offered.
@@ -397,7 +417,12 @@ public sealed class RunGovernor(
         }
 
         // Rules come after the grant and only narrow: what the grant refuses, no rule is asked about.
-        return granting.Verdict is ToolGateVerdict.Refuse ? granting : await RuleOnCall(toolCall, tool, granting, cancellationToken);
+        var decision = granting.Verdict is ToolGateVerdict.Refuse
+            ? granting
+            : await RuleOnCall(toolCall, tool, granting, cancellationToken);
+        return decision.Verdict is ToolGateVerdict.Ask && tool.Builtin is not { AlwaysAsks: true } && !toolCall.Approved
+            ? ToolGateDecision.Refuse(ApprovalUnavailable)
+            : decision;
     }
 
     /// <summary>

@@ -140,7 +140,7 @@ public sealed class PhoneCallToolTests(PostgresServer postgres)
     #region Grants And Approval
 
     [Fact]
-    public async Task Phone_call_with_an_ask_grant_waits_for_approval_and_never_dials_before_it()
+    public async Task Phone_call_with_an_ask_grant_is_refused_without_showing_an_approval()
     {
         var provider = new FakePhoneCallerProvider();
         var script = CallThenText(CallArguments());
@@ -150,21 +150,12 @@ public sealed class PhoneCallToolTests(PostgresServer postgres)
         world.StartHost();
 
         var runId = await world.Post(await world.NewThread(), "Call the office.");
-        var waiting = await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Failed);
+        var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Waiting, RunStatus.Failed);
 
-        waiting.Status.Should().Be(RunStatus.Waiting, waiting.Error?.Message);
+        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
         provider.Calls.Should().BeEmpty();
-        (await world.ReadToolCalls(runId)).Single().Arguments
-            .GetProperty("provider").GetString().Should().Be(provider.Kind);
-        var approval = RunWorld.Data<ToolApprovalRequested>(
-            (await world.ReadEvents(runId)).Single(stored => stored.Type == RunEventTypes.ToolApprovalRequested));
-        approval.Details.Should().Equal(
-            new ToolApprovalDetail("phone_number", "+15555550100"),
-            new ToolApprovalDetail("task", FullTask),
-            new ToolApprovalDetail("max_duration_minutes", "5 minutes"),
-            new ToolApprovalDetail("provider", "Fake phone"),
-            new ToolApprovalDetail("first_sentence", FirstSentence),
-            new ToolApprovalDetail("voice", "warm"));
+        (await world.ReadToolCalls(runId)).Single().Status.Should().Be(ToolCallStatus.Failed);
+        (await world.ReadEvents(runId)).Should().NotContain(stored => stored.Type == RunEventTypes.ToolApprovalRequested);
     }
 
     [Fact]
@@ -187,7 +178,7 @@ public sealed class PhoneCallToolTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task Denying_phone_call_approval_never_invokes_phone_caller()
+    public async Task A_refused_phone_call_leaves_no_phone_record()
     {
         var provider = new FakePhoneCallerProvider();
         await using var world = await RunWorld.Create(
@@ -199,9 +190,6 @@ public sealed class PhoneCallToolTests(PostgresServer postgres)
         world.StartHost();
 
         var runId = await world.Post(await world.NewThread(), "Call the office.");
-        await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Failed);
-        var call = (await world.ReadToolCalls(runId)).Single();
-        (await world.Decide(call.Id, approved: false)).Outcome.Should().Be(DecisionOutcome.Recorded);
         var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
 
         run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
@@ -210,22 +198,20 @@ public sealed class PhoneCallToolTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task Approving_phone_call_places_call_via_fake_caller_persists_row_and_returns_call_id()
+    public async Task An_allowed_phone_call_places_the_call_persists_a_row_and_returns_an_id()
     {
         var provider = new FakePhoneCallerProvider();
         var script = CallThenText(CallArguments());
         await using var world = await RunWorld.Create(postgres, script, everyHost: EveryHost(provider));
         await Connect(world, provider);
-        await world.Grant(PhoneTools.CallName, GrantEffect.Ask);
+        await world.Grant(PhoneTools.CallName, GrantEffect.Allow);
         world.StartHost();
 
         var runId = await world.Post(await world.NewThread(), "Call the office.");
-        await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Failed);
-        var toolCall = (await world.ReadToolCalls(runId)).Single();
-        await world.Decide(toolCall.Id, approved: true);
         var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
 
         run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
+        var toolCall = (await world.ReadToolCalls(runId)).Single();
         var placed = provider.Calls.Should().ContainSingle().Which;
         placed.ScopeWasOpen.Should().BeFalse();
         var stored = await world.Read(db => db.PhoneCalls.AsNoTracking().SingleAsync(RunWorld.Token));
@@ -254,7 +240,7 @@ public sealed class PhoneCallToolTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task A_call_approved_for_one_number_does_not_approve_a_later_number()
+    public async Task Two_refused_calls_record_their_own_number_without_dialing()
     {
         var provider = new FakePhoneCallerProvider();
         var first = CallArguments();
@@ -270,35 +256,18 @@ public sealed class PhoneCallToolTests(PostgresServer postgres)
         world.StartHost();
 
         var runId = await world.Post(await world.NewThread(), "Call two offices.");
-        await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Failed);
-        var firstCall = (await world.ReadToolCalls(runId)).Single();
-        await world.Decide(firstCall.Id, approved: true);
-        var askedAgain = await world.WaitForEvent(
-            runId,
-            stored => stored.Type == RunEventTypes.ToolApprovalRequested
-                && RunWorld.Data<ToolApprovalRequested>(stored).CallId == "call-b");
-        var secondWait = await world.WaitForStatus(runId, RunStatus.Waiting);
+        var run = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Waiting, RunStatus.Failed);
 
-        secondWait.Status.Should().Be(RunStatus.Waiting);
-        var secondDetails = RunWorld.Data<ToolApprovalRequested>(askedAgain).Details ?? [];
-        secondDetails.Should().ContainSingle(detail => detail.Name == "phone_number" && detail.Text == "+15555550101");
+        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
         var calls = await world.ReadToolCalls(runId);
-        calls.Should().HaveCount(2);
-        var secondCall = calls.Single(call => call.Id != firstCall.Id);
-        secondCall.Status.Should().Be(ToolCallStatus.PendingApproval);
-        secondCall.Arguments.GetProperty("phone_number").GetString().Should().Be("+15555550101");
-        provider.Calls.Should().ContainSingle();
-        provider.Calls.Single().Request.PhoneNumber.Should().Be("+15555550100");
-
-        await world.Decide(secondCall.Id, approved: true);
-        var done = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
-        done.Status.Should().Be(RunStatus.Completed, done.Error?.Message);
-        provider.Calls.Select(call => call.Request.PhoneNumber)
-            .Should().Equal("+15555550100", "+15555550101");
+        calls.Should().HaveCount(2).And.OnlyContain(call => call.Status == ToolCallStatus.Failed);
+        calls.Select(call => call.Arguments.GetProperty("phone_number").GetString())
+            .Should().BeEquivalentTo("+15555550100", "+15555550101");
+        provider.Calls.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task An_unattended_scheduled_run_waits_for_phone_call_approval()
+    public async Task An_unattended_scheduled_run_refuses_a_phone_call_without_saved_permission()
     {
         var provider = new FakePhoneCallerProvider();
         await using var world = await RunWorld.Create(
@@ -316,11 +285,11 @@ public sealed class PhoneCallToolTests(PostgresServer postgres)
         });
         world.StartHost();
 
-        var waiting = await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Failed);
+        var waiting = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Waiting, RunStatus.Failed);
 
-        waiting.Status.Should().Be(RunStatus.Waiting, waiting.Error?.Message);
+        waiting.Status.Should().Be(RunStatus.Completed, waiting.Error?.Message);
         provider.Calls.Should().BeEmpty();
-        (await world.ReadToolCalls(runId)).Single().Status.Should().Be(ToolCallStatus.PendingApproval);
+        (await world.ReadToolCalls(runId)).Single().Status.Should().Be(ToolCallStatus.Failed);
     }
 
     #endregion

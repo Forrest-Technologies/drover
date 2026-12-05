@@ -14,8 +14,7 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
 
     private static readonly ChoiceOption[] threadModes =
     [
-        new("new_thread", "A new conversation"),
-        new("same_thread", "The same conversation"),
+        new("same_thread", "The main conversation"),
         new("only_when_needed", "Only when needed"),
     ];
 
@@ -205,8 +204,11 @@ public sealed class RoutinesSectionViewModel(BotEditorViewModel editor, DroverAp
         RoutineWhenFields.LocalTimeZone,
         DailyReviewMode);
 
-    public void Edit(BotScheduleResponse schedule) =>
-        Open(schedule.Id, schedule.Enabled, schedule.Prompt, RoutineWords.Read(schedule.Cron), schedule.TimeZone, schedule.ThreadMode);
+    public void Edit(BotScheduleResponse schedule)
+    {
+        var mode = schedule.ThreadMode == "new_thread" ? "same_thread" : schedule.ThreadMode;
+        Open(schedule.Id, schedule.Enabled, schedule.Prompt, RoutineWords.Read(schedule.Cron), schedule.TimeZone, mode);
+    }
 
     public void CancelForm()
     {

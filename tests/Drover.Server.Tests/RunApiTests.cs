@@ -122,16 +122,17 @@ public sealed class RunApiTests(PostgresServer postgres) : ServerTestBase(postgr
     [Fact]
     public async Task A_person_answers_an_approval_through_the_api_and_the_run_goes_on()
     {
-        script = new ScriptedModel([new ToolCallOutput("c1", "time_now")], [new TextOutput("It is noon.")]);
+        script = new ScriptedModel(
+            [new ToolCallOutput("c1", "crew_add", """{"name":"Scout","description":"Finds sources.","instructions":"Search."}""")],
+            [new TextOutput("Scout is ready.")]);
         var alice = await SeedPerson("alice");
         var member = await SeedMember(alice.SpaceId, "member", MembershipRole.Member);
         var client = await SignIn(alice);
         var asMember = NewClient();
         await asMember.SignIn(member.Email, member.Password);
         var bot = await CreateBot(client, alice.SpaceId);
-        await AskBeforeEveryTool(alice.SpaceId, alice.UserId, bot.Id);
         var thread = await PostFor<ThreadSummary>(client, $"{Space(alice.SpaceId)}/bots/{bot.Id}/threads", new CreateThreadRequest(null), HttpStatusCode.Created);
-        var sent = await PostFor<SendMessageResponse>(client, $"{Space(alice.SpaceId)}/threads/{thread.Id}/messages", new SendMessageRequest("What time is it?"), HttpStatusCode.Accepted);
+        var sent = await PostFor<SendMessageResponse>(client, $"{Space(alice.SpaceId)}/threads/{thread.Id}/messages", new SendMessageRequest("Make a Scout bot."), HttpStatusCode.Accepted);
         var waiting = await WaitForRun(client, alice.SpaceId, sent.Run.Id, "waiting", "completed", "failed");
         var asked = (await GetFor<List<MessageResponse>>(client, $"{Space(alice.SpaceId)}/threads/{thread.Id}/messages"))
             .SelectMany(message => message.Parts).Single(part => part.Kind == "tool_call");
@@ -461,19 +462,6 @@ public sealed class RunApiTests(PostgresServer postgres) : ServerTestBase(postgr
         var response = await client.Get(path);
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Token));
         return (await response.Content.ReadFromJsonAsync<T>(Token))!;
-    }
-
-    /// <summary>Changes every grant of the bot to "ask", as a person would in the bot editor.</summary>
-    private async Task AskBeforeEveryTool(Guid spaceId, Guid userId, Guid botId)
-    {
-        await using var scope = Services.CreateAsyncScope();
-        scope.ServiceProvider.GetRequiredService<TenantContext>().Set(spaceId, userId);
-        await using var work = await scope.ServiceProvider.GetRequiredService<TenantScope>().Begin(Token);
-        var changed = await scope.ServiceProvider.GetRequiredService<DroverDbContext>().ToolGrants
-            .Where(grant => grant.BotId == botId)
-            .ExecuteUpdateAsync(grant => grant.SetProperty(row => row.Effect, GrantEffect.Ask), Token);
-        changed.Should().BeGreaterThan(0);
-        await work.Commit(Token);
     }
 
     /// <summary>The thread's next active run after <paramref name="previous"/>, which a message that waited starts.</summary>

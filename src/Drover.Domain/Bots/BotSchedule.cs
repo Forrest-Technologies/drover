@@ -22,7 +22,10 @@ public sealed class BotSchedule : ISpaceOwned
 
     public required string Prompt { get; set; }
 
-    public ScheduleThreadMode ThreadMode { get; set; } = ScheduleThreadMode.NewThread;
+    public ScheduleThreadMode ThreadMode { get; set; } = ScheduleThreadMode.SameThread;
+
+    /// <summary>The private side chat where the owner asked this bot to create the schedule, if any.</summary>
+    public Guid? SourceThreadId { get; set; }
 
     public bool Enabled { get; set; } = true;
 

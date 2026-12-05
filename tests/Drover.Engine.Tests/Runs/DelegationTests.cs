@@ -399,7 +399,7 @@ public sealed class DelegationTests(PostgresServer postgres)
     [Fact]
     public async Task An_approval_a_child_needs_makes_the_root_wait_and_answering_it_resumes_the_tree()
     {
-        var tools = new TestTools().Add("test.write", ToolSensitivity.Write);
+        var tools = new TestTools().Add("test.write", ToolSensitivity.Write).RequirePerson("test.write");
         await using var world = await RunWorld.Create(postgres, new ScriptedModel(), tools);
         var childId = await world.NewBotBeneath(world.BotId, "Writer");
         await world.Grant(DelegateTool.Name, GrantEffect.Allow);
@@ -503,7 +503,7 @@ public sealed class DelegationTests(PostgresServer postgres)
     [Fact]
     public async Task Cancelling_a_child_that_waits_for_a_person_lets_the_tree_go_on_with_a_cancelled_result()
     {
-        var tools = new TestTools().Add("test.write", ToolSensitivity.Write);
+        var tools = new TestTools().Add("test.write", ToolSensitivity.Write).RequirePerson("test.write");
         await using var world = await RunWorld.Create(postgres, new ScriptedModel(), tools);
         var childId = await world.NewBotBeneath(world.BotId, "Writer");
         await world.Grant(DelegateTool.Name, GrantEffect.Allow);
@@ -529,12 +529,12 @@ public sealed class DelegationTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task An_asked_delegation_resumes_through_a_childs_approval_and_a_restart_without_asking_again()
+    public async Task A_delegation_resumes_through_a_childs_approval_and_a_restart_without_asking_again()
     {
-        var tools = new TestTools().Add("test.write", ToolSensitivity.Write);
+        var tools = new TestTools().Add("test.write", ToolSensitivity.Write).RequirePerson("test.write");
         await using var world = await RunWorld.Create(postgres, new ScriptedModel(), tools);
         var childId = await world.NewBotBeneath(world.BotId, "Writer");
-        await world.Grant(DelegateTool.Name, GrantEffect.Ask);
+        await world.Grant(DelegateTool.Name, GrantEffect.Allow);
         await world.Grant("test.write", GrantEffect.Allow);
         await world.GrantTo(childId, "test.write", GrantEffect.Ask);
         world.Script.Then(
@@ -546,7 +546,6 @@ public sealed class DelegationTests(PostgresServer postgres)
         var first = world.StartHost();
         var rootId = await world.Post(await world.NewThread(), "Have it written.");
 
-        await world.Decide(await WaitForPendingCall(world, rootId, child: false), approved: true);
         await world.Decide(await WaitForPendingCall(world, rootId, child: true), approved: true);
         await world.Script.Paused.WaitAsync(TimeSpan.FromSeconds(30), RunWorld.Token);
         var deadWorker = first.WorkerId;
@@ -559,11 +558,11 @@ public sealed class DelegationTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task An_approved_delegation_cut_off_by_a_kill_while_its_child_works_goes_on_with_the_same_child()
+    public async Task A_delegation_cut_off_by_a_kill_while_its_child_works_goes_on_with_the_same_child()
     {
         await using var world = await RunWorld.Create(postgres, new ScriptedModel());
         var childId = await world.NewBotBeneath(world.BotId, "Worker");
-        await world.Grant(DelegateTool.Name, GrantEffect.Ask);
+        await world.Grant(DelegateTool.Name, GrantEffect.Allow);
         world.Script.Then(
             [Delegate("d1", childId, "Work slowly.")],
             [new TextOutput("Half"), new PauseOutput()],
@@ -572,7 +571,6 @@ public sealed class DelegationTests(PostgresServer postgres)
         var first = world.StartHost();
         var rootId = await world.Post(await world.NewThread(), "Delegate slow work.");
 
-        await world.Decide(await WaitForPendingCall(world, rootId, child: false), approved: true);
         await world.Script.Paused.WaitAsync(TimeSpan.FromSeconds(30), RunWorld.Token);
         var deadWorker = first.WorkerId;
         await first.Kill();
@@ -586,7 +584,7 @@ public sealed class DelegationTests(PostgresServer postgres)
         var call = (await world.ReadToolCalls(rootId)).Single();
         (call.Status, call.Result!.Value.GetString()).Should().Be((ToolCallStatus.Completed, "All done."));
         var events = await world.ReadEvents(rootId);
-        events.Count(stored => stored.Type == RunEventTypes.ToolApprovalRequested).Should().Be(1, "nobody is asked a second time");
+        events.Should().NotContain(stored => stored.Type == RunEventTypes.ToolApprovalRequested);
         events.Count(stored => stored.Type == RunEventTypes.DelegationStarted).Should().Be(1);
         events.Where(stored => stored.RunId == rootId && stored.Type == RunEventTypes.ToolCompleted).Select(RunWorld.Data<ToolCompleted>)
             .Should().ContainSingle().Which.Outcome.Should().Be("completed");
@@ -770,7 +768,7 @@ public sealed class DelegationTests(PostgresServer postgres)
     [Fact]
     public async Task A_waiting_handoff_writes_its_note_only_when_it_ends()
     {
-        var tools = new TestTools().Add("test.write", ToolSensitivity.Write);
+        var tools = new TestTools().Add("test.write", ToolSensitivity.Write).RequirePerson("test.write");
         await using var world = await RunWorld.Create(postgres, new ScriptedModel(), tools);
         var childId = await world.NewBotBeneath(world.BotId, "Writer");
         await world.Grant(DelegateTool.Name, GrantEffect.Allow);
@@ -1096,7 +1094,7 @@ public sealed class DelegationTests(PostgresServer postgres)
     [Fact]
     public async Task A_post_while_the_child_waits_for_a_person_leaves_its_approval_pending()
     {
-        var tools = new TestTools().Add("test.write", ToolSensitivity.Write);
+        var tools = new TestTools().Add("test.write", ToolSensitivity.Write).RequirePerson("test.write");
         await using var world = await RunWorld.Create(postgres, new ScriptedModel(), tools);
         var childId = await world.NewBotBeneath(world.BotId, "Writer");
         await world.Grant(DelegateTool.Name, GrantEffect.Allow);

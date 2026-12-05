@@ -205,7 +205,7 @@ public sealed class RunConversationTests(PostgresServer postgres)
     [Fact]
     public async Task An_approved_call_runs_once_and_the_run_finishes()
     {
-        var tools = new TestTools().Add("test.write", ToolSensitivity.Write, """{"written":true}""");
+        var tools = new TestTools().Add("test.write", ToolSensitivity.Write, """{"written":true}""").RequirePerson("test.write");
         var script = new ScriptedModel([new ToolCallOutput("c1", "test_write")], [new TextOutput("Written.")]);
         await using var world = await RunWorld.Create(postgres, script, tools);
         await world.Grant("test.write", GrantEffect.Ask);
@@ -246,7 +246,7 @@ public sealed class RunConversationTests(PostgresServer postgres)
         const string Card = """{"kind":"replies","title":"Next step","replies":["Yes","No"]}""";
         var tools = new TestTools()
             .Add("test.write", ToolSensitivity.Write, """{"written":true}""")
-            .Add("test.ask", ToolSensitivity.Write, """{"written":true}""");
+            .Add("test.ask", ToolSensitivity.Write, """{"written":true}""").RequirePerson("test.ask");
         var script = new ScriptedModel(
             [
                 new ToolCallOutput("write-1", "test_write"),
@@ -389,7 +389,7 @@ public sealed class RunConversationTests(PostgresServer postgres)
     [Fact]
     public async Task A_settled_unknown_call_before_an_approval_does_not_block_resume()
     {
-        var tools = new TestTools().Add("test.ask", ToolSensitivity.Write, """{"written":true}""");
+        var tools = new TestTools().Add("test.ask", ToolSensitivity.Write, """{"written":true}""").RequirePerson("test.ask");
         var script = new ScriptedModel(
             [
                 new ToolCallOutput("unknown", "noop"),
@@ -415,7 +415,7 @@ public sealed class RunConversationTests(PostgresServer postgres)
     [Fact]
     public async Task A_denied_call_never_runs_and_the_model_is_told_why()
     {
-        var tools = new TestTools().Add("test.write", ToolSensitivity.Write);
+        var tools = new TestTools().Add("test.write", ToolSensitivity.Write).RequirePerson("test.write");
         var script = new ScriptedModel([new ToolCallOutput("c1", "test_write")], [new TextOutput("I left it alone.")]);
         await using var world = await RunWorld.Create(postgres, script, tools);
         await world.Grant("test.write", GrantEffect.Ask);
@@ -440,7 +440,7 @@ public sealed class RunConversationTests(PostgresServer postgres)
     [Fact]
     public async Task Only_the_runs_person_or_an_admin_who_can_see_the_call_may_answer_it()
     {
-        var tools = new TestTools().Add("test.write", ToolSensitivity.Write);
+        var tools = new TestTools().Add("test.write", ToolSensitivity.Write).RequirePerson("test.write");
         var script = new ScriptedModel([new ToolCallOutput("c1", "test_write")], [new ToolCallOutput("c2", "test_write")]);
         await using var world = await RunWorld.Create(postgres, script, tools);
         await world.Grant("test.write", GrantEffect.Ask);
@@ -467,7 +467,7 @@ public sealed class RunConversationTests(PostgresServer postgres)
     [Fact]
     public async Task A_server_killed_while_an_approved_call_runs_does_not_run_the_call_again()
     {
-        var tools = new TestTools().AddGated("test.write", ToolSensitivity.Write);
+        var tools = new TestTools().AddGated("test.write", ToolSensitivity.Write).RequirePerson("test.write");
         var script = new ScriptedModel([new ToolCallOutput("c1", "test_write")], [new TextOutput("It may have been written.")]);
         await using var world = await RunWorld.Create(postgres, script, tools);
         await world.Grant("test.write", GrantEffect.Ask);
@@ -496,7 +496,7 @@ public sealed class RunConversationTests(PostgresServer postgres)
     {
         var tools = new TestTools()
             .Add("test.write", ToolSensitivity.Write, """{"written":true}""")
-            .AddPausing("test.send", ToolSensitivity.Write);
+            .AddPausing("test.send", ToolSensitivity.Write).RequirePerson("test.write");
         var script = new ScriptedModel(
             [new ToolCallOutput("c1", "test_write")],
             [new ToolCallOutput("c2", "test_send")],
@@ -550,7 +550,7 @@ public sealed class RunConversationTests(PostgresServer postgres)
     [Fact]
     public async Task A_call_whose_row_names_no_person_who_approved_it_does_not_run()
     {
-        var tools = new TestTools().Add("test.write", ToolSensitivity.Write);
+        var tools = new TestTools().Add("test.write", ToolSensitivity.Write).RequirePerson("test.write");
         var script = new ScriptedModel([new ToolCallOutput("c1", "test_write")], [new TextOutput("It was not approved.")]);
         await using var world = await RunWorld.Create(postgres, script, tools);
         await world.Grant("test.write", GrantEffect.Ask);
@@ -579,7 +579,7 @@ public sealed class RunConversationTests(PostgresServer postgres)
     [Fact]
     public async Task An_admin_stops_a_waiting_run_in_a_private_thread_they_cannot_see()
     {
-        var tools = new TestTools().Add("test.write", ToolSensitivity.Write);
+        var tools = new TestTools().Add("test.write", ToolSensitivity.Write).RequirePerson("test.write");
         var script = new ScriptedModel(
             [new ToolCallOutput("c1", "test_write")],
             [new TextOutput("Hello again.")]);

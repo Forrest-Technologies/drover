@@ -227,7 +227,7 @@ public sealed class RunEngineTests(PostgresServer postgres)
     [Fact]
     public async Task An_approved_read_only_call_cut_off_by_a_kill_runs_again_without_asking_a_second_time()
     {
-        var tools = new TestTools().AddPausingOnce("test.lookup", ToolSensitivity.Read, """{"answer":42}""");
+        var tools = new TestTools().AddPausingOnce("test.lookup", ToolSensitivity.Read, """{"answer":42}""").RequirePerson("test.lookup");
         var script = new ScriptedModel([new ToolCallOutput("c1", "test_lookup")], [new TextOutput("It is 42.")]);
         await using var world = await RunWorld.Create(postgres, script, tools);
         await world.GrantTo(world.BotId, "test.lookup", GrantEffect.Ask);
@@ -529,27 +529,27 @@ public sealed class RunEngineTests(PostgresServer postgres)
             .Should().ContainSingle().Which.Outcome.Should().Be("refused");
     }
 
-    [Fact]
-    public async Task A_tool_granted_as_ask_makes_the_run_wait_for_approval()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_tool_granted_as_ask_is_refused_without_interrupting_either_chat(bool main)
     {
         var tools = new TestTools().Add("test.write", ToolSensitivity.Write);
-        var script = new ScriptedModel([new ToolCallOutput("c1", "test_write")]);
+        var script = new ScriptedModel([new ToolCallOutput("c1", "test_write")], [new TextOutput("The write was skipped.")]);
         await using var world = await RunWorld.Create(postgres, script, tools);
         await world.Grant("test.write", GrantEffect.Ask);
         world.StartHost();
 
-        var runId = await world.Post(await world.NewThread(), "Write it");
+        var threadId = await (main ? world.NewMainThread() : world.NewThread());
+        var runId = await world.Post(threadId, "Write it");
         var run = await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed);
 
-        run.Status.Should().Be(RunStatus.Waiting, run.Error?.Message);
-        run.StatusReason.Should().Be(RunReasons.AwaitingApproval);
-        run.LeaseOwner.Should().BeNull("no worker holds a waiting run");
+        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
         tools.Count("test.write").Should().Be(0);
-        (await world.ReadToolCalls(runId)).Should().ContainSingle(call => call.Status == ToolCallStatus.PendingApproval);
+        (await world.ReadToolCalls(runId)).Should().ContainSingle(call => call.Status == ToolCallStatus.Failed && call.IsError);
         var events = await world.ReadEvents(runId);
-        events.Select(stored => stored.Type).Should().ContainInOrder(
-            RunEventTypes.ToolRequested, RunEventTypes.ToolApprovalRequested, RunEventTypes.MessageCompleted, RunEventTypes.RunWaiting);
-        RunWorld.Data<ToolRequested>(events.Single(stored => stored.Type == RunEventTypes.ToolRequested)).Effect.Should().Be("ask");
+        events.Should().NotContain(stored => stored.Type == RunEventTypes.ToolApprovalRequested || stored.Type == RunEventTypes.RunWaiting);
+        script.Requests[1].Should().Contain(message => message.Role == "tool" && message.Summary.Contains("permission"));
     }
 
     #endregion
@@ -643,7 +643,7 @@ public sealed class RunEngineTests(PostgresServer postgres)
     {
         var tools = new TestTools()
             .Add("test.ask", ToolSensitivity.Write)
-            .Add("test.write", ToolSensitivity.Read);
+            .Add("test.write", ToolSensitivity.Read).RequirePerson("test.ask");
         var script = new ScriptedModel(
             [new ToolCallOutput("c1", "test_ask")],
             [new ToolCallOutput("c2", "test_write")],

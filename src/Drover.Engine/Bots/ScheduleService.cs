@@ -1,7 +1,8 @@
 namespace Drover.Engine.Bots;
 
 /// <summary>What a person sets on a schedule. A null thread mode is a word the request spelled wrongly.</summary>
-public sealed record ScheduleEdit(string Cron, string TimeZone, string Prompt, ScheduleThreadMode? ThreadMode, bool Enabled);
+public sealed record ScheduleEdit(
+    string Cron, string TimeZone, string Prompt, ScheduleThreadMode? ThreadMode, bool Enabled, Guid? SourceThreadId = null);
 
 /// <summary>
 /// The result of a change to a schedule, with how its last run stands for the person who made the change. With
@@ -29,6 +30,7 @@ public sealed record ScheduleView(BotSchedule Schedule, RunGlance? LastRun);
 public sealed class ScheduleService(
     BotRepository bots,
     BotScheduleRepository schedules,
+    ThreadRepository threads,
     RunRepository runs,
     AuditLog audit,
     TimeProvider time,
@@ -85,7 +87,7 @@ public sealed class ScheduleService(
     /// </summary>
     public ScheduleCheck Check(string cron, string timeZone)
     {
-        var edit = new ScheduleEdit(cron, timeZone, string.Empty, ScheduleThreadMode.NewThread, true);
+        var edit = new ScheduleEdit(cron, timeZone, string.Empty, ScheduleThreadMode.SameThread, true);
 
         if ((FindTimeProblem(edit) ?? FindIntervalProblem(edit)) is { } problem)
         {
@@ -136,6 +138,7 @@ public sealed class ScheduleService(
             TimeZone = edit.TimeZone.Trim(),
             Prompt = edit.Prompt,
             ThreadMode = edit.ThreadMode!.Value,
+            SourceThreadId = await FindSourceThread(botId, edit.SourceThreadId, actor, cancellationToken),
             Enabled = edit.Enabled,
         };
         schedule.NextRunAt = NextRun(schedule);
@@ -216,6 +219,19 @@ public sealed class ScheduleService(
     #endregion
 
     #region Private Methods
+
+    private async Task<Guid?> FindSourceThread(
+        Guid botId, Guid? threadId, AuditActor actor, CancellationToken cancellationToken)
+    {
+        if (actor.BotId != botId || threadId is not { } id
+            || await threads.FindThread(id, cancellationToken) is not { IsMain: false, Origin: ThreadOrigin.Chat } thread
+            || thread.BotId != botId || thread.OwnerUserId != actor.UserId || thread.AudienceUserId != actor.UserId)
+        {
+            return null;
+        }
+
+        return id;
+    }
 
     /// <summary>
     /// A schedule runs as the person who made it, with their notes, their sign-ins, and their private conversation,

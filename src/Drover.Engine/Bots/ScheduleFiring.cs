@@ -184,7 +184,7 @@ public sealed class ScheduleFiring(
         bool automatic,
         CancellationToken cancellationToken)
     {
-        if (schedule.ThreadMode is not ScheduleThreadMode.SameThread)
+        if (schedule.ThreadMode is ScheduleThreadMode.OnlyWhenNeeded or ScheduleThreadMode.DailyReview)
         {
             var quiet = automatic && schedule.ThreadMode is ScheduleThreadMode.OnlyWhenNeeded or ScheduleThreadMode.DailyReview;
             var origin = schedule.ThreadMode switch
@@ -207,6 +207,14 @@ public sealed class ScheduleFiring(
             };
             threads.Add(thread);
             return thread;
+        }
+
+        if (schedule.OwnerUserId == principalUserId && schedule.SourceThreadId is { } sourceId
+            && await threads.GetThreadForUpdate(sourceId, cancellationToken) is { IsMain: false, Origin: ThreadOrigin.Chat, ArchivedAt: null } source
+            && source.BotId == schedule.BotId && source.OwnerUserId == principalUserId
+            && source.AudienceUserId == principalUserId)
+        {
+            return source;
         }
 
         await threads.AddMainThread(schedule.BotId, principalUserId, now, cancellationToken);

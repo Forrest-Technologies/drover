@@ -771,7 +771,13 @@ public sealed class ProjectRunContextTests(PostgresServer postgres)
 
     private static string TextOf(ModelChatRequest request) => string.Join("\n", request.Messages.Select(Text));
 
-    private static string ExpectedInstructions(string instructions) => $"{instructions}\n\n{ConversationCards.RunGuidance}";
+    private static string ExpectedInstructions(string instructions) => $"""
+        {instructions}
+
+        Proceed with the information and permissions you have. Ask for human intervention only through the private secret input, screen takeover, or new bot confirmation tools.
+
+        {ConversationCards.RunGuidance}
+        """;
 
     private static Task<bool> SetVision(RunWorld world, bool vision) =>
         world.Read(async db =>

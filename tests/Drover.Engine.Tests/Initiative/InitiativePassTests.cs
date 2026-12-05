@@ -239,7 +239,7 @@ public sealed class InitiativePassTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task Draft_level_holds_a_builtin_write_for_approval()
+    public async Task Draft_level_refuses_a_builtin_write_without_opening_an_approval()
     {
         var tools = new TestTools()
             .Add("test.read", ToolSensitivity.Read)
@@ -252,19 +252,20 @@ public sealed class InitiativePassTests(PostgresServer postgres)
         await GrantAll(world, "test.read", "test.send");
         await Seed(world, settings => settings.Level = InitiativeLevel.Draft);
 
-        var pass = await RunOnePass(world, world.StartHost(), RunStatus.Waiting);
+        var pass = await RunOnePass(world, world.StartHost());
 
-        pass.Status.Should().Be(RunStatus.Waiting, "a draft waits for the person's approval");
+        pass.Status.Should().Be(RunStatus.Completed, pass.Error?.Message);
         tools.Count("test.read").Should().Be(1, "reading needs no one");
-        tools.Count("test.send").Should().Be(0, "nothing goes out before a person approves it");
+        tools.Count("test.send").Should().Be(0, "draft mode does not authorize a built-in write");
         var calls = await world.ReadToolCalls(pass.Id);
-        calls.Should().ContainSingle(call => call.Status == ToolCallStatus.PendingApproval);
-        world.Model.ToolsOffered[0].Should().Contain("test_send", "the tool is offered, and each call of it asks");
+        calls.Should().ContainSingle(call => call.Status == ToolCallStatus.Failed);
+        (await world.ReadEvents(pass.Id)).Should().NotContain(entry => entry.Type == RunEventTypes.ToolApprovalRequested);
+        (await world.Read(db => db.Outreach.AnyAsync(RunWorld.Token))).Should().BeFalse();
     }
 
     [Theory]
     [InlineData(GrantEffect.Allow, RunStatus.Completed, ToolCallStatus.Completed)]
-    [InlineData(GrantEffect.Ask, RunStatus.Waiting, ToolCallStatus.PendingApproval)]
+    [InlineData(GrantEffect.Ask, RunStatus.Completed, ToolCallStatus.Failed)]
     public async Task Draft_level_uses_the_saved_connected_tool_grant(
         GrantEffect effect, RunStatus expectedRun, ToolCallStatus expectedCall)
     {
@@ -298,7 +299,7 @@ public sealed class InitiativePassTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task Tainted_act_pass_asks_before_a_send_by_default()
+    public async Task Tainted_act_pass_refuses_a_send_by_default_without_asking()
     {
         var tools = new TestTools().Add("test.send", ToolSensitivity.Write);
         var script = new ScriptedModel(
@@ -311,12 +312,13 @@ public sealed class InitiativePassTests(PostgresServer postgres)
         await GrantAll(world, "fetch", "test.send");
         await Seed(world, settings => settings.Level = InitiativeLevel.Act);
 
-        var pass = await RunOnePass(world, world.StartHost(), RunStatus.Waiting);
+        var pass = await RunOnePass(world, world.StartHost());
 
-        pass.Status.Should().Be(RunStatus.Waiting, "the pass read untrusted text, so it asks before anything else goes out");
+        pass.Status.Should().Be(RunStatus.Completed, pass.Error?.Message);
         pass.Tainted.Should().BeTrue();
         tools.Count("test.send").Should().Be(0);
-        (await world.ReadToolCalls(pass.Id)).Should().ContainSingle(call => call.Status == ToolCallStatus.PendingApproval);
+        (await world.ReadToolCalls(pass.Id)).Should().ContainSingle(call => call.Status == ToolCallStatus.Failed);
+        (await world.ReadEvents(pass.Id)).Should().NotContain(entry => entry.Type == RunEventTypes.ToolApprovalRequested);
     }
 
     [Fact]

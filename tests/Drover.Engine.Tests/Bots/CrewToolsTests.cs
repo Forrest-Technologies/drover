@@ -591,7 +591,7 @@ public sealed class CrewToolsTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task CrewChange_with_gated_tools_asks_once_even_when_allowed_and_clears_for_non_gated_changes()
+    public async Task CrewChange_refuses_gated_tools_and_applies_non_gated_changes()
     {
         var provider = new FakeSandboxProvider();
         var script = new ScriptedModel();
@@ -613,29 +613,13 @@ public sealed class CrewToolsTests(PostgresServer postgres)
         world.StartHost();
 
         var runId = await world.Post(await world.NewThread(), "Give Scout web search and computer use.");
-        var waiting = await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed);
+        var run = await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed);
 
-        waiting.Status.Should().Be(RunStatus.Waiting, waiting.Error?.Message);
-        (await OwnGrants(world, scoutId)).Should().ContainKey(WebTools.SearchName, "non-gated web.search cleared without asking");
-        (await ReadBot(world, scoutId)).SandboxSettings.Desktop.Should().BeFalse("gated computer use waits for approval");
-        List<ToolApprovalRequested> approvalEvents =
-        [
-            .. (await world.ReadEvents(runId))
-                .Where(stored => stored.Type == RunEventTypes.ToolApprovalRequested)
-                .Select(RunWorld.Data<ToolApprovalRequested>),
-        ];
-        approvalEvents.Should().ContainSingle();
-        approvalEvents[0].Details.Should().Contain(detail => detail.Name == ToolApprovalRequested.BotDetail && detail.Text == "Scout");
-        approvalEvents[0].Details.Should().Contain(detail => detail.Name == ToolApprovalRequested.ToolsDetail
-            && detail.Text.Contains("computer.screenshot", StringComparison.Ordinal));
-
-        var pending = (await world.ReadToolCalls(runId)).Single(call => call.Status == ToolCallStatus.PendingApproval);
-        (await world.Decide(pending.Id, approved: true)).Outcome.Should().Be(DecisionOutcome.Recorded);
-        var done = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
-
-        done.Status.Should().Be(RunStatus.Completed, done.Error?.Message);
-        (await ReadBot(world, scoutId)).Should().Match<Bot>(bot => bot.SandboxPolicy == SandboxPolicy.Private && bot.SandboxSettings.Desktop);
-        (await OwnGrants(world, scoutId)).Keys.Should().Contain(ComputerTools.Names);
+        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
+        (await OwnGrants(world, scoutId)).Should().ContainKey(WebTools.SearchName);
+        (await ReadBot(world, scoutId)).SandboxSettings.Desktop.Should().BeFalse();
+        (await world.ReadToolCalls(runId)).Should().ContainSingle(call => call.ModelCallId == "c2" && call.Status == ToolCallStatus.Failed);
+        (await world.ReadEvents(runId)).Should().NotContain(stored => stored.Type == RunEventTypes.ToolApprovalRequested);
     }
 
     [Fact]
@@ -801,7 +785,7 @@ public sealed class CrewToolsTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task CrewChange_with_gated_tools_declined_leaves_target_grants_and_sandbox_untouched()
+    public async Task CrewChange_refusal_leaves_target_grants_and_sandbox_untouched()
     {
         var provider = new FakeSandboxProvider();
         var script = new ScriptedModel();
@@ -820,16 +804,10 @@ public sealed class CrewToolsTests(PostgresServer postgres)
         world.StartHost();
 
         var runId = await world.Post(await world.NewThread(), "Give Scout computer use.");
-        var waiting = await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed);
+        var run = await world.WaitForStatus(runId, RunStatus.Waiting, RunStatus.Completed, RunStatus.Failed);
 
-        waiting.Status.Should().Be(RunStatus.Waiting, waiting.Error?.Message);
-        (await world.ReadEvents(runId)).Count(stored => stored.Type == RunEventTypes.ToolApprovalRequested).Should().Be(1);
-
-        var pending = (await world.ReadToolCalls(runId)).Single(call => call.Status == ToolCallStatus.PendingApproval);
-        (await world.Decide(pending.Id, approved: false)).Outcome.Should().Be(DecisionOutcome.Recorded);
-        var done = await world.WaitForStatus(runId, RunStatus.Completed, RunStatus.Failed);
-
-        done.Status.Should().Be(RunStatus.Completed, done.Error?.Message);
+        run.Status.Should().Be(RunStatus.Completed, run.Error?.Message);
+        (await world.ReadEvents(runId)).Should().NotContain(stored => stored.Type == RunEventTypes.ToolApprovalRequested);
         var scout = await ReadBot(world, scoutId);
         scout.SandboxPolicy.Should().Be(SandboxPolicy.None);
         scout.SandboxSettings.Desktop.Should().BeFalse();

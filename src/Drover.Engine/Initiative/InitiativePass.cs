@@ -161,7 +161,7 @@ public static class InitiativePass
     private static string LevelWords(InitiativeLevel level) => level switch
     {
         InitiativeLevel.Suggest => "At this person's level you may read and keep the plan, and you cannot prepare anything.",
-        InitiativeLevel.Draft => "Built-in actions ask for approval. Connected tools follow the person's saved grants.",
+        InitiativeLevel.Draft => "Connected tools follow the person's saved grants. Built-in actions that require ordinary approval are unavailable.",
         _ => "Use only what you were given.",
     };
 

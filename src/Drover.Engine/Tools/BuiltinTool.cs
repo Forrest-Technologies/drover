@@ -17,7 +17,8 @@ public sealed record BuiltinTool(
     #region Properties
 
     /// <summary>
-    /// The tool waits for a person before every use, on every server, whatever its grant says: the tool gate treats
+    /// Reserved for private secret entry, screen takeover, and approval to save a bot. These tools wait for a person
+    /// before every use, on every server, whatever their grant says: the tool gate treats
     /// allow as ask, when the agent is built and again when the call is made. A property of the tool, not of a grant,
     /// so no grant, editor, or client can take it away.
     /// </summary>

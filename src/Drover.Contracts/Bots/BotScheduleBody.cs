@@ -2,8 +2,9 @@ namespace Drover.Contracts.Bots;
 
 /// <summary>
 /// A time at which a bot is sent a prompt. The time is a five-field cron expression in an IANA time zone, and the
-/// thread mode is "new_thread", "same_thread" (the owner's main conversation), "only_when_needed" (a new
-/// conversation for reports, failures, or approvals), or "daily_review" (a private review of recent chat).
+/// thread mode is "same_thread" (the owner's main conversation or the private side chat where the bot set it up),
+/// "only_when_needed" (a quiet check), or "daily_review" (a private review of recent chat).
+/// Legacy "new_thread" schedules use the same destination as "same_thread".
 /// </summary>
 public sealed record BotScheduleBody(string? Cron, string? TimeZone, string? Prompt, string? ThreadMode, bool Enabled);
 
