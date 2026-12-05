@@ -4626,17 +4626,21 @@ async function checkConversationSearch(page, width) {
     const searchBox = page.getByRole('textbox', { name: 'Search conversations', exact: true });
     await searchBox.waitFor({ state: 'visible', timeout: 15000 });
 
-    const topMessage = page.getByText('The lighthouse keeper visits on Tuesdays.', { exact: true }).first();
+    const topMessageWords = 'The lighthouse keeper visits on Tuesdays.';
+    const topMessage = page.getByText(topMessageWords, { exact: true }).first();
+    const waitForMessagePosition = (top, bottom) => page.waitForFunction(({ words, top, bottom }) => {
+        const message = [...document.querySelectorAll('[data-uno-standalone-text="true"]')]
+            .find(node => node.textContent === words);
+        const group = message?.closest('[role="group"]');
+        if (!group) { return false; }
+        const box = group.getBoundingClientRect();
+        return box.height > 0 && (top === null || box.top >= top) && box.bottom <= bottom;
+    }, { words: topMessageWords, top, bottom }, { timeout: 10000 });
+
     if (width === 1280) {
         await page.getByText('The lighthouse lamp was polished today.', { exact: true }).first().waitFor({ state: 'attached', timeout: 15000 });
         await topMessage.waitFor({ state: 'attached', timeout: 15000 });
-        await page.waitForFunction(() => {
-            const group = [...document.querySelectorAll('[role="group"]')].find(node =>
-                node.textContent?.includes('The lighthouse keeper visits on Tuesdays.'));
-            if (!group) { return false; }
-            const box = group.getBoundingClientRect();
-            return box.bottom <= 120;
-        }, null, { timeout: 10000 });
+        await waitForMessagePosition(null, 120);
     }
 
     // The exact request and the heading the app builds from the words it searched for prove the query landed.
@@ -4671,13 +4675,7 @@ async function checkConversationSearch(page, width) {
     await firstHit.dispatchEvent('click');
     await page.waitForURL(url => url.pathname.endsWith(`/talk/${botId}`) && url.hash === `#message-${searchTopMessageId}`, { timeout: 15000 });
     await topMessage.waitFor({ state: 'attached', timeout: 15000 });
-    await page.waitForFunction(() => {
-        const group = [...document.querySelectorAll('[role="group"]')].find(node =>
-            node.textContent?.includes('The lighthouse keeper visits on Tuesdays.'));
-        if (!group) { return false; }
-        const box = group.getBoundingClientRect();
-        return box.height > 0 && box.top >= 80 && box.bottom <= 900;
-    }, null, { timeout: 10000 });
+    await waitForMessagePosition(80, 900);
     process.stdout.write(`conversation-search ${width}: passed\n`);
     progress(`conversation-search ${width}`);
 }
