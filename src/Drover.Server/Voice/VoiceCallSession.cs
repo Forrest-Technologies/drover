@@ -97,6 +97,7 @@ public sealed class VoiceCallSession(
         var avatarReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var showingAvatar = avatar?.Run(frame =>
         {
+            Console.WriteLine("SHOW first frame from avatar");
             QueueAvatarFrame(frame);
             if (avatarReady.TrySetResult())
             {
@@ -218,7 +219,9 @@ public sealed class VoiceCallSession(
     /// <summary>The model's side: its audio goes straight down, its words go down and into the conversation.</summary>
     private async Task Downstream(Task avatarReady, CancellationToken cancellationToken)
     {
+        Console.WriteLine("DOWNSTREAM waiting avatarReady");
         await avatarReady.WaitAsync(cancellationToken);
+        Console.WriteLine("DOWNSTREAM avatarReady done");
         if (!Queue(new VoiceCallFrame(VoiceCallMessages.Ready)
         {
             Model = plan.Model,
@@ -230,9 +233,11 @@ public sealed class VoiceCallSession(
         }
 
         // The ready frame is queued, so a picture that arrived before it may now be queued behind it.
+        Console.WriteLine("DOWNSTREAM queued ready");
         lock (frameGate)
         {
             readyQueued = true;
+            Console.WriteLine($"DOWNSTREAM gate pending={(pendingAvatarFrame is not null)}");
             if (pendingAvatarFrame is not null)
             {
                 QueueAvatarPlaceholder();
@@ -291,6 +296,7 @@ public sealed class VoiceCallSession(
     {
         await foreach (var frame in outgoing.Reader.ReadAllAsync(cancellationToken))
         {
+            Console.WriteLine($"SEND avatar={frame.AvatarVideo} bytes={frame.Bytes.Length}");
             if (frame.AvatarVideo)
             {
                 var jpeg = Interlocked.Exchange(ref pendingAvatarFrame, null);
@@ -601,7 +607,9 @@ public sealed class VoiceCallSession(
         {
             // Replace the waiting picture until the sender reaches its queue entry. Before the ready frame is
             // queued the picture is only held, so the ready frame is always the first frame written.
-            if (Interlocked.Exchange(ref pendingAvatarFrame, jpeg) is null && readyQueued)
+            var wasNull = Interlocked.Exchange(ref pendingAvatarFrame, jpeg) is null;
+            Console.WriteLine($"QAF wasNull={wasNull} readyQueued={readyQueued}");
+            if (wasNull && readyQueued)
             {
                 QueueAvatarPlaceholder();
             }
