@@ -10,13 +10,13 @@ public sealed class ToastHost : Grid
 
     private const int MessageLines = 3;
 
-    private readonly Grid actionSlot = new() { Visibility = Visibility.Collapsed };
+    // Keep the slots in the tree. Uno's browser accessibility can leave descendants of a shown-again slot hidden.
+    private readonly Grid actionSlot = new();
 
     private readonly Grid feedbackSlot = new()
     {
         IsHitTestVisible = false,
         VerticalAlignment = VerticalAlignment.Top,
-        Visibility = Visibility.Collapsed,
     };
 
     private ToastHostViewModel? model;
@@ -37,9 +37,8 @@ public sealed class ToastHost : Grid
         RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
 
         var inset = Tokens.Number("DvSpace3");
-        var gap = Tokens.Number("DvSpace1");
         var header = Tokens.Number("DvSpace7") + Tokens.Number("DvSpace4");
-        actionSlot.Margin = new(inset, gap, inset, gap);
+        actionSlot.Margin = new(inset, 0, inset, 0);
         feedbackSlot.Margin = new(inset, header, inset, 0);
         actionSlot.MaxWidth = feedbackSlot.MaxWidth = Tokens.Number("DvToastWidth");
         AutomationProperties.SetName(actionSlot, "Notification action");
@@ -115,7 +114,6 @@ public sealed class ToastHost : Grid
         }
 
         slot.Children.Clear();
-        slot.Visibility = toast is null ? Visibility.Collapsed : Visibility.Visible;
         shownId = toast?.Id;
         if (toast is null)
         {
@@ -186,6 +184,8 @@ public sealed class ToastHost : Grid
 
     private PlainButton AddActions(Grid row, ToastMessage toast, ToastAction action)
     {
+        var gap = Tokens.Number("DvSpace1");
+        row.Margin = new(0, gap, 0, gap);
         var act = new PlainButton
         {
             Content = action.Label,
