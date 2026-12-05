@@ -71,6 +71,11 @@ public sealed class VoiceCallSession(
 
     private byte[]? pendingAvatarFrame;
 
+    // Guards the ready flag and the placeholder together, so the ready frame is always queued before any picture.
+    private readonly Lock frameGate = new();
+
+    private bool readyQueued;
+
     #endregion
 
     #region Public Methods
@@ -88,8 +93,7 @@ public sealed class VoiceCallSession(
         var began = time.GetUtcNow();
         using var running = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var sendStop = new CancellationTokenSource();
-        var readyQueued = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var sending = Send(readyQueued, sendStop.Token);
+        var sending = Send(sendStop.Token);
         var avatarReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var showingAvatar = avatar?.Run(frame =>
         {
@@ -105,7 +109,7 @@ public sealed class VoiceCallSession(
             avatarReady.TrySetResult();
         }, running.Token);
         var ready = showingAvatar is null ? Task.CompletedTask : avatarReady.Task;
-        Task[] sides = [Upstream(ready, running.Token), Downstream(ready, readyQueued, running.Token), Limit(began, running.Token)];
+        Task[] sides = [Upstream(ready, running.Token), Downstream(ready, running.Token), Limit(began, running.Token)];
 
         try
         {
@@ -212,7 +216,7 @@ public sealed class VoiceCallSession(
     }
 
     /// <summary>The model's side: its audio goes straight down, its words go down and into the conversation.</summary>
-    private async Task Downstream(Task avatarReady, TaskCompletionSource readyQueued, CancellationToken cancellationToken)
+    private async Task Downstream(Task avatarReady, CancellationToken cancellationToken)
     {
         await avatarReady.WaitAsync(cancellationToken);
         if (!Queue(new VoiceCallFrame(VoiceCallMessages.Ready)
@@ -222,12 +226,18 @@ public sealed class VoiceCallSession(
             MaxMinutes = plan.MaxMinutes,
         }))
         {
-            readyQueued.TrySetResult();
             return;
         }
 
-        // The ready frame is queued, so the sender may write it and anything that came after it.
-        readyQueued.TrySetResult();
+        // The ready frame is queued, so a picture that arrived before it may now be queued behind it.
+        lock (frameGate)
+        {
+            readyQueued = true;
+            if (pendingAvatarFrame is not null)
+            {
+                QueueAvatarPlaceholder();
+            }
+        }
 
         await foreach (var happened in model.Read(cancellationToken))
         {
@@ -276,11 +286,9 @@ public sealed class VoiceCallSession(
         End(VoiceCallEndReasons.TimeLimit);
     }
 
-    /// <summary>The only writer to the socket. The first frame written is always the ready frame, so the sender waits
-    /// for it to be queued before it writes anything, even a picture that arrived first.</summary>
-    private async Task Send(TaskCompletionSource readyQueued, CancellationToken cancellationToken)
+    /// <summary>The only writer to the socket.</summary>
+    private async Task Send(CancellationToken cancellationToken)
     {
-        await readyQueued.Task.WaitAsync(cancellationToken);
         await foreach (var frame in outgoing.Reader.ReadAllAsync(cancellationToken))
         {
             if (frame.AvatarVideo)
@@ -589,9 +597,21 @@ public sealed class VoiceCallSession(
 
     private void QueueAvatarFrame(byte[] jpeg)
     {
-        // Replace the waiting picture until the sender reaches its queue entry.
-        if (Interlocked.Exchange(ref pendingAvatarFrame, jpeg) is null
-            && !outgoing.Writer.TryWrite(new Frame(default, Binary: false, AvatarVideo: true)))
+        lock (frameGate)
+        {
+            // Replace the waiting picture until the sender reaches its queue entry. Before the ready frame is
+            // queued the picture is only held, so the ready frame is always the first frame written.
+            if (Interlocked.Exchange(ref pendingAvatarFrame, jpeg) is null && readyQueued)
+            {
+                QueueAvatarPlaceholder();
+            }
+        }
+    }
+
+    // Called under the gate. Writes the queue entry that makes the sender send the waiting picture.
+    private void QueueAvatarPlaceholder()
+    {
+        if (!outgoing.Writer.TryWrite(new Frame(default, Binary: false, AvatarVideo: true)))
         {
             Volatile.Write(ref pendingAvatarFrame, null);
         }
