@@ -274,7 +274,12 @@ public sealed class OutreachRow : Grid
 
         private readonly bool toggles;
 
-        private readonly TextBlock words = Styles.Text(null, "DvText12");
+        private readonly TextBlock words = new()
+        {
+            FontFamily = Tokens.FontUi,
+            FontSize = Tokens.Number("DvText13"),
+            TextWrapping = TextWrapping.Wrap,
+        };
 
         #endregion
 
@@ -283,13 +288,10 @@ public sealed class OutreachRow : Grid
         public Chip(bool toggles)
         {
             this.toggles = toggles;
-            words.TextWrapping = TextWrapping.Wrap;
             Content = words;
-            HoverFill = "DvBg3";
             Ink = HoverInk = "DvText2";
             MinWidth = Targets.Minimum;
             RingInside = true;
-            MinHeight = Targets.Minimum;
             Padding = new(Tokens.Number("DvSpace2"), 0, Tokens.Number("DvSpace2"), 0);
         }
 
@@ -314,7 +316,7 @@ public sealed class OutreachRow : Grid
             IsEnabled = enabled;
             Pressed = toggles && pressed;
             Fill = Pressed ? "DvBg3" : null;
-            Ink = Pressed ? "DvText" : "DvText2";
+            Ink = HoverInk = Pressed ? "DvText" : "DvText2";
 
             if (Frame is not null)
             {

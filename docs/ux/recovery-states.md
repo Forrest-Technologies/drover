@@ -142,7 +142,7 @@ After a removal, focus goes to `Add a rule`.
 - A compact toast appears at the top of the safe area beneath the header. It leaves the composer, Stop, Send and the phone dock within reach.
 - The latest ordinary feedback is shown for six seconds. Repeating a message refreshes the same toast. Its surface passes pointer input through to the screen.
 - Success, warning and error have a status word and take the green, yellow or red status color. Errors are announced assertively.
-- Actions such as Undo are offered one at a time above ordinary feedback. The action with the earliest deadline appears first unless another action has focus. Actions stay available until used, dismissed with the close icon, or withdrawn at their deadline.
+- Actions such as Undo are offered one at a time in their own row above the screen. The action with the earliest deadline appears first unless another action has focus. Actions stay available until used, dismissed with the close icon, or withdrawn at their deadline.
 - New feedback leaves keyboard focus where it is. If an action toast closes while focused, focus returns to the previous control or advances to the next toast action.
 
 ## 8. Sending (#558, #752)

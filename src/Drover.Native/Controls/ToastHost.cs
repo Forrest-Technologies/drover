@@ -1,7 +1,8 @@
 namespace Drover.Native.Controls;
 
 /// <summary>
-/// Compact feedback at the top of the safe area. Only the controls on a toast with an action take pointer input.
+/// The screen and its notifications. A pending action has space above the screen, and ordinary feedback floats
+/// below the header without taking pointer input.
 /// </summary>
 public sealed class ToastHost : Grid
 {
@@ -9,11 +10,14 @@ public sealed class ToastHost : Grid
 
     private const int MessageLines = 3;
 
-    private readonly StackPanel notices = new() { Spacing = Tokens.Number("DvSpace1") };
+    private readonly Grid actionSlot = new() { Visibility = Visibility.Collapsed };
 
-    private readonly Grid actionSlot = new();
-
-    private readonly Grid feedbackSlot = new() { IsHitTestVisible = false };
+    private readonly Grid feedbackSlot = new()
+    {
+        IsHitTestVisible = false,
+        VerticalAlignment = VerticalAlignment.Top,
+        Visibility = Visibility.Collapsed,
+    };
 
     private ToastHostViewModel? model;
 
@@ -27,27 +31,33 @@ public sealed class ToastHost : Grid
 
     #region Constructors
 
-    public ToastHost()
+    public ToastHost(UIElement screen)
     {
-        VerticalAlignment = VerticalAlignment.Top;
-        var inset = Tokens.Number("DvSpace3");
-        var top = Tokens.Number("DvSpace7") + Tokens.Number("DvSpace4");
-        Margin = new(inset, top, inset, 0);
-        MaxWidth = Tokens.Number("DvToastWidth");
-        AutomationProperties.SetName(this, "Notifications");
-        AutomationProperties.SetAutomationId(this, "ToastHost");
-        notices.Children.Add(actionSlot);
-        notices.Children.Add(feedbackSlot);
-        Children.Add(notices);
+        RowDefinitions.Add(new() { Height = GridLength.Auto });
+        RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
 
-        GettingFocus += (_, args) =>
+        var inset = Tokens.Number("DvSpace3");
+        var gap = Tokens.Number("DvSpace1");
+        var header = Tokens.Number("DvSpace7") + Tokens.Number("DvSpace4");
+        actionSlot.Margin = new(inset, gap, inset, gap);
+        feedbackSlot.Margin = new(inset, header, inset, 0);
+        actionSlot.MaxWidth = feedbackSlot.MaxWidth = Tokens.Number("DvToastWidth");
+        AutomationProperties.SetName(actionSlot, "Notification action");
+
+        SetRow(screen, 1);
+        SetRow(feedbackSlot, 1);
+        Children.Add(screen);
+        Children.Add(actionSlot);
+        Children.Add(feedbackSlot);
+
+        actionSlot.GettingFocus += (_, args) =>
         {
-            if (args.OldFocusedElement is Control control && !Inside(control))
+            if (args.OldFocusedElement is Control control && !InsideAction(control))
             {
                 previousFocus = control;
             }
         };
-        LostFocus += (_, _) => Refresh();
+        actionSlot.LostFocus += (_, _) => Refresh();
     }
 
     #endregion
@@ -77,7 +87,7 @@ public sealed class ToastHost : Grid
     private void Show()
     {
         var toasts = model?.Toasts ?? [];
-        var focused = XamlRoot is { } root && Inside(FocusManager.GetFocusedElement(root) as DependencyObject);
+        var focused = XamlRoot is { } root && InsideAction(FocusManager.GetFocusedElement(root) as DependencyObject);
         var actions = toasts.Where(toast => toast.Action is not null);
         var held = focused ? actions.FirstOrDefault(toast => toast.Id == actionId) : null;
         var action = held ?? actions.MinBy(toast => toast.Action!.Until ?? DateTimeOffset.MaxValue);
@@ -200,11 +210,11 @@ public sealed class ToastHost : Grid
         return act;
     }
 
-    private bool Inside(DependencyObject? element)
+    private bool InsideAction(DependencyObject? element)
     {
         for (var node = element; node is not null; node = VisualTreeHelper.GetParent(node))
         {
-            if (ReferenceEquals(node, this))
+            if (ReferenceEquals(node, actionSlot))
             {
                 return true;
             }

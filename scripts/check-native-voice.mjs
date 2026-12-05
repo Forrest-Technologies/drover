@@ -316,7 +316,7 @@ async function checkVoice(theme, width, avatarOnly = false) {
     };
     const said = words => shown(page, words).first().waitFor({ state: 'attached', timeout: 15000 });
     // Recording errors appear above the conversation and clear on their own.
-    const toast = words => page.getByText(words, { exact: false }).first();
+    const toast = words => page.getByLabel(`Error ${words}`, { exact: false });
     const told = async words => {
         await toast(words).waitFor({ state: 'attached', timeout: 15000 });
     };
