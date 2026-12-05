@@ -179,6 +179,19 @@ public sealed class TurnLedgerTests
     }
 
     [Theory]
+    [InlineData(ToolPhase.Running, true, "Approved · Running")]
+    [InlineData(ToolPhase.Done, true, "Approved · Done")]
+    [InlineData(ToolPhase.Denied, false, "You declined")]
+    public void A_ledger_row_keeps_the_approval_result(ToolPhase phase, bool approved, string expected)
+    {
+        var call = Call("sandbox.run", "ls") with { Phase = phase, ApprovedByPerson = approved };
+        var step = new LedgerStep([call], null, false);
+
+        TurnLedger.DecisionState(step).Should().Be(expected);
+        TurnLedger.RowName(step).Should().EndWith(expected);
+    }
+
+    [Theory]
     [InlineData(ToolPhase.Done, LedgerState.Done)]
     [InlineData(ToolPhase.Starting, LedgerState.Running)]
     [InlineData(ToolPhase.Approved, LedgerState.Running)]

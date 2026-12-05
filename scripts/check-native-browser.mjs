@@ -41,10 +41,9 @@ const server = http.createServer(async (request, response) => {
         const events = outreachApproval ? [...outreachApprovalEvents, ...outreachAnswerEvents]
             : [...approvalInitialEvents, ...approvalAnswerEvents];
         sendApprovalEvents(response, events.filter(event => event.seq > after));
-        if (!outreachApproval) {
-            approvalStreams.add(response);
-            response.on('close', () => approvalStreams.delete(response));
-        }
+        const streams = outreachApproval ? outreachStreams : approvalStreams;
+        streams.add(response);
+        response.on('close', () => streams.delete(response));
         return;
     }
     const relative = pathname.replace(/^\//, '');
@@ -260,6 +259,7 @@ const outreachRunId = '0196f1a0-0000-7000-8000-0000000000fa';
 const outreachCallId = '0196f1a0-0000-7000-8000-0000000000fb';
 const outreachArguments = JSON.stringify({ command: 'sample check 1' });
 let outreachAnswerEvents = [];
+const outreachStreams = new Set();
 const outreachDraft = {
     ...sideLinkThread, id: outreachDraftThreadId, title: 'Sample approval side chat', activeRunId: outreachRunId,
 };
@@ -1399,6 +1399,9 @@ try {
                             });
                         }
                         await route.fulfill({ json: { ...approvalRun, id: outreachRunId, threadId: outreachDraftThreadId } });
+                        for (const stream of outreachStreams) {
+                            sendApprovalEvents(stream, outreachAnswerEvents);
+                        }
                         return;
                     }
                     await route.fulfill({ json: approvalRun });
@@ -2067,7 +2070,7 @@ try {
                     assert.equal(outreachAnswers[1].sent.stopReminding, false);
                     await page.screenshot({ path: path.join(pictures, `conversation-outreach-answered-${width}-${theme}.png`) });
                     const decisionsBeforeReview = approvalDecisions.length;
-                    await reviewApproval.click({ timeout: 10000 });
+                    await clickOnCanvas(page, reviewApproval);
                     await page.waitForURL(`${origin}/talk/${botId}/side/${outreachDraftThreadId}`, { timeout: 10000 });
                     const side = page.getByRole('region', { name: 'Side chats with Sample bot', exact: true });
                     await side.getByRole('button', { name: 'Approve', exact: true })
@@ -2079,14 +2082,16 @@ try {
                     await page.waitForURL(`${origin}/talk/${botId}`, { timeout: 10000 });
                     await reviewApproval.waitFor({ state: 'visible', timeout: 10000 });
                     const approved = theme === 'dark';
-                    const answer = page.getByRole('button', { name: approved ? 'Approve' : 'Deny', exact: true });
-                    await answer.click();
+                    const main = page.getByRole('main');
+                    const answer = main.getByRole('button', { name: approved ? 'Approve' : 'Deny', exact: true });
+                    await answer.press('Enter');
                     await page.getByText(approved ? 'Approved' : 'Denied', { exact: true }).waitFor({ state: 'visible' });
                     assert.deepEqual(approvalDecisions.slice(decisionsBeforeReview), [{ toolCallId: outreachCallId, approved }]);
                     await page.screenshot({ path: path.join(pictures, `conversation-outreach-decision-${width}-${theme}.png`) });
-                    await reviewApproval.click();
-                    await page.waitForURL(`${origin}/talk/${botId}/side/${outreachDraftThreadId}`);
-                    await side.getByText(approved ? 'Approved · Running' : 'You declined', { exact: true }).waitFor({ state: 'visible' });
+                    await page.goto(`${origin}/talk/${botId}/side/${outreachDraftThreadId}`);
+                    await page.locator('.uno-loader').waitFor({ state: 'hidden', timeout: 60000 });
+                    const outcome = side.getByRole('button', { name: approved ? /Approved · Running/ : /You declined/ });
+                    await outcome.waitFor({ state: 'visible' });
                     await side.getByRole('button', { name: 'Approve', exact: true }).waitFor({ state: 'hidden' });
                 }
                 if (name === 'rule-checks-loading') {

@@ -30,7 +30,7 @@ internal sealed class LedgerRow : StackPanel
 
     private readonly Icon state = new() { VerticalAlignment = VerticalAlignment.Center };
 
-    private readonly TextBlock running = Styles.Text(LedgerRunning, "DvTextCaption");
+    private readonly TextBlock statusText = Styles.Text(null, "DvTextCaption");
 
     private readonly Icon mark = new() { VerticalAlignment = VerticalAlignment.Center };
 
@@ -55,7 +55,7 @@ internal sealed class LedgerRow : StackPanel
     {
         label.TextTrimming = summary.TextTrimming = TextTrimming.CharacterEllipsis;
         label.TextWrapping = summary.TextWrapping = TextWrapping.NoWrap;
-        label.VerticalAlignment = summary.VerticalAlignment = duration.VerticalAlignment = running.VerticalAlignment = VerticalAlignment.Center;
+        label.VerticalAlignment = summary.VerticalAlignment = duration.VerticalAlignment = statusText.VerticalAlignment = VerticalAlignment.Center;
         failure.TextWrapping = TextWrapping.NoWrap;
         failure.TextTrimming = TextTrimming.CharacterEllipsis;
 
@@ -72,14 +72,14 @@ internal sealed class LedgerRow : StackPanel
         Place(line, duration, 3);
         var stateCell = new Grid { VerticalAlignment = VerticalAlignment.Center };
         stateCell.Children.Add(state);
-        stateCell.Children.Add(running);
+        stateCell.Children.Add(statusText);
         Place(line, stateCell, 4);
         Place(line, mark, 5);
 
         var words = new StackPanel();
         words.Children.Add(line);
         words.Children.Add(failure);
-        UIElement[] read = [kind, label, summary, duration, state, running, mark, failure];
+        UIElement[] read = [kind, label, summary, duration, state, statusText, mark, failure];
         foreach (var part in read)
         {
             AutomationProperties.SetAccessibilityView(part, AccessibilityView.Raw);
@@ -218,9 +218,12 @@ internal sealed class LedgerRow : StackPanel
         failure.Visibility = failure.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         failure.Foreground = Tokens.Brush(this, "DvDanger");
 
-        running.Visibility = now is LedgerState.Running ? Visibility.Visible : Visibility.Collapsed;
-        running.Foreground = Tokens.Brush(this, "DvIon");
-        state.Visibility = now is LedgerState.Running ? Visibility.Collapsed : Visibility.Visible;
+        var decision = TurnLedger.DecisionState(shown);
+        var isRunning = now is LedgerState.Running;
+        statusText.Text = decision ?? (isRunning ? LedgerRunning : string.Empty);
+        statusText.Visibility = statusText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        statusText.Foreground = Tokens.Brush(this, isRunning ? "DvIon" : "DvText2");
+        state.Visibility = statusText.Visibility is Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         (state.NameOfIcon, state.Foreground) = now switch
         {
             LedgerState.Failed => (IconName.Close, Tokens.Brush(this, "DvDanger")),

@@ -67,6 +67,14 @@ public sealed record ToolCard(
 
     public bool ApprovedByPerson { get; init; }
 
+    /// <summary>The recorded decision alongside the current phase, when this call was answered.</summary>
+    public string? DecisionState => Phase switch
+    {
+        ToolPhase.Approved or ToolPhase.Denied => State,
+        _ when ApprovedByPerson => $"Approved · {State}",
+        _ => null,
+    };
+
     /// <summary>The phase in words, as the card shows it.</summary>
     public string State => Phase switch
     {
