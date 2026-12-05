@@ -1757,9 +1757,10 @@ try {
                     await faceId.fill(assigned);
                     assert.equal(await faceId.inputValue(), assigned);
                     const provider = page.getByRole('combobox', { name: 'Live avatar provider', exact: true });
-                    await provider.press('Enter');
+                    await focusWhenSettled(page, provider, 'Live avatar provider');
+                    await page.keyboard.press('Enter');
                     const talkingAvatar = page.getByRole('option', { name: 'Talking Avatar', exact: true });
-                    await talkingAvatar.waitFor({ state: 'attached' });
+                    await talkingAvatar.waitFor({ state: 'attached', timeout: 10000 });
                     await focusSettled(page);
                     await page.keyboard.press('End');
                     await talkingAvatar.press('Enter');
