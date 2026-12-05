@@ -336,7 +336,7 @@ Native only, because the web does these in CSS:
 
 The Look card offers `Character` and `Picture`. A picture can be uploaded or generated from a description.
 Its **Live avatar** settings hold the bot's provider and face ID. Space admins connect Simli or Talking Avatar in
-Voice settings. Simli can list the account's faces. Talking Avatar accepts an ID from its published face library.
+Voice settings. Simli can list the account's faces, and the editor links to its default faces for direct entry by ID. Talking Avatar accepts an ID from its published face library.
 Each provider uses a separate encrypted space credential and only the bot's speech audio for lip sync. The expanded
 call receives JPEG frames through the existing call socket in the browser, on desktop, and on mobile. It uses the
 bot's usual look if avatar video is unavailable. With reduced motion the client requests voice only.

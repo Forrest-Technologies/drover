@@ -10,19 +10,27 @@ internal sealed class CallAvatar(
     private readonly Channel<ReadOnlyMemory<byte>> sound = Channel.CreateBounded<ReadOnlyMemory<byte>>(
         new BoundedChannelOptions(100) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
 
+    private bool streamingAudio;
+
     #endregion
 
     #region Public Methods
 
     public void Speak(ReadOnlyMemory<byte> pcm)
     {
-        if (!pcm.IsEmpty)
+        if (!pcm.IsEmpty && Volatile.Read(ref streamingAudio))
         {
             Add(pcm);
         }
     }
 
-    public void Interrupt() => Add(ReadOnlyMemory<byte>.Empty);
+    public void Interrupt()
+    {
+        if (Volatile.Read(ref streamingAudio))
+        {
+            Add(ReadOnlyMemory<byte>.Empty);
+        }
+    }
 
     public async Task Run(Action<byte[]> show, Action unavailable, CancellationToken cancellationToken)
     {
@@ -65,6 +73,8 @@ internal sealed class CallAvatar(
     private async Task Stream(ILiveAvatar avatar, Action<byte[]> show, CancellationToken cancellationToken)
     {
         using var streaming = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        // Audio already sent to the caller while video was opening cannot be synchronized afterward.
+        Volatile.Write(ref streamingAudio, true);
         var speech = SendSpeech(avatar, streaming.Token);
         var video = ReadVideo(avatar, show, streaming.Token);
         try
@@ -73,6 +83,7 @@ internal sealed class CallAvatar(
         }
         finally
         {
+            Volatile.Write(ref streamingAudio, false);
             await streaming.CancelAsync();
             try
             {

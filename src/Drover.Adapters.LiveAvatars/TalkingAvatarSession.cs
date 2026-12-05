@@ -70,7 +70,7 @@ internal sealed class TalkingAvatarSession(
 
             await avatar.Negotiate(key, face, cancellationToken);
             avatar.listening = avatar.Listen();
-            await peer.ConnectAsync(cancellationToken);
+            await avatar.ConnectMedia(cancellationToken);
             return avatar;
         }
         catch
@@ -98,7 +98,7 @@ internal sealed class TalkingAvatarSession(
     public async IAsyncEnumerable<byte[]> Video([EnumeratorCancellation] CancellationToken cancellationToken)
     {
         using var receiving = CancellationTokenSource.CreateLinkedTokenSource(ended.Token, cancellationToken);
-        await foreach (var jpeg in new AvatarVideo().Read(peer, receiving.Token))
+        await foreach (var jpeg in new AvatarVideo().Read(peer, logger, receiving.Token))
         {
             yield return jpeg;
         }
@@ -144,9 +144,10 @@ internal sealed class TalkingAvatarSession(
             }, cancellationToken: cancellationToken);
         }
         catch (Exception failure) when (!cancellationToken.IsCancellationRequested
-            && failure is TimeoutException or IOException or SocketException)
+            && failure is InvalidDataException or TimeoutException or IOException or SocketException)
         {
-            logger.LogDebug("Talking Avatar could not gather a public ICE candidate ({Reason})", failure.GetType().Name);
+            logger.LogInformation(
+                "Talking Avatar will continue without a STUN candidate ({Reason})", failure.GetType().Name);
         }
     }
 
@@ -165,14 +166,37 @@ internal sealed class TalkingAvatarSession(
         }
 
         peer.CompleteGathering();
-        var answer = peer.CreateAnswer(sdp);
-        if (peer.VideoFormat is null)
-        {
-            throw new IOException("Talking Avatar offered an unsupported video format.");
-        }
-
-        await Send(new { type = "view_answer", id = "answer", viewId, sdp = answer }, cancellationToken);
+        await Send(new { type = "view_answer", id = "answer", viewId, sdp = Answer(sdp) }, cancellationToken);
         await Expect("view_ready", cancellationToken, "answer");
+    }
+
+    private string Answer(string offer)
+    {
+        try
+        {
+            var answer = peer.CreateAnswer(offer);
+            return peer.VideoFormat is not null
+                ? answer
+                : throw new NotSupportedException("Talking Avatar offered an unsupported video format.");
+        }
+        catch (Exception failure)
+        {
+            logger.LogWarning("Talking Avatar video negotiation failed ({Reason})", failure.GetType().Name);
+            throw;
+        }
+    }
+
+    private async Task ConnectMedia(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await peer.ConnectAsync(cancellationToken);
+        }
+        catch (Exception failure)
+        {
+            logger.LogWarning("Talking Avatar could not establish WebRTC media ({Reason})", failure.GetType().Name);
+            throw;
+        }
     }
 
     private async Task Listen()
@@ -215,6 +239,9 @@ internal sealed class TalkingAvatarSession(
             }
         }
 
+        logger.LogWarning(
+            "Talking Avatar signaling ended while waiting for {MessageType} (WebSocket close code {CloseCode})",
+            type, (int?)socket.CloseStatus);
         throw new IOException("Talking Avatar ended the video setup.");
     }
 

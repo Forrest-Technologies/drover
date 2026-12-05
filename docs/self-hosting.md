@@ -303,11 +303,11 @@ Upgrading a server that runs the `hosted` preset, or sets `ModelProviders` to `O
 ## Live avatars
 
 1. Copy an API key from the [Simli dashboard](https://app.simli.com/). In DroverHand, open **Voice → Simli live avatars** and select **Connect Simli**. A space owner or admin can connect, replace, or disconnect the key. The server checks and encrypts the key for that space.
-2. Create an avatar in Simli and wait until it is ready. In DroverHand, open the bot’s **Look → Live avatar** settings, choose **Load Simli faces**, select the face, and save the bot. You can also paste a face ID directly. Repeat for each bot that should have an avatar.
+2. Open the bot’s **Look → Live avatar** settings and paste a [default face ID](https://docs.simli.com/api-reference/preset-faces). To use a face you created, let it finish in Simli, then choose **Load Simli faces** and select it. Save the bot. Repeat for each bot that should have an avatar.
 3. Configure a live voice model in the space, then choose **Call** in that bot’s conversation.
 
 **Talking Avatar.** Get an API key from [Talking Avatar](https://app.talking-avatar.dev/) and connect it under **Voice → Talking Avatar live avatars**. Its Realistic Avatars API bills by usage and requires no subscription. In the bot's **Look → Live avatar** settings, select **Talking Avatar**, enter an ID from its [face library](https://docs.talking-avatar.dev/realistic-avatars/avatars), and save the bot.
 
-The expanded call shows the selected face when the provider starts returning video. DroverHand sends the bot’s speech audio to the selected provider for lip sync and plays the original audio from the voice model. The server needs outbound HTTPS, secure WebSockets, and WebRTC UDP connectivity to the provider. There is one active avatar session per server process.
+The expanded call shows the selected face when the provider starts returning video. DroverHand sends the bot’s speech audio to the selected provider for lip sync and plays the original audio from the voice model. The server needs outbound HTTPS, secure WebSockets, and WebRTC UDP connectivity to the provider. Simli also uses its ICE servers for media setup. There is one active avatar session per server process.
 
 An empty face ID, a disconnected account, a provider failure, or reduced motion leaves the call audio-only with the bot’s still picture or character. The hosted preset keeps live avatars off. The Look card still supports static pictures.

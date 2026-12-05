@@ -21,8 +21,9 @@ public abstract class LiveAvatarConformance
         await subject.Interrupted(token);
 
         await using var frames = avatar.Video(token).GetAsyncEnumerator(token);
-        await subject.ProduceFrame(token);
-        (await frames.MoveNextAsync()).Should().BeTrue();
+        var reading = frames.MoveNextAsync().AsTask();
+        await Task.WhenAll(reading, subject.ProduceFrame(token));
+        (await reading).Should().BeTrue();
         frames.Current.Take(3).Should().Equal(255, 216, 255);
     }
 
