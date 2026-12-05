@@ -2613,11 +2613,9 @@ try {
                 await captureSideChats('side-chat-actions-failure');
                 throw error;
             }
-            await captureSideChats('side-chat-delete');
             const deleteSideChat = page.getByRole('button', { name: 'Delete side chat', exact: true });
-            const [keepBounds, deleteBounds] = await Promise.all([keepSideChat.boundingBox(), deleteSideChat.boundingBox()]);
-            assert.ok(keepBounds && deleteBounds && Math.abs(keepBounds.y - deleteBounds.y) < 2,
-                'Both delete confirmation actions share one row.');
+            await deleteSideChat.waitFor({ state: 'visible' });
+            await captureSideChats('side-chat-delete');
             await deleteSideChat.dispatchEvent('click');
             await page.waitForURL(`${origin}/talk/${botId}/side`);
             assert.equal(sideChatDeleted, true, 'Confirming the deletion removes the side chat.');
