@@ -49,14 +49,15 @@ public sealed class PushNotifierTests(PostgresServer postgres)
     [Fact]
     public async Task A_run_waiting_for_approval_wakes_the_persons_device_once()
     {
-        var tools = new TestTools().Add("test.write", ToolSensitivity.Write);
         var push = new FakePushChannel();
-        await using var world = await World(push, new ScriptedModel([new ToolCallOutput("c1", "test_write")], [new TextOutput("Written.")]), tools);
-        await world.Grant("test.write", GrantEffect.Ask);
+        var script = new ScriptedModel(
+            [new ToolCallOutput("c1", "crew_add", """{"name":"Scout","description":"Finds sources.","instructions":"Search."}""")],
+            [new TextOutput("Scout is ready.")]);
+        await using var world = await World(push, script);
         await TurnOn(world, world.UserId, OwnersDevice);
         var threadId = await world.NewThread();
 
-        await world.WaitForStatus(await world.Post(threadId, "Write it"), RunStatus.Waiting);
+        await world.WaitForStatus(await world.Post(threadId, "Make a Scout bot."), RunStatus.Waiting);
 
         (await PushesTo(push, OwnersDevice, 1)).Should().Equal(new PushWakeUp(PushKinds.ApprovalWaiting, threadId));
     }
@@ -323,9 +324,9 @@ public sealed class PushNotifierTests(PostgresServer postgres)
     #region Private Methods
 
     /// <summary>A world whose hosts push through <paramref name="push"/>. A started host retries a push at once.</summary>
-    private async Task<RunWorld> World(FakePushChannel push, ScriptedModel model, TestTools? tools = null, bool start = true)
+    private async Task<RunWorld> World(FakePushChannel push, ScriptedModel model, bool start = true)
     {
-        var world = await RunWorld.Create(postgres, model, tools, everyHost: services => services.AddSingleton<IPushChannel>(push));
+        var world = await RunWorld.Create(postgres, model, everyHost: services => services.AddSingleton<IPushChannel>(push));
 
         if (start)
         {
