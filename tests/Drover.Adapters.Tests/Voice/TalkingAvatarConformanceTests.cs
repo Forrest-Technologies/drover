@@ -39,9 +39,11 @@ public sealed class TalkingAvatarConformanceTests : LiveAvatarConformance
             var opening = TalkingAvatarSession.Start(client, new IPEndPoint(IPAddress.Loopback, 0), key, "ava4",
                 IPAddress.IsLoopback, log, cancellationToken,
                 IceServerUri.Parse($"stun:127.0.0.1:{stunPort}"));
+            var connectingMedia = wire.Connect(key, cancellationToken);
+            await wire.Started.Task.WaitAsync(cancellationToken);
             await RejectStunCandidate(stun, cancellationToken);
             await log.InvalidStun.Task.WaitAsync(cancellationToken);
-            await wire.Connect(key, cancellationToken);
+            await connectingMedia;
             var avatar = await opening;
             return new(avatar, wire, wire.Speech, wire.Interrupted, wire.ProduceFrame);
         }
@@ -111,6 +113,12 @@ public sealed class TalkingAvatarConformanceTests : LiveAvatarConformance
 
     private sealed class ProviderWire(WebSocket socket, PeerConnection peer, AvatarLog log) : IAsyncDisposable
     {
+        #region Properties
+
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        #endregion
+
         #region Public Methods
 
         public async Task Connect(string key, CancellationToken cancellationToken)
@@ -121,6 +129,7 @@ public sealed class TalkingAvatarConformanceTests : LiveAvatarConformance
             start.GetProperty("avatar").GetString().Should().Be("ava4");
             start.GetProperty("sampleRate").GetInt32().Should().Be(16_000);
             start.GetProperty("output").GetString().Should().Be("direct");
+            Started.TrySetResult();
             await Send(new { type = "ready" }, cancellationToken);
 
             var view = await Read(cancellationToken);

@@ -63,12 +63,8 @@ internal sealed class TalkingAvatarSession(
         var avatar = new TalkingAvatarSession(socket, peer, logger);
         try
         {
-            if (stun is not null)
-            {
-                await avatar.Gather(stun, allowCandidate, cancellationToken);
-            }
-
-            await avatar.Negotiate(key, face, cancellationToken);
+            var gathering = stun is null ? Task.CompletedTask : avatar.Gather(stun, allowCandidate, cancellationToken);
+            await avatar.Negotiate(key, face, gathering, cancellationToken);
             avatar.listening = avatar.Listen();
             await avatar.ConnectMedia(cancellationToken);
             return avatar;
@@ -151,13 +147,11 @@ internal sealed class TalkingAvatarSession(
         }
     }
 
-    private async Task Negotiate(string key, string face, CancellationToken cancellationToken)
+    private async Task Negotiate(string key, string face, Task gathering, CancellationToken cancellationToken)
     {
-        await Send(new { type = "start", apiKey = key, avatar = face, output = "direct", sampleRate = SampleRate },
-            cancellationToken);
-        await Expect("ready", cancellationToken);
-        await Send(new { type = "view", id = "offer" }, cancellationToken);
-        var offer = await Expect("view_offer", cancellationToken, "offer");
+        var requesting = RequestView(key, face, cancellationToken);
+        await Task.WhenAll(gathering, requesting);
+        var offer = await requesting;
         var viewId = offer.GetProperty("viewId").GetString();
         var sdp = offer.GetProperty("sdp").GetString();
         if (string.IsNullOrEmpty(viewId) || string.IsNullOrEmpty(sdp))
@@ -168,6 +162,15 @@ internal sealed class TalkingAvatarSession(
         peer.CompleteGathering();
         await Send(new { type = "view_answer", id = "answer", viewId, sdp = Answer(sdp) }, cancellationToken);
         await Expect("view_ready", cancellationToken, "answer");
+    }
+
+    private async Task<JsonElement> RequestView(string key, string face, CancellationToken cancellationToken)
+    {
+        await Send(new { type = "start", apiKey = key, avatar = face, output = "direct", sampleRate = SampleRate },
+            cancellationToken);
+        await Expect("ready", cancellationToken);
+        await Send(new { type = "view", id = "offer" }, cancellationToken);
+        return await Expect("view_offer", cancellationToken, "offer");
     }
 
     private string Answer(string offer)

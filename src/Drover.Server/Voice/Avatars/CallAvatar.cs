@@ -34,13 +34,29 @@ internal sealed class CallAvatar(
 
     public async Task Run(Action<byte[]> show, Action unavailable, CancellationToken cancellationToken)
     {
+        using var starting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        starting.CancelAfter(TimeSpan.FromSeconds(15));
+        var firstFrame = true;
         try
         {
-            await open((avatar, stopped) => Stream(avatar, show, stopped), cancellationToken);
+            await open((avatar, stopped) => Stream(avatar, frame =>
+            {
+                if (firstFrame)
+                {
+                    starting.CancelAfter(Timeout.InfiniteTimeSpan);
+                    firstFrame = false;
+                }
+
+                show(frame);
+            }, stopped), starting.Token);
         }
         catch (OperationCanceledException stopped) when (cancellationToken.IsCancellationRequested)
         {
             logger.LogDebug("The call ended its avatar session ({Reason})", stopped.GetType().Name);
+        }
+        catch (OperationCanceledException) when (starting.IsCancellationRequested)
+        {
+            logger.LogInformation("The live avatar did not produce a picture before the call's startup deadline");
         }
         catch (Exception problem)
         {
@@ -73,10 +89,9 @@ internal sealed class CallAvatar(
     private async Task Stream(ILiveAvatar avatar, Action<byte[]> show, CancellationToken cancellationToken)
     {
         using var streaming = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        // Audio already sent to the caller while video was opening cannot be synchronized afterward.
         Volatile.Write(ref streamingAudio, true);
-        var speech = SendSpeech(avatar, streaming.Token);
         var video = ReadVideo(avatar, show, streaming.Token);
+        var speech = SendSpeech(avatar, streaming.Token);
         try
         {
             await await Task.WhenAny(speech, video);
@@ -89,7 +104,7 @@ internal sealed class CallAvatar(
             {
                 await Task.WhenAll(speech, video);
             }
-            catch (OperationCanceledException stopped) when (streaming.IsCancellationRequested)
+            catch (OperationCanceledException stopped) when (!cancellationToken.IsCancellationRequested)
             {
                 logger.LogDebug("The avatar stream has stopped ({Reason})", stopped.GetType().Name);
             }
@@ -123,11 +138,8 @@ internal sealed class CallAvatar(
         Action<byte[]> show,
         CancellationToken cancellationToken)
     {
-        using var firstFrame = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        firstFrame.CancelAfter(TimeSpan.FromSeconds(15));
-        await foreach (var frame in avatar.Video(firstFrame.Token))
+        await foreach (var frame in avatar.Video(cancellationToken))
         {
-            firstFrame.CancelAfter(Timeout.InfiniteTimeSpan);
             show(frame);
         }
     }

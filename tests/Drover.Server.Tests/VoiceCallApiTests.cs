@@ -44,10 +44,16 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
         var space = Space(alice.SpaceId);
         (await client.Put($"{space}/voice/simli/key", new SetSimliKeyRequest(avatarKey))).EnsureSuccessStatusCode();
         await SetFace(client, space, seeded.Bot.Id, face.ToString());
+        avatarProvider.ReleaseToken = new(TaskCreationOptions.RunContinuationsAsynchronously);
         using var socket = await Call(client, alice.SpaceId, seeded.Thread.Id, avatar: true);
 
+        var first = NextFrame(socket);
+        await Task.WhenAll(avatarProvider.TokenRequested.Task, avatarProvider.IceRequested.Task)
+            .WaitAsync(TimeSpan.FromSeconds(10), Token);
+        first.IsCompleted.Should().BeFalse();
+        avatarProvider.ReleaseToken.SetResult();
+        (await first).Type.Should().Be(VoiceCallMessages.AvatarUnavailable);
         (await NextFrame(socket)).Type.Should().Be(VoiceCallMessages.Ready);
-        (await NextFrame(socket)).Type.Should().Be(VoiceCallMessages.AvatarUnavailable);
         avatarProvider.Key.Should().Be(avatarKey);
         avatarProvider.Path.Should().Be("/compose/token");
         avatarProvider.FaceId.Should().Be(face.ToString());
@@ -97,8 +103,8 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
         foreach (var (threadId, faceId) in new[] { (seeded.Thread.Id, faceOne), (secondThread.Id, faceTwo) })
         {
             using var socket = await Call(client, alice.SpaceId, threadId, avatar: true);
-            (await NextFrame(socket)).Type.Should().Be(VoiceCallMessages.Ready);
             (await NextFrame(socket)).Type.Should().Be(VoiceCallMessages.AvatarUnavailable);
+            (await NextFrame(socket)).Type.Should().Be(VoiceCallMessages.Ready);
             avatarProvider.FaceId.Should().Be(faceId.ToString());
             await Send(socket, new VoiceCallFrame(VoiceCallMessages.Hangup));
             (await NextFrame(socket)).Type.Should().Be(VoiceCallMessages.Ended);
@@ -161,8 +167,8 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
         (await Read<LiveAvatarSettings>(await client.Delete($"{settings}/key"))).Connected.Should().BeFalse();
         (await Read<SimliSettings>(await client.Get($"{space}/voice/simli"))).Connected.Should().BeTrue();
         using var socket = await Call(client, alice.SpaceId, seeded.Thread.Id, avatar: true);
-        (await NextFrame(socket)).Type.Should().Be(VoiceCallMessages.Ready);
         (await NextFrame(socket)).Type.Should().Be(VoiceCallMessages.AvatarUnavailable);
+        (await NextFrame(socket)).Type.Should().Be(VoiceCallMessages.Ready);
         Speech.Calls.Single().Does(new RealtimeAudioOut(new byte[] { 1, 2, 3, 4 }));
         (await NextAudio(socket)).Should().Equal(1, 2, 3, 4);
         Logs.AllText().Should().NotContain(avatarKey).And.NotContain(replacement);
@@ -813,6 +819,12 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
 
         public SimliFace Offered { get; } = new(Guid.NewGuid(), "Sample face");
 
+        public TaskCompletionSource TokenRequested { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource IceRequested { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource? ReleaseToken { get; set; }
+
         #endregion
 
         #region Overrides
@@ -820,6 +832,12 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (request.RequestUri?.AbsolutePath == "/compose/ice")
+            {
+                IceRequested.TrySetResult();
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create<object[]>([]) };
+            }
+
             Key = request.Headers.TryGetValues("x-simli-api-key", out var keys) ? keys.Single() : null;
             Path = request.RequestUri?.AbsolutePath;
             if (request.Method == HttpMethod.Get && Path == "/faces")
@@ -829,6 +847,12 @@ public sealed class VoiceCallApiTests(PostgresServer postgres) : VoiceTestBase(p
 
             using var payload = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
             FaceId = payload.RootElement.GetProperty("faceId").GetString();
+            TokenRequested.TrySetResult();
+            if (ReleaseToken is { } release)
+            {
+                await release.Task.WaitAsync(cancellationToken);
+            }
+
             return new HttpResponseMessage(HttpStatusCode.Unauthorized);
         }
 

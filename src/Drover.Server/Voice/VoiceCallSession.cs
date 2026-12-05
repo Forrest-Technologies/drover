@@ -87,11 +87,24 @@ public sealed class VoiceCallSession(
         var started = time.GetTimestamp();
         var began = time.GetUtcNow();
         using var running = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        Queue(new VoiceCallFrame(VoiceCallMessages.Ready) { Model = plan.Model, Voice = plan.Voice, MaxMinutes = plan.MaxMinutes });
         using var sendStop = new CancellationTokenSource();
         var sending = Send(sendStop.Token);
-        var showingAvatar = avatar?.Run(QueueAvatarFrame, AvatarUnavailable, running.Token) ?? Task.CompletedTask;
-        Task[] sides = [Upstream(running.Token), Downstream(running.Token), Limit(began, running.Token)];
+        var avatarReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var showingAvatar = avatar?.Run(frame =>
+        {
+            QueueAvatarFrame(frame);
+            if (avatarReady.TrySetResult())
+            {
+                logger.LogInformation("Live call in thread {ThreadId} received its first usable avatar picture in {ElapsedMs} ms",
+                    plan.ThreadId, (long)time.GetElapsedTime(started).TotalMilliseconds);
+            }
+        }, () =>
+        {
+            AvatarUnavailable();
+            avatarReady.TrySetResult();
+        }, running.Token);
+        var ready = showingAvatar is null ? Task.CompletedTask : avatarReady.Task;
+        Task[] sides = [Upstream(ready, running.Token), Downstream(ready, running.Token), Limit(began, running.Token)];
 
         try
         {
@@ -116,7 +129,10 @@ public sealed class VoiceCallSession(
 
         await running.CancelAsync();
         await Settle(sides);
-        await Settle([showingAvatar]);
+        if (showingAvatar is not null)
+        {
+            await Settle([showingAvatar]);
+        }
         await Finish(sending, sendStop);
 
         // Waiting for a run stops with the call; the run itself goes on, and its reply is in the conversation.
@@ -136,7 +152,7 @@ public sealed class VoiceCallSession(
     #region The Three Sides
 
     /// <summary>The person's side: microphone audio as binary frames, and interrupt or hang up as JSON.</summary>
-    private async Task Upstream(CancellationToken cancellationToken)
+    private async Task Upstream(Task avatarReady, CancellationToken cancellationToken)
     {
         var buffer = new byte[MaxAudioFrameBytes];
 
@@ -167,7 +183,7 @@ public sealed class VoiceCallSession(
 
             if (received.MessageType is WebSocketMessageType.Binary)
             {
-                if (filled > 0)
+                if (filled > 0 && avatarReady.IsCompletedSuccessfully)
                 {
                     await model.SendAudio(buffer.AsMemory(0, filled), cancellationToken);
                 }
@@ -195,8 +211,19 @@ public sealed class VoiceCallSession(
     }
 
     /// <summary>The model's side: its audio goes straight down, its words go down and into the conversation.</summary>
-    private async Task Downstream(CancellationToken cancellationToken)
+    private async Task Downstream(Task avatarReady, CancellationToken cancellationToken)
     {
+        await avatarReady.WaitAsync(cancellationToken);
+        if (!Queue(new VoiceCallFrame(VoiceCallMessages.Ready)
+        {
+            Model = plan.Model,
+            Voice = plan.Voice,
+            MaxMinutes = plan.MaxMinutes,
+        }))
+        {
+            return;
+        }
+
         await foreach (var happened in model.Read(cancellationToken))
         {
             var goesOn = happened switch

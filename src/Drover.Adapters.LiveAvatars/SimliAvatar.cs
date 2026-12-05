@@ -24,16 +24,6 @@ internal sealed class SimliAvatar(
         ILogger logger,
         CancellationToken cancellationToken)
     {
-        var token = await api.StartAudioToVideoSessionComposeTokenPostAsync(
-            faceId,
-            handleSilence: true,
-            audioInputFormat: "pcm16",
-            cancellationToken: cancellationToken);
-        if (string.IsNullOrWhiteSpace(token.SessionToken))
-        {
-            throw new InvalidOperationException("Simli did not issue a session token.");
-        }
-
         using var route = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         await route.ConnectAsync(new IPEndPoint(new IPAddress([1, 1, 1, 1]), 53), cancellationToken);
         var bind = new IPEndPoint(((IPEndPoint)route.LocalEndPoint!).Address, 0);
@@ -56,9 +46,23 @@ internal sealed class SimliAvatar(
                 },
             ],
         });
+        string sessionToken;
         try
         {
-            await SimliIce.Gather(api, peer, allowMediaAddress, logger, cancellationToken);
+            var session = api.StartAudioToVideoSessionComposeTokenPostAsync(
+                faceId,
+                handleSilence: true,
+                audioInputFormat: "pcm16",
+                cancellationToken: cancellationToken);
+            var gathering = SimliIce.Gather(api, peer, allowMediaAddress, logger, cancellationToken);
+            await Task.WhenAll(session, gathering);
+            var token = await session;
+            if (string.IsNullOrWhiteSpace(token.SessionToken))
+            {
+                throw new InvalidOperationException("Simli did not issue a session token.");
+            }
+
+            sessionToken = token.SessionToken;
         }
         catch
         {
@@ -66,7 +70,7 @@ internal sealed class SimliAvatar(
             throw;
         }
 
-        return await ConnectPeer(new Uri(SimliPeerSocket.DefaultBaseUrl), token.SessionToken, peer, logger,
+        return await ConnectPeer(new Uri(SimliPeerSocket.DefaultBaseUrl), sessionToken, peer, logger,
             cancellationToken);
     }
 

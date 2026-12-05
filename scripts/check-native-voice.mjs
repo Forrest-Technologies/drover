@@ -355,12 +355,15 @@ async function checkVoice(theme, width, avatarOnly = false) {
         await until(() => call.line !== null, 'the call socket that requests an avatar');
         assert.equal(new URL(call.line.url()).searchParams.get('avatar'), '1');
         await snap('avatar-connecting');
-        call.line.send(JSON.stringify({ type: 'ready', model: 'sample-realtime', voice: 'sample-voice' }));
         // A solid-color JPEG sample checks that an actual frame survives the call socket and image path.
         const jpeg = '/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYxLjE5LjEwMQD/2wBDAAgEBAQEBAUFBQUFBQYGBgYGBgYGBgYGBgYHBwcICAgHBwcGBgcHCAgICAkJCQgICAgJCQoKCgwMCwsODg4RERT/xABNAAEBAAAAAAAAAAAAAAAAAAAABgEBAQEAAAAAAAAAAAAAAAAAAAUHEAEAAAAAAAAAAAAAAAAAAAAAEQEAAAAAAAAAAAAAAAAAAAAA/8AAEQgAWgCgAwEiAAIRAAMRAP/aAAwDAQACEQMRAD8AmQFZn4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/9k=';
         call.line.send(JSON.stringify({ type: 'avatar_frame', jpeg }));
         const face = page.locator('[xamlautomationid="CallLiveAvatar"]');
         await face.waitFor({ state: 'visible' });
+        await page.getByRole('heading', { name: 'Connecting', exact: true }).waitFor({ state: 'attached' });
+        assert.equal(call.audioBytes, 0, 'The microphone waits while the call is connecting.');
+        call.line.send(JSON.stringify({ type: 'ready', model: 'sample-realtime', voice: 'sample-voice' }));
+        await page.getByRole('heading', { name: 'Listening', exact: true }).waitFor({ state: 'attached' });
         await snap('avatar-live');
         const picture = await face.boundingBox();
         const surface = await page.locator('[xamlautomationid="CallSurface"]').boundingBox();

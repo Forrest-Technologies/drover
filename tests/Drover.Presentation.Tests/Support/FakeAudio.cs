@@ -34,6 +34,10 @@ public sealed class FakeCapture : IAudioCapture
 
     public bool Listening => heard is not null;
 
+    public int ListeningStarted { get; private set; }
+
+    public int ListeningStopped { get; private set; }
+
     /// <summary>When set, the device is still asking the person for the microphone until the test completes this.</summary>
     public TaskCompletionSource? Asking { get; set; }
 
@@ -66,13 +70,18 @@ public sealed class FakeCapture : IAudioCapture
             throw new AudioCaptureException(failure);
         }
 
+        ListeningStarted++;
         if (Asking is { } asking)
         {
             await asking.Task;
         }
 
         this.heard = heard;
-        return new Stopper(() => this.heard = null);
+        return new Stopper(() =>
+        {
+            this.heard = null;
+            ListeningStopped++;
+        });
     }
 
     #endregion

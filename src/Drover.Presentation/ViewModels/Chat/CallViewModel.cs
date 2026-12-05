@@ -244,33 +244,11 @@ public sealed class CallViewModel : ObservableObject, IAsyncDisposable
 
             audio = speaker;
             speaker.Drained += Drained;
-            var sent = outgoing = Channel.CreateBounded<ReadOnlyMemory<byte>>(new BoundedChannelOptions(MostFramesWaiting)
-            {
-                FullMode = BoundedChannelFullMode.DropOldest,
-                SingleReader = true,
-            });
-            var listening = await capture.Listen(Heard, leaving);
-
-            if (leaving.IsCancellationRequested)
-            {
-                await listening.DisposeAsync();
-                return;
-            }
-
-            microphone = listening;
-            live = true;
             reading = Read(connected, leaving);
-            sending = Send(connected, sent.Reader, leaving);
         }
         catch (OperationCanceledException hungUp) when (leaving.IsCancellationRequested)
         {
             logger.LogDebug(hungUp, "The call was hung up while it was connecting");
-        }
-        catch (AudioCaptureException refused)
-        {
-            logger.LogWarning("The microphone could not be used for a call: {Failure}", refused.Failure);
-            await Release();
-            Refuse(VoiceWords.CaptureFailed(refused, capture.Head));
         }
         catch (Exception failure) when (Failures.IsReportable(failure) || failure is DeviceCallFailedException)
         {
@@ -367,7 +345,7 @@ public sealed class CallViewModel : ObservableObject, IAsyncDisposable
                     return;
                 }
 
-                await Handle(connected, happened);
+                await Handle(connected, happened, cancellationToken);
             }
         }
         catch (OperationCanceledException letGo) when (cancellationToken.IsCancellationRequested)
@@ -376,17 +354,12 @@ public sealed class CallViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
-    private Task Handle(VoiceCall connected, VoiceCallEvent happened)
+    private Task Handle(VoiceCall connected, VoiceCallEvent happened, CancellationToken cancellationToken)
     {
         switch (happened)
         {
             case VoiceCallReady ready:
-                maxMinutes = ready.MaxMinutes;
-                connectedAt = time.GetTimestamp();
-                clock = time.CreateTimer(_ => ui.Post(Tick), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
-                elapsed = VoiceWords.Clock(TimeSpan.Zero);
-                Show(CallState.Listening);
-                break;
+                return StartListening(connected, ready, cancellationToken);
             case VoiceCallPersonStarted:
                 Problem = null;
                 return PersonStarted(connected);
@@ -435,6 +408,53 @@ public sealed class CallViewModel : ObservableObject, IAsyncDisposable
         }
 
         return Task.CompletedTask;
+    }
+
+    private async Task StartListening(VoiceCall connected, VoiceCallReady ready, CancellationToken cancellationToken)
+    {
+        if (microphone is not null)
+        {
+            return;
+        }
+
+        IAsyncDisposable listening;
+        try
+        {
+            listening = await capture.Listen(Heard, cancellationToken);
+        }
+        catch (Exception failure) when (failure is AudioCaptureException or DeviceCallFailedException || Failures.IsReportable(failure))
+        {
+            logger.LogWarning("The call microphone could not be started ({Reason})", failure.GetType().Name);
+            if (ReferenceEquals(call, connected))
+            {
+                await Release();
+                Refuse(failure is AudioCaptureException refused
+                    ? VoiceWords.CaptureFailed(refused, capture.Head)
+                    : VoiceWords.Sentence(failure));
+            }
+
+            return;
+        }
+
+        if (!ReferenceEquals(call, connected) || cancellationToken.IsCancellationRequested)
+        {
+            await listening.DisposeAsync();
+            return;
+        }
+
+        microphone = listening;
+        var sent = outgoing = Channel.CreateBounded<ReadOnlyMemory<byte>>(new BoundedChannelOptions(MostFramesWaiting)
+        {
+            FullMode = BoundedChannelFullMode.DropOldest,
+            SingleReader = true,
+        });
+        live = true;
+        sending = Send(connected, sent.Reader, cancellationToken);
+        maxMinutes = ready.MaxMinutes;
+        connectedAt = time.GetTimestamp();
+        clock = time.CreateTimer(_ => ui.Post(Tick), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        elapsed = VoiceWords.Clock(TimeSpan.Zero);
+        Show(CallState.Listening);
     }
 
     // The person talked over the bot: its voice stops at once, and the server is told how much of the answer was

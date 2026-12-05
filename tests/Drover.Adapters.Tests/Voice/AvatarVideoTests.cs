@@ -12,8 +12,9 @@ public sealed class AvatarVideoTests
             "AAAAAWdCwArZCWwEQAAAAwBAAAAHo8SJkgAAAAFoy4PLIAAAAWWIhAS8RigACovHAAEo2OAAL60nXXg=");
         var avatar = new AvatarVideo();
 
-        var bytes = avatar.Decode(new EncodedVideoFrame(VideoCodec.H264, 1, 0, 1, 1, true, accessUnit));
+        var bytes = avatar.Decode(new EncodedVideoFrame(VideoCodec.H264, 1, 0, 1, 1, true, accessUnit), out var damaged);
 
+        damaged.Should().BeFalse();
         bytes.Should().NotBeNull();
         using var jpeg = SKBitmap.Decode(bytes);
         (jpeg.Width, jpeg.Height).Should().Be((32, 32));
@@ -21,6 +22,23 @@ public sealed class AvatarVideoTests
         color.Red.Should().BeGreaterThan(220);
         color.Green.Should().BeLessThan(25);
         color.Blue.Should().BeLessThan(25);
+    }
+
+    [Fact]
+    public void A_damaged_picture_is_hidden_and_the_next_clean_keyframe_can_be_shown()
+    {
+        var accessUnit = Convert.FromBase64String(
+            "AAAAAWdCwArZCWwEQAAAAwBAAAAHo8SJkgAAAAFoy4PLIAAAAWWIhAS8RigACovHAAEo2OAAL60nXXg=");
+        var avatar = new AvatarVideo();
+
+        var broken = avatar.Decode(new EncodedVideoFrame(VideoCodec.H264, 1, 0, 1, 1, true, accessUnit[..47]),
+            out var damaged);
+
+        damaged.Should().BeTrue();
+        broken.Should().BeNull();
+        avatar.Decode(new EncodedVideoFrame(VideoCodec.H264, 1, 9000, 2, 2, true, accessUnit), out damaged)
+            .Should().NotBeNull();
+        damaged.Should().BeFalse();
     }
 
     #endregion
