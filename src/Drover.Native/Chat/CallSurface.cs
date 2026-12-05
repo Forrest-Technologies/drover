@@ -229,7 +229,7 @@ public sealed class CallSurface : Grid
             return;
         }
 
-        using var pixels = AvatarPictures.Decode(frame, maxPixels: 256 * 256);
+        using var pixels = AvatarPictures.Decode(frame, maxPixels: 1280 * 720);
         if (pixels is null)
         {
             return;

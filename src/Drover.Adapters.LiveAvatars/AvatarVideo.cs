@@ -1,6 +1,9 @@
 namespace Drover.Adapters.LiveAvatars;
 
-/// <summary>Decodes the provider's H.264 and sends small JPEG frames every client can display.</summary>
+/// <summary>
+/// Decodes the provider's H.264 and sends JPEG frames every client can display. The provider's picture is kept at its
+/// own size up to <see cref="Edge"/> pixels, so the call shows the face as sharp as it was rendered.
+/// </summary>
 internal sealed class AvatarVideo
 {
     #region Private Fields
@@ -13,9 +16,13 @@ internal sealed class AvatarVideo
 
     #region Constants
 
-    private const int Edge = 256;
+    internal const int Edge = 720;
 
-    private const int MinFrameTicks = 6000; // At most 15 frames per second on a 90 kHz RTP clock.
+    private const int Quality = 85;
+
+    private const int MinFrameTicks = 3600; // At most 25 frames per second on a 90 kHz RTP clock, smooth enough for lips.
+
+    private static readonly SKSamplingOptions sampling = new(SKCubicResampler.Mitchell);
 
     #endregion
 
@@ -114,22 +121,38 @@ internal sealed class AvatarVideo
             throw new NotSupportedException("The avatar video must use 8-bit YUV 4:2:0.");
         }
 
+        using var full = new SKBitmap(frame.Width, frame.Height, SKColorType.Bgra8888, SKAlphaType.Opaque);
+        Convert(frame, full);
         var scale = Math.Min(1.0, (double)Edge / Math.Max(frame.Width, frame.Height));
-        var width = Math.Max(1, (int)(frame.Width * scale));
-        var height = Math.Max(1, (int)(frame.Height * scale));
-        using var bitmap = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Opaque);
+        if (scale >= 1.0)
+        {
+            return Jpeg(full);
+        }
+
+        // A larger picture is filtered down, not sampled, so the face stays smooth instead of jagged.
+        var info = new SKImageInfo(
+            Math.Max(1, (int)Math.Round(frame.Width * scale)),
+            Math.Max(1, (int)Math.Round(frame.Height * scale)),
+            SKColorType.Bgra8888,
+            SKAlphaType.Opaque);
+        using var smaller = full.Resize(info, sampling)
+            ?? throw new InvalidDataException("The avatar picture could not be resized.");
+        return Jpeg(smaller);
+    }
+
+    private static void Convert(VideoFrame frame, SKBitmap bitmap)
+    {
         var pixels = bitmap.GetPixelSpan();
         var fullRange = frame.ColorRange is ColorRange.Full;
-        for (var row = 0; row < height; row++)
+        for (var y = 0; y < frame.Height; y++)
         {
-            var y = row * frame.Height / height;
             var luma = frame.GetRow(0, y);
             var cb = frame.GetRow(1, y / 2);
             var cr = frame.GetRow(2, y / 2);
-            for (var column = 0; column < width; column++)
+            var row = y * bitmap.RowBytes;
+            for (var x = 0; x < frame.Width; x++)
             {
-                var x = column * frame.Width / width;
-                var offset = (row * bitmap.RowBytes) + (column * 4);
+                var offset = row + (x * 4);
                 var light = fullRange ? 256 * luma[x] : 298 * (luma[x] - 16);
                 var blue = cb[x / 2] - 128;
                 var red = cr[x / 2] - 128;
@@ -139,8 +162,11 @@ internal sealed class AvatarVideo
                 pixels[offset + 3] = 255;
             }
         }
+    }
 
-        using var jpeg = bitmap.Encode(SKEncodedImageFormat.Jpeg, 75);
+    private static byte[] Jpeg(SKBitmap bitmap)
+    {
+        using var jpeg = bitmap.Encode(SKEncodedImageFormat.Jpeg, Quality);
         return jpeg.ToArray();
     }
 

@@ -312,6 +312,8 @@ public sealed class VoiceCallSession(
     private async Task<bool> PersonSaid(string text, CancellationToken cancellationToken)
     {
         cardsInTurn = 0;
+        // The client hears the bot again from here, so the avatar speaks again too.
+        avatar?.Resume();
 
         if (!Queue(new VoiceCallFrame(VoiceCallMessages.PersonSaid) { Text = text }))
         {
@@ -334,6 +336,8 @@ public sealed class VoiceCallSession(
 
     private async Task<bool> BotSaid(string text, CancellationToken cancellationToken)
     {
+        avatar?.Resume();
+
         if (!Queue(new VoiceCallFrame(VoiceCallMessages.BotSaid) { Text = text }))
         {
             return false;
