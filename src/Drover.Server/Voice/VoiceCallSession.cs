@@ -69,7 +69,7 @@ public sealed class VoiceCallSession(
 
     private CallAvatar? avatar;
 
-    private int avatarFramePending;
+    private byte[]? pendingAvatarFrame;
 
     #endregion
 
@@ -249,15 +249,18 @@ public sealed class VoiceCallSession(
     {
         await foreach (var frame in outgoing.Reader.ReadAllAsync(cancellationToken))
         {
+            if (frame.AvatarVideo)
+            {
+                var jpeg = Interlocked.Exchange(ref pendingAvatarFrame, null);
+                await SendNow(new VoiceCallFrame(VoiceCallMessages.AvatarFrame) { Jpeg = jpeg }, cancellationToken);
+                continue;
+            }
+
             await socket.SendAsync(
                 frame.Bytes,
                 frame.Binary ? WebSocketMessageType.Binary : WebSocketMessageType.Text,
                 endOfMessage: true,
                 cancellationToken);
-            if (frame.AvatarVideo)
-            {
-                Volatile.Write(ref avatarFramePending, 0);
-            }
         }
     }
 
@@ -548,15 +551,11 @@ public sealed class VoiceCallSession(
 
     private void QueueAvatarFrame(byte[] jpeg)
     {
-        if (Interlocked.CompareExchange(ref avatarFramePending, 1, 0) != 0)
+        // Replace the waiting picture until the sender reaches its queue entry.
+        if (Interlocked.Exchange(ref pendingAvatarFrame, jpeg) is null
+            && !outgoing.Writer.TryWrite(new Frame(default, Binary: false, AvatarVideo: true)))
         {
-            return;
-        }
-
-        var message = new VoiceCallFrame(VoiceCallMessages.AvatarFrame) { Jpeg = jpeg };
-        if (!outgoing.Writer.TryWrite(new Frame(JsonSerializer.SerializeToUtf8Bytes(message, json), Binary: false, AvatarVideo: true)))
-        {
-            Volatile.Write(ref avatarFramePending, 0);
+            Volatile.Write(ref pendingAvatarFrame, null);
         }
     }
 
