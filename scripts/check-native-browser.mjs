@@ -2070,7 +2070,8 @@ try {
                     assert.equal(outreachAnswers[1].sent.stopReminding, false);
                     await page.screenshot({ path: path.join(pictures, `conversation-outreach-answered-${width}-${theme}.png`) });
                     const decisionsBeforeReview = approvalDecisions.length;
-                    await clickOnCanvas(page, reviewApproval);
+                    // Invoke the accessibility action. The canvas may still be laying out after the feedback cards change.
+                    await reviewApproval.dispatchEvent('click');
                     await page.waitForURL(`${origin}/talk/${botId}/side/${outreachDraftThreadId}`, { timeout: 10000 });
                     const side = page.getByRole('region', { name: 'Side chats with Sample bot', exact: true });
                     await side.getByRole('button', { name: 'Approve', exact: true })
