@@ -43,9 +43,13 @@ public sealed class ToastHost : Grid
         actionSlot.MaxWidth = feedbackSlot.MaxWidth = Tokens.Number("DvToastWidth");
         AutomationProperties.SetName(actionSlot, "Notification action");
 
-        SetRow(screen, 1);
+        // The browser keeps descendants relative to their nearest accessible container as the action row moves the page.
+        var page = new Grid();
+        AutomationProperties.SetName(page, "Current screen");
+        page.Children.Add(screen);
+        SetRow(page, 1);
         SetRow(feedbackSlot, 1);
-        Children.Add(screen);
+        Children.Add(page);
         Children.Add(actionSlot);
         Children.Add(feedbackSlot);
 

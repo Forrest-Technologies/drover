@@ -2673,7 +2673,7 @@ try {
             await focusSettled(page);
             const [undoBounds, memoryBounds] = await Promise.all([undoNote.boundingBox(), memoryHeading.boundingBox()]);
             assert.ok(undoBounds && memoryBounds && undoBounds.y + undoBounds.height <= memoryBounds.y,
-                'Undo has its own space above the screen.');
+                `Undo has its own space above the screen at ${width}px in ${theme}. Undo ${JSON.stringify(undoBounds)}, heading ${JSON.stringify(memoryBounds)}.`);
             await captureSideChats('toast-undo');
             await undoNote.dispatchEvent('click');
             await removeNote.waitFor({ state: 'visible' });
